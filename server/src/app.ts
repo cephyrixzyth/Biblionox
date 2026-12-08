@@ -1,0 +1,43 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import express, { type Express } from 'express'
+import type { Sequelize } from 'sequelize'
+import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
+
+export interface AppOptions {
+  /** Folder holding the built web app; served with a fallback to index.html. */
+  webDir?: string
+}
+
+export function createApp(sequelize: Sequelize, options: AppOptions = {}): Express {
+  const app = express()
+  app.disable('x-powered-by')
+
+  app.get('/healthz', async (_req, res) => {
+    try {
+      await sequelize.authenticate()
+      res.json({ status: 'ok', database: sequelize.getDialect() })
+    } catch {
+      res.status(503).json({ status: 'error', database: sequelize.getDialect() })
+    }
+  })
+
+  // AGPL-3.0 section 13: every network user can get the source.
+  app.get('/api/v2/about', (_req, res) => {
+    res.json({
+      name: APP_NAME,
+      license: 'AGPL-3.0-only',
+      source: process.env[SOURCE_URL_ENV] ?? null
+    })
+  })
+
+  const { webDir } = options
+  if (webDir && existsSync(path.join(webDir, 'index.html'))) {
+    app.use(express.static(webDir, { index: false, maxAge: '1h' }))
+    app.get(/^(?!\/api\/|\/healthz$).*/, (_req, res) => {
+      res.sendFile(path.join(webDir, 'index.html'))
+    })
+  }
+
+  return app
+}

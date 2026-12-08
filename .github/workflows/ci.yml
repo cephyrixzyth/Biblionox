@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  leak-scan:
+    name: Leak and secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Scan tracked files
+        env:
+          LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
+        run: node scripts/leak-scan.mjs --all
+      - name: Scan commit messages
+        env:
+          LEAK_DENYLIST: ${{ secrets.LEAK_DENYLIST }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
+            node scripts/leak-scan.mjs --commits "$BASE..HEAD"
+          else
+            node scripts/leak-scan.mjs --commits HEAD
+          fi
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+  build:
+    name: Lint, typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+  database:
+    name: Server tests on ${{ matrix.dialect }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dialect: sqlite
+          - dialect: postgres
+            image: postgres:17
+            port: 5432
+          - dialect: mysql
+            image: mysql:8.4
+            port: 3306
+            ssl: 'true'
+          - dialect: mariadb
+            image: mariadb:11.4
+            port: 3306
+          - dialect: mssql
+            image: mcr.microsoft.com/mssql/server:2022-latest
+            port: 1433
+    env:
+      DB_DIALECT: ${{ matrix.dialect }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_NAME: biblionox
+      DB_USER: ${{ matrix.dialect == 'mssql' && 'sa' || 'biblionox' }}
+      # Throwaway password for a database that only lives inside this CI job.
+      DB_PASSWORD: Ci-Only-Passw0rd
+      DB_SSL: ${{ matrix.ssl || 'false' }}
+      # The CI database uses a self-signed certificate.
+      DB_SSL_VERIFY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start database
+        if: matrix.dialect != 'sqlite'
+        run: |
+          case "$DB_DIALECT" in
+            postgres) docker run -d --name db -p 5432:5432 -e POSTGRES_DB=biblionox -e POSTGRES_USER=biblionox -e POSTGRES_PASSWORD="$DB_PASSWORD" ${{ matrix.image }} ;;
+            mysql|mariadb) docker run -d --name db -p 3306:3306 -e MYSQL_DATABASE=biblionox -e MYSQL_USER=biblionox -e MYSQL_PASSWORD="$DB_PASSWORD" -e MYSQL_RANDOM_ROOT_PASSWORD=1 ${{ matrix.image }} ;;
+            mssql) docker run -d --name db -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_PASSWORD" ${{ matrix.image }} ;;
+          esac
+          node scripts/wait-for-db.mjs || { docker logs db 2>&1 | tail -40; exit 1; }
+      - run: npm run build --workspace @biblionox/sdk
+      - run: npm test --workspace @biblionox/server
+
+  docker:
+    name: Docker image (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: biblionox:ci
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 3333:3333 biblionox:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3333/healthz; then echo; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3333/api/v2/about | grep -q '"license":"AGPL-3.0-only"'
+          docker inspect --format '{{.State.Health.Status}}' app || true
+      - name: Image logs on failure
+        if: failure()
+        run: docker logs app 2>&1 | tail -50

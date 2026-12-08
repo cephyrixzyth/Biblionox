@@ -1,0 +1,37 @@
+{
+  "name": "biblionox",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Self-hosted library for ebooks, audiobooks, comics, manga, podcasts and physical books.",
+  "workspaces": [
+    "packages/*",
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "leak-scan": "node scripts/leak-scan.mjs --all"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.1.2"
+  },
+  "allowScripts": {
+    "sqlite3@6.0.1": true
+  },
+  "overrides": {
+    "tar": "^8.1.5"
+  }
+}

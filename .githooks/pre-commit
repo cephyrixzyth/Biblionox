@@ -1,0 +1,9 @@
+#!/bin/sh
+# Blocks secrets and local-only material before they enter history.
+set -e
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner .
+else
+  echo "pre-commit: gitleaks is not installed; secret scan skipped (CI still runs it)." >&2
+fi
+node scripts/leak-scan.mjs --staged

@@ -1,0 +1,8 @@
+title = "Biblionox secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder values"
+paths = ['''\.env\.example$''', '''package-lock\.json$''']

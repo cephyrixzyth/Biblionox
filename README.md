@@ -11,7 +11,7 @@ system for everything else.
 | Path | What it is |
 | --- | --- |
 | `server/` | API server (Node.js, TypeScript, Express, Sequelize) |
-| `web/` | Web app and installable PWA |
+| `web/` | Web app and installable PWA (React, Vite), served by the server |
 | `mobile/` | iOS and Android apps (React Native with Expo) |
 | `packages/sdk` | Plugin SDK: manifest, permissions, extension points |
 | `packages/api-client` | Typed API client shared by web and mobile |

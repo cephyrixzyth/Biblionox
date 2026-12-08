@@ -1,0 +1,35 @@
+# syntax=docker/dockerfile:1
+FROM node:22-trixie-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/ui/package.json packages/ui/
+COPY server/package.json server/
+COPY web/package.json web/
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY server server
+COPY web web
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-trixie-slim
+ENV NODE_ENV=production \
+    PORT=3333 \
+    DB_DIALECT=sqlite \
+    DB_STORAGE=/data/biblionox.db
+WORKDIR /app
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/packages packages
+COPY --from=build /app/server/package.json server/
+COPY --from=build /app/server/dist server/dist
+COPY --from=build /app/web/dist web/dist
+COPY LICENSE THIRD-PARTY-NOTICES.md ./
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 3333
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "server/dist/index.js"]

@@ -1,0 +1,45 @@
+# Local-only material: never committed (see CONTRIBUTING.md)
+.local/
+plugins/*
+!plugins/README.md
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.keystore
+google-services.json
+GoogleService-Info.plist
+
+# Databases, logs, media
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+test-media/
+*.m4b
+*.mp3
+*.epub
+*.cbz
+*.cbr
+*.pdf
+
+# Build output and dependencies
+node_modules/
+dist/
+build/
+coverage/
+.expo/
+.next/
+*.tsbuildinfo
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

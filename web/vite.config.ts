@@ -7,6 +7,30 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // pdf.js worker and reader chunks are large; keep them precached so books open offline.
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        navigateFallbackDenylist: [/^\/api\//, /^\/healthz/],
+        runtimeCaching: [
+          {
+            // Files saved for offline are put in this cache by the app; the token query is ignored when matching.
+            // Nothing is added here automatically: the header below is never sent by the server.
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/v2/files/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'biblionox-files',
+              matchOptions: { ignoreSearch: true },
+              rangeRequests: true,
+              cacheableResponse: { headers: { 'x-biblionox-cache': 'auto' } }
+            }
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/v2/works') || url.pathname === '/api/v2/continue',
+            handler: 'NetworkFirst',
+            options: { cacheName: 'biblionox-api', networkTimeoutSeconds: 4, expiration: { maxEntries: 300 } }
+          }
+        ]
+      },
       manifest: {
         name: 'Biblionox',
         short_name: 'Biblionox',
@@ -24,6 +48,7 @@ export default defineConfig({
     proxy: { '/api': 'http://localhost:3333', '/healthz': 'http://localhost:3333' }
   },
   test: {
-    environment: 'jsdom'
+    environment: 'jsdom',
+    include: ['test/**/*.test.{ts,tsx}']
   }
 })

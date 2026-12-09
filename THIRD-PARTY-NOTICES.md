@@ -14,6 +14,9 @@ packages below, under their own licences.
 | tedious | MIT |
 | react, react-dom | MIT |
 | workbox (service worker) | MIT |
+| foliate-js (ebook rendering) | MIT |
+| pdfjs-dist (PDF rendering) | Apache-2.0 |
+| fflate (zip reading) | MIT |
 | qrcode | MIT |
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |

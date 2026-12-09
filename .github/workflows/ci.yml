@@ -58,6 +58,26 @@ jobs:
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=high
 
+  browser:
+    name: Browser tests on ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install ${{ matrix.browser }}
+        run: npx -w @biblionox/web playwright install --with-deps ${{ matrix.browser }}
+      - name: Reader, player and library tests
+        run: npm run e2e -w @biblionox/web -- --project=${{ matrix.browser }} --trace off
+
   database:
     name: Server tests on ${{ matrix.dialect }}
     runs-on: ubuntu-latest

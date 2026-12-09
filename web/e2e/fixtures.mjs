@@ -1,0 +1,143 @@
+import { Buffer } from 'node:buffer'
+// Builds small but real sample books for the browser tests: an EPUB, a PDF, a CBZ and a two-track audiobook.
+import { strToU8, zipSync } from 'fflate'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { deflateSync } from 'node:zlib'
+
+const xhtml = (title, body) =>
+  `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${title}</title></head><body>${body}</body></html>`
+
+export function epub() {
+  const para = (n) => Array.from({ length: n }, (_, i) => `<p>Paragraph ${i + 1} of the quiet lantern story, written to fill several pages of text.</p>`).join('')
+  return zipSync(
+    {
+      mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+      'META-INF/container.xml': strToU8(
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+      ),
+      'OEBPS/content.opf': strToU8(
+        `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000001</dc:identifier><dc:title>The Lantern</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
+      ),
+      'OEBPS/nav.xhtml': strToU8(
+        xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapter One</a></li><li><a href="c2.xhtml">Chapter Two</a></li></ol></nav>')
+      ),
+      'OEBPS/c1.xhtml': strToU8(xhtml('Chapter One', `<h1>Chapter One</h1>${para(40)}`)),
+      'OEBPS/c2.xhtml': strToU8(xhtml('Chapter Two', `<h1>Chapter Two</h1><p>The harbor bell rang twice.</p>${para(40)}`))
+    },
+    { level: 6 }
+  )
+}
+
+/** A two-page PDF with real text, built by hand with a correct cross-reference table. */
+export function pdf() {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>'
+  ]
+  const stream = (s) => `<< /Length ${s.length} >>\nstream\n${s}\nendstream`
+  objs.push(stream('BT /F1 18 Tf 40 340 Td (Harbor page one) Tj ET'))
+  objs.push(stream('BT /F1 18 Tf 40 340 Td (Lighthouse page two) Tj ET'))
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  let out = '%PDF-1.4\n'
+  const offsets = []
+  objs.forEach((o, i) => {
+    offsets.push(out.length)
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+  })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`
+  for (const off of offsets) out += `${String(off).padStart(10, '0')} 00000 n \n`
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+function crc32(buf) {
+  let c
+  const table = []
+  for (let n = 0; n < 256; n++) {
+    c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    table[n] = c >>> 0
+  }
+  let crc = 0xffffffff
+  for (const b of buf) crc = table[(crc ^ b) & 0xff] ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+/** A solid-colour PNG with a white border, so border trimming has something to trim. */
+export function png(width, height, rgb) {
+  const raw = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 3 + 1)] = 0
+    for (let x = 0; x < width; x++) {
+      const border = x < width * 0.1 || x >= width * 0.9 || y < height * 0.1 || y >= height * 0.9
+      const i = y * (width * 3 + 1) + 1 + x * 3
+      raw[i] = border ? 255 : rgb[0]
+      raw[i + 1] = border ? 255 : rgb[1]
+      raw[i + 2] = border ? 255 : rgb[2]
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(td))
+    return Buffer.concat([len, td, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0)
+  ihdr.writeUInt32BE(height, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
+export function cbz() {
+  return zipSync({
+    'p1.png': png(60, 90, [200, 40, 40]),
+    'p2.png': png(60, 90, [40, 200, 40]),
+    'p3.png': png(60, 90, [40, 40, 200]),
+    'p10.png': png(120, 90, [200, 200, 40]),
+    'p4.png': png(60, 90, [40, 200, 200])
+  })
+}
+
+/** Silent mono WAV of the given length. */
+export function wav(seconds, rate = 8000) {
+  const n = seconds * rate
+  const b = Buffer.alloc(44 + n)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(36 + n, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate, 28)
+  b.writeUInt16LE(1, 32)
+  b.writeUInt16LE(8, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(n, 40)
+  b.fill(128, 44)
+  return b
+}
+
+export function writeFixtures(dir) {
+  const files = {
+    epub: path.join(dir, 'lantern.epub'),
+    pdf: path.join(dir, 'harbor.pdf'),
+    cbz: path.join(dir, 'tides.cbz'),
+    track1: path.join(dir, 'chorus-01.wav'),
+    track2: path.join(dir, 'chorus-02.wav')
+  }
+  writeFileSync(files.epub, epub())
+  writeFileSync(files.pdf, pdf())
+  writeFileSync(files.cbz, cbz())
+  writeFileSync(files.track1, wav(6))
+  writeFileSync(files.track2, wav(6))
+  return files
+}

@@ -1,0 +1,282 @@
+import express, { type Request, type Response, type Router } from 'express'
+import { Op, type WhereOptions } from 'sequelize'
+import { checkPassword, issueToken, requireUser } from '../auth/index.js'
+import { recordProgress } from '../library/progress.js'
+import {
+  Contributor,
+  Edition,
+  EditionContributor,
+  File,
+  Holding,
+  Library,
+  ProgressEvent,
+  Series,
+  User,
+  Work,
+  WorkContributor,
+  WorkSeries
+} from '../model/index.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const wrap =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response) => {
+    fn(req, res).catch((err) => {
+      console.error(err)
+      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
+    })
+  }
+
+const MIME: Record<string, string> = {
+  epub: 'application/epub+zip',
+  pdf: 'application/pdf',
+  cbz: 'application/vnd.comicbook+zip',
+  cbr: 'application/vnd.comicbook-rar',
+  mp3: 'audio/mpeg',
+  m4b: 'audio/mp4',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  flac: 'audio/flac',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
+  mobi: 'application/x-mobipocket-ebook',
+  azw3: 'application/vnd.amazon.ebook',
+  fb2: 'application/x-fictionbook+xml'
+}
+const ext = (p: string) => p.split('.').pop()?.toLowerCase() ?? ''
+
+const workInclude = [
+  { model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
+  { model: WorkSeries, as: 'seriesLinks', include: [{ model: Series, as: 'series' }] },
+  {
+    model: Edition,
+    as: 'editions',
+    include: [
+      { model: EditionContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
+      { model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }
+    ]
+  }
+]
+
+function credits(list: (WorkContributor | EditionContributor)[] | undefined) {
+  return (list ?? [])
+    .slice()
+    .sort((a, b) => (a.get('position') as number) - (b.get('position') as number))
+    .map((c) => ({ id: (c.get('contributor') as Contributor).get('id'), name: (c.get('contributor') as Contributor).get('name'), role: c.get('role') }))
+}
+
+function fileJson(f: File) {
+  const p = f.get('path') as string
+  return {
+    id: f.get('id'),
+    name: p.split(/[\\/]/).pop(),
+    format: ext(p),
+    mime: (f.get('mime') as string) ?? MIME[ext(p)] ?? 'application/octet-stream',
+    size: Number(f.get('size') ?? 0) || null,
+    trackIndex: f.get('trackIndex'),
+    durationSec: f.get('durationSec'),
+    chapters: f.get('chapters'),
+    url: `/api/v2/files/${f.get('id')}`
+  }
+}
+
+async function progressFor(userId: string, holdingIds: string[]) {
+  if (!holdingIds.length) return {}
+  const events = await ProgressEvent.findAll({ where: { userId, holdingId: { [Op.in]: holdingIds } }, order: [['at', 'DESC']] })
+  const latest: Record<string, unknown> = {}
+  for (const e of events) {
+    const h = e.get('holdingId') as string
+    if (latest[h]) continue
+    latest[h] = {
+      fraction: e.get('fraction'),
+      positionSec: e.get('positionSec'),
+      locator: e.get('locator'),
+      finished: e.get('finished'),
+      device: e.get('device'),
+      at: e.get('at')
+    }
+  }
+  return latest
+}
+
+/** A work as the web and mobile apps show it: one card, with a chip per format the user has. */
+export async function workJson(work: Work, userId?: string, full = false) {
+  const editions = ((work.get('editions') as Edition[]) ?? []).map((e) => {
+    const holdings = ((e.get('holdings') as Holding[]) ?? []).map((h) => ({
+      id: h.get('id') as string,
+      kind: h.get('kind'),
+      libraryId: h.get('libraryId'),
+      store: h.get('store'),
+      room: h.get('room'),
+      shelf: h.get('shelf'),
+      files: full
+        ? ((h.get('files') as File[]) ?? [])
+            .slice()
+            .sort((a, b) => ((a.get('trackIndex') as number) ?? 0) - ((b.get('trackIndex') as number) ?? 0))
+            .map(fileJson)
+        : undefined
+    }))
+    return {
+      id: e.get('id'),
+      format: e.get('format'),
+      language: e.get('language'),
+      publisher: e.get('publisher'),
+      releaseDate: e.get('releaseDate'),
+      isbn: e.get('isbn'),
+      durationSec: e.get('durationSec'),
+      contributors: credits(e.get('credits') as EditionContributor[]),
+      holdings
+    }
+  })
+  const holdingIds = editions.flatMap((e) => e.holdings.map((h) => h.id))
+  const formats = [...new Set(editions.filter((e) => e.holdings.length).map((e) => e.format as string))]
+  // Store and physical holdings get their own chips, since that's where the copy lives.
+  for (const e of editions) for (const h of e.holdings) if (h.kind === 'store' && !formats.includes('store')) formats.push('store')
+  return {
+    id: work.get('id'),
+    title: work.get('title'),
+    subtitle: work.get('subtitle'),
+    sortTitle: work.get('sortTitle'),
+    description: full ? work.get('description') : undefined,
+    language: work.get('language'),
+    contributors: credits(work.get('credits') as WorkContributor[]),
+    series: ((work.get('seriesLinks') as WorkSeries[]) ?? []).map((l) => ({
+      id: (l.get('series') as Series).get('id'),
+      name: (l.get('series') as Series).get('name'),
+      position: l.get('position')
+    })),
+    formats,
+    editions: full ? editions : undefined,
+    progress: userId ? await progressFor(userId, holdingIds) : undefined,
+    addedAt: work.get('createdAt')
+  }
+}
+
+export function libraryRouter(): Router {
+  const r = express.Router()
+  r.use(express.json({ limit: '1mb' }))
+
+  r.post(
+    '/login',
+    wrap(async (req, res) => {
+      const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
+      const user = username ? await User.findOne({ where: { username } }) : null
+      if (!user || !(await checkPassword(user, password ?? ''))) return void res.status(401).json({ error: 'Wrong username or password' })
+      res.json({ token: await issueToken(user.get('id') as string), user: { id: user.get('id'), username: user.get('username'), role: user.get('role') } })
+    })
+  )
+
+  const authed = express.Router()
+  authed.use(requireUser)
+
+  authed.get('/me', (req, res) => {
+    res.json({ id: req.user!.get('id'), username: req.user!.get('username'), role: req.user!.get('role') })
+  })
+
+  authed.get(
+    '/libraries',
+    wrap(async (_req, res) => {
+      const libs = await Library.findAll({ order: [['createdAt', 'ASC']] })
+      res.json({ libraries: libs.map((l) => ({ id: l.get('id'), name: l.get('name'), type: l.get('type') })) })
+    })
+  )
+
+  authed.get(
+    '/works',
+    wrap(async (req, res) => {
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 60) || 60))
+      const offset = Math.max(0, Number(req.query.offset ?? 0) || 0)
+      const q = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+      const libraryId = typeof req.query.libraryId === 'string' && UUID.test(req.query.libraryId) ? req.query.libraryId : undefined
+      // Case-insensitive on every database: PostgreSQL needs ILIKE, the others compare case-insensitively already.
+      const like = Work.sequelize!.getDialect() === 'postgres' ? Op.iLike : Op.like
+      const where: WhereOptions = q ? { title: { [like]: `%${q.replace(/[%_]/g, '')}%` } } : {}
+      const recent = req.query.sort === 'added'
+      const idRows = await Work.findAll({
+        attributes: ['id', 'sortTitle', 'createdAt'],
+        where,
+        include: libraryId
+          ? [{ model: Edition, as: 'editions', attributes: [], required: true, include: [{ model: Holding, as: 'holdings', attributes: [], required: true, where: { libraryId } }] }]
+          : [],
+        order: recent ? [['createdAt', 'DESC']] : [['sortTitle', 'ASC']],
+        raw: true
+      })
+      const ids = [...new Set(idRows.map((r) => (r as unknown as { id: string }).id))]
+      const page = ids.slice(offset, offset + limit)
+      const works = await Promise.all(page.map((id) => Work.findByPk(id, { include: workInclude })))
+      res.json({
+        total: ids.length,
+        works: await Promise.all(works.filter((w): w is Work => !!w).map((w) => workJson(w, req.user!.get('id') as string)))
+      })
+    })
+  )
+
+  authed.get(
+    '/works/:id',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const work = UUID.test(id) ? await Work.findByPk(id, { include: workInclude }) : null
+      if (!work) return void res.status(404).json({ error: 'Not found' })
+      res.json(await workJson(work, req.user!.get('id') as string, true))
+    })
+  )
+
+  authed.get(
+    '/files/:id',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const file = UUID.test(id) ? await File.findByPk(id) : null
+      if (!file) return void res.status(404).json({ error: 'Not found' })
+      const p = file.get('path') as string
+      const type = (file.get('mime') as string) ?? MIME[ext(p)]
+      if (type) res.type(type)
+      // Only paths stored in the library are served; range requests are handled by sendFile.
+      res.sendFile(p, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, max-age=3600' } })
+    })
+  )
+
+  authed.post(
+    '/progress',
+    wrap(async (req, res) => {
+      const b = (req.body ?? {}) as { holdingId?: string; fraction?: number; positionSec?: number; locator?: string; finished?: boolean; device?: string }
+      if (!b.holdingId || !UUID.test(b.holdingId) || !(await Holding.findByPk(b.holdingId))) return void res.status(400).json({ error: 'Unknown holding' })
+      if (typeof b.fraction !== 'number' || !Number.isFinite(b.fraction)) return void res.status(400).json({ error: 'fraction must be a number' })
+      const e = await recordProgress({
+        userId: req.user!.get('id') as string,
+        holdingId: b.holdingId,
+        fraction: b.fraction,
+        positionSec: typeof b.positionSec === 'number' ? b.positionSec : undefined,
+        locator: typeof b.locator === 'string' ? b.locator.slice(0, 2000) : undefined,
+        finished: !!b.finished,
+        device: typeof b.device === 'string' ? b.device.slice(0, 120) : 'web'
+      })
+      res.status(201).json({ at: e.get('at'), fraction: e.get('fraction') })
+    })
+  )
+
+  authed.get(
+    '/continue',
+    wrap(async (req, res) => {
+      // Works with recent, unfinished progress, newest first.
+      const events = await ProgressEvent.findAll({ where: { userId: req.user!.get('id') }, order: [['at', 'DESC']], limit: 300 })
+      const seen = new Set<string>()
+      const holdingIds: string[] = []
+      for (const e of events) {
+        const h = e.get('holdingId') as string
+        if (seen.has(h)) continue
+        seen.add(h)
+        if (!e.get('finished')) holdingIds.push(h)
+      }
+      const holdings = holdingIds.length ? await Holding.findAll({ where: { id: { [Op.in]: holdingIds.slice(0, 50) } }, include: [{ model: Edition, as: 'edition' }] }) : []
+      const order = new Map(holdingIds.map((h, i) => [h, i]))
+      const workIds = [...new Set(holdings.sort((a, b) => order.get(a.get('id') as string)! - order.get(b.get('id') as string)!).map((h) => (h.get('edition') as Edition).get('workId') as string))].slice(0, 20)
+      const works = await Promise.all(workIds.map((id) => Work.findByPk(id, { include: workInclude })))
+      res.json({ works: await Promise.all(works.filter((w): w is Work => !!w).map((w) => workJson(w, req.user!.get('id') as string))) })
+    })
+  )
+
+  r.use(authed)
+  return r
+}

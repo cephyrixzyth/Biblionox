@@ -9,6 +9,8 @@ import {
   MONITOR_STATUSES,
   SERIES_KINDS
 } from './types.js'
+import { initAnnotationModel } from './annotations.js'
+import { initSyncModels } from './sync.js'
 
 /** A TEXT column holding JSON, so every database stores it the same way. */
 function json(field: string, fallback: unknown = null) {
@@ -297,7 +299,12 @@ export function initModels(sequelize: Sequelize) {
   WorkSeries.belongsTo(Series, { ...fk('seriesId'), as: 'series' })
   Series.hasMany(WorkSeries, { ...fk('seriesId'), as: 'workLinks' })
 
+  initAnnotationModel(sequelize)
+  initSyncModels(sequelize)
+
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }
 
 export * from './types.js'
+export * from './annotations.js'
+export * from './sync.js'

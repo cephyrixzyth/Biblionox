@@ -15,7 +15,9 @@
     "@biblionox/sdk": "*",
     "bcryptjs": "^3.0.3",
     "express": "^5.1.0",
+    "fflate": "^0.8.4",
     "jose": "^6.3.1",
+    "nodemailer": "^10.6.5",
     "sequelize": "^6.37.8",
     "sqlite3": "^6.0.1",
     "umzug": "^3.8.3"
@@ -29,6 +31,7 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2"
   }

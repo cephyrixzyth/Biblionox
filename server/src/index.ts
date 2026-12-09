@@ -8,6 +8,7 @@ import { JobQueue } from './jobs/queue.js'
 import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
 import { PluginHost } from './plugins/host.js'
+import { defineDeviceJobs } from './sync/jobs.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -23,6 +24,7 @@ for (const p of await plugins.discover()) if (p.problems.length) console.warn(`P
 const queue = new JobQueue({ concurrency: Number(process.env.JOB_CONCURRENCY ?? 2) })
 queue.on('error', (err) => console.error('Job queue error', err))
 defineMetadataJobs(queue, plugins, () => (process.env.METADATA_PROVIDERS ?? 'builtin.open-library,builtin.google-books').split(','))
+defineDeviceJobs(queue)
 await queue.start()
 
 const port = Number(process.env.PORT ?? 3333)

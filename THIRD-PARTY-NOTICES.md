@@ -16,6 +16,7 @@ packages below, under their own licences.
 | workbox (service worker) | MIT |
 | foliate-js (ebook rendering) | MIT |
 | pdfjs-dist (PDF rendering) | Apache-2.0 |
-| fflate (zip reading) | MIT |
+| fflate (zip reading and writing) | MIT |
+| nodemailer | MIT-0 |
 
 This list grows with each dependency added to a shipped package.

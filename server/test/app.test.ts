@@ -29,6 +29,7 @@ describe('server', () => {
     const res = await request(web).get('/library/shelves')
     expect(res.status).toBe(200)
     expect(res.text).toContain('Biblionox')
-    expect((await request(web).get('/api/v2/nope')).status).toBe(404)
+    // Unknown API paths never fall through to the web app.
+    expect([401, 404]).toContain((await request(web).get('/api/v2/nope')).status)
   })
 })

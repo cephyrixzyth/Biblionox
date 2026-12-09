@@ -1,0 +1,278 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
+import { EXTENSION_METHODS, validateManifest, type ExtensionPoint, type Permission, type PluginManifest } from '@biblionox/sdk'
+import { PluginRecord, PluginScope } from '../model/index.js'
+import { compiled } from './compiled.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const RUNTIME = compiled(here, 'worker-runtime')
+
+interface Loaded {
+  worker: Worker
+  points: ExtensionPoint[]
+  pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>
+}
+
+export interface BuiltinPlugin {
+  manifest: PluginManifest
+  entry: string
+}
+
+export interface HostOptions {
+  /** The local plugins folder (gitignored in the repo). */
+  folder: string
+  builtins?: BuiltinPlugin[]
+  /** Per-call timeout in milliseconds. */
+  timeoutMs?: number
+  log?: (pluginId: string, level: string, message: string) => void
+}
+
+export interface ScopeContext {
+  libraryId?: string
+  userId?: string
+}
+
+/**
+ * Loads plugins into worker threads and calls them through their extension points. A plugin that
+ * crashes, hangs or throws takes only its own worker down.
+ */
+export class PluginHost {
+  private loaded = new Map<string, Loaded>()
+  private entries = new Map<string, string>()
+  private nextCall = 1
+
+  constructor(private readonly options: HostOptions) {}
+
+  /** Registers built-in plugins and every folder in the plugins folder that has a valid manifest. */
+  async discover(): Promise<{ id: string; problems: string[] }[]> {
+    const results: { id: string; problems: string[] }[] = []
+    for (const b of this.options.builtins ?? []) {
+      this.entries.set(b.manifest.id, b.entry)
+      await this.record(b.manifest, 'builtin', null, true)
+      results.push({ id: b.manifest.id, problems: [] })
+    }
+    if (!existsSync(this.options.folder)) return results
+    for (const name of readdirSync(this.options.folder, { withFileTypes: true })) {
+      if (!name.isDirectory()) continue
+      const dir = path.join(this.options.folder, name.name)
+      const manifestPath = path.join(dir, 'manifest.json')
+      if (!existsSync(manifestPath)) continue
+      let manifest: PluginManifest
+      try {
+        manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      } catch {
+        results.push({ id: name.name, problems: ['manifest.json is not valid JSON'] })
+        continue
+      }
+      const problems = validateManifest(manifest)
+      const entry = path.resolve(dir, manifest.main ?? 'index.js')
+      if (!entry.startsWith(path.resolve(dir) + path.sep)) problems.push('main must stay inside the plugin folder')
+      else if (!existsSync(entry)) problems.push(`entry ${manifest.main ?? 'index.js'} not found`)
+      results.push({ id: manifest.id ?? name.name, problems })
+      if (problems.length) continue
+      this.entries.set(manifest.id, entry)
+      const existing = await PluginRecord.findByPk(manifest.id)
+      await this.record(manifest, (existing?.get('origin') as 'url' | undefined) ?? 'folder', (existing?.get('sourceUrl') as string) ?? null, false)
+    }
+    return results
+  }
+
+  /**
+   * Downloads a plugin from the URL of its manifest.json, checks the entry's sha256 when the
+   * manifest or caller gives one, and saves it into the plugins folder. It starts disabled.
+   */
+  async installFromUrl(manifestUrl: string, expectedSha256?: string) {
+    const res = await fetch(manifestUrl)
+    if (!res.ok) throw new Error(`Could not fetch manifest (${res.status})`)
+    const manifest = (await res.json()) as PluginManifest
+    const problems = validateManifest(manifest)
+    if (problems.length) throw new Error(`Invalid manifest: ${problems.join('; ')}`)
+    if (!/^[a-z0-9][a-z0-9.-]*$/.test(manifest.id)) throw new Error('Invalid plugin id')
+    const main = manifest.main ?? 'index.js'
+    if (main.includes('..') || path.isAbsolute(main)) throw new Error('main must be a relative path inside the plugin')
+    const entryRes = await fetch(new URL(main, manifestUrl))
+    if (!entryRes.ok) throw new Error(`Could not fetch plugin code (${entryRes.status})`)
+    const code = Buffer.from(await entryRes.arrayBuffer())
+    const digest = createHash('sha256').update(code).digest('hex')
+    const wanted = expectedSha256 ?? manifest.sha256
+    if (wanted && wanted.toLowerCase() !== digest) throw new Error('Plugin code does not match its sha256')
+    const dir = path.join(this.options.folder, manifest.id)
+    mkdirSync(path.dirname(path.join(dir, main)), { recursive: true })
+    writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2))
+    writeFileSync(path.join(dir, main), code)
+    this.entries.set(manifest.id, path.join(dir, main))
+    await this.unload(manifest.id)
+    await this.record(manifest, 'url', manifestUrl, false)
+    return { id: manifest.id, sha256: digest, permissions: manifest.permissions }
+  }
+
+  /** An admin approves permissions and turns the plugin on. It may not ask for more than it was granted. */
+  async enable(id: string, granted: Permission[]) {
+    const rec = await PluginRecord.findByPk(id)
+    if (!rec) throw new Error('Unknown plugin')
+    const wanted = (rec.get('manifest') as PluginManifest).permissions ?? []
+    const missing = wanted.filter((p) => !granted.includes(p))
+    if (missing.length) throw new Error(`Permissions not granted: ${missing.join(', ')}`)
+    rec.set({ grantedPermissions: wanted, enabled: true })
+    await rec.save()
+  }
+
+  async disable(id: string) {
+    await PluginRecord.update({ enabled: false }, { where: { id } })
+    await this.unload(id)
+  }
+
+  /** Turns a plugin on or off for one library or user, with its own settings. */
+  async setScope(id: string, scope: string, enabled: boolean, settings: Record<string, unknown> = {}) {
+    const existing = await PluginScope.findOne({ where: { pluginId: id, scope } })
+    if (existing) {
+      existing.set({ enabled, settings })
+      await existing.save()
+    } else await PluginScope.create({ pluginId: id, scope, enabled, settings })
+    this.loaded.get(id)?.worker.postMessage({ kind: 'settings', settings: await this.settingsFor(id, {}) })
+  }
+
+  /** Enabled globally, and not switched off for this library or user. */
+  async isEnabledFor(id: string, ctx: ScopeContext = {}) {
+    const rec = await PluginRecord.findByPk(id)
+    if (!rec?.get('enabled')) return false
+    for (const scope of [ctx.libraryId && `library:${ctx.libraryId}`, ctx.userId && `user:${ctx.userId}`].filter(Boolean) as string[]) {
+      const s = await PluginScope.findOne({ where: { pluginId: id, scope } })
+      if (s && !s.get('enabled')) return false
+    }
+    return true
+  }
+
+  /** Plugins enabled for the context that provide an extension point. */
+  async providers(point: ExtensionPoint, ctx: ScopeContext = {}) {
+    const recs = await PluginRecord.findAll({ where: { enabled: true }, order: [['id', 'ASC']] })
+    const ids: string[] = []
+    for (const r of recs) {
+      const m = r.get('manifest') as PluginManifest
+      if (m.provides.includes(point) && (await this.isEnabledFor(r.get('id') as string, ctx))) ids.push(r.get('id') as string)
+    }
+    return ids
+  }
+
+  async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = [], ctx: ScopeContext = {}): Promise<T> {
+    if (!EXTENSION_METHODS[point]?.includes(method)) throw new Error(`${point} has no method ${method}`)
+    if (!(await this.isEnabledFor(id, ctx))) throw new Error(`Plugin ${id} is not enabled here`)
+    const loaded = await this.load(id)
+    if (!loaded.points.includes(point)) throw new Error(`Plugin ${id} did not register ${point}`)
+    const callId = this.nextCall++
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        loaded.pending.delete(callId)
+        reject(new Error(`Plugin ${id} timed out`))
+        // A hung plugin is restarted on the next call.
+        void this.unload(id)
+      }, this.options.timeoutMs ?? 30_000)
+      loaded.pending.set(callId, { resolve: resolve as (v: unknown) => void, reject, timer })
+      loaded.worker.postMessage({ kind: 'invoke', id: callId, point, method, args })
+    })
+  }
+
+  async unload(id: string) {
+    const l = this.loaded.get(id)
+    if (!l) return
+    this.loaded.delete(id)
+    for (const p of l.pending.values()) {
+      clearTimeout(p.timer)
+      p.reject(new Error(`Plugin ${id} stopped`))
+    }
+    await l.worker.terminate()
+  }
+
+  async close() {
+    for (const id of [...this.loaded.keys()]) await this.unload(id)
+  }
+
+  private async settingsFor(id: string, ctx: ScopeContext) {
+    const rec = await PluginRecord.findByPk(id)
+    const schema = (rec?.get('manifest') as PluginManifest | undefined)?.settings
+    const defaults = Object.fromEntries(Object.entries(schema?.properties ?? {}).map(([k, v]) => [k, v.default]))
+    const global = await PluginScope.findOne({ where: { pluginId: id, scope: 'global' } })
+    const lib = ctx.libraryId ? await PluginScope.findOne({ where: { pluginId: id, scope: `library:${ctx.libraryId}` } }) : null
+    return { ...defaults, ...((global?.get('settings') as object) ?? {}), ...((lib?.get('settings') as object) ?? {}) }
+  }
+
+  private async load(id: string): Promise<Loaded> {
+    const existing = this.loaded.get(id)
+    if (existing) return existing
+    const rec = await PluginRecord.findByPk(id)
+    const entry = this.entries.get(id)
+    if (!rec || !entry) throw new Error(`Plugin ${id} is not installed`)
+    const worker = new Worker(RUNTIME, {
+      workerData: { entry, permissions: rec.get('grantedPermissions') as string[], settings: await this.settingsFor(id, {}) },
+      resourceLimits: { maxOldGenerationSizeMb: 256 },
+      env: {} // Plugins don't see the server's environment, where database passwords live.
+    })
+    const loaded: Loaded = { worker, points: [], pending: new Map() }
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Plugin ${id} took too long to start`)), 10_000)
+      worker.on('message', (msg: { kind: string; id?: number; ok?: boolean; result?: unknown; error?: string; points?: ExtensionPoint[]; level?: string; message?: string }) => {
+        if (msg.kind === 'ready') {
+          clearTimeout(timer)
+          loaded.points = msg.points ?? []
+          resolve()
+        } else if (msg.kind === 'load-error') {
+          clearTimeout(timer)
+          reject(new Error(`Plugin ${id} failed to load: ${msg.error}`))
+        } else if (msg.kind === 'log') {
+          this.options.log?.(id, msg.level ?? 'info', msg.message ?? '')
+        } else if (msg.kind === 'result' && msg.id) {
+          const p = loaded.pending.get(msg.id)
+          if (!p) return
+          loaded.pending.delete(msg.id)
+          clearTimeout(p.timer)
+          if (msg.ok) p.resolve(msg.result)
+          else p.reject(new Error(msg.error))
+        }
+      })
+      worker.on('error', (err) => {
+        clearTimeout(timer)
+        reject(err)
+        for (const p of loaded.pending.values()) p.reject(new Error(`Plugin ${id} crashed: ${err.message}`))
+        this.loaded.delete(id)
+      })
+      worker.on('exit', () => {
+        if (this.loaded.get(id) === loaded) this.loaded.delete(id)
+      })
+    }).catch(async (err) => {
+      await worker.terminate()
+      throw err
+    })
+    this.loaded.set(id, loaded)
+    return loaded
+  }
+
+  private async record(manifest: PluginManifest, origin: 'builtin' | 'folder' | 'url', sourceUrl: string | null, enable: boolean) {
+    const existing = await PluginRecord.findByPk(manifest.id)
+    if (existing) {
+      const grantedBefore = (existing.get('grantedPermissions') as string[]) ?? []
+      // A new version that asks for more than was approved is switched off until approved again.
+      const needsApproval = (manifest.permissions ?? []).some((p) => !grantedBefore.includes(p))
+      existing.set({
+        version: manifest.version,
+        manifest,
+        origin,
+        sourceUrl,
+        enabled: needsApproval && origin !== 'builtin' ? false : existing.get('enabled')
+      })
+      await existing.save()
+      return existing
+    }
+    return PluginRecord.create({
+      id: manifest.id,
+      version: manifest.version,
+      origin,
+      sourceUrl,
+      manifest,
+      grantedPermissions: enable ? (manifest.permissions ?? []) : [],
+      enabled: enable
+    })
+  }
+}

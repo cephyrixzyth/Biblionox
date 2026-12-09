@@ -26,9 +26,9 @@ COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /app/plugins && chown node:node /data /app/plugins
 USER node
-VOLUME ["/data"]
+VOLUME ["/data", "/app/plugins"]
 EXPOSE 3333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

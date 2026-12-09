@@ -2,10 +2,11 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
+import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
 
-export interface AppOptions {
+export interface AppOptions extends V2Services {
   /** Folder holding the built web app; served with a fallback to index.html. */
   webDir?: string
 }
@@ -32,6 +33,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
+  app.use('/api/v2', v2Router(options))
   app.use(compatRouter())
 
   const { webDir } = options

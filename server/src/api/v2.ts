@@ -1,0 +1,149 @@
+import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import { PERMISSIONS, type Permission } from '@biblionox/sdk'
+import { Op } from 'sequelize'
+import { hashPassword, issueToken, requireUser } from '../auth/index.js'
+import type { JobQueue } from '../jobs/queue.js'
+import { Job, PluginRecord, User } from '../model/index.js'
+import type { PluginHost } from '../plugins/host.js'
+
+export interface V2Services {
+  queue?: JobQueue
+  plugins?: PluginHost
+}
+
+const wrap =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response) => {
+    fn(req, res).catch((err) => {
+      if (!res.headersSent) res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+    })
+  }
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
+  next()
+}
+
+const jobJson = (j: Job) => ({
+  id: j.get('id'),
+  type: j.get('type'),
+  status: j.get('status'),
+  stage: j.get('stage'),
+  progress: j.get('progress'),
+  attempts: j.get('attempts'),
+  maxAttempts: j.get('maxAttempts'),
+  error: j.get('error'),
+  createdAt: j.get('createdAt'),
+  finishedAt: j.get('finishedAt')
+})
+
+/** The new API. Admin routes manage jobs and plugins. */
+export function v2Router(services: V2Services): Router {
+  const r = express.Router()
+  r.use(express.json({ limit: '1mb' }))
+
+  // First run: creates the first admin. Closed as soon as any user exists.
+  r.post(
+    '/setup',
+    wrap(async (req, res) => {
+      if ((await User.count()) > 0) return void res.status(409).json({ error: 'Already set up' })
+      const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
+      if (!username || !password || password.length < 8) throw new Error('A username and a password of at least 8 characters are needed')
+      const user = await User.create({ username, passwordHash: await hashPassword(password), role: 'admin' })
+      res.status(201).json({ id: user.get('id'), token: await issueToken(user.get('id') as string) })
+    })
+  )
+
+  const admin = express.Router()
+  admin.use(requireUser, requireAdmin)
+
+  admin.get(
+    '/jobs',
+    wrap(async (req, res) => {
+      const status = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined
+      const jobs = await Job.findAll({ where: status ? { status: { [Op.in]: status } } : {}, order: [['createdAt', 'DESC']], limit: 200 })
+      res.json({ jobs: jobs.map(jobJson) })
+    })
+  )
+
+  for (const action of ['pause', 'resume', 'cancel', 'retry'] as const) {
+    admin.post(
+      `/jobs/:id/${action}`,
+      wrap(async (req, res) => {
+        if (!services.queue) throw new Error('Job queue is not running')
+        const ok = await services.queue[action](String(req.params.id))
+        if (!ok) return void res.status(409).json({ error: `This job can't ${action} from its current status` })
+        res.json(jobJson((await Job.findByPk(String(req.params.id)))!))
+      })
+    )
+  }
+
+  admin.get(
+    '/plugins',
+    wrap(async (_req, res) => {
+      const recs = await PluginRecord.findAll({ order: [['id', 'ASC']] })
+      res.json({
+        plugins: recs.map((p) => ({
+          id: p.get('id'),
+          version: p.get('version'),
+          origin: p.get('origin'),
+          enabled: p.get('enabled'),
+          manifest: p.get('manifest'),
+          grantedPermissions: p.get('grantedPermissions')
+        }))
+      })
+    })
+  )
+
+  admin.post(
+    '/plugins/install',
+    wrap(async (req, res) => {
+      if (!services.plugins) throw new Error('Plugins are not available')
+      const { url, sha256 } = (req.body ?? {}) as { url?: string; sha256?: string }
+      if (!url || !/^https?:\/\//.test(url)) throw new Error('A manifest URL is needed')
+      res.status(201).json(await services.plugins.installFromUrl(url, sha256))
+    })
+  )
+
+  admin.post(
+    '/plugins/:id/enable',
+    wrap(async (req, res) => {
+      if (!services.plugins) throw new Error('Plugins are not available')
+      const permissions = ((req.body?.permissions as string[]) ?? []).filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p))
+      await services.plugins.enable(String(req.params.id), permissions)
+      res.json({ enabled: true })
+    })
+  )
+
+  admin.post(
+    '/plugins/:id/disable',
+    wrap(async (req, res) => {
+      if (!services.plugins) throw new Error('Plugins are not available')
+      await services.plugins.disable(String(req.params.id))
+      res.json({ enabled: false })
+    })
+  )
+
+  admin.put(
+    '/plugins/:id/scopes/:scope',
+    wrap(async (req, res) => {
+      if (!services.plugins) throw new Error('Plugins are not available')
+      const scope = String(req.params.scope)
+      if (!/^(global|library:[\w-]+|user:[\w-]+)$/.test(scope)) throw new Error('Scope must be global, library:<id> or user:<id>')
+      await services.plugins.setScope(String(req.params.id), scope, req.body?.enabled !== false, req.body?.settings ?? {})
+      res.json({ scope, enabled: req.body?.enabled !== false })
+    })
+  )
+
+  admin.post(
+    '/works/:id/match',
+    wrap(async (req, res) => {
+      if (!services.queue) throw new Error('Job queue is not running')
+      const job = await services.queue.enqueue('metadata.match-work', { workId: String(req.params.id) })
+      res.status(202).json(jobJson(job))
+    })
+  )
+
+  r.use(admin)
+  return r
+}

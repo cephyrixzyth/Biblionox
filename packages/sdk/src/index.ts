@@ -38,6 +38,11 @@ export interface PluginManifest {
   id: string
   name: string
   version: string
+  /** Entry module, relative to the manifest. Defaults to index.js. */
+  main?: string
+  /** Optional sha256 of the entry module; checked when installing from a URL. */
+  sha256?: string
+  description?: string
   /** SDK major version the plugin targets. */
   sdk: number
   provides: ExtensionPoint[]
@@ -69,4 +74,55 @@ export function validateManifest(m: Partial<PluginManifest>): string[] {
   for (const p of m.provides ?? []) if (!EXTENSION_POINTS.includes(p)) problems.push(`unknown extension point: ${p}`)
   for (const p of m.permissions ?? []) if (!PERMISSIONS.includes(p)) problems.push(`unknown permission: ${p}`)
   return problems
+}
+
+/** A book as a metadata provider describes it. */
+export interface MetadataCandidate {
+  title: string
+  subtitle?: string
+  authors?: string[]
+  narrators?: string[]
+  description?: string
+  publisher?: string
+  publishedDate?: string
+  language?: string
+  isbn?: string
+  asin?: string
+  series?: { name: string; position?: string }[]
+  subjects?: string[]
+  coverUrl?: string
+  externalIds?: Record<string, string>
+  /** How sure the provider is that this is the book asked for, 0 to 1. */
+  confidence?: number
+}
+
+export interface MetadataQuery {
+  title?: string
+  author?: string
+  isbn?: string
+  asin?: string
+  kind?: 'book' | 'audiobook' | 'comic'
+}
+
+/** Extension point "metadata-provider". */
+export interface MetadataProvider {
+  search(query: MetadataQuery): Promise<MetadataCandidate[]>
+}
+
+/** Extension point "notifier". */
+export interface Notifier {
+  notify(message: { title: string; body: string; level?: 'info' | 'warning' | 'error' }): Promise<void>
+}
+
+/** Every extension point and the methods the host may call on it. */
+export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
+  source: ['search', 'chapters', 'pages'],
+  'download-client': ['add', 'status', 'remove', 'test'],
+  store: ['signIn', 'library', 'download', 'test'],
+  'metadata-provider': ['search'],
+  'library-type': ['classify', 'group'],
+  'device-sync': ['handle'],
+  notifier: ['notify'],
+  converter: ['convert'],
+  'ui-slot': ['render']
 }

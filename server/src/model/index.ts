@@ -50,6 +50,9 @@ export class Loan extends Model<any, any> {}
 export class MetadataValue extends Model<any, any> {}
 export class ImportMap extends Model<any, any> {}
 export class Setting extends Model<any, any> {}
+export class Job extends Model<any, any> {}
+export class PluginRecord extends Model<any, any> {}
+export class PluginScope extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initModels(sequelize: Sequelize) {
@@ -217,6 +220,52 @@ export function initModels(sequelize: Sequelize) {
     { sequelize, tableName: 'settings', createdAt: false }
   )
 
+  Job.init(
+    {
+      id: uuid,
+      type: { type: DataTypes.STRING(80), allowNull: false },
+      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'queued', validate: oneOf(['queued', 'running', 'paused', 'done', 'failed', 'cancelled']) },
+      stage: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      payload: json('payload', {}),
+      state: json('state', {}),
+      progress: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 0 },
+      attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      maxAttempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 3 },
+      error: DataTypes.TEXT,
+      runAfter: { type: DataTypes.DATE(3), allowNull: false, defaultValue: DataTypes.NOW },
+      lockedBy: DataTypes.STRING(64),
+      lockedAt: DataTypes.DATE(3),
+      finishedAt: DataTypes.DATE(3),
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3)
+    },
+    opts('jobs')
+  )
+
+  PluginRecord.init(
+    {
+      id: { type: DataTypes.STRING(120), primaryKey: true },
+      version: { type: DataTypes.STRING(40), allowNull: false },
+      origin: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(['builtin', 'folder', 'url']) },
+      sourceUrl: DataTypes.TEXT,
+      manifest: json('manifest', {}),
+      grantedPermissions: json('grantedPermissions', []),
+      enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }
+    },
+    opts('plugins')
+  )
+
+  PluginScope.init(
+    {
+      id: uuid,
+      pluginId: { type: DataTypes.STRING(120), allowNull: false },
+      scope: { type: DataTypes.STRING(60), allowNull: false },
+      enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+      settings: json('settings', {})
+    },
+    opts('plugin_scopes')
+  )
+
   // Associations. Foreign keys and delete rules live in the migrations.
   const fk = (name: string) => ({ foreignKey: { name, allowNull: false } })
   Work.hasMany(Edition, { ...fk('workId'), as: 'editions' })
@@ -248,7 +297,7 @@ export function initModels(sequelize: Sequelize) {
   WorkSeries.belongsTo(Series, { ...fk('seriesId'), as: 'series' })
   Series.hasMany(WorkSeries, { ...fk('seriesId'), as: 'workLinks' })
 
-  return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting }
+  return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }
 
 export * from './types.js'

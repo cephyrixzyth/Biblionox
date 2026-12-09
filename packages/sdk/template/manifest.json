@@ -1,0 +1,14 @@
+{
+  "id": "example.hello-notifier",
+  "name": "Hello notifier",
+  "version": "1.0.0",
+  "sdk": 1,
+  "main": "index.js",
+  "description": "Template plugin: logs every notification. Copy this folder to start your own.",
+  "provides": ["notifier"],
+  "permissions": [],
+  "settings": {
+    "type": "object",
+    "properties": { "prefix": { "type": "string", "title": "Prefix", "default": "[hello]" } }
+  }
+}

@@ -106,7 +106,7 @@ jobs:
             mssql) docker run -d --name db -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_PASSWORD" ${{ matrix.image }} ;;
           esac
           node scripts/wait-for-db.mjs || { docker logs db 2>&1 | tail -40; exit 1; }
-      - run: npm run build --workspace @biblionox/sdk
+      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
       - run: npm test --workspace @biblionox/server
 
   docker:

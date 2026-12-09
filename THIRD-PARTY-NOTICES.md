@@ -16,7 +16,8 @@ packages below, under their own licences.
 | workbox (service worker) | MIT |
 | foliate-js (ebook rendering) | MIT |
 | pdfjs-dist (PDF rendering) | Apache-2.0 |
-| fflate (zip reading) | MIT |
+| fflate (zip reading and writing) | MIT |
+| nodemailer | MIT-0 |
 | qrcode | MIT |
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |

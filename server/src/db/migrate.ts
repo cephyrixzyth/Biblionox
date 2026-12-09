@@ -4,6 +4,7 @@ import * as m0001 from './migrations/0001-library-model.js'
 import * as m0002 from './migrations/0002-import-map.js'
 import * as m0003 from './migrations/0003-settings.js'
 import * as m0004 from './migrations/0004-jobs-plugins.js'
+import * as m0010 from './migrations/0010-device-sync.js'
 import * as m0015 from './migrations/0015-inbox.js'
 import * as m0016 from './migrations/0016-file-operations.js'
 import * as m0017 from './migrations/0017-physical.js'
@@ -16,6 +17,7 @@ const MIGRATIONS = [
   { name: '0002-import-map', ...m0002 },
   { name: '0003-settings', ...m0003 },
   { name: '0004-jobs-plugins', ...m0004 },
+  { name: '0010-device-sync', ...m0010 },
   { name: '0015-inbox', ...m0015 },
   { name: '0016-file-operations', ...m0016 },
   { name: '0017-physical', ...m0017 },

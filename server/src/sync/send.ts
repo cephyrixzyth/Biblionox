@@ -1,0 +1,109 @@
+import { execFile } from 'node:child_process'
+import { mkdir, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import nodemailer, { type Transporter } from 'nodemailer'
+import type { JobQueue } from '../jobs/queue.js'
+import { Device, File } from '../model/index.js'
+import { extOf } from './catalog.js'
+import { sha256 } from './devices.js'
+import { cacheDir, kepubFor } from './kepub.js'
+
+/**
+ * Send to device: converts a book to the format the device wants and emails it. Email
+ * goes out only through the SMTP server the admin configures (SMTP_URL and SMTP_FROM);
+ * without one, sending is off.
+ */
+
+export const SEND_FORMATS = ['original', 'epub', 'kepub', 'pdf'] as const
+export type SendFormat = (typeof SEND_FORMATS)[number]
+
+/** Most e-reader mail gateways refuse attachments above about 50 MB. */
+export const MAX_ATTACHMENT = 50 * 1024 * 1024
+
+const run = promisify(execFile)
+
+/**
+ * Converts between formats. KEPUB from EPUB is built in; anything else needs an external
+ * converter command (EBOOK_CONVERT_PATH, for example calibre's ebook-convert), called as
+ * `<command> <input> <output>`.
+ */
+export async function convert(source: string, format: SendFormat): Promise<string> {
+  const ext = extOf(source)
+  if (format === 'original' || ext === format) return source
+  if (format === 'kepub') return kepubFor(ext === 'epub' ? source : await convert(source, 'epub'))
+  const command = process.env.EBOOK_CONVERT_PATH
+  if (!command) throw new Error(`Converting ${ext.toUpperCase()} to ${format.toUpperCase()} needs a converter; set EBOOK_CONVERT_PATH`)
+  const info = await stat(source)
+  const dir = path.join(cacheDir(), 'convert')
+  await mkdir(dir, { recursive: true })
+  const target = path.join(dir, `${sha256(`${source}\0${info.size}\0${info.mtimeMs}`)}.${format}`)
+  try {
+    await stat(target)
+    return target
+  } catch {
+    // Not converted yet.
+  }
+  await run(command, [source, target], { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+  return target
+}
+
+let transport: Transporter | null | undefined
+
+/** Replaces the mail transport, for tests. */
+export function setMailTransport(t: Transporter | null) {
+  transport = t
+}
+
+function mailer(): Transporter | null {
+  if (transport !== undefined) return transport
+  transport = process.env.SMTP_URL ? nodemailer.createTransport(process.env.SMTP_URL) : null
+  return transport
+}
+
+export function sendingEnabled() {
+  return Boolean(mailer() && process.env.SMTP_FROM)
+}
+
+/** "device.send": convert, then email. Each stage is kept, so a retry doesn't convert again. */
+export function defineSendJobs(queue: JobQueue) {
+  queue.define<{ deviceId: string; fileId: string; userId: string }, { output?: string; name?: string; messageId?: string }>('device.send', {
+    maxAttempts: 3,
+    stages: [
+      {
+        name: 'convert',
+        async run(ctx) {
+          const device = await Device.findByPk(ctx.payload.deviceId)
+          const file = await File.findByPk(ctx.payload.fileId)
+          if (!device || device.get('userId') !== ctx.payload.userId) throw new Error('The device is gone')
+          if (!file) throw new Error('The file is gone')
+          const format = ((device.get('settings') as { format?: SendFormat }).format ?? 'epub') as SendFormat
+          const source = file.get('path') as string
+          ctx.state.output = await convert(source, format)
+          const base = path.basename(source).replace(/(\.kepub)?\.[^.]+$/, '')
+          ctx.state.name = `${base}.${format === 'original' ? extOf(source) === 'kepub' ? 'kepub.epub' : extOf(source) : format === 'kepub' ? 'kepub.epub' : format}`
+        }
+      },
+      {
+        name: 'send',
+        async run(ctx) {
+          const t = mailer()
+          const from = process.env.SMTP_FROM
+          if (!t || !from) throw new Error('Sending is off: set SMTP_URL and SMTP_FROM')
+          const device = await Device.findByPk(ctx.payload.deviceId)
+          if (!device) throw new Error('The device is gone')
+          const { size } = await stat(ctx.state.output!)
+          if (size > MAX_ATTACHMENT) throw new Error(`The book is ${Math.round(size / 1048576)} MB; e-reader mail takes up to 50 MB`)
+          const info = await t.sendMail({
+            from,
+            to: (device.get('settings') as { address: string }).address,
+            subject: ctx.state.name,
+            text: 'Sent from Biblionox.',
+            attachments: [{ filename: ctx.state.name, path: ctx.state.output }]
+          })
+          ctx.state.messageId = info.messageId
+        }
+      }
+    ]
+  })
+}

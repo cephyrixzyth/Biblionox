@@ -2,7 +2,7 @@ import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'plugins/**', '.local/**', 'mobile/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'plugins/**', '.local/**', 'mobile/**', 'server/test/vendor/**', 'clients/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

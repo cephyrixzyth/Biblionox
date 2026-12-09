@@ -12,6 +12,7 @@ import { JobQueue } from './jobs/queue.js'
 import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
 import { PluginHost } from './plugins/host.js'
+import { defineDeviceJobs } from './sync/jobs.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -30,6 +31,7 @@ defineMetadataJobs(queue, plugins, providerOrder)
 defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
 defineLoanJobs(queue, plugins)
+defineDeviceJobs(queue)
 await queue.start()
 await scheduleLoanReminders(queue)
 

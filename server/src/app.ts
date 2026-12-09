@@ -9,6 +9,7 @@ import { libraryRouter } from './api/library.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
+import { mountDeviceSync } from './sync/index.js'
 
 export interface AppOptions extends V2Services {
   /** Folder holding the built web app; served with a fallback to index.html. */
@@ -38,6 +39,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter())
+  mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', libraryRouter())
   app.use(compatRouter())

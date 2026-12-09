@@ -1,0 +1,91 @@
+import { DataTypes, Model, type Sequelize } from 'sequelize'
+import { jsonColumn, uuidKey } from './columns.js'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export class InboxItem extends Model<any, any> {}
+export class FileBatch extends Model<any, any> {}
+export class FileOperation extends Model<any, any> {}
+export class Room extends Model<any, any> {}
+export class Shelf extends Model<any, any> {}
+export class HealthIgnore extends Model<any, any> {}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export function initHousekeepingModels(sequelize: Sequelize) {
+  InboxItem.init(
+    {
+      id: uuidKey,
+      path: { type: DataTypes.TEXT, allowNull: false },
+      pathHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'new', validate: { isIn: [['new', 'accepted', 'rejected']] } },
+      format: { type: DataTypes.STRING(20), allowNull: false },
+      detected: jsonColumn('detected', {}),
+      candidates: jsonColumn('candidates', []),
+      size: DataTypes.BIGINT,
+      libraryId: DataTypes.UUID,
+      workId: DataTypes.UUID,
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'inbox_items' }
+  )
+
+  FileBatch.init(
+    {
+      id: uuidKey,
+      kind: { type: DataTypes.STRING(20), allowNull: false },
+      label: { type: DataTypes.STRING(500), allowNull: false },
+      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'applied' },
+      ref: DataTypes.UUID,
+      count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      undoneAt: DataTypes.DATE(3),
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'file_batches' }
+  )
+
+  FileOperation.init(
+    {
+      id: uuidKey,
+      batchId: { type: DataTypes.UUID, allowNull: false },
+      seq: { type: DataTypes.INTEGER, allowNull: false },
+      fileId: DataTypes.UUID,
+      holdingId: DataTypes.UUID,
+      fromPath: { type: DataTypes.TEXT, allowNull: false },
+      toPath: { type: DataTypes.TEXT, allowNull: false },
+      fromFolder: DataTypes.TEXT,
+      toFolder: DataTypes.TEXT
+    },
+    { sequelize, tableName: 'file_operations', timestamps: false }
+  )
+
+  Room.init(
+    {
+      id: uuidKey,
+      name: { type: DataTypes.STRING(120), allowNull: false },
+      note: DataTypes.TEXT,
+      position: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }
+    },
+    { sequelize, tableName: 'rooms' }
+  )
+
+  Shelf.init(
+    {
+      id: uuidKey,
+      roomId: { type: DataTypes.UUID, allowNull: false },
+      name: { type: DataTypes.STRING(120), allowNull: false },
+      note: DataTypes.TEXT,
+      position: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }
+    },
+    { sequelize, tableName: 'shelves' }
+  )
+
+  HealthIgnore.init(
+    { issue: { type: DataTypes.STRING(200), primaryKey: true }, createdAt: DataTypes.DATE },
+    { sequelize, tableName: 'health_ignores', updatedAt: false }
+  )
+
+  Room.hasMany(Shelf, { foreignKey: { name: 'roomId', allowNull: false }, as: 'shelves' })
+  Shelf.belongsTo(Room, { foreignKey: { name: 'roomId', allowNull: false }, as: 'room' })
+  FileBatch.hasMany(FileOperation, { foreignKey: { name: 'batchId', allowNull: false }, as: 'operations' })
+}

@@ -10,6 +10,7 @@ import {
   SERIES_KINDS
 } from './types.js'
 import { initAnnotationModel } from './annotations.js'
+import { initHousekeepingModels } from './housekeeping.js'
 import { initSyncModels } from './sync.js'
 
 /** A TEXT column holding JSON, so every database stores it the same way. */
@@ -146,7 +147,8 @@ export function initModels(sequelize: Sequelize) {
       room: DataTypes.STRING(120),
       shelf: DataTypes.STRING(120),
       condition: DataTypes.STRING(40),
-      folder: DataTypes.TEXT
+      folder: DataTypes.TEXT,
+      shelfId: DataTypes.UUID
     },
     opts('holdings')
   )
@@ -188,7 +190,9 @@ export function initModels(sequelize: Sequelize) {
       outAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
       dueAt: DataTypes.DATE,
       returnedAt: DataTypes.DATE,
-      note: DataTypes.TEXT
+      note: DataTypes.TEXT,
+      contact: DataTypes.STRING(255),
+      remindedAt: DataTypes.DATE
     },
     opts('loans')
   )
@@ -300,6 +304,7 @@ export function initModels(sequelize: Sequelize) {
   Series.hasMany(WorkSeries, { ...fk('seriesId'), as: 'workLinks' })
 
   initAnnotationModel(sequelize)
+  initHousekeepingModels(sequelize)
   initSyncModels(sequelize)
 
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
@@ -307,4 +312,5 @@ export function initModels(sequelize: Sequelize) {
 
 export * from './types.js'
 export * from './annotations.js'
+export * from './housekeeping.js'
 export * from './sync.js'

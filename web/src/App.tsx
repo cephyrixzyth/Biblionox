@@ -11,6 +11,7 @@ import { Library } from './pages/Library'
 import { Login } from './pages/Login'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { TOOL_PAGES } from './tools'
 import { href, navigate, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
@@ -25,6 +26,7 @@ const NAV: { id: string; label: StringKey }[] = [
   { id: 'requests', label: 'nav.requests' },
   { id: 'inbox', label: 'nav.inbox' },
   { id: 'health', label: 'nav.health' },
+  { id: 'annotations', label: 'nav.annotations' },
   { id: 'admin', label: 'nav.admin' }
 ]
 
@@ -190,6 +192,14 @@ function Page({ route }: { route: Route }) {
     case 'page': {
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
+      const Tool = TOOL_PAGES[route.page]
+      if (Tool)
+        return (
+          <>
+            <h1>{nav ? t(nav.label) : route.page}</h1>
+            <Tool />
+          </>
+        )
       return (
         <>
           <h1>{nav ? t(nav.label) : route.page}</h1>

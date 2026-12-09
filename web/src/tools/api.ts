@@ -1,0 +1,77 @@
+/** Small fetch helper for the library tools pages. Uses the signed-in session's token. */
+const TOKEN_KEY = 'biblionox.token'
+
+export class ToolsError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message)
+  }
+}
+
+export const signedIn = () => !!localStorage.getItem(TOKEN_KEY)
+
+function headers(extra: Record<string, string> = {}) {
+  const token = localStorage.getItem(TOKEN_KEY)
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra }
+}
+
+async function fail(res: Response): Promise<never> {
+  let message = `Request failed (${res.status})`
+  try {
+    const body = (await res.json()) as { error?: string }
+    if (body.error) message = body.error
+  } catch {
+    // Not JSON; keep the generic message.
+  }
+  throw new ToolsError(message, res.status)
+}
+
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const res = await fetch(`/api/v2${path}`, {
+    method,
+    headers: headers(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    body: body === undefined ? undefined : JSON.stringify(body)
+  })
+  if (!res.ok) await fail(res)
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+/** Sends a file as the request body. */
+export async function upload<T>(path: string, file: Blob): Promise<T> {
+  const res = await fetch(`/api/v2${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/octet-stream' }), body: file })
+  if (!res.ok) await fail(res)
+  return (await res.json()) as T
+}
+
+/** Fetches a file and hands it to the browser as a download. */
+export async function download(path: string, name: string) {
+  const res = await fetch(`/api/v2${path}`, { headers: headers() })
+  if (!res.ok) await fail(res)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/** Opens server-made HTML (such as a label sheet) in a new tab. */
+export async function openHtml(path: string, body: unknown) {
+  const res = await fetch(`/api/v2${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
+  if (!res.ok) await fail(res)
+  const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/html' }))
+  window.open(url, '_blank', 'noopener')
+}
+
+/** Polls a job until it finishes. */
+export async function waitForJob<S = Record<string, unknown>>(jobId: string, timeoutMs = 10 * 60_000) {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    const job = await api<{ status: string; error: string | null; state: S }>(`/jobs/${jobId}`)
+    if (['done', 'failed', 'cancelled'].includes(job.status)) return job
+    if (Date.now() > until) return job
+    await new Promise((r) => setTimeout(r, 750))
+  }
+}

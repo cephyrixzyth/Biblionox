@@ -18,5 +18,8 @@ packages below, under their own licences.
 | pdfjs-dist (PDF rendering) | Apache-2.0 |
 | fflate (zip reading and writing) | MIT |
 | nodemailer | MIT-0 |
+| qrcode | MIT |
+| fast-xml-parser | MIT |
+| @zxing/browser, @zxing/library | Apache-2.0 |
 
 This list grows with each dependency added to a shipped package.

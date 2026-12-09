@@ -14,6 +14,8 @@
   "dependencies": {
     "@biblionox/api-client": "*",
     "@biblionox/ui": "*",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "fflate": "^0.8.4",
     "foliate-js": "^1.0.1",
     "pdfjs-dist": "^6.5.438",

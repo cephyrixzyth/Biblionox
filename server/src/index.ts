@@ -3,7 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
 import { createSequelize } from './db/index.js'
 import { migrateUp } from './db/migrate.js'
+import { defineHousekeepingJobs } from './housekeeping/jobs.js'
+import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
+import { providerOrder } from './library/providers.js'
+import { defineLoanJobs, scheduleLoanReminders } from './physical/jobs.js'
 import { JobQueue } from './jobs/queue.js'
 import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
@@ -23,9 +27,13 @@ const plugins = new PluginHost({
 for (const p of await plugins.discover()) if (p.problems.length) console.warn(`Plugin ${p.id} skipped: ${p.problems.join('; ')}`)
 const queue = new JobQueue({ concurrency: Number(process.env.JOB_CONCURRENCY ?? 2) })
 queue.on('error', (err) => console.error('Job queue error', err))
-defineMetadataJobs(queue, plugins, () => (process.env.METADATA_PROVIDERS ?? 'builtin.open-library,builtin.google-books').split(','))
+defineMetadataJobs(queue, plugins, providerOrder)
+defineInboxJobs(queue, plugins, providerOrder)
+defineHousekeepingJobs(queue)
+defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
 await queue.start()
+await scheduleLoanReminders(queue)
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')

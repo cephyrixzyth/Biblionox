@@ -104,7 +104,12 @@ export function housekeepingRouter(services: V2Services): Router {
     '/rename/template',
     ...guard,
     wrap(async (_req, res) => {
-      res.json({ default: DEFAULT_TEMPLATE, tokens: TEMPLATE_TOKENS })
+      const libraries = await Library.findAll({ order: [['name', 'ASC']] })
+      res.json({
+        default: DEFAULT_TEMPLATE,
+        tokens: TEMPLATE_TOKENS,
+        libraries: libraries.map((l) => ({ id: l.get('id'), name: l.get('name'), type: l.get('type'), template: (l.get('settings') as { template?: string })?.template ?? DEFAULT_TEMPLATE }))
+      })
     })
   )
   r.post(

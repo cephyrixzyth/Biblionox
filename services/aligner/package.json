@@ -1,0 +1,20 @@
+{
+  "name": "@biblionox/aligner",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Read-along alignment service: lines up an ebook's sentences with its audiobook.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@biblionox/sdk": "*",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4"
+  }
+}

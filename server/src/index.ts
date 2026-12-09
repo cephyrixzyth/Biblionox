@@ -13,6 +13,8 @@ import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
 import { PluginHost } from './plugins/host.js'
 import { defineDeviceJobs } from './sync/jobs.js'
+import { AlignerClient } from './readalong/client.js'
+import { defineReadAlongJobs } from './readalong/jobs.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -32,12 +34,14 @@ defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
 defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
+const aligner = AlignerClient.fromEnv()
+defineReadAlongJobs(queue, aligner)
 await queue.start()
 await scheduleLoanReminders(queue)
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
-createApp(sequelize, { webDir, queue, plugins }).listen(port, () => {
+createApp(sequelize, { webDir, queue, plugins, aligner }).listen(port, () => {
   console.log(`Biblionox listening on port ${port} (${sequelize.getDialect()})`)
 })
 

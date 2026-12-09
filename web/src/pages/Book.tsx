@@ -5,6 +5,7 @@ import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { usePlayer } from '../player/Player'
+import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { href } from '../router'
 
 function names(e: EditionInfo, roles: string[]) {
@@ -128,6 +129,7 @@ export function Book({ id }: { id: string }) {
               ))}
             </section>
           ))}
+        <ReadAlongPanel work={work} />
       </div>
     </article>
   )

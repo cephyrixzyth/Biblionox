@@ -6,6 +6,7 @@
   "description": "Self-hosted library for ebooks, audiobooks, comics, manga, podcasts and physical books.",
   "workspaces": [
     "packages/*",
+    "services/*",
     "server",
     "web"
   ],

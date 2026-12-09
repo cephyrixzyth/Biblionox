@@ -5,10 +5,13 @@ import { hashPassword, issueToken, requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Job, PluginRecord, User } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import type { AlignerClient } from '../readalong/client.js'
 
 export interface V2Services {
   queue?: JobQueue
   plugins?: PluginHost
+  /** The read-along alignment service, when ALIGNER_URL is set. */
+  aligner?: AlignerClient | null
 }
 
 const wrap =

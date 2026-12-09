@@ -11,6 +11,7 @@ import {
 } from './types.js'
 import { initAnnotationModel } from './annotations.js'
 import { initHousekeepingModels } from './housekeeping.js'
+import { initReadAlongModel } from './readalong.js'
 import { initSyncModels } from './sync.js'
 
 /** A TEXT column holding JSON, so every database stores it the same way. */
@@ -306,6 +307,7 @@ export function initModels(sequelize: Sequelize) {
   initAnnotationModel(sequelize)
   initHousekeepingModels(sequelize)
   initSyncModels(sequelize)
+  initReadAlongModel(sequelize)
 
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }
@@ -314,3 +316,4 @@ export * from './types.js'
 export * from './annotations.js'
 export * from './housekeeping.js'
 export * from './sync.js'
+export * from './readalong.js'

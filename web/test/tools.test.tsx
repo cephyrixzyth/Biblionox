@@ -110,7 +110,8 @@ describe('library tools pages', () => {
     render(<InboxPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Review' }))
     const dialog = await screen.findByRole('dialog')
-    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tide Bells')
+    // The review sheet fills its form once the item has loaded.
+    await waitFor(() => expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Tide Bells'))
     expect(dialog.textContent).toContain('{author}/{title}')
     fireEvent.click(screen.getByRole('button', { name: 'Use this' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add to library' }))

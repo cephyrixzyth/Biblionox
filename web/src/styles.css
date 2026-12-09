@@ -68,7 +68,8 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .mp-controls { display: flex; gap: 6px; }
 .mp-play { min-width: 44px; }
 .mp-time { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
-.reader { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+.reader { display: flex; flex-direction: column; height: 100%; }
+.reader > .reader-body { flex: 1; }
 .reader-bar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: var(--surface); flex-wrap: wrap; }
 .reader-title { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reader-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -81,6 +82,10 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .page-turn:hover { background: color-mix(in srgb, var(--muted) 12%, transparent); }
 .reader-panel { width: min(340px, 90vw); overflow: auto; padding: 12px; background: var(--surface); border-left: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
 .reader-msg { padding: 32px; }
+.readalong-bar { display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.readalong-now { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.readalong { display: grid; gap: 8px; }
+.readalong progress { width: min(320px, 100%); }
 .plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 .toc .toc { padding-left: 14px; }
 .note { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }

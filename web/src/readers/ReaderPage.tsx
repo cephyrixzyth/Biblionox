@@ -1,4 +1,4 @@
-import type { EditionInfo, FileInfo, HoldingInfo, WorkDetail } from '@biblionox/api-client'
+import type { EditionInfo, FileInfo, HoldingInfo, ReadAlongInfo, WorkDetail } from '@biblionox/api-client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
@@ -40,19 +40,27 @@ export interface ReaderProps {
   file: FileInfo
   /** Saved locator (CFI or "page:<n>") and fraction to resume from. */
   start: { locator: string | null; fraction: number }
+  /** A read-along for this file, if one has been made. */
+  readAlong?: { info: ReadAlongInfo; audioHolding: HoldingInfo; autoStart: boolean }
 }
 
-export function ReaderPage({ workId, holdingId }: { workId: string; holdingId: string }) {
+export function ReaderPage({ workId, holdingId, readAlong = false }: { workId: string; holdingId: string; readAlong?: boolean }) {
   const { client } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
+  const [readAlongs, setReadAlongs] = useState<ReadAlongInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     client.work(workId).then(setWork, (e: Error) => setError(e.message))
+    // Read-along is optional: without it (or offline) the book still opens.
+    client.readAlongs(workId).then(
+      (r) => setReadAlongs(r.readAlongs),
+      () => setReadAlongs([])
+    )
   }, [client, workId])
 
   if (error) return <p className="error">{t('error.generic', { message: error })}</p>
-  if (!work) return <p aria-busy="true">{t('reader.loading')}</p>
+  if (!work || !readAlongs) return <p aria-busy="true">{t('reader.loading')}</p>
 
   const edition = work.editions.find((e) => e.holdings.some((h) => h.id === holdingId))
   const holding = edition?.holdings.find((h) => h.id === holdingId)
@@ -73,7 +81,16 @@ export function ReaderPage({ workId, holdingId }: { workId: string; holdingId: s
     locator: local?.locator && (!server || (local.fraction ?? 0) >= server.fraction) ? local.locator : (server?.locator ?? null),
     fraction: server?.fraction ?? local?.fraction ?? 0
   }
-  const props: ReaderProps = { work, edition, holding, file: picked.file, start }
+  const ra = readAlongs.find((r) => r.textFileId === picked.file.id && r.hasMap)
+  const audioHolding = ra && work.editions.flatMap((e) => e.holdings).find((h) => h.id === ra.audioHoldingId && h.files?.length)
+  const props: ReaderProps = {
+    work,
+    edition,
+    holding,
+    file: picked.file,
+    start,
+    readAlong: ra && audioHolding ? { info: ra, audioHolding, autoStart: readAlong } : undefined
+  }
   const Reader = picked.kind === 'epub' ? EpubReader : picked.kind === 'pdf' ? PdfReader : ComicReader
   return (
     <Suspense fallback={<p aria-busy="true">{t('reader.loading')}</p>}>

@@ -126,3 +126,4 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   converter: ['convert'],
   'ui-slot': ['render']
 }
+export * from './readalong.js'

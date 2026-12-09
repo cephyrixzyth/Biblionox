@@ -46,6 +46,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [position, setPosition] = useState(0)
   const [rate, setRateState] = useState(() => Number(localStorage.getItem('biblionox.rate')) || 1)
   const pendingOffset = useRef(0)
+  // True from switching tracks until the new one has loaded: until then the element still reports
+  // the old track's time, which would put the position in the wrong place.
+  const switching = useRef(false)
   const saver = useMemo(() => (session ? progressSaver(client, session.holdingId, 10000) : null), [client, session])
 
   const loadTrack = useCallback(
@@ -54,6 +57,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!el) return
       setTrack(index)
       pendingOffset.current = offset
+      switching.current = true
       el.src = mediaUrl(client, s.timeline.tracks[index].file)
       el.playbackRate = rate
       if (play) void el.play().catch(() => setPlaying(false))
@@ -122,7 +126,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   })
 
   function onTime() {
-    if (!session || !audio.current) return
+    if (!session || !audio.current || switching.current) return
     const pos = session.timeline.tracks[track].start + audio.current.currentTime
     setPosition(pos)
     const dur = session.timeline.duration || audio.current.duration || 0
@@ -147,6 +151,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onLoadedMetadata={() => {
           if (audio.current && pendingOffset.current) audio.current.currentTime = pendingOffset.current
           pendingOffset.current = 0
+          switching.current = false
         }}
         onTimeUpdate={onTime}
         onPlay={() => setPlaying(true)}

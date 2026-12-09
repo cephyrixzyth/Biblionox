@@ -17,6 +17,7 @@ system for everything else.
 | `packages/api-client` | Typed API client shared by web and mobile |
 | `packages/ui` | Design tokens and shared components |
 | `services/` | Optional heavy services that run as separate containers |
+| `services/aligner` | Read-along alignment service ([docs/read-along.md](docs/read-along.md)) |
 | `plugins/` | Your local plugins (gitignored) |
 | `docs/` | Documentation |
 

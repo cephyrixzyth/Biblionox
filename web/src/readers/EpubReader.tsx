@@ -7,6 +7,10 @@ import { t } from '../i18n'
 import { AnnotationStore } from '../lib/annotations'
 import { loadFile } from '../lib/offline'
 import { progressSaver } from '../lib/progress'
+import { usePlayer } from '../player/Player'
+import { buildTimeline } from '../player/timeline'
+import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
+import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 
@@ -50,8 +54,16 @@ function themeColors() {
 
 type Panel = null | 'toc' | 'search' | 'notes' | 'settings'
 
-export default function EpubReader({ work, holding, file, start }: ReaderProps) {
+export default function EpubReader({ work, holding, file, start, readAlong }: ReaderProps) {
   const { client } = useApp()
+  const player = usePlayer()
+  const [ready, setReady] = useState(false)
+  const [raOn, setRaOn] = useState(!!readAlong?.autoStart)
+  const [sentences, setSentences] = useState<TimedSentence[] | null>(null)
+  const [raError, setRaError] = useState<string | null>(null)
+  const [nowReading, setNowReading] = useState<TimedSentence | null>(null)
+  const controller = useRef<ReadAlongController | null>(null)
+  const autoStarted = useRef(false)
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View | null>(null)
   const [settings, setSettings] = useState(loadSettings)
@@ -95,12 +107,15 @@ export default function EpubReader({ work, holding, file, start }: ReaderProps) 
         for (const a of annotationsRef.current) void view!.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
       })
       view.addEventListener('load', (e) => {
-        const doc = (e as CustomEvent<{ doc: Document }>).detail.doc
+        const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
         doc.addEventListener('keydown', onKey)
+        controller.current?.attach(doc, index)
       })
       if (start.locator) await view.init({ lastLocation: start.locator })
       else if (start.fraction > 0) await view.goToFraction(start.fraction)
       else await view.init({ showTextStart: true })
+      if (cancelled) return
+      setReady(true)
       const list = await store.list()
       if (cancelled) return
       setAnnotations(list)
@@ -118,9 +133,69 @@ export default function EpubReader({ work, holding, file, start }: ReaderProps) 
       view?.close()
       view?.remove()
       viewRef.current = null
+      controller.current = null
     }
     // Opening the book again only when the file changes.
   }, [file.id])
+
+  // Read-along: fetch the sync map the first time it's switched on, and place it on the player's timeline.
+  const audioFiles = readAlong?.audioHolding.files
+  const isOurAudio = !!readAlong && player.session?.holdingId === readAlong.audioHolding.id
+  useEffect(() => {
+    if (!raOn || !readAlong || !audioFiles || sentences) return
+    let cancelled = false
+    client.readAlongMap(readAlong.info.id).then(
+      (data) => !cancelled && setSentences(placeSentences(data, buildTimeline(audioFiles))),
+      (e: Error) => !cancelled && setRaError(e.message)
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [raOn, readAlong?.info.id])
+
+  function pick(s: TimedSentence) {
+    if (!readAlong || !audioFiles) return
+    if (player.session?.holdingId !== readAlong.audioHolding.id) player.start(work, readAlong.audioHolding.id, audioFiles, s.t0)
+    else {
+      player.seek(s.t0)
+      if (!player.playing) player.toggle()
+    }
+  }
+  const pickRef = useRef(pick)
+  pickRef.current = pick
+
+  // Once the book and the map are both ready, find the sentences in the chapters already open.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!ready || !view || !sentences || controller.current) return
+    const c = new ReadAlongController(view, sentences, (s) => pickRef.current(s))
+    for (const { doc, index } of view.renderer.getContents()) c.attach(doc, index)
+    controller.current = c
+    if (readAlong?.autoStart && !autoStarted.current) {
+      autoStarted.current = true
+      // Coming from the book page: keep listening where the player is, or start at this page.
+      if (!isOurAudio) pick(c.firstVisible() ?? sentences[0])
+    }
+    setNowReading(null)
+  }, [ready, sentences])
+
+  // Follow the narration.
+  useEffect(() => {
+    const c = controller.current
+    if (!c || !sentences) return
+    c.enabled = raOn
+    if (!raOn) {
+      c.clear()
+      setNowReading(null)
+      return
+    }
+    if (!isOurAudio) return
+    const i = sentenceAt(sentences, player.position)
+    if (i !== c.currentIndex) {
+      void c.show(i)
+      setNowReading(sentences[i] ?? null)
+    }
+  }, [player.position, raOn, isOurAudio, sentences])
 
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
@@ -131,7 +206,7 @@ export default function EpubReader({ work, holding, file, start }: ReaderProps) 
     view.renderer.setAttribute('flow', s.flow)
     view.renderer.setAttribute('gap', '6%')
     view.renderer.setAttribute('max-inline-size', '720px')
-    view.renderer.setStyles(bookCss(s, themeColors()))
+    view.renderer.setStyles(bookCss(s, themeColors()) + READALONG_CSS)
   }
 
   async function highlightSelection() {
@@ -187,8 +262,46 @@ export default function EpubReader({ work, holding, file, start }: ReaderProps) 
         <button onClick={() => setPanel(panel === 'settings' ? null : 'settings')} aria-pressed={panel === 'settings'}>
           {t('reader.settings')}
         </button>
+        {readAlong && (
+          <button onClick={() => setRaOn(!raOn)} aria-pressed={raOn}>
+            {t('readalong.toggle')}
+          </button>
+        )}
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
+      {readAlong && raOn && (
+        <div className="readalong-bar" role="region" aria-label={t('readalong.region')}>
+          <button
+            className="primary"
+            disabled={!sentences}
+            onClick={() => {
+              if (isOurAudio) player.toggle()
+              else if (sentences && controller.current) pick(controller.current.firstVisible() ?? sentences[0])
+            }}
+          >
+            {isOurAudio && player.playing ? t('player.pause') : t('player.play')}
+          </button>
+          <button
+            disabled={!sentences}
+            onClick={() => {
+              const s = controller.current?.firstVisible()
+              if (s) pick(s)
+            }}
+          >
+            {t('readalong.fromHere')}
+          </button>
+          <span className="readalong-now" aria-live="off">
+            {raError
+              ? t('error.generic', { message: raError })
+              : !sentences
+                ? t('readalong.loading')
+                : nowReading
+                  ? nowReading.text
+                  : t('readalong.hint')}
+          </span>
+          {readAlong.info.state === 'stale' && <span className="muted">{t('readalong.staleNote')}</span>}
+        </div>
+      )}
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => void viewRef.current?.goLeft()} aria-label={t('reader.prev')} />
         <div className="reader-host" ref={host} />

@@ -78,6 +78,33 @@ jobs:
       - name: Reader, player and library tests
         run: npm run e2e -w @biblionox/web -- --project=${{ matrix.browser }} --trace off
 
+  readalong:
+    name: Read-along alignment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          # The alignment program needs Node 24; the service itself runs on 22 or later.
+          node-version: 24
+          cache: npm
+      - name: Speech synthesis and audio tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+      - run: npm ci
+      - name: Install the alignment program
+        run: sh services/aligner/install-align.sh "$RUNNER_TEMP/align"
+      - name: Cache speech models
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/ghost-story/models
+          key: align-models-quartznet15x5-en-v1
+      - run: npm run build -w @biblionox/sdk -w @biblionox/aligner
+      - name: Align a spoken sample book end to end
+        working-directory: services/aligner
+        env:
+          STALIGN_BIN: ${{ runner.temp }}/align/bin/align
+        run: npx vitest run test/real-alignment.test.ts
+
   database:
     name: Server tests on ${{ matrix.dialect }}
     runs-on: ubuntu-latest
@@ -161,6 +188,28 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3333/api/v2/about | grep -q '"license":"AGPL-3.0-only"'
           docker inspect --format '{{.State.Health.Status}}' app || true
+      - name: Build the alignment service image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/aligner/Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: biblionox-aligner:ci
+          cache-from: type=gha,scope=aligner-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=aligner-${{ matrix.platform }}
+      - name: Alignment service smoke test
+        run: |
+          docker run -d --name aligner -p 3334:3334 -e ALIGNER_TOKEN=ci biblionox-aligner:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3334/health; then echo; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3334/health | grep -q '"status":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3334/jobs/x)" = 401
+          docker exec aligner /opt/align/bin/align --version
       - name: Image logs on failure
         if: failure()
-        run: docker logs app 2>&1 | tail -50
+        run: |
+          docker logs app 2>&1 | tail -50
+          docker logs aligner 2>&1 | tail -50 || true

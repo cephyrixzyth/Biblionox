@@ -4,7 +4,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'library'; id?: string }
   | { name: 'work'; id: string }
-  | { name: 'read'; workId: string; holdingId: string }
+  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean }
   | { name: 'page'; page: string }
 
 export function parseRoute(hash: string): Route {
@@ -19,7 +19,7 @@ export function parseRoute(hash: string): Route {
     case 'work':
       return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
     case 'read':
-      return parts[1] && parts[2] ? { name: 'read', workId: parts[1], holdingId: parts[2] } : { name: 'home' }
+      return parts[1] && parts[2] ? { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) } : { name: 'home' }
     default:
       return { name: 'page', page: parts[0] }
   }
@@ -29,7 +29,7 @@ export const href = {
   home: () => '#/',
   library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
   work: (id: string) => `#/work/${encodeURIComponent(id)}`,
-  read: (workId: string, holdingId: string) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}`,
+  read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
   page: (p: string) => `#/${p}`
 }
 

@@ -113,6 +113,54 @@ export interface Annotation {
 
 export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> & Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color'>>
 
+export type ReadAlongState = 'queued' | 'aligning' | 'paused' | 'failed' | 'cancelled' | 'ready' | 'stale'
+
+export interface ReadAlongInfo {
+  id: string
+  workId: string
+  /** The EPUB that was aligned. */
+  textFileId: string
+  /** The audiobook it was aligned with. */
+  audioHoldingId: string
+  audioFileIds: string[]
+  language: string
+  model: string | null
+  state: ReadAlongState
+  /** A sync map exists; an older one stays usable while a new one is made. */
+  hasMap: boolean
+  stage: string | null
+  progress: number
+  error: string | null
+  stats: { sentences: number; matched: number; interpolated: number; unread: number; audioSeconds: number; alignedSeconds: number } | null
+  updatedAt: string
+}
+
+export interface SyncSentence {
+  id: string
+  /** Chapter document, as a path inside the EPUB. */
+  href: string
+  text: string
+  /** Index into audioFileIds. */
+  track: number
+  start: number
+  end: number
+  kind: 'matched' | 'interpolated' | 'unread'
+}
+
+export interface ReadAlongMap {
+  id: string
+  textFileId: string
+  audioHoldingId: string
+  audioFileIds: string[]
+  map: {
+    version: 1
+    language: string
+    tracks: { name: string; duration: number | null }[]
+    chapters: { href: string; title: string | null; status: string; sentences: number; matched: number; score: number | null }[]
+    sentences: SyncSentence[]
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -204,6 +252,31 @@ export class BiblionoxClient {
 
   async deleteAnnotation(id: string): Promise<void> {
     await this.request('DELETE', `/api/v2/annotations/${encodeURIComponent(id)}`)
+  }
+
+  readAlongs(workId: string): Promise<{ configured: boolean; readAlongs: ReadAlongInfo[] }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/readalongs`)
+  }
+
+  createReadAlong(workId: string, choice: { textFileId?: string; audioHoldingId?: string; language?: string } = {}): Promise<ReadAlongInfo> {
+    return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/readalongs`, choice)
+  }
+
+  readAlong(id: string): Promise<ReadAlongInfo> {
+    return this.request('GET', `/api/v2/readalongs/${encodeURIComponent(id)}`)
+  }
+
+  readAlongMap(id: string): Promise<ReadAlongMap> {
+    return this.request('GET', `/api/v2/readalongs/${encodeURIComponent(id)}/map`)
+  }
+
+  async deleteReadAlong(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/readalongs/${encodeURIComponent(id)}`)
+  }
+
+  /** Download link for the EPUB 3 with narration inside. */
+  readAlongEpubUrl(id: string): string {
+    return this.fileUrl({ url: `/api/v2/readalongs/${encodeURIComponent(id)}/epub` })
   }
 
   /** A URL a media element can load directly; the token rides along as a query parameter. */

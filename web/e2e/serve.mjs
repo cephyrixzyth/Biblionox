@@ -5,7 +5,7 @@ import process from 'node:process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { writeFixtures } from './fixtures.mjs'
+import { keeperAlignment, writeFixtures } from './fixtures.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const server = path.resolve(here, '../../server/dist')
@@ -18,7 +18,8 @@ process.env.METADATA_PROVIDERS = ''
 
 const { createSequelize } = await import(path.join(server, 'db/index.js'))
 const { migrateUp } = await import(path.join(server, 'db/migrate.js'))
-const { initModels, Library, User } = await import(path.join(server, 'model/index.js'))
+const { initModels, File, Library, ReadAlong, User } = await import(path.join(server, 'model/index.js'))
+const { encodePayload, inputKeyFor, audioFilesOf } = await import(path.join(server, 'readalong/store.js'))
 const { addWork } = await import(path.join(server, 'library/catalog.js'))
 const { hashPassword } = await import(path.join(server, 'auth/index.js'))
 
@@ -29,7 +30,9 @@ await migrateUp(sequelize)
 await User.create({ username: 'reader', passwordHash: await hashPassword('turn the page'), role: 'admin' })
 const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
 const libraryId = lib.get('id')
-const local = (paths, extra = {}) => [{ kind: 'local', libraryId, files: paths.map((p, i) => ({ path: p, ...extra, ...(extra.audio ? { trackIndex: i + 1, durationSec: 6 } : {}) })) }]
+const local = (paths, extra = {}) => [
+  { kind: 'local', libraryId, files: paths.map((p, i) => ({ path: p, ...(extra.audio ? { trackIndex: i + 1, durationSec: extra.audio } : {}) })) }
+]
 await addWork(sequelize, {
   title: 'The Lantern',
   contributors: [{ name: 'Ada Example', role: 'author' }],
@@ -40,7 +43,32 @@ await addWork(sequelize, {
 })
 await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }] })
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
-await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: true }) }] })
+await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
+// A book with a finished read-along, as if the alignment service had made it.
+const keeper = await addWork(sequelize, {
+  title: 'The Keeper',
+  contributors: [{ name: 'Ada Example', role: 'author' }],
+  editions: [
+    { format: 'ebook', holdings: local([files.keeper]) },
+    { format: 'audiobook', holdings: local([files.keeper1, files.keeper2], { audio: 150 }) }
+  ]
+})
+const textFile = await File.findOne({ where: { path: files.keeper } })
+const audioHoldingId = (await File.findOne({ where: { path: files.keeper1 } })).get('holdingId')
+const audio = await audioFilesOf(audioHoldingId)
+await ReadAlong.create({
+  workId: keeper.get('id'),
+  textFileId: textFile.get('id'),
+  audioHoldingId,
+  audioFileIds: audio.map((f) => f.get('id')),
+  status: 'ready',
+  language: 'en',
+  model: 'quartznet15x5',
+  inputKey: inputKeyFor(textFile, audio),
+  progress: 1,
+  stats: keeperAlignment().map.stats,
+  data: encodePayload(keeperAlignment())
+})
 await sequelize.close()
 
 await import(path.join(server, 'index.js'))

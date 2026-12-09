@@ -5,11 +5,13 @@ COPY package.json package-lock.json ./
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/ui/package.json packages/ui/
+COPY services/aligner/package.json services/aligner/
 COPY server/package.json server/
 COPY web/package.json web/
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.base.json ./
 COPY packages packages
+COPY services services
 COPY server server
 COPY web web
 RUN npm run build && npm prune --omit=dev

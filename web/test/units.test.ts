@@ -70,6 +70,7 @@ describe('routing and readers', () => {
   it('parses hash routes', () => {
     expect(parseRoute(href.work('a b'))).toEqual({ name: 'work', id: 'a b' })
     expect(parseRoute(href.read('w', 'h'))).toEqual({ name: 'read', workId: 'w', holdingId: 'h' })
+    expect(parseRoute(href.read('w', 'h', true))).toEqual({ name: 'read', workId: 'w', holdingId: 'h', readAlong: true })
     expect(parseRoute('')).toEqual({ name: 'home' })
     expect(parseRoute('#/health')).toEqual({ name: 'page', page: 'health' })
   })

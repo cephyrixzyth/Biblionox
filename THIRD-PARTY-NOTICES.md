@@ -22,4 +22,16 @@ packages below, under their own licences.
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
 
+The read-along alignment service image (`services/aligner`) also installs:
+
+| Package | Licence |
+| --- | --- |
+| @storyteller/align (alignment program) <!-- leak-scan:allow --> | MIT |
+| @storyteller/ghost-story (speech model runtime) <!-- leak-scan:allow --> | GPL-3.0 |
+| onnxruntime-node | MIT |
+| ffmpeg (Debian package) | LGPL-2.1-or-later and GPL-2.0-or-later |
+
+Speech models are downloaded on first use, not shipped. QuartzNet models are
+CC-BY-4.0; the multilingual MMS models are CC-BY-NC-4.0 (non-commercial).
+
 This list grows with each dependency added to a shipped package.

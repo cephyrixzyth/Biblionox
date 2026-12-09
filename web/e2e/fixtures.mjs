@@ -126,18 +126,73 @@ export function wav(seconds, rate = 8000) {
   return b
 }
 
+/**
+ * Text of the read-along sample: two chapters, each narrated in its own track, 30 seconds per
+ * sentence, so audio that really plays during a test doesn't move on to the next sentence.
+ */
+export const KEEPER = [
+  ['Chapter One', 'The lighthouse keeper woke before the sun.', 'She climbed the narrow stairs and checked the great lamp.', 'Outside, the sea was calm and grey.', 'A single gull circled the tower twice and flew away toward the harbor.'],
+  ['Chapter Two', 'By noon the wind had changed.', 'Fishing boats hurried home across the bay.', 'The keeper wrote the weather in her logbook and lit the stove.', 'When the storm arrived, the lamp was already burning bright.']
+]
+
+export function keeperEpub() {
+  return zipSync(
+    {
+      mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+      'META-INF/container.xml': strToU8(
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+      ),
+      'OEBPS/content.opf': strToU8(
+        `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:5b0c7f1e-0000-4000-8000-000000000005</dc:identifier><dc:title>The Keeper</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
+      ),
+      'OEBPS/nav.xhtml': strToU8(xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapter One</a></li><li><a href="c2.xhtml">Chapter Two</a></li></ol></nav>')),
+      ...Object.fromEntries(KEEPER.map(([title, ...rest], i) => [`OEBPS/c${i + 1}.xhtml`, strToU8(xhtml(title, `<h1>${title}</h1><p>${rest.join(' ')}</p>`))]))
+    },
+    { level: 6 }
+  )
+}
+
+/** The sync map the alignment service would return for the sample. */
+export function keeperAlignment() {
+  const sentences = KEEPER.flatMap((list, c) =>
+    list.map((text, i) => ({ id: `c${c + 1}-s${i}`, href: `OEBPS/c${c + 1}.xhtml`, text, track: c, start: i * 30, end: i * 30 + 30, kind: 'matched' }))
+  )
+  return {
+    map: {
+      version: 1,
+      language: 'en',
+      granularity: 'sentence',
+      model: 'quartznet15x5',
+      tracks: [
+        { name: '0001.wav', duration: 150 },
+        { name: '0002.wav', duration: 150 }
+      ],
+      chapters: KEEPER.map((l, c) => ({ href: `OEBPS/c${c + 1}.xhtml`, title: l[0], status: 'aligned', sentences: 5, matched: 5, score: 95 })),
+      sentences,
+      stats: { sentences: 10, matched: 10, interpolated: 0, unread: 0, audioSeconds: 300, alignedSeconds: 300 }
+    },
+    markup: {}
+  }
+}
+
 export function writeFixtures(dir) {
   const files = {
     epub: path.join(dir, 'lantern.epub'),
     pdf: path.join(dir, 'harbor.pdf'),
     cbz: path.join(dir, 'tides.cbz'),
     track1: path.join(dir, 'chorus-01.wav'),
-    track2: path.join(dir, 'chorus-02.wav')
+    track2: path.join(dir, 'chorus-02.wav'),
+    keeper: path.join(dir, 'keeper.epub'),
+    keeper1: path.join(dir, 'keeper-01.wav'),
+    keeper2: path.join(dir, 'keeper-02.wav')
   }
   writeFileSync(files.epub, epub())
   writeFileSync(files.pdf, pdf())
   writeFileSync(files.cbz, cbz())
   writeFileSync(files.track1, wav(6))
   writeFileSync(files.track2, wav(6))
+  writeFileSync(files.keeper, keeperEpub())
+  writeFileSync(files.keeper1, wav(150))
+  writeFileSync(files.keeper2, wav(150))
   return files
 }

@@ -188,7 +188,7 @@ function Page({ route }: { route: Route }) {
     case 'work':
       return <Book id={route.id} />
     case 'read':
-      return <ReaderPage workId={route.workId} holdingId={route.holdingId} />
+      return <ReaderPage key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}`} workId={route.workId} holdingId={route.holdingId} readAlong={route.readAlong} />
     case 'page': {
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />

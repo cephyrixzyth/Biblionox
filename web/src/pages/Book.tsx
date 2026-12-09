@@ -7,6 +7,7 @@ import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { usePlayer } from '../player/Player'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { href } from '../router'
+import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 
 function names(e: EditionInfo, roles: string[]) {
   return e.contributors
@@ -57,7 +58,7 @@ function OfflineButton({ holding }: { holding: HoldingInfo }) {
   )
 }
 
-function HoldingRow({ work, edition, holding }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo }) {
+function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo; onChange: () => void }) {
   const player = usePlayer()
   const p = work.progress?.[holding.id]
   const percent = p ? Math.round(p.fraction * 100) : 0
@@ -66,7 +67,7 @@ function HoldingRow({ work, edition, holding }: { work: WorkDetail; edition: Edi
   if (holding.kind === 'physical') {
     return <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
   }
-  if (holding.kind === 'store') return <p>{t('work.store', { store: holding.store ?? '' })}</p>
+  if (holding.kind === 'store') return <StoreHolding holding={holding} onRemoved={onChange} />
   if (!holding.files?.length) return <p className="muted">{t('work.noFiles')}</p>
 
   return (
@@ -90,13 +91,15 @@ export function Book({ id }: { id: string }) {
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
 
+  const [tick, setTick] = useState(0)
   useEffect(() => {
-    setWork(null)
+    if (!tick) setWork(null)
     setMissing(false)
     client.work(id).then(setWork, (e) => {
       if (e instanceof ApiError && e.status === 404) setMissing(true)
     })
-  }, [client, id])
+  }, [client, id, tick])
+  const reload = () => setTick((n) => n + 1)
 
   if (missing) return <p>{t('work.notFound')}</p>
   if (!work) return <p aria-busy="true">{t('reader.loading')}</p>
@@ -125,10 +128,11 @@ export function Book({ id }: { id: string }) {
               <h2>{t(`format.${e.format}` as StringKey)}</h2>
               {e.format === 'audiobook' && names(e, ['narrator']) && <p className="muted">{t('work.narratedBy', { names: names(e, ['narrator']) })}</p>}
               {e.holdings.map((h) => (
-                <HoldingRow key={h.id} work={work} edition={e} holding={h} />
+                <HoldingRow key={h.id} work={work} edition={e} holding={h} onChange={reload} />
               ))}
             </section>
           ))}
+        <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
       </div>
     </article>

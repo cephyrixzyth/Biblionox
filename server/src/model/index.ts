@@ -10,6 +10,7 @@ import {
   SERIES_KINDS
 } from './types.js'
 import { initAcquisitionModels } from './acquisition.js'
+import { initStoreModels } from './stores.js'
 import { initAnnotationModel } from './annotations.js'
 import { initHousekeepingModels } from './housekeeping.js'
 import { initReadAlongModel } from './readalong.js'
@@ -310,6 +311,7 @@ export function initModels(sequelize: Sequelize) {
   initSyncModels(sequelize)
   initReadAlongModel(sequelize)
   initAcquisitionModels(sequelize)
+  initStoreModels(sequelize)
 
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }
@@ -320,3 +322,4 @@ export * from './housekeeping.js'
 export * from './sync.js'
 export * from './readalong.js'
 export * from './acquisition.js'
+export * from './stores.js'

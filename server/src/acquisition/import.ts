@@ -145,7 +145,7 @@ export async function runChecks(files: string[], format: AcquireFormat, book: Wa
 
 const LIBRARY_PREFERENCE: Record<AcquireFormat, LibraryType[]> = { ebook: ['books'], audiobook: ['audiobooks', 'books'], comic: ['comics', 'manga'] }
 
-async function targetLibrary(libraryId: string | null, format: AcquireFormat) {
+export async function targetLibrary(libraryId: string | null, format: AcquireFormat) {
   if (libraryId) {
     const lib = await Library.findByPk(libraryId)
     if (lib && LIBRARY_FORMATS[lib.get('type') as LibraryType].includes(format)) return lib
@@ -172,7 +172,7 @@ function templateValues(book: WantedBook, work: Work, format: AcquireFormat): Te
 }
 
 /** A free name: "Title.epub", then "Title (2).epub" and so on. */
-function freeName(dir: string, name: string) {
+export function freeName(dir: string, name: string) {
   const parsed = path.parse(name)
   let candidate = path.join(dir, name)
   for (let n = 2; existsSync(candidate); n++) candidate = path.join(dir, `${parsed.name} (${n})${parsed.ext}`)

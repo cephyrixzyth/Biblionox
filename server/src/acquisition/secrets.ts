@@ -76,3 +76,8 @@ export function maskSettings(schema: SettingsSchema | undefined, stored: Record<
   for (const k of secretFields(schema)) if (out[k]) out[k] = MASK
   return out
 }
+
+/** A short fingerprint of the current key, so a changed SECRETS_KEY can be spotted and explained. */
+export async function keyFingerprint(): Promise<string> {
+  return createHash('sha256').update(await key()).digest('hex').slice(0, 16)
+}

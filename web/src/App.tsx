@@ -26,6 +26,7 @@ const NAV: { id: string; label: StringKey }[] = [
   { id: 'wanted', label: 'nav.wanted' },
   { id: 'requests', label: 'nav.requests' },
   { id: 'downloads', label: 'nav.downloads' },
+  { id: 'stores', label: 'nav.stores' },
   { id: 'inbox', label: 'nav.inbox' },
   { id: 'health', label: 'nav.health' },
   { id: 'annotations', label: 'nav.annotations' },

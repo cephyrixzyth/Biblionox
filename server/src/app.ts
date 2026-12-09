@@ -7,6 +7,7 @@ import { annotationsRouter } from './api/annotations.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { physicalRouter } from './api/physical.js'
 import { readAlongRouter } from './api/readalong.js'
+import { storesRouter } from './api/stores.js'
 import { libraryRouter } from './api/library.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
@@ -40,7 +41,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
-  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options))
+  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options))
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', libraryRouter())

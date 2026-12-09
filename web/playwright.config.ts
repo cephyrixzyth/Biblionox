@@ -16,7 +16,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node e2e/serve.mjs',
-    env: { PORT: String(port) },
+    // Store import is on so its pages can be tried; nothing in the tests reaches a real store.
+    env: { PORT: String(port), STORE_IMPORT: 'on' },
     url: `http://localhost:${port}/healthz`,
     reuseExistingServer: false,
     timeout: 60_000

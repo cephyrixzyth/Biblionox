@@ -19,7 +19,7 @@ system for everything else.
 | `services/` | Optional heavy services that run as separate containers |
 | `services/aligner` | Read-along alignment service ([docs/read-along.md](docs/read-along.md)) |
 | `plugins/` | Your local plugins (gitignored) |
-| `docs/` | Documentation, including [acquisition](docs/acquisition.md) (follows, downloads, requests) |
+| `docs/` | Documentation, including [acquisition](docs/acquisition.md) (follows, downloads, requests) and [store import](docs/store-import.md) |
 
 ## Databases
 

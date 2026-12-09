@@ -13,6 +13,8 @@ import { manifest as nzbget } from './nzbget.js'
 import { manifest as slskd } from './slskd.js'
 import { manifest as realDebrid } from './real-debrid.js'
 import { manifest as openLibrary } from './open-library.js'
+import { manifest as audible } from './audible.js'
+import { manifest as koboStore } from './kobo-store.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -31,5 +33,7 @@ export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
   { manifest: sabnzbd, entry: compiled(here, 'sabnzbd') },
   { manifest: nzbget, entry: compiled(here, 'nzbget') },
   { manifest: slskd, entry: compiled(here, 'slskd') },
-  { manifest: realDebrid, entry: compiled(here, 'real-debrid') }
+  { manifest: realDebrid, entry: compiled(here, 'real-debrid') },
+  { manifest: audible, entry: compiled(here, 'audible') },
+  { manifest: koboStore, entry: compiled(here, 'kobo-store') }
 ]

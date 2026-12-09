@@ -132,7 +132,7 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   source: ['search', 'chapters', 'pages'],
   indexer: ['search', 'recent', 'test'],
   'download-client': ['add', 'status', 'remove', 'test'],
-  store: ['signIn', 'library', 'download', 'test'],
+  store: ['regions', 'begin', 'finish', 'library', 'download', 'signOut', 'test'],
   'metadata-provider': ['search'],
   'library-type': ['classify', 'group'],
   'device-sync': ['handle'],
@@ -142,3 +142,4 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
 }
 export * from './readalong.js'
 export * from './acquisition.js'
+export * from './store.js'

@@ -1,0 +1,19 @@
+.comics-browse-bar { flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-bottom: 12px; }
+.comics-browse-bar button[aria-pressed='true'] { outline: 2px solid var(--accent, currentColor); }
+.comics-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.comics-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 6px; text-align: left; background: none; border: 1px solid var(--muted); border-radius: var(--radius-md); cursor: pointer; }
+.comics-tile img, .comics-nocover { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; background: var(--muted); display: block; }
+.comics-tile-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+.comics-badge { display: inline-block; font-size: 0.8em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--muted); }
+.comics-series-head { display: flex; gap: 16px; align-items: flex-start; margin: 12px 0; flex-wrap: wrap; }
+.comics-cover-large { width: 160px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; }
+.comics-description { max-width: 70ch; white-space: pre-line; }
+.comics-chapters { list-style: none; padding: 0; }
+.comics-chapters li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--muted); }
+.comics-status-skipped, .comics-status-ignored, .comics-status-new { opacity: 0.7; }
+.comics-follows { list-style: none; padding: 0; display: grid; gap: 10px; }
+.comics-follow { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; }
+.comics-follow img, .comics-follow .comics-nocover { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; }
+.comics-follow > span { display: flex; flex-direction: column; gap: 2px; }
+.comics-arc li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.comics-extensions { margin-top: 10px; }

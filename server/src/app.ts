@@ -4,6 +4,7 @@ import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
 import { acquisitionRouter } from './api/acquisition.js'
 import { annotationsRouter } from './api/annotations.js'
+import { comicsRouter } from './api/comics.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { physicalRouter } from './api/physical.js'
 import { readAlongRouter } from './api/readalong.js'
@@ -41,7 +42,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
-  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options))
+  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options))
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', libraryRouter())

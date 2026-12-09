@@ -129,7 +129,7 @@ export interface Notifier {
 
 /** Every extension point and the methods the host may call on it. */
 export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
-  source: ['search', 'chapters', 'pages'],
+  source: ['catalogues', 'browse', 'series', 'chapters', 'pages', 'test', 'image', 'extensions', 'manageExtension'],
   indexer: ['search', 'recent', 'test'],
   'download-client': ['add', 'status', 'remove', 'test'],
   store: ['regions', 'begin', 'finish', 'library', 'download', 'signOut', 'test'],
@@ -143,3 +143,4 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
 export * from './readalong.js'
 export * from './acquisition.js'
 export * from './store.js'
+export * from './source.js'

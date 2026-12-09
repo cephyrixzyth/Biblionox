@@ -22,6 +22,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { mapPath } from './connections.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
 import { cbzImageCount, decodeEdges, epubMetadata, probe, tool, toM4b } from './media.js'
+import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 
@@ -55,6 +56,8 @@ export interface ImportReport {
   method?: 'hardlink' | 'copy' | 'converted'
   files?: string[]
   folder?: string
+  /** Other wanted issues filed from the same pack. */
+  pack?: number
 }
 
 const ext = (f: string) => path.extname(f).slice(1).toLowerCase()
@@ -220,7 +223,18 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
     return { imported: false }
   }
 
-  const files = pickFiles(listFiles(source), format, rules.formats)
+  const all = listFiles(source)
+  let files = pickFiles(all, format, rules.formats)
+  // A pack of issues: file the one this download was for, and match the rest to wanted issues.
+  let extras: PackMatch[] = []
+  if (format === 'comic') {
+    const comics = all.filter((f) => FILE_TYPES[ext(f)] === 'comic' && rules.formats.includes(ext(f)))
+    if (comics.length > 1) {
+      const chosen = pickPackFile(comics, book.position)
+      if (chosen) files = [chosen]
+      extras = await packMatches(work, comics.filter((f) => f !== files[0]))
+    }
+  }
   const { checks, durations } = await runChecks(files, format, book, rules.languages, work, download.get('title') as string)
   const report: ImportReport = { checks }
   const failed = checks.find((c) => c.ok === false)
@@ -296,9 +310,22 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
     r.set('status', 'available')
     await r.save()
   }
+  const fromPack: string[] = []
+  for (const m of extras) {
+    try {
+      if (await fileFromPack(sequelize, library, m)) fromPack.push(m.wanted.get('id') as string)
+    } catch {
+      // One broken issue in a pack doesn't undo the rest.
+    }
+  }
+  if (fromPack.length) {
+    report.pack = fromPack.length
+    download.set('report', report)
+    await download.save()
+  }
   await notify(host, {
     title: requests.length ? 'Requested book ready' : 'New book added',
-    body: `${book.title}${book.authors.length ? ` by ${book.authors.join(', ')}` : ''} is now in ${library.get('name')} (${format}).`
+    body: `${book.title}${book.authors.length ? ` by ${book.authors.join(', ')}` : ''} is now in ${library.get('name')} (${format}).${fromPack.length ? ` ${fromPack.length} more issue${fromPack.length === 1 ? '' : 's'} from the same pack too.` : ''}`
   })
   if (host) await cleanUpClient(host, download, seeding)
   return { imported: true }

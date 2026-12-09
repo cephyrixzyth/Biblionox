@@ -40,4 +40,8 @@ The read-along alignment service image (`services/aligner`) also installs:
 Speech models are downloaded on first use, not shipped. QuartzNet models are
 CC-BY-4.0; the multilingual MMS models are CC-BY-NC-4.0 (non-commercial).
 
+The optional extension host for comic sources is a separate third-party
+service that people run themselves; it is not part of any Biblionox image.
+The image the docs and CI use is ghcr.io/suwayomi/suwayomi-server (MPL-2.0). <!-- leak-scan:allow -->
+
 This list grows with each dependency added to a shipped package.

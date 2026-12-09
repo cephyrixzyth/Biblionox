@@ -107,6 +107,50 @@ jobs:
           STALIGN_BIN: ${{ runner.temp }}/align/bin/align
         run: npx vitest run test/real-alignment.test.ts
 
+  extension-host:
+    name: Comic sources against the extension host
+    runs-on: ubuntu-latest
+    env:
+      EXTENSION_HOST_URL: http://127.0.0.1:4567
+      EXTENSION_HOST_USER: ci
+      EXTENSION_HOST_PASSWORD: ci-extension-host
+      EXTENSION_HOST_IMAGE: ghcr.io/suwayomi/suwayomi-server:v2.4.2373-stable # leak-scan:allow
+      EXTENSION_HOST_DATA: /home/suwayomi/.local/share/Tachidesk # leak-scan:allow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start the extension host
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-data/local"
+          chmod -R 777 "$RUNNER_TEMP/host-data"
+          echo "EXTENSION_HOST_LOCAL_DIR=$RUNNER_TEMP/host-data/local" >> "$GITHUB_ENV"
+          docker run -d --name extension-host -p 4567:4567 \
+            -e AUTH_MODE=basic_auth -e AUTH_USERNAME="$EXTENSION_HOST_USER" -e AUTH_PASSWORD="$EXTENSION_HOST_PASSWORD" \
+            -e WEB_UI_ENABLED=false -e JAVA_TOOL_OPTIONS=-Xmx768m \
+            -v "$RUNNER_TEMP/host-data:$EXTENSION_HOST_DATA" \
+            "$EXTENSION_HOST_IMAGE"
+      - run: npm ci
+      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
+      - name: Wait for the extension host
+        run: |
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -u "$EXTENSION_HOST_USER:$EXTENSION_HOST_PASSWORD" -H 'Content-Type: application/json' \
+              -d '{"query":"query { sources { nodes { id } } }"}' "$EXTENSION_HOST_URL/api/graphql" || true)
+            if [ "$code" = 200 ]; then echo "ready after $((i * 2))s"; exit 0; fi
+            sleep 2
+          done
+          docker logs extension-host 2>&1 | tail -80
+          exit 1
+      - name: Follow a series and file its chapters
+        working-directory: server
+        run: npx vitest run test/real-extension-host.test.ts
+      - name: Extension host logs on failure
+        if: failure()
+        run: docker logs extension-host 2>&1 | tail -120
+
   database:
     name: Server tests on ${{ matrix.dialect }}
     runs-on: ubuntu-latest

@@ -15,6 +15,7 @@ import { manifest as realDebrid } from './real-debrid.js'
 import { manifest as openLibrary } from './open-library.js'
 import { manifest as audible } from './audible.js'
 import { manifest as koboStore } from './kobo-store.js'
+import { manifest as extensionHost } from './extension-host.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -35,5 +36,6 @@ export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
   { manifest: slskd, entry: compiled(here, 'slskd') },
   { manifest: realDebrid, entry: compiled(here, 'real-debrid') },
   { manifest: audible, entry: compiled(here, 'audible') },
-  { manifest: koboStore, entry: compiled(here, 'kobo-store') }
+  { manifest: koboStore, entry: compiled(here, 'kobo-store') },
+  { manifest: extensionHost, entry: compiled(here, 'extension-host') }
 ]

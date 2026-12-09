@@ -1,4 +1,5 @@
 import type { Release } from '@biblionox/sdk'
+import { readRange } from '../comics/numbers.js'
 import type { AcquireFormat } from '../model/index.js'
 
 /** File types a release name can announce, and the media kind each belongs to. */
@@ -48,6 +49,8 @@ export interface ParsedRelease {
   abridged?: boolean
   retail: boolean
   volume?: number
+  /** Issues or volumes a pack covers ("v01-14", "#001-144"). */
+  range?: { from: number; to: number; volumes: boolean }
 }
 
 /** Reads what a release name says about itself. */
@@ -86,7 +89,8 @@ export function parseRelease(name: string): ParsedRelease {
     bitrateKbps: bitrate ? Number(bitrate[1]) : undefined,
     abridged,
     retail: /\bretail\b/i.test(name),
-    volume: volume ? Number(volume[1]) : undefined
+    volume: volume ? Number(volume[1]) : undefined,
+    range: readRange(name) ?? undefined
   }
 }
 
@@ -153,6 +157,8 @@ export interface ProfileRules {
   unabridgedOnly?: boolean
   /** Releases scoring below this are not grabbed automatically. */
   minScore?: number
+  /** Comics: accept packs that cover the wanted issue among others. On unless set to false. */
+  allowPacks?: boolean
 }
 
 export const DEFAULT_RULES: Record<AcquireFormat, ProfileRules> = {
@@ -193,8 +199,20 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
   const rank = ranks.length ? Math.min(...ranks) : null
   breakdown.format = rank === null ? 50 : 100 - rank * 15 // Unknown format: middle of the road.
 
-  if (match < 0.6) rejections.push('Name does not match the book')
-  breakdown.match = Math.round(match * 50)
+  // A comic pack: the series name must match and the range must cover the wanted issue.
+  let effective = match
+  if (kind === 'comic' && parsed.range) {
+    const want = Number(book.position)
+    if (rules.allowPacks === false) rejections.push('Packs are turned off')
+    else if (book.position && Number.isFinite(want) && (want < parsed.range.from || want > parsed.range.to))
+      rejections.push(`Pack covers ${parsed.range.from} to ${parsed.range.to}, not ${book.position}`)
+    else if (book.series) {
+      effective = Math.max(match, matchScore(release.title, { title: book.series, authors: book.authors }))
+      breakdown.pack = -5 // A single issue is a closer fit when there is one.
+    }
+  }
+  if (effective < 0.6) rejections.push('Name does not match the book')
+  breakdown.match = Math.round(effective * 50)
 
   const mb = release.size ? release.size / 1_048_576 : undefined
   if (mb !== undefined && rules.minSizeMb && mb < rules.minSizeMb) rejections.push(`Smaller than ${rules.minSizeMb} MB`)
@@ -217,7 +235,7 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
   if (parsed.retail) breakdown.retail = 10
 
   const score = Object.values(breakdown).reduce((a, b) => a + b, 0)
-  return { release, parsed, match, score, rejections, breakdown }
+  return { release, parsed, match: effective, score, rejections, breakdown }
 }
 
 /** Usable releases first, best score first; ties go to more seeders, then the smaller file. */

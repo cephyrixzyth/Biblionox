@@ -144,7 +144,7 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
         kind: 'broken-audio',
         severity: 'error',
         title: names.get(workId) ?? 'Unknown',
-        detail: `${e.fileIds.length} track${e.fileIds.length === 1 ? '' : 's'}: ${[...e.reasons].join(', ')}`,
+        detail: `${e.fileIds.length} track${e.fileIds.length === 1 ? '' : 's'}: ${[...e.reasons].sort().join(', ')}`,
         workIds: [workId],
         fileIds: e.fileIds,
         fixes: e.missing ? ['remove-missing', 'ignore'] : ['ignore']

@@ -100,9 +100,8 @@ describe('physical library', () => {
     expect(overdue.body.loans[0].title).toBe('The Lantern Orchard')
 
     await queue.enqueue(LOAN_REMINDER_JOB, {})
-    await queue.start()
+    // drain() alone runs due jobs; start() would add a background poller racing it.
     await queue.drain()
-    await queue.stop()
     expect((await Loan.findByPk(loan.body.id))!.get('remindedAt')).not.toBeNull()
 
     const back = await request(app).post(`/api/v2/physical/loans/${loan.body.id}/return`).set(admin.auth)

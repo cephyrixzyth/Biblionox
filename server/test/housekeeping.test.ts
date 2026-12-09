@@ -18,11 +18,8 @@ let sequelize: Sequelize
 let app: ReturnType<typeof createApp>
 let admin: Awaited<ReturnType<typeof userWithToken>>
 const queue = new JobQueue({ pollMs: 20 })
-const run = async () => {
-  await queue.start()
-  await queue.drain()
-  await queue.stop()
-}
+// drain() alone runs due jobs; start() would add a background poller racing it.
+const run = () => queue.drain()
 
 beforeAll(async () => {
   sequelize = await freshDatabase()

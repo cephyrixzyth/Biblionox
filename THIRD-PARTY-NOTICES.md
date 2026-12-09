@@ -22,6 +22,12 @@ packages below, under their own licences.
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
 
+The server image also installs, for checking and converting downloaded audiobooks:
+
+| Package | Licence |
+| --- | --- |
+| ffmpeg (Debian package) | LGPL-2.1-or-later and GPL-2.0-or-later |
+
 The read-along alignment service image (`services/aligner`) also installs:
 
 | Package | Licence |

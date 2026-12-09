@@ -1,0 +1,113 @@
+# Acquisition: follows, wanted books, downloads and requests
+
+Biblionox can watch for books you want, find them through indexers you set
+up, hand them to your download client, check what comes back, and file it
+into a library. It is off until an admin adds at least one indexer and one
+download client under **Sources**.
+
+Only use it for material you have the right to download.
+
+## Pieces
+
+| Piece | What it does |
+| --- | --- |
+| Indexer | Searches for releases. Built in: Torznab (torrents), Newznab (Usenet), Soulseek through slskd. Prowlarr's indexers can be copied in with one button. |
+| Download client | Fetches a release. Built in: qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, slskd and Real-Debrid. |
+| Quality profile | Formats in order of preference, sizes, seeders, languages, required and forbidden words, the lowest score to grab automatically. One default per kind (ebook, audiobook, comic); without one, built-in defaults apply. |
+| Follow | An author or a series. New books are looked up through the metadata providers once a day (or on **Check now**). |
+| Wanted | One format of one book. **Upcoming** books turn into wanted ones on their release day. |
+| Request | A reader asks for a book. Admins approve or decline; roles on the auto-approve list skip that step. Each person has a quota (default 10 every 7 days; admins have none). |
+
+Indexers and download clients are plugins, so a plugin in the local
+`plugins/` folder can add a new kind of either (see below).
+
+## What happens automatically
+
+1. A wanted book is searched for when it is added, every 6 hours while it
+   stays wanted, and whenever an indexer's feed (checked every 15 minutes)
+   shows a release that fits.
+2. Each release is scored. The best format in the profile earns 100 points and
+   each step down costs 15; how well the name fits the book adds up to 50;
+   seeders (up to 20), retail (10), unabridged and bitrate (5 each) and the
+   profile's preferred words add the rest. A release is passed over when it is
+   on the blocklist, the wrong kind, an unwanted format or language, the wrong
+   size, has too few seeders, misses a required word or has a forbidden one, or
+   its name does not match the book. **Pick a release** on the Wanted page shows
+   every result with its score and reasons.
+3. The best release goes to the first download client (by priority) that
+   handles its protocol. Clients are checked every 30 seconds while anything is
+   downloading.
+4. A finished download is checked before it is filed:
+   - **title**: an EPUB's own title and author, or the audio tags, must fit the book;
+   - **language**: an EPUB's language must be one the profile accepts;
+   - **runtime**: an audiobook's total length must be within 10% (or 10 minutes) of the known length;
+   - **decode**: the first and last seconds of every audio file must decode cleanly;
+   - **archive**: a CBZ must open and contain pages.
+   Runtime and decode checks need ffmpeg (included in the Docker image).
+   A failed check puts the release on the blocklist and searches again.
+5. The book is filed into the library's folder by the library's naming
+   template (the same one Rename and undo uses). Files are **hard-linked**, so a
+   torrent keeps seeding from the same data; across drives they are copied.
+   With **Join MP3 audiobooks into one M4B** on, MP3 tracks become one tagged
+   M4B with a chapter per track instead.
+6. The book gets a new edition and copy, the request (if any) turns
+   **In the library**, and notifier plugins are told.
+
+## Paths
+
+The download client reports where it put files as *it* sees them. If it runs
+in another container or machine, set **Download folder as the client sees it**
+and **The same folder as this server sees it** on the client. Hard links need
+both the download folder and the library on the same drive inside this server.
+
+## Secrets
+
+Passwords and API keys of connections are encrypted in the database. Set
+`SECRETS_KEY` to any long random string to keep the key outside the database;
+without it a key is generated and stored in the settings table. The API never
+returns a stored secret; it shows `••••••••`, and sending that back keeps the
+stored value.
+
+## Release calendar
+
+**Wanted → Calendar** lists release dates. **Subscribe in your calendar app**
+gives a private iCal address; anyone who has it can read the list.
+
+## Writing an indexer or download-client plugin
+
+Manifest fields beyond the usual ones:
+
+```json
+{
+  "provides": ["indexer"],
+  "protocols": ["torrent"],
+  "permissions": ["network"],
+  "connectionSettings": {
+    "type": "object",
+    "properties": {
+      "url": { "type": "string", "title": "Address" },
+      "apiKey": { "type": "string", "title": "API key", "secret": true }
+    },
+    "required": ["url"]
+  }
+}
+```
+
+`connectionSettings` describes one connection; admins can add several
+connections that use the same plugin. Fields marked `secret` are encrypted.
+Every call gets the connection's settings as its first argument.
+
+- `indexer`: `search(settings, query)`, `recent(settings, kind)` and
+  `test(settings)`. `query` has `term`, `title`, `author`, `isbn`, `kind`
+  (`ebook`, `audiobook` or `comic`). Return releases: `guid`, `title`,
+  `protocol`, and whichever of `downloadUrl`, `magnet`, `infoHash`, `size`,
+  `seeders`, `publishedAt`, `files` and `extra` you know.
+- `download-client`: `add(settings, { release, category, fileBase64 })`
+  returning `{ ref }`, `status(settings, refs)` returning one status per ref
+  (`queued`, `downloading`, `paused`, `completed`, `failed` or `missing`, with
+  `outputPath` once completed and `seeding` while seeding), `remove(settings,
+  ref, deleteData)` and `test(settings)`.
+
+The types are in `packages/sdk/src/acquisition.ts`. Put your plugin in the
+local `plugins/` folder (gitignored) or install it from a URL; it starts off
+until an admin approves its permissions.

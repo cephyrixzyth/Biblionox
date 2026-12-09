@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { ACQUIRE_PAGES } from '../acquire'
 import { AnnotationsPage } from './AnnotationsPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
@@ -10,5 +11,6 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   inbox: InboxPage,
   health: HealthPage,
   physical: PhysicalPage,
-  annotations: AnnotationsPage
+  annotations: AnnotationsPage,
+  ...ACQUIRE_PAGES
 }

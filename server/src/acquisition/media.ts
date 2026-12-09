@@ -1,0 +1,135 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { unzipSync } from 'fflate'
+import { parseOpf, type OpfData } from '../importers/opf.js'
+
+const tools = new Map<string, string | null>()
+
+/** Path of ffmpeg or ffprobe, or null when it isn't installed. FFMPEG_PATH and FFPROBE_PATH override. */
+export function tool(name: 'ffmpeg' | 'ffprobe'): string | null {
+  if (tools.has(name)) return tools.get(name)!
+  const candidate = process.env[`${name.toUpperCase()}_PATH`] || name
+  const ok = spawnSync(candidate, ['-version'], { stdio: 'ignore' }).status === 0
+  tools.set(name, ok ? candidate : null)
+  return tools.get(name)!
+}
+
+function run(cmd: string, args: string[], timeoutMs = 120_000): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (d) => (stdout += d))
+    child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-20_000)))
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+    child.on('error', reject)
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ code: code ?? 1, stdout, stderr })
+    })
+  })
+}
+
+export interface Probe {
+  durationSec?: number
+  tags: Record<string, string>
+}
+
+export async function probe(file: string): Promise<Probe | null> {
+  const ffprobe = tool('ffprobe')
+  if (!ffprobe) return null
+  const out = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration:format_tags', '-of', 'json', file], 30_000)
+  if (out.code !== 0) return { tags: {} }
+  const f = (JSON.parse(out.stdout || '{}') as { format?: { duration?: string; tags?: Record<string, string> } }).format ?? {}
+  const tags: Record<string, string> = {}
+  for (const [k, v] of Object.entries(f.tags ?? {})) tags[k.toLowerCase()] = v
+  return { durationSec: f.duration ? Number(f.duration) : undefined, tags }
+}
+
+/** Decodes the first and last few seconds; returns what went wrong, or null when both decode cleanly. */
+export async function decodeEdges(file: string, seconds = 5): Promise<string | null> {
+  const ffmpeg = tool('ffmpeg')
+  if (!ffmpeg) return null
+  for (const [where, args] of [
+    ['start', ['-t', String(seconds), '-i', file]],
+    ['end', ['-sseof', `-${seconds}`, '-i', file]]
+  ] as const) {
+    const out = await run(ffmpeg, ['-v', 'error', '-nostdin', ...args, '-f', 'null', '-'], 60_000)
+    const err = out.stderr.trim()
+    if (out.code !== 0 || err) return `Can't decode the ${where} of ${path.basename(file)}${err ? `: ${err.split('\n')[0].slice(0, 200)}` : ''}`
+  }
+  return null
+}
+
+export interface M4bInput {
+  files: string[]
+  out: string
+  title: string
+  authors: string[]
+  narrator?: string
+  year?: string
+  chapters: { title: string; durationSec: number }[]
+  bitrate?: string
+}
+
+/** Joins audio files into one M4B with a chapter per file and the book's tags. */
+export async function toM4b(input: M4bInput) {
+  const ffmpeg = tool('ffmpeg')
+  if (!ffmpeg) throw new Error('ffmpeg is not installed')
+  const work = mkdtempSync(path.join(os.tmpdir(), 'bnx-m4b-'))
+  try {
+    const list = path.join(work, 'files.txt')
+    writeFileSync(list, input.files.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'))
+    const esc = (s: string) => s.replace(/([=;#\\\n])/g, '\\$1')
+    let meta = `;FFMETADATA1\ntitle=${esc(input.title)}\nalbum=${esc(input.title)}\nartist=${esc(input.authors.join(', '))}\nalbum_artist=${esc(input.authors.join(', '))}\ngenre=Audiobook\n`
+    if (input.narrator) meta += `composer=${esc(input.narrator)}\n`
+    if (input.year) meta += `date=${esc(input.year)}\n`
+    let start = 0
+    for (const c of input.chapters) {
+      const end = start + Math.round(c.durationSec * 1000)
+      meta += `\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=${start}\nEND=${end}\ntitle=${esc(c.title)}\n`
+      start = end
+    }
+    const metaFile = path.join(work, 'meta.txt')
+    writeFileSync(metaFile, meta)
+    const out = await run(
+      ffmpeg,
+      ['-v', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', metaFile, '-map', '0:a', '-map_metadata', '1', '-map_chapters', '1', '-c:a', 'aac', '-b:a', input.bitrate ?? '64k', '-movflags', '+faststart', '-f', 'mp4', input.out],
+      6 * 60 * 60_000
+    )
+    if (out.code !== 0) throw new Error(`ffmpeg could not make the M4B: ${out.stderr.trim().split('\n')[0]}`)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+/** The package document of an EPUB, or null when it can't be read. */
+export function epubMetadata(file: string): OpfData | null {
+  try {
+    const zip = unzipSync(readFileSync(file), { filter: (f) => f.name === 'META-INF/container.xml' || f.name.endsWith('.opf') })
+    const container = zip['META-INF/container.xml'] ? Buffer.from(zip['META-INF/container.xml']).toString('utf8') : ''
+    const rootPath = /full-path="([^"]+)"/.exec(container)?.[1]
+    const opf = rootPath && zip[rootPath] ? zip[rootPath] : Object.entries(zip).find(([n]) => n.endsWith('.opf'))?.[1]
+    return opf ? parseOpf(Buffer.from(opf).toString('utf8')) : null
+  } catch {
+    return null
+  }
+}
+
+/** Number of images in a CBZ, or null when it isn't a readable zip. */
+export function cbzImageCount(file: string): number | null {
+  try {
+    const names: string[] = []
+    unzipSync(readFileSync(file), {
+      filter: (f) => {
+        names.push(f.name)
+        return false
+      }
+    })
+    return names.filter((n) => /\.(jpe?g|png|webp|gif|avif|jxl)$/i.test(n)).length
+  } catch {
+    return null
+  }
+}

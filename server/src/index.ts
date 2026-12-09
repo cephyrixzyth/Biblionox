@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
 import { createSequelize } from './db/index.js'
 import { migrateUp } from './db/migrate.js'
+import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
 import { defineHousekeepingJobs } from './housekeeping/jobs.js'
 import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
@@ -36,8 +37,11 @@ defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
 const aligner = AlignerClient.fromEnv()
 defineReadAlongJobs(queue, aligner)
+defineAcquisitionJobs(queue, sequelize, plugins, providerOrder)
 await queue.start()
 await scheduleLoanReminders(queue)
+await scheduleAcquisition(queue)
+const stopWatching = watchDownloads(queue)
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
@@ -48,6 +52,7 @@ createApp(sequelize, { webDir, queue, plugins, aligner }).listen(port, () => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     // Running jobs go back to the queue and continue from their last finished stage next start.
+    stopWatching()
     await queue.stop()
     await plugins.close()
     await sequelize.close()

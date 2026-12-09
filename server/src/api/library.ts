@@ -192,7 +192,9 @@ export function libraryRouter(): Router {
       const libraryId = typeof req.query.libraryId === 'string' && UUID.test(req.query.libraryId) ? req.query.libraryId : undefined
       // Case-insensitive on every database: PostgreSQL needs ILIKE, the others compare case-insensitively already.
       const like = Work.sequelize!.getDialect() === 'postgres' ? Op.iLike : Op.like
-      const where: WhereOptions = q ? { title: { [like]: `%${q.replace(/[%_]/g, '')}%` } } : {}
+      // Books that are only on the wanted list (no copy yet) live on the Wanted page, not here.
+      const notJustWanted = { [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] }
+      const where: WhereOptions = q ? { [Op.and]: [{ title: { [like]: `%${q.replace(/[%_]/g, '')}%` } }, notJustWanted] } : notJustWanted
       const recent = req.query.sort === 'added'
       const idRows = await Work.findAll({
         attributes: ['id', 'sortTitle', 'createdAt'],

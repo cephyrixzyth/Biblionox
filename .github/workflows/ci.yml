@@ -52,6 +52,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Audio tools for acquisition import tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run lint
       - run: npm run build
       - run: npm test
@@ -153,6 +155,8 @@ jobs:
             mssql) docker run -d --name db -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_PASSWORD" ${{ matrix.image }} ;;
           esac
           node scripts/wait-for-db.mjs || { docker logs db 2>&1 | tail -40; exit 1; }
+      - name: Audio tools for acquisition import tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
       - run: npm test --workspace @biblionox/server
 

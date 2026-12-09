@@ -63,7 +63,7 @@ const samePlace = (a: string, b: string) => {
   }
 }
 
-function valuesFor(work: Work, edition: Edition): TemplateValues {
+export function valuesFor(work: Work, edition: Edition): TemplateValues {
   const credits = ((work.get('credits') as WorkContributor[]) ?? []).slice().sort((a, b) => (a.get('position') as number) - (b.get('position') as number))
   const name = (c: WorkContributor | EditionContributor) => (c.get('contributor') as Contributor).get('name') as string
   const authors = credits.filter((c) => c.get('role') === 'author' || c.get('role') === 'writer').map(name)

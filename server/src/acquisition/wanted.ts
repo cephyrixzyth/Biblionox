@@ -1,0 +1,153 @@
+import { Op, type Sequelize } from 'sequelize'
+import { addWork } from '../library/catalog.js'
+import {
+  Contributor,
+  Edition,
+  Holding,
+  QualityProfile,
+  Series,
+  WantedItem,
+  Work,
+  WorkContributor,
+  WorkSeries,
+  type AcquireFormat
+} from '../model/index.js'
+import { DEFAULT_RULES, normalise, type ProfileRules, type WantedBook } from './release.js'
+
+export const today = () => new Date().toISOString().slice(0, 10)
+
+const workInclude = [
+  { model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
+  { model: WorkSeries, as: 'seriesLinks', include: [{ model: Series, as: 'series' }] },
+  { model: Edition, as: 'editions', include: [{ model: Holding, as: 'holdings' }] }
+]
+
+export async function loadWork(workId: string) {
+  return Work.findByPk(workId, { include: workInclude })
+}
+
+/** What a release name should be compared with. */
+export function bookOf(work: Work): WantedBook {
+  const credits = ((work.get('credits') as WorkContributor[]) ?? []).slice().sort((a, b) => (a.get('position') as number) - (b.get('position') as number))
+  const authors = credits.filter((c) => ['author', 'writer'].includes(c.get('role') as string)).map((c) => (c.get('contributor') as Contributor).get('name') as string)
+  const link = ((work.get('seriesLinks') as WorkSeries[]) ?? [])[0]
+  const dates = ((work.get('editions') as Edition[]) ?? []).map((e) => e.get('releaseDate') as string | null).filter(Boolean) as string[]
+  return {
+    title: work.get('title') as string,
+    authors,
+    series: link ? ((link.get('series') as Series).get('name') as string) : undefined,
+    position: link ? ((link.get('position') as string) ?? undefined) : undefined,
+    year: dates.length ? Number(dates.sort()[0].slice(0, 4)) : undefined
+  }
+}
+
+/** True when the work already has a file-backed copy in this format. */
+export function hasLocalCopy(work: Work, format: AcquireFormat) {
+  return ((work.get('editions') as Edition[]) ?? []).some((e) => e.get('format') === format && ((e.get('holdings') as Holding[]) ?? []).some((h) => h.get('kind') === 'local'))
+}
+
+export async function profileRules(profileId: string | null | undefined, kind: AcquireFormat): Promise<{ id: string | null; name: string; rules: ProfileRules }> {
+  const profile = profileId ? await QualityProfile.findByPk(profileId) : await QualityProfile.findOne({ where: { kind, isDefault: true } })
+  if (profile) return { id: profile.get('id') as string, name: profile.get('name') as string, rules: { ...DEFAULT_RULES[kind], ...(profile.get('rules') as ProfileRules) } }
+  return { id: null, name: 'Default', rules: DEFAULT_RULES[kind] }
+}
+
+export interface WantInput {
+  workId: string
+  format: AcquireFormat
+  libraryId?: string | null
+  profileId?: string | null
+  releaseDate?: string | null
+  followId?: string | null
+  requestId?: string | null
+}
+
+/** Adds one format of a work to the wanted list (or returns the row already there). */
+export async function want(input: WantInput) {
+  const work = await loadWork(input.workId)
+  if (!work) throw new Error('Book not found')
+  const existing = await WantedItem.findOne({ where: { workId: input.workId, format: input.format } })
+  const have = hasLocalCopy(work, input.format)
+  const releaseDate = input.releaseDate ?? (existing?.get('releaseDate') as string | null) ?? null
+  const status = have ? 'imported' : releaseDate && releaseDate > today() ? 'upcoming' : 'wanted'
+  let row = existing
+  if (row) {
+    const fields: Record<string, unknown> = { releaseDate }
+    for (const k of ['libraryId', 'profileId', 'followId', 'requestId'] as const) if (input[k]) fields[k] = input[k]
+    // Asking again revives an ignored or finished item.
+    if (['ignored', 'imported'].includes(row.get('status') as string) || (row.get('status') === 'upcoming' && status === 'wanted')) fields.status = status
+    row.set(fields)
+    await row.save()
+  } else {
+    row = await WantedItem.create({ ...input, releaseDate, status })
+  }
+  // A work with any copy at all stays a library book; only copy-less works are "wanted".
+  const anyCopy = ((work.get('editions') as Edition[]) ?? []).some((e) => ((e.get('holdings') as Holding[]) ?? []).length > 0)
+  work.set({ monitored: true, status: have || anyCopy ? 'available' : status === 'upcoming' ? 'upcoming' : 'wanted' })
+  await work.save()
+  return row
+}
+
+export interface BookFacts {
+  title: string
+  authors?: string[]
+  isbn?: string
+  series?: { name: string; position?: string }
+  publishedDate?: string
+  description?: string
+  language?: string
+  externalIds?: Record<string, string>
+}
+
+/** Finds a work by ISBN, or by title and an author; otherwise adds one (with no copies yet). */
+export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): Promise<{ work: Work; created: boolean }> {
+  if (facts.isbn) {
+    const ed = await Edition.findOne({ where: { isbn: facts.isbn } })
+    if (ed) return { work: (await Work.findByPk(ed.get('workId') as string))!, created: false }
+  }
+  const wantedTitle = normalise(facts.title)
+  const wantedAuthors = new Set((facts.authors ?? []).map(normalise))
+  const titleWord = facts.title.split(/\s+/).find((w) => w.length > 3) ?? facts.title
+  const like = sequelize.getDialect() === 'postgres' ? Op.iLike : Op.like
+  const candidates = await Work.findAll({
+    where: { title: { [like]: `%${titleWord.replace(/[%_]/g, '')}%` } },
+    include: [{ model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] }],
+    limit: 200
+  })
+  for (const w of candidates) {
+    if (normalise(w.get('title') as string) !== wantedTitle) continue
+    const names = ((w.get('credits') as WorkContributor[]) ?? []).map((c) => normalise((c.get('contributor') as Contributor).get('name') as string))
+    if (!wantedAuthors.size || !names.length || names.some((n) => wantedAuthors.has(n))) return { work: w, created: false }
+  }
+  const work = await addWork(sequelize, {
+    title: facts.title,
+    description: facts.description,
+    language: facts.language,
+    externalIds: facts.externalIds,
+    contributors: (facts.authors ?? []).filter(Boolean).map((name) => ({ name, role: 'author' as const })),
+    series: facts.series?.name ? [facts.series] : []
+  })
+  return { work, created: true }
+}
+
+export async function wantedJson(w: WantedItem) {
+  const work = await loadWork(w.get('workId') as string)
+  const book = work ? bookOf(work) : null
+  return {
+    id: w.get('id'),
+    workId: w.get('workId'),
+    format: w.get('format'),
+    status: w.get('status'),
+    releaseDate: w.get('releaseDate') ?? null,
+    libraryId: w.get('libraryId') ?? null,
+    profileId: w.get('profileId') ?? null,
+    followId: w.get('followId') ?? null,
+    requestId: w.get('requestId') ?? null,
+    lastSearchedAt: w.get('lastSearchedAt') ?? null,
+    searchCount: w.get('searchCount'),
+    title: book?.title ?? '(removed)',
+    authors: book?.authors ?? [],
+    series: book?.series ?? null,
+    position: book?.position ?? null
+  }
+}

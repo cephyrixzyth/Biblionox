@@ -2,9 +2,11 @@
  * Biblionox plugin SDK: the manifest and extension points every integration uses.
  * Plugins load from the local plugins/ folder or from a repository URL.
  */
+import { PROTOCOLS, type Protocol } from './acquisition.js'
 
 export const EXTENSION_POINTS = [
   'source',
+  'indexer',
   'download-client',
   'store',
   'metadata-provider',
@@ -48,6 +50,14 @@ export interface PluginManifest {
   provides: ExtensionPoint[]
   permissions: Permission[]
   settings?: SettingsSchema
+  /**
+   * Indexers and download clients can be added more than once (two trackers, two clients).
+   * This schema describes the settings of one such connection; the host stores them and
+   * passes them as the first argument of every call.
+   */
+  connectionSettings?: SettingsSchema
+  /** Transfer protocols an indexer finds or a download client handles. */
+  protocols?: Protocol[]
   homepage?: string
 }
 
@@ -73,6 +83,9 @@ export function validateManifest(m: Partial<PluginManifest>): string[] {
   if (!m.provides?.length) problems.push('provides must list at least one extension point')
   for (const p of m.provides ?? []) if (!EXTENSION_POINTS.includes(p)) problems.push(`unknown extension point: ${p}`)
   for (const p of m.permissions ?? []) if (!PERMISSIONS.includes(p)) problems.push(`unknown permission: ${p}`)
+  for (const p of m.protocols ?? []) if (!PROTOCOLS.includes(p)) problems.push(`unknown protocol: ${p}`)
+  if ((m.provides?.includes('indexer') || m.provides?.includes('download-client')) && !m.protocols?.length)
+    problems.push('indexers and download clients must list their protocols')
   return problems
 }
 
@@ -117,6 +130,7 @@ export interface Notifier {
 /** Every extension point and the methods the host may call on it. */
 export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   source: ['search', 'chapters', 'pages'],
+  indexer: ['search', 'recent', 'test'],
   'download-client': ['add', 'status', 'remove', 'test'],
   store: ['signIn', 'library', 'download', 'test'],
   'metadata-provider': ['search'],
@@ -127,3 +141,4 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   'ui-slot': ['render']
 }
 export * from './readalong.js'
+export * from './acquisition.js'

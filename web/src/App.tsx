@@ -23,10 +23,13 @@ const NAV: { id: string; label: StringKey }[] = [
   { id: 'authors', label: 'nav.authors' },
   { id: 'shelves', label: 'nav.shelves' },
   { id: 'physical', label: 'nav.physical' },
+  { id: 'wanted', label: 'nav.wanted' },
   { id: 'requests', label: 'nav.requests' },
+  { id: 'downloads', label: 'nav.downloads' },
   { id: 'inbox', label: 'nav.inbox' },
   { id: 'health', label: 'nav.health' },
   { id: 'annotations', label: 'nav.annotations' },
+  { id: 'sources', label: 'nav.sources' },
   { id: 'admin', label: 'nav.admin' }
 ]
 

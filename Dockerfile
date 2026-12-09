@@ -21,6 +21,8 @@ ENV NODE_ENV=production \
     PORT=3333 \
     DB_DIALECT=sqlite \
     DB_STORAGE=/data/biblionox.db
+# ffmpeg checks and converts downloaded audiobooks (acquisition imports).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/packages packages

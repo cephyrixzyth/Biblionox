@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
+import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
 
 export interface AppOptions {
@@ -30,6 +31,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
       source: process.env[SOURCE_URL_ENV] ?? null
     })
   })
+
+  app.use(compatRouter())
 
   const { webDir } = options
   if (webDir && existsSync(path.join(webDir, 'index.html'))) {

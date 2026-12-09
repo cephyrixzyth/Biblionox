@@ -1,0 +1,254 @@
+import { DataTypes, Model, type ModelAttributes, type Sequelize } from 'sequelize'
+import {
+  CONTRIBUTOR_ROLES,
+  FORMATS,
+  HOLDING_KINDS,
+  LIBRARY_TYPES,
+  LINK_TYPES,
+  METADATA_ENTITIES,
+  MONITOR_STATUSES,
+  SERIES_KINDS
+} from './types.js'
+
+/** A TEXT column holding JSON, so every database stores it the same way. */
+function json(field: string, fallback: unknown = null) {
+  return {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get(this: Model) {
+      const raw = this.getDataValue(field) as string | null
+      return raw == null ? fallback : JSON.parse(raw)
+    },
+    set(this: Model, value: unknown) {
+      this.setDataValue(field, value == null ? null : JSON.stringify(value))
+    }
+  }
+}
+
+const oneOf = (values: readonly string[]) => ({ isIn: [values as string[]] })
+const uuid = { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 }
+const monitoring: ModelAttributes = {
+  status: { type: DataTypes.STRING(20), allowNull: true, validate: oneOf(MONITOR_STATUSES) },
+  monitored: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  excluded: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export class User extends Model<any, any> {}
+export class Library extends Model<any, any> {}
+export class Work extends Model<any, any> {}
+export class Contributor extends Model<any, any> {}
+export class Series extends Model<any, any> {}
+export class WorkContributor extends Model<any, any> {}
+export class WorkSeries extends Model<any, any> {}
+export class Edition extends Model<any, any> {}
+export class EditionContributor extends Model<any, any> {}
+export class Holding extends Model<any, any> {}
+export class File extends Model<any, any> {}
+export class ProgressEvent extends Model<any, any> {}
+export class Loan extends Model<any, any> {}
+export class MetadataValue extends Model<any, any> {}
+export class ImportMap extends Model<any, any> {}
+export class Setting extends Model<any, any> {}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export function initModels(sequelize: Sequelize) {
+  const opts = (tableName: string, timestamps = true) => ({ sequelize, tableName, timestamps })
+
+  User.init(
+    {
+      id: uuid,
+      username: { type: DataTypes.STRING(100), allowNull: false, unique: true },
+      passwordHash: DataTypes.STRING(255),
+      role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'user', validate: oneOf(['admin', 'user', 'requester', 'guest']) }
+    },
+    opts('users')
+  )
+
+  Library.init(
+    {
+      id: uuid,
+      name: { type: DataTypes.STRING(255), allowNull: false },
+      type: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(LIBRARY_TYPES) },
+      folders: json('folders', []),
+      settings: json('settings', {})
+    },
+    opts('libraries')
+  )
+
+  Work.init(
+    {
+      id: uuid,
+      title: { type: DataTypes.STRING(500), allowNull: false },
+      sortTitle: DataTypes.STRING(500),
+      subtitle: DataTypes.STRING(500),
+      description: DataTypes.TEXT,
+      language: DataTypes.STRING(35),
+      externalIds: json('externalIds', {}),
+      missingSince: DataTypes.DATE,
+      missingChecks: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      ...monitoring
+    },
+    opts('works')
+  )
+
+  Contributor.init(
+    { id: uuid, name: { type: DataTypes.STRING(255), allowNull: false }, sortName: DataTypes.STRING(255), externalIds: json('externalIds', {}) },
+    opts('contributors')
+  )
+
+  Series.init(
+    {
+      id: uuid,
+      name: { type: DataTypes.STRING(500), allowNull: false },
+      kind: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'series', validate: oneOf(SERIES_KINDS) },
+      description: DataTypes.TEXT,
+      externalIds: json('externalIds', {}),
+      ...monitoring
+    },
+    opts('series')
+  )
+
+  const role = { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(CONTRIBUTOR_ROLES) }
+  WorkContributor.init({ id: uuid, role, position: { type: DataTypes.INTEGER, defaultValue: 0 } }, opts('work_contributors', false))
+  EditionContributor.init({ id: uuid, role, position: { type: DataTypes.INTEGER, defaultValue: 0 } }, opts('edition_contributors', false))
+  WorkSeries.init({ id: uuid, position: DataTypes.STRING(20) }, opts('work_series', false))
+
+  Edition.init(
+    {
+      id: uuid,
+      format: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(FORMATS) },
+      language: DataTypes.STRING(35),
+      publisher: DataTypes.STRING(255),
+      releaseDate: DataTypes.STRING(10),
+      isbn: DataTypes.STRING(17),
+      asin: DataTypes.STRING(20),
+      abridged: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      durationSec: DataTypes.DOUBLE,
+      pageCount: DataTypes.INTEGER,
+      linkType: { type: DataTypes.STRING(20), validate: oneOf(LINK_TYPES) },
+      ...monitoring
+    },
+    opts('editions')
+  )
+
+  Holding.init(
+    {
+      id: uuid,
+      kind: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(HOLDING_KINDS) },
+      store: DataTypes.STRING(40),
+      storeRef: DataTypes.STRING(255),
+      room: DataTypes.STRING(120),
+      shelf: DataTypes.STRING(120),
+      condition: DataTypes.STRING(40),
+      folder: DataTypes.TEXT
+    },
+    opts('holdings')
+  )
+
+  File.init(
+    {
+      id: uuid,
+      path: { type: DataTypes.TEXT, allowNull: false },
+      pathHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      size: DataTypes.BIGINT,
+      contentHash: DataTypes.STRING(64),
+      mtime: DataTypes.DATE,
+      mime: DataTypes.STRING(100),
+      trackIndex: DataTypes.INTEGER,
+      durationSec: DataTypes.DOUBLE,
+      chapters: json('chapters', []),
+      tags: json('tags', {})
+    },
+    opts('files')
+  )
+
+  ProgressEvent.init(
+    {
+      id: uuid,
+      fraction: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 0, validate: { min: 0, max: 1 } },
+      positionSec: DataTypes.DOUBLE,
+      locator: DataTypes.TEXT,
+      finished: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      device: DataTypes.STRING(120),
+      at: { type: DataTypes.DATE(3), allowNull: false, defaultValue: DataTypes.NOW }
+    },
+    opts('progress_events', false)
+  )
+
+  Loan.init(
+    {
+      id: uuid,
+      borrower: { type: DataTypes.STRING(255), allowNull: false },
+      outAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+      dueAt: DataTypes.DATE,
+      returnedAt: DataTypes.DATE,
+      note: DataTypes.TEXT
+    },
+    opts('loans')
+  )
+
+  MetadataValue.init(
+    {
+      id: uuid,
+      entityType: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(METADATA_ENTITIES) },
+      entityId: { type: DataTypes.UUID, allowNull: false },
+      field: { type: DataTypes.STRING(60), allowNull: false },
+      source: { type: DataTypes.STRING(80), allowNull: false },
+      value: json('value')
+    },
+    opts('metadata_values')
+  )
+
+  ImportMap.init(
+    {
+      id: uuid,
+      source: { type: DataTypes.STRING(40), allowNull: false },
+      sourceType: { type: DataTypes.STRING(40), allowNull: false },
+      sourceId: { type: DataTypes.STRING(64), allowNull: false },
+      targetType: { type: DataTypes.STRING(20), allowNull: false },
+      targetId: { type: DataTypes.UUID, allowNull: false }
+    },
+    { sequelize, tableName: 'import_map', updatedAt: false }
+  )
+
+  Setting.init(
+    { key: { type: DataTypes.STRING(100), primaryKey: true }, value: DataTypes.TEXT },
+    { sequelize, tableName: 'settings', createdAt: false }
+  )
+
+  // Associations. Foreign keys and delete rules live in the migrations.
+  const fk = (name: string) => ({ foreignKey: { name, allowNull: false } })
+  Work.hasMany(Edition, { ...fk('workId'), as: 'editions' })
+  Edition.belongsTo(Work, { ...fk('workId'), as: 'work' })
+  Edition.belongsTo(Edition, { foreignKey: 'linkedEditionId', as: 'linkedEdition' })
+  Edition.hasMany(Holding, { ...fk('editionId'), as: 'holdings' })
+  Holding.belongsTo(Edition, { ...fk('editionId'), as: 'edition' })
+  Library.hasMany(Holding, { foreignKey: 'libraryId', as: 'holdings' })
+  Holding.belongsTo(Library, { foreignKey: 'libraryId', as: 'library' })
+  Holding.hasMany(File, { ...fk('holdingId'), as: 'files' })
+  File.belongsTo(Holding, { ...fk('holdingId'), as: 'holding' })
+  Holding.hasMany(ProgressEvent, { ...fk('holdingId'), as: 'progressEvents' })
+  ProgressEvent.belongsTo(Holding, { ...fk('holdingId'), as: 'holding' })
+  User.hasMany(ProgressEvent, { ...fk('userId'), as: 'progressEvents' })
+  ProgressEvent.belongsTo(User, { ...fk('userId'), as: 'user' })
+  Holding.hasMany(Loan, { ...fk('holdingId'), as: 'loans' })
+  Loan.belongsTo(Holding, { ...fk('holdingId'), as: 'holding' })
+
+  Work.hasMany(WorkContributor, { ...fk('workId'), as: 'credits' })
+  WorkContributor.belongsTo(Work, { ...fk('workId'), as: 'work' })
+  WorkContributor.belongsTo(Contributor, { ...fk('contributorId'), as: 'contributor' })
+  Contributor.hasMany(WorkContributor, { ...fk('contributorId'), as: 'workCredits' })
+  Edition.hasMany(EditionContributor, { ...fk('editionId'), as: 'credits' })
+  EditionContributor.belongsTo(Edition, { ...fk('editionId'), as: 'edition' })
+  EditionContributor.belongsTo(Contributor, { ...fk('contributorId'), as: 'contributor' })
+  Contributor.hasMany(EditionContributor, { ...fk('contributorId'), as: 'editionCredits' })
+  Work.hasMany(WorkSeries, { ...fk('workId'), as: 'seriesLinks' })
+  WorkSeries.belongsTo(Work, { ...fk('workId'), as: 'work' })
+  WorkSeries.belongsTo(Series, { ...fk('seriesId'), as: 'series' })
+  Series.hasMany(WorkSeries, { ...fk('seriesId'), as: 'workLinks' })
+
+  return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting }
+}
+
+export * from './types.js'

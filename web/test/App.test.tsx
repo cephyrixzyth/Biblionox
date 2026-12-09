@@ -1,42 +1,166 @@
 import { BiblionoxClient } from '@biblionox/api-client'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 
-function fakeClient(ok: boolean) {
-  const fetchImpl = vi.fn(async () =>
-    ok
-      ? new Response(JSON.stringify({ name: 'Biblionox', license: 'AGPL-3.0-only', source: 'https://example.com/src' }))
-      : new Response('', { status: 503 })
-  )
-  return new BiblionoxClient('http://test.invalid', undefined, fetchImpl as unknown as typeof fetch)
+const work = {
+  id: 'w1',
+  title: 'The Night Garden',
+  subtitle: null,
+  sortTitle: 'Night Garden',
+  language: 'en',
+  contributors: [{ id: 'c1', name: 'Ada Example', role: 'author' }],
+  series: [],
+  formats: ['ebook', 'audiobook', 'physical'],
+  progress: { h1: { fraction: 0.42, positionSec: null, locator: 'epubcfi(/6/4)', finished: false, device: 'web', at: '2026-12-01T00:00:00.000Z' } },
+  addedAt: '2026-12-01T00:00:00.000Z'
 }
 
+const detail = {
+  ...work,
+  description: 'A book.',
+  editions: [
+    {
+      id: 'e1',
+      format: 'ebook',
+      language: 'en',
+      publisher: null,
+      releaseDate: null,
+      isbn: null,
+      durationSec: null,
+      contributors: [],
+      holdings: [
+        {
+          id: 'h1',
+          kind: 'local',
+          libraryId: 'l1',
+          store: null,
+          room: null,
+          shelf: null,
+          files: [{ id: 'f1', name: 'night.epub', format: 'epub', mime: 'application/epub+zip', size: 10, trackIndex: null, durationSec: null, chapters: null, url: '/api/v2/files/f1' }]
+        }
+      ]
+    },
+    {
+      id: 'e2',
+      format: 'physical',
+      language: 'en',
+      publisher: null,
+      releaseDate: null,
+      isbn: null,
+      durationSec: null,
+      contributors: [],
+      holdings: [{ id: 'h2', kind: 'physical', libraryId: null, store: null, room: 'Study', shelf: 'B3', files: [] }]
+    }
+  ]
+}
+
+function fakeClient({ online = true, signedIn = true } = {}) {
+  const fetchImpl = vi.fn(async (url: URL, init: RequestInit) => {
+    if (!online) return new Response('', { status: 503 })
+    const p = url.pathname
+    if (p === '/api/v2/about') return Response.json({ name: 'Biblionox', license: 'AGPL-3.0-only', source: 'https://example.com/src' })
+    if (p === '/api/v2/login') {
+      const b = JSON.parse(String(init.body))
+      return b.password === 'right' ? Response.json({ token: 't', user: { id: 'u1', username: b.username, role: 'admin' } }) : Response.json({ error: 'Invalid' }, { status: 401 })
+    }
+    if (!signedIn) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    if (p === '/api/v2/me') return Response.json({ id: 'u1', username: 'ada', role: 'admin' })
+    if (p === '/api/v2/libraries') return Response.json({ libraries: [{ id: 'l1', name: 'Books', type: 'ebook' }] })
+    if (p === '/api/v2/continue') return Response.json({ works: [work] })
+    if (p === '/api/v2/works') return Response.json({ total: 1, works: [work] })
+    if (p === '/api/v2/works/w1') return Response.json(detail)
+    return Response.json({ error: 'Not found' }, { status: 404 })
+  })
+  return new BiblionoxClient('http://test.invalid', signedIn ? 't' : undefined, fetchImpl as unknown as typeof fetch)
+}
+
+function signIn() {
+  localStorage.setItem('biblionox.token', 't')
+  localStorage.setItem('biblionox.user', JSON.stringify({ id: 'u1', username: 'ada', role: 'admin' }))
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  window.location.hash = ''
+})
 afterEach(cleanup)
 
-describe('App shell', () => {
+describe('sign-in', () => {
+  it('asks to sign in, rejects a wrong password and lets the right one through', async () => {
+    render(<App client={fakeClient({ signedIn: false })} />)
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ada' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
+    expect(localStorage.getItem('biblionox.token')).toBe('t')
+  })
+})
+
+describe('signed in', () => {
+  beforeEach(signIn)
+
   it('shows the licence and source link from the server', async () => {
-    render(<App client={fakeClient(true)} />)
+    render(<App client={fakeClient()} />)
     expect(await screen.findByText('Source code')).toHaveProperty('href', 'https://example.com/src')
     expect(screen.getByRole('status').textContent).toContain('AGPL-3.0-only')
   })
 
   it('says when the server is unreachable', async () => {
-    render(<App client={fakeClient(false)} />)
+    render(<App client={fakeClient({ online: false })} />)
     expect(await screen.findByText("Can't reach the server")).toBeTruthy()
   })
 
   it('switches theme and remembers it', () => {
-    render(<App client={fakeClient(true)} />)
+    render(<App client={fakeClient()} />)
     fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'black' } })
     expect(document.documentElement.dataset.theme).toBe('black')
     expect(localStorage.getItem('theme')).toBe('black')
   })
 
-  it('marks the current page in the navigation', () => {
-    render(<App client={fakeClient(true)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Library' }))
-    expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Library')
+  it('shows Continue with progress and format chips on home', async () => {
+    render(<App client={fakeClient()} />)
+    const section = (await screen.findByRole('heading', { name: 'Continue' })).closest('section')!
+    expect(within(section).getByText('The Night Garden', { selector: '.card-title' })).toBeTruthy()
+    expect(within(section).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42')
+    expect(within(section).getByText('Ebook')).toBeTruthy()
+    expect(within(section).getByText('Audiobook')).toBeTruthy()
+  })
+
+  it('opens the library and marks it in the navigation', async () => {
+    render(<App client={fakeClient()} />)
+    act(() => {
+      window.location.hash = '#/library'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByText('1 books')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('shows a book with resume, shelf location and chips', async () => {
+    window.location.hash = '#/work/w1'
+    render(<App client={fakeClient()} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'The Night Garden' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Resume at 42%' }).getAttribute('href')).toBe('#/read/w1/h1')
+    expect(screen.getByText('Study, shelf B3')).toBeTruthy()
+    expect(screen.getByText('by Ada Example')).toBeTruthy()
+  })
+
+  it('opens the command palette with Ctrl+K and runs a command', async () => {
+    render(<App client={fakeClient()} />)
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
+    const box = await screen.findByRole('combobox', { name: 'Search books, pages and actions' })
+    fireEvent.change(box, { target: { value: 'true black' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(document.documentElement.dataset.theme).toBe('black')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('signs out when the stored session has expired', async () => {
+    render(<App client={fakeClient({ signedIn: false })} />)
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 })

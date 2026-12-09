@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'react'
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'library'; id?: string }
+  | { name: 'work'; id: string }
+  | { name: 'read'; workId: string; holdingId: string }
+  | { name: 'page'; page: string }
+
+export function parseRoute(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+  switch (parts[0]) {
+    case undefined:
+    case '':
+    case 'home':
+      return { name: 'home' }
+    case 'library':
+      return { name: 'library', id: parts[1] }
+    case 'work':
+      return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
+    case 'read':
+      return parts[1] && parts[2] ? { name: 'read', workId: parts[1], holdingId: parts[2] } : { name: 'home' }
+    default:
+      return { name: 'page', page: parts[0] }
+  }
+}
+
+export const href = {
+  home: () => '#/',
+  library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
+  work: (id: string) => `#/work/${encodeURIComponent(id)}`,
+  read: (workId: string, holdingId: string) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}`,
+  page: (p: string) => `#/${p}`
+}
+
+export function navigate(to: string) {
+  window.location.hash = to.replace(/^#/, '')
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash))
+  useEffect(() => {
+    const on = () => setRoute(parseRoute(window.location.hash))
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  return route
+}

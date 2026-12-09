@@ -54,11 +54,12 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  const admin = express.Router()
-  admin.use(requireUser, requireAdmin)
+  // Admin routes carry their own guard, so other /api/v2 routes stay open to every signed-in user.
+  const adminOnly = [requireUser, requireAdmin]
 
-  admin.get(
+  r.get(
     '/jobs',
+    ...adminOnly,
     wrap(async (req, res) => {
       const status = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined
       const jobs = await Job.findAll({ where: status ? { status: { [Op.in]: status } } : {}, order: [['createdAt', 'DESC']], limit: 200 })
@@ -67,8 +68,9 @@ export function v2Router(services: V2Services): Router {
   )
 
   for (const action of ['pause', 'resume', 'cancel', 'retry'] as const) {
-    admin.post(
+    r.post(
       `/jobs/:id/${action}`,
+      ...adminOnly,
       wrap(async (req, res) => {
         if (!services.queue) throw new Error('Job queue is not running')
         const ok = await services.queue[action](String(req.params.id))
@@ -78,8 +80,9 @@ export function v2Router(services: V2Services): Router {
     )
   }
 
-  admin.get(
+  r.get(
     '/plugins',
+    ...adminOnly,
     wrap(async (_req, res) => {
       const recs = await PluginRecord.findAll({ order: [['id', 'ASC']] })
       res.json({
@@ -95,8 +98,9 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  admin.post(
+  r.post(
     '/plugins/install',
+    ...adminOnly,
     wrap(async (req, res) => {
       if (!services.plugins) throw new Error('Plugins are not available')
       const { url, sha256 } = (req.body ?? {}) as { url?: string; sha256?: string }
@@ -105,8 +109,9 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  admin.post(
+  r.post(
     '/plugins/:id/enable',
+    ...adminOnly,
     wrap(async (req, res) => {
       if (!services.plugins) throw new Error('Plugins are not available')
       const permissions = ((req.body?.permissions as string[]) ?? []).filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p))
@@ -115,8 +120,9 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  admin.post(
+  r.post(
     '/plugins/:id/disable',
+    ...adminOnly,
     wrap(async (req, res) => {
       if (!services.plugins) throw new Error('Plugins are not available')
       await services.plugins.disable(String(req.params.id))
@@ -124,8 +130,9 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  admin.put(
+  r.put(
     '/plugins/:id/scopes/:scope',
+    ...adminOnly,
     wrap(async (req, res) => {
       if (!services.plugins) throw new Error('Plugins are not available')
       const scope = String(req.params.scope)
@@ -135,8 +142,9 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  admin.post(
+  r.post(
     '/works/:id/match',
+    ...adminOnly,
     wrap(async (req, res) => {
       if (!services.queue) throw new Error('Job queue is not running')
       const job = await services.queue.enqueue('metadata.match-work', { workId: String(req.params.id) })
@@ -144,6 +152,5 @@ export function v2Router(services: V2Services): Router {
     })
   )
 
-  r.use(admin)
   return r
 }

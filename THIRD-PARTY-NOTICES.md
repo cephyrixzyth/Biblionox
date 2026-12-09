@@ -14,5 +14,8 @@ packages below, under their own licences.
 | tedious | MIT |
 | react, react-dom | MIT |
 | workbox (service worker) | MIT |
+| foliate-js (ebook rendering) | MIT |
+| pdfjs-dist (PDF rendering) | Apache-2.0 |
+| fflate (zip reading) | MIT |
 
 This list grows with each dependency added to a shipped package.

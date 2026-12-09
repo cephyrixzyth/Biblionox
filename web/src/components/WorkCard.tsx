@@ -1,0 +1,54 @@
+import type { WorkSummary } from '@biblionox/api-client'
+import { t, type StringKey } from '../i18n'
+import { href } from '../router'
+
+/** A stable colour per title, for covers until cover art arrives. */
+export function coverHue(id: string): number {
+  let h = 0
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360
+  return h
+}
+
+export function Cover({ work, size = 'md' }: { work: Pick<WorkSummary, 'id' | 'title'>; size?: 'md' | 'lg' }) {
+  return (
+    <div className={`cover cover-${size}`} style={{ ['--hue' as string]: coverHue(work.id) }} aria-hidden="true">
+      <span>{work.title}</span>
+    </div>
+  )
+}
+
+export function FormatChips({ formats }: { formats: string[] }) {
+  return (
+    <ul className="chips" aria-label={t('work.formats')}>
+      {formats.map((f) => (
+        <li key={f} className={`chip chip-${f}`}>
+          {t(`format.${f}` as StringKey)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function bestProgress(work: WorkSummary) {
+  const all = Object.values(work.progress ?? {})
+  return all.sort((a, b) => b.at.localeCompare(a.at))[0]
+}
+
+export function WorkCard({ work }: { work: WorkSummary }) {
+  const p = bestProgress(work)
+  return (
+    <li className="card">
+      <a href={href.work(work.id)}>
+        <Cover work={work} />
+        <span className="card-title">{work.title}</span>
+        {work.contributors.length > 0 && <span className="card-by">{work.contributors.map((c) => c.name).join(', ')}</span>}
+      </a>
+      {p && !p.finished && (
+        <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.fraction * 100)}>
+          <span style={{ width: `${p.fraction * 100}%` }} />
+        </div>
+      )}
+      <FormatChips formats={work.formats} />
+    </li>
+  )
+}

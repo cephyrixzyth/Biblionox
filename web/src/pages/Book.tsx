@@ -1,0 +1,134 @@
+import { ApiError, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
+import { useEffect, useState } from 'react'
+import { Cover, FormatChips } from '../components/WorkCard'
+import { useApp } from '../context'
+import { t, type StringKey } from '../i18n'
+import { isSaved, removeOffline, saveOffline } from '../lib/offline'
+import { usePlayer } from '../player/Player'
+import { href } from '../router'
+
+function names(e: EditionInfo, roles: string[]) {
+  return e.contributors
+    .filter((c) => roles.includes(c.role))
+    .map((c) => c.name)
+    .join(', ')
+}
+
+function OfflineButton({ holding }: { holding: HoldingInfo }) {
+  const { client } = useApp()
+  const files = holding.files ?? []
+  const [saved, setSaved] = useState<boolean | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    isSaved(files).then(setSaved, () => setSaved(false))
+  }, [holding.id])
+
+  if (!files.length || saved === null) return null
+  if (progress !== null) return <span className="muted">{t('work.saving', { percent: String(Math.round(progress * 100)) })}</span>
+  return (
+    <>
+      <button
+        onClick={async () => {
+          setError(null)
+          if (saved) {
+            await removeOffline(files)
+            setSaved(false)
+            return
+          }
+          setProgress(0)
+          try {
+            await saveOffline(client, files, setProgress)
+            setSaved(true)
+          } catch (e) {
+            setError((e as Error).message)
+          } finally {
+            setProgress(null)
+          }
+        }}
+      >
+        {saved ? t('work.removeDownload') : t('work.download')}
+      </button>
+      {saved && <span className="muted">{t('work.downloaded')}</span>}
+      {error && <span className="error">{t('error.generic', { message: error })}</span>}
+    </>
+  )
+}
+
+function HoldingRow({ work, edition, holding }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo }) {
+  const player = usePlayer()
+  const p = work.progress?.[holding.id]
+  const percent = p ? Math.round(p.fraction * 100) : 0
+  const resume = p && !p.finished && percent > 0
+
+  if (holding.kind === 'physical') {
+    return <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+  }
+  if (holding.kind === 'store') return <p>{t('work.store', { store: holding.store ?? '' })}</p>
+  if (!holding.files?.length) return <p className="muted">{t('work.noFiles')}</p>
+
+  return (
+    <div className="actions">
+      {edition.format === 'audiobook' ? (
+        <button className="primary" onClick={() => player.start(work, holding.id, holding.files!, p && !p.finished ? (p.positionSec ?? 0) : 0)}>
+          {resume ? t('work.resume', { percent: String(percent) }) : t('work.listen')}
+        </button>
+      ) : (
+        <a className="button primary" href={href.read(work.id, holding.id)}>
+          {resume ? t('work.resume', { percent: String(percent) }) : t('work.read')}
+        </a>
+      )}
+      <OfflineButton holding={holding} />
+    </div>
+  )
+}
+
+export function Book({ id }: { id: string }) {
+  const { client } = useApp()
+  const [work, setWork] = useState<WorkDetail | null>(null)
+  const [missing, setMissing] = useState(false)
+
+  useEffect(() => {
+    setWork(null)
+    setMissing(false)
+    client.work(id).then(setWork, (e) => {
+      if (e instanceof ApiError && e.status === 404) setMissing(true)
+    })
+  }, [client, id])
+
+  if (missing) return <p>{t('work.notFound')}</p>
+  if (!work) return <p aria-busy="true">{t('reader.loading')}</p>
+
+  const authors = work.contributors.filter((c) => c.role === 'author' || c.role === 'writer').map((c) => c.name)
+
+  return (
+    <article className="book">
+      <Cover work={work} size="lg" />
+      <div>
+        <h1>{work.title}</h1>
+        {work.subtitle && <p className="subtitle">{work.subtitle}</p>}
+        {authors.length > 0 && <p>{t('work.by', { names: authors.join(', ') })}</p>}
+        {work.series.map((s) => (
+          <p key={s.id} className="muted">
+            {s.name}
+            {s.position ? ` #${s.position}` : ''}
+          </p>
+        ))}
+        <FormatChips formats={work.formats} />
+        {work.description && <p className="description">{work.description}</p>}
+        {work.editions
+          .filter((e) => e.holdings.length)
+          .map((e) => (
+            <section key={e.id} className="edition" aria-label={t(`format.${e.format}` as StringKey)}>
+              <h2>{t(`format.${e.format}` as StringKey)}</h2>
+              {e.format === 'audiobook' && names(e, ['narrator']) && <p className="muted">{t('work.narratedBy', { names: names(e, ['narrator']) })}</p>}
+              {e.holdings.map((h) => (
+                <HoldingRow key={h.id} work={work} edition={e} holding={h} />
+              ))}
+            </section>
+          ))}
+      </div>
+    </article>
+  )
+}

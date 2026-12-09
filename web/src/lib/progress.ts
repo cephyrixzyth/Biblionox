@@ -1,0 +1,82 @@
+import type { BiblionoxClient, ProgressUpdate } from '@biblionox/api-client'
+import { deviceName } from '../session'
+
+const QUEUE_KEY = 'biblionox.progressQueue'
+const LOCAL_KEY = 'biblionox.position.'
+
+type Pending = ProgressUpdate & { queuedAt: string }
+
+function readQueue(): Pending[] {
+  try {
+    return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+function writeQueue(q: Pending[]) {
+  localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-200)))
+}
+
+/** The last position this browser saw for a holding, for when the server can't be reached. */
+export function localPosition(holdingId: string): ProgressUpdate | null {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEY + holdingId) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+/** Sends progress saved while offline. Only the newest entry per holding is kept. */
+export async function flushQueue(client: BiblionoxClient): Promise<void> {
+  const q = readQueue()
+  if (!q.length) return
+  const latest = new Map<string, Pending>()
+  for (const p of q) latest.set(p.holdingId, p)
+  const left: Pending[] = []
+  for (const p of latest.values()) {
+    try {
+      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device })
+    } catch {
+      left.push(p)
+    }
+  }
+  writeQueue(left)
+}
+
+/**
+ * Saves reading or listening position at most every `intervalMs`, and at once on flush().
+ * Failed saves wait in a local queue and go out on the next successful save.
+ */
+export function progressSaver(client: BiblionoxClient, holdingId: string, intervalMs = 5000) {
+  let pending: ProgressUpdate | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let last = 0
+
+  async function send() {
+    timer = null
+    if (!pending) return
+    const update = pending
+    pending = null
+    last = Date.now()
+    try {
+      await client.saveProgress(update)
+      await flushQueue(client)
+    } catch {
+      writeQueue([...readQueue(), { ...update, queuedAt: new Date().toISOString() }])
+    }
+  }
+
+  return {
+    update(u: Omit<ProgressUpdate, 'holdingId' | 'device'>) {
+      pending = { ...u, holdingId, device: deviceName() }
+      localStorage.setItem(LOCAL_KEY + holdingId, JSON.stringify(pending))
+      if (timer) return
+      timer = setTimeout(send, Math.max(0, intervalMs - (Date.now() - last)))
+    },
+    flush() {
+      if (timer) clearTimeout(timer)
+      return send()
+    }
+  }
+}

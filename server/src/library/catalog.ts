@@ -34,6 +34,7 @@ export interface HoldingInput {
   storeRef?: string
   room?: string
   shelf?: string
+  shelfId?: string
   condition?: string
   files?: FileInput[]
 }

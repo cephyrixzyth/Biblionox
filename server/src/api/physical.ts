@@ -1,0 +1,274 @@
+import express, { type Router } from 'express'
+import { Op } from 'sequelize'
+import { requireUser } from '../auth/index.js'
+import { lend, returnLoan } from '../library/loans.js'
+import { providerOrder } from '../library/providers.js'
+import { Edition, Holding, Loan, Room, Shelf, Work } from '../model/index.js'
+import {
+  addPhysicalCopy,
+  copyDetails,
+  deleteRoom,
+  deleteShelf,
+  loanJson,
+  lookupCode,
+  refreshShelfNames,
+  shelveCopy
+} from '../physical/catalogue.js'
+import { labelSheet, labelSvg } from '../physical/labels.js'
+import type { V2Services } from './v2.js'
+import { memberOnly, publicUrl, wrap } from './util.js'
+
+const roomJson = (r: Room) => ({
+  id: r.get('id'),
+  name: r.get('name'),
+  note: r.get('note'),
+  position: r.get('position'),
+  shelves: ((r.get('shelves') as Shelf[]) ?? [])
+    .map((s) => ({ id: s.get('id'), name: s.get('name'), note: s.get('note'), position: s.get('position') as number }))
+    .sort((a, b) => a.position - b.position)
+})
+
+async function copiesWhere(where: Record<string, unknown>) {
+  const holdings = await Holding.findAll({
+    where: { kind: 'physical', ...where },
+    include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle'] }] }],
+    limit: 5000
+  })
+  const open = new Map(
+    (await Loan.findAll({ where: { returnedAt: null, holdingId: { [Op.in]: holdings.map((h) => h.get('id') as string) } } })).map((l) => [l.get('holdingId') as string, l])
+  )
+  return holdings
+    .map((h) => {
+      const work = (h.get('edition') as Edition).get('work') as Work
+      const loan = open.get(h.get('id') as string)
+      return {
+        id: h.get('id') as string,
+        workId: work.get('id') as string,
+        title: work.get('title') as string,
+        sortTitle: (work.get('sortTitle') as string) ?? (work.get('title') as string),
+        isbn: (h.get('edition') as Edition).get('isbn'),
+        shelfId: h.get('shelfId'),
+        room: h.get('room') as string | null,
+        shelf: h.get('shelf') as string | null,
+        condition: h.get('condition'),
+        loan: loan ? loanJson(loan) : null
+      }
+    })
+    .sort((a, b) => a.sortTitle.localeCompare(b.sortTitle))
+}
+
+/** Physical books: scanning, rooms and shelves, loans and labels. */
+export function physicalRouter(services: V2Services): Router {
+  const r = express.Router()
+  const read = [express.json({ limit: '1mb' }), requireUser]
+  const write = [...read, memberOnly]
+
+  r.post(
+    '/physical/lookup',
+    ...read,
+    wrap(async (req, res) => {
+      const code = String(req.body?.code ?? '')
+      if (!code.trim()) throw new Error('Scan or type a code')
+      const result = await lookupCode(services.plugins, code, providerOrder())
+      if (result.code.kind === 'copy') return void res.json({ ...result, copy: await copyDetails(result.code.value) })
+      res.json(result)
+    })
+  )
+  r.post(
+    '/physical/copies',
+    ...write,
+    wrap(async (req, res) => {
+      res.status(201).json(await addPhysicalCopy(Work.sequelize!, req.body ?? {}))
+    })
+  )
+  r.get(
+    '/physical/copies',
+    ...read,
+    wrap(async (req, res) => {
+      const where: Record<string, unknown> = {}
+      if (typeof req.query.shelfId === 'string') where.shelfId = req.query.shelfId === 'none' ? null : req.query.shelfId
+      if (typeof req.query.roomId === 'string') {
+        const shelves = await Shelf.findAll({ where: { roomId: req.query.roomId }, attributes: ['id'] })
+        where.shelfId = { [Op.in]: shelves.map((s) => s.get('id') as string) }
+      }
+      res.json({ copies: await copiesWhere(where) })
+    })
+  )
+  r.get(
+    '/physical/copies/:id',
+    ...read,
+    wrap(async (req, res) => {
+      const copy = await copyDetails(String(req.params.id))
+      if (!copy) return void res.status(404).json({ error: 'Not found' })
+      res.json(copy)
+    })
+  )
+  r.patch(
+    '/physical/copies/:id',
+    ...write,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if ('shelfId' in (req.body ?? {})) await shelveCopy(id, req.body.shelfId ?? null)
+      if ('condition' in (req.body ?? {})) await Holding.update({ condition: req.body.condition || null }, { where: { id, kind: 'physical' } })
+      res.json(await copyDetails(id))
+    })
+  )
+  r.delete(
+    '/physical/copies/:id',
+    ...write,
+    wrap(async (req, res) => {
+      const n = await Holding.destroy({ where: { id: String(req.params.id), kind: 'physical' } })
+      res.status(n ? 204 : 404).end()
+    })
+  )
+  r.get(
+    '/physical/copies/:id/label.svg',
+    ...read,
+    wrap(async (req, res) => {
+      res.type('image/svg+xml').send(await labelSvg(publicUrl(req), String(req.params.id)))
+    })
+  )
+  r.post(
+    '/physical/labels',
+    ...read,
+    wrap(async (req, res) => {
+      const ids = (req.body?.copyIds as string[] | undefined) ?? []
+      const where: Record<string, unknown> = {}
+      if (ids.length) where.id = { [Op.in]: ids }
+      else if (req.body?.shelfId) where.shelfId = req.body.shelfId
+      else throw new Error('Choose copies or a shelf')
+      const copies = await copiesWhere(where)
+      res.type('text/html').send(await labelSheet(publicUrl(req), copies, 'Shelf labels'))
+    })
+  )
+
+  // Rooms and shelves
+  r.get(
+    '/physical/rooms',
+    ...read,
+    wrap(async (_req, res) => {
+      const rooms = await Room.findAll({ include: [{ model: Shelf, as: 'shelves' }], order: [['position', 'ASC'], ['name', 'ASC']] })
+      const counts = await Holding.count({ where: { kind: 'physical' }, group: ['shelfId'] })
+      res.json({
+        rooms: rooms.map(roomJson),
+        counts: Object.fromEntries((counts as unknown as { shelfId: string | null; count: number }[]).map((c) => [c.shelfId ?? 'none', Number(c.count)]))
+      })
+    })
+  )
+  r.post(
+    '/physical/rooms',
+    ...write,
+    wrap(async (req, res) => {
+      const name = String(req.body?.name ?? '').trim()
+      if (!name) throw new Error('A room needs a name')
+      const room = await Room.create({ name, note: req.body?.note, position: Number(req.body?.position ?? 0) })
+      res.status(201).json(roomJson(room))
+    })
+  )
+  r.patch(
+    '/physical/rooms/:id',
+    ...write,
+    wrap(async (req, res) => {
+      const room = await Room.findByPk(String(req.params.id), { include: [{ model: Shelf, as: 'shelves' }] })
+      if (!room) return void res.status(404).json({ error: 'Not found' })
+      for (const k of ['name', 'note', 'position'] as const) if (k in (req.body ?? {})) room.set(k, req.body[k])
+      await room.save()
+      for (const s of (room.get('shelves') as Shelf[]) ?? []) await refreshShelfNames(s.get('id') as string)
+      res.json(roomJson(room))
+    })
+  )
+  r.delete(
+    '/physical/rooms/:id',
+    ...write,
+    wrap(async (req, res) => {
+      await deleteRoom(String(req.params.id))
+      res.status(204).end()
+    })
+  )
+  r.post(
+    '/physical/rooms/:id/shelves',
+    ...write,
+    wrap(async (req, res) => {
+      if (!(await Room.findByPk(String(req.params.id)))) return void res.status(404).json({ error: 'Room not found' })
+      const name = String(req.body?.name ?? '').trim()
+      if (!name) throw new Error('A shelf needs a name')
+      const shelf = await Shelf.create({ roomId: String(req.params.id), name, note: req.body?.note, position: Number(req.body?.position ?? 0) })
+      res.status(201).json({ id: shelf.get('id'), name, roomId: shelf.get('roomId') })
+    })
+  )
+  r.patch(
+    '/physical/shelves/:id',
+    ...write,
+    wrap(async (req, res) => {
+      const shelf = await Shelf.findByPk(String(req.params.id))
+      if (!shelf) return void res.status(404).json({ error: 'Not found' })
+      for (const k of ['name', 'note', 'position', 'roomId'] as const) if (k in (req.body ?? {})) shelf.set(k, req.body[k])
+      await shelf.save()
+      await refreshShelfNames(shelf.get('id') as string)
+      res.json({ id: shelf.get('id'), name: shelf.get('name'), roomId: shelf.get('roomId') })
+    })
+  )
+  r.delete(
+    '/physical/shelves/:id',
+    ...write,
+    wrap(async (req, res) => {
+      await deleteShelf(String(req.params.id))
+      res.status(204).end()
+    })
+  )
+
+  // Loans
+  r.get(
+    '/physical/loans',
+    ...read,
+    wrap(async (req, res) => {
+      const where: Record<string, unknown> = {}
+      if (req.query.status === 'open') where.returnedAt = null
+      if (req.query.status === 'overdue') Object.assign(where, { returnedAt: null, dueAt: { [Op.lt]: new Date() } })
+      const loans = await Loan.findAll({
+        where,
+        include: [{ model: Holding, as: 'holding', include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title'] }] }] }],
+        order: [['outAt', 'DESC']],
+        limit: 1000
+      })
+      res.json({
+        loans: loans.map((l) => {
+          const work = ((l.get('holding') as Holding).get('edition') as Edition).get('work') as Work
+          return { ...loanJson(l), workId: work.get('id'), title: work.get('title') }
+        })
+      })
+    })
+  )
+  r.post(
+    '/physical/copies/:id/lend',
+    ...write,
+    wrap(async (req, res) => {
+      const { borrower, dueAt, note, contact } = (req.body ?? {}) as { borrower?: string; dueAt?: string; note?: string; contact?: string }
+      if (!borrower?.trim()) throw new Error('Who is borrowing it?')
+      const due = dueAt ? new Date(dueAt) : undefined
+      if (due && Number.isNaN(due.getTime())) throw new Error('That due date is not a date')
+      res.status(201).json(loanJson(await lend(String(req.params.id), borrower.trim(), due, note, contact)))
+    })
+  )
+  r.post(
+    '/physical/loans/:id/return',
+    ...write,
+    wrap(async (req, res) => {
+      res.json(loanJson(await returnLoan(String(req.params.id))))
+    })
+  )
+  r.patch(
+    '/physical/loans/:id',
+    ...write,
+    wrap(async (req, res) => {
+      const loan = await Loan.findByPk(String(req.params.id))
+      if (!loan) return void res.status(404).json({ error: 'Not found' })
+      if ('dueAt' in (req.body ?? {})) loan.set({ dueAt: req.body.dueAt ? new Date(req.body.dueAt) : null, remindedAt: null })
+      for (const k of ['borrower', 'note', 'contact'] as const) if (k in (req.body ?? {})) loan.set(k, req.body[k])
+      await loan.save()
+      res.json(loanJson(loan))
+    })
+  )
+
+  return r
+}

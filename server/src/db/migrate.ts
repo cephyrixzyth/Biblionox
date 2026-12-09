@@ -4,13 +4,23 @@ import * as m0001 from './migrations/0001-library-model.js'
 import * as m0002 from './migrations/0002-import-map.js'
 import * as m0003 from './migrations/0003-settings.js'
 import * as m0004 from './migrations/0004-jobs-plugins.js'
+import * as m0015 from './migrations/0015-inbox.js'
+import * as m0016 from './migrations/0016-file-operations.js'
+import * as m0017 from './migrations/0017-physical.js'
+import * as m0018 from './migrations/0018-annotations.js'
+import * as m0019 from './migrations/0019-health-ignores.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
   { name: '0001-library-model', ...m0001 },
   { name: '0002-import-map', ...m0002 },
   { name: '0003-settings', ...m0003 },
-  { name: '0004-jobs-plugins', ...m0004 }
+  { name: '0004-jobs-plugins', ...m0004 },
+  { name: '0015-inbox', ...m0015 },
+  { name: '0016-file-operations', ...m0016 },
+  { name: '0017-physical', ...m0017 },
+  { name: '0018-annotations', ...m0018 },
+  { name: '0019-health-ignores', ...m0019 }
 ]
 
 export function migrator(sequelize: Sequelize) {

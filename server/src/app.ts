@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
+import { annotationsRouter } from './api/annotations.js'
+import { housekeepingRouter } from './api/housekeeping.js'
+import { physicalRouter } from './api/physical.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
@@ -33,6 +36,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
+  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter())
   app.use('/api/v2', v2Router(options))
   app.use(compatRouter())
 

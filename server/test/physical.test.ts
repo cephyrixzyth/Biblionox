@@ -1,0 +1,123 @@
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Sequelize } from 'sequelize'
+import { createApp } from '../src/app.js'
+import { JobQueue } from '../src/jobs/queue.js'
+import { addWork } from '../src/library/catalog.js'
+import { Library, Loan } from '../src/model/index.js'
+import { isbn10to13, isbn13to10, parseCode } from '../src/physical/isbn.js'
+import { defineLoanJobs, LOAN_REMINDER_JOB } from '../src/physical/jobs.js'
+import { labelSheet } from '../src/physical/labels.js'
+import { freshDatabase, userWithToken } from './helpers.js'
+
+let sequelize: Sequelize
+let app: ReturnType<typeof createApp>
+let admin: Awaited<ReturnType<typeof userWithToken>>
+let guest: Awaited<ReturnType<typeof userWithToken>>
+const queue = new JobQueue()
+
+beforeAll(async () => {
+  sequelize = await freshDatabase()
+  defineLoanJobs(queue, undefined)
+  app = createApp(sequelize, { queue })
+  admin = await userWithToken('admin')
+  guest = await userWithToken('guest', 'guest')
+})
+afterAll(() => sequelize.close())
+
+describe('barcodes and ISBNs', () => {
+  it('reads ISBN-13, ISBN-10, hyphens, add-ons and copy labels', () => {
+    expect(parseCode('978-0-306-40615-7')).toMatchObject({ kind: 'isbn', value: '9780306406157', isbn10: '0306406152' })
+    expect(parseCode('0306406152')).toMatchObject({ kind: 'isbn', value: '9780306406157' })
+    expect(parseCode('ISBN 0-8044-2957-X')).toMatchObject({ kind: 'isbn', value: '9780804429573' })
+    expect(parseCode('978030640615752499')).toMatchObject({ kind: 'isbn', value: '9780306406157' })
+    expect(parseCode('9780306406158').kind).toBe('other')
+    expect(parseCode('012345678905').kind).toBe('other')
+    expect(parseCode('https://books.example.com/copy/0b9e4f9c-1111-4222-8333-944455556666')).toEqual({ kind: 'copy', value: '0b9e4f9c-1111-4222-8333-944455556666' })
+    expect(isbn10to13('080442957X')).toBe('9780804429573')
+    expect(isbn13to10('9790000000001')).toBeUndefined()
+  })
+})
+
+describe('physical library', () => {
+  let shelfA = ''
+  let shelfB = ''
+  let copyId = ''
+
+  it('builds rooms and shelves', async () => {
+    await Library.create({ name: 'Shelves at home', type: 'physical', folders: [] })
+    const room = await request(app).post('/api/v2/physical/rooms').set(admin.auth).send({ name: 'Study' })
+    expect(room.status).toBe(201)
+    shelfA = (await request(app).post(`/api/v2/physical/rooms/${room.body.id}/shelves`).set(admin.auth).send({ name: 'Top' })).body.id
+    shelfB = (await request(app).post(`/api/v2/physical/rooms/${room.body.id}/shelves`).set(admin.auth).send({ name: 'Bottom', position: 1 })).body.id
+    const list = await request(app).get('/api/v2/physical/rooms').set(guest.auth)
+    expect(list.body.rooms[0].shelves.map((s: { name: string }) => s.name)).toEqual(['Top', 'Bottom'])
+    expect((await request(app).post('/api/v2/physical/rooms').set(guest.auth).send({ name: 'No' })).status).toBe(403)
+  })
+
+  it('adds a scanned book, a second copy, and a paper copy of an ebook', async () => {
+    const lookup = await request(app).post('/api/v2/physical/lookup').set(admin.auth).send({ code: '978-0-306-40615-7' })
+    expect(lookup.body.code.kind).toBe('isbn')
+    expect(lookup.body.existing).toEqual([])
+    const first = await request(app)
+      .post('/api/v2/physical/copies')
+      .set(admin.auth)
+      .send({ isbn: '9780306406157', candidate: { title: 'The Lantern Orchard', authors: ['Mira Vale'], publisher: 'Sample House', provider: 'test' }, shelfId: shelfA })
+    expect(first.status).toBe(201)
+    expect(first.body.newWork).toBe(true)
+    copyId = first.body.holdingId
+    const second = await request(app).post('/api/v2/physical/copies').set(admin.auth).send({ isbn: '0306406152', condition: 'worn' })
+    expect(second.body).toMatchObject({ workId: first.body.workId, editionId: first.body.editionId, newWork: false })
+
+    const ebook = await addWork(sequelize, { title: 'Salt Roads', editions: [{ format: 'ebook', isbn: '9780804429573' }] })
+    const paper = await request(app).post('/api/v2/physical/copies').set(admin.auth).send({ isbn: '080442957X' })
+    expect(paper.body).toMatchObject({ workId: ebook.get('id'), newWork: false })
+    const again = await request(app).post('/api/v2/physical/lookup').set(admin.auth).send({ code: '9780804429573' })
+    expect(again.body.existing.map((e: { format: string }) => e.format).sort()).toEqual(['ebook', 'physical'])
+
+    expect((await request(app).post('/api/v2/physical/copies').set(admin.auth).send({ isbn: '12345' })).status).toBe(400)
+  })
+
+  it('moves copies between shelves and keeps shelf names in step', async () => {
+    const copy = (await request(app).get(`/api/v2/physical/copies/${copyId}`).set(admin.auth)).body
+    expect(copy).toMatchObject({ room: 'Study', shelf: 'Top', title: 'The Lantern Orchard' })
+    await request(app).patch(`/api/v2/physical/copies/${copyId}`).set(admin.auth).send({ shelfId: shelfB })
+    await request(app).patch(`/api/v2/physical/shelves/${shelfB}`).set(admin.auth).send({ name: 'Lowest' })
+    expect((await request(app).get(`/api/v2/physical/copies/${copyId}`).set(admin.auth)).body.shelf).toBe('Lowest')
+    const onShelf = await request(app).get(`/api/v2/physical/copies?shelfId=${shelfB}`).set(admin.auth)
+    expect(onShelf.body.copies.map((c: { id: string }) => c.id)).toEqual([copyId])
+    await request(app).delete(`/api/v2/physical/shelves/${shelfB}`).set(admin.auth)
+    expect((await request(app).get(`/api/v2/physical/copies/${copyId}`).set(admin.auth)).body).toMatchObject({ shelfId: null, shelf: null })
+  })
+
+  it('lends, lists, reminds and returns', async () => {
+    const due = new Date(Date.now() - 86_400_000).toISOString()
+    const loan = await request(app).post(`/api/v2/physical/copies/${copyId}/lend`).set(admin.auth).send({ borrower: 'Neighbour', dueAt: due, contact: 'phone' })
+    expect(loan.status).toBe(201)
+    expect((await request(app).post(`/api/v2/physical/copies/${copyId}/lend`).set(admin.auth).send({ borrower: 'Other' })).status).toBe(400)
+    const overdue = await request(app).get('/api/v2/physical/loans?status=overdue').set(admin.auth)
+    expect(overdue.body.loans).toHaveLength(1)
+    expect(overdue.body.loans[0].title).toBe('The Lantern Orchard')
+
+    await queue.enqueue(LOAN_REMINDER_JOB, {})
+    await queue.start()
+    await queue.drain()
+    await queue.stop()
+    expect((await Loan.findByPk(loan.body.id))!.get('remindedAt')).not.toBeNull()
+
+    const back = await request(app).post(`/api/v2/physical/loans/${loan.body.id}/return`).set(admin.auth)
+    expect(back.body.returnedAt).not.toBeNull()
+    expect((await request(app).post(`/api/v2/physical/loans/${loan.body.id}/return`).set(admin.auth)).status).toBe(400)
+    const scanned = await request(app).post('/api/v2/physical/lookup').set(admin.auth).send({ code: `http://localhost/copy/${copyId}` })
+    expect(scanned.body.copy.history).toHaveLength(1)
+  })
+
+  it('prints QR labels', async () => {
+    const svg = await request(app).get(`/api/v2/physical/copies/${copyId}/label.svg`).set(admin.auth)
+    expect(svg.headers['content-type']).toMatch(/svg/)
+    const sheet = await request(app).post('/api/v2/physical/labels').set(admin.auth).send({ copyIds: [copyId] })
+    expect(sheet.text).toContain('The Lantern Orchard')
+    expect(sheet.text).toContain('<svg')
+    expect(await labelSheet('https://example.com', [{ id: 'x', title: '<b>' }])).toContain('&lt;b&gt;')
+  })
+})

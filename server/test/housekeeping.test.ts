@@ -1,0 +1,226 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Sequelize } from 'sequelize'
+import { createApp } from '../src/app.js'
+import { applyHealthFix, healthReport } from '../src/housekeeping/health.js'
+import { sizeFromBuffer } from '../src/housekeeping/image-size.js'
+import { defineInboxJobs, guessFromName, INBOX_SCAN_JOB } from '../src/housekeeping/inbox.js'
+import { defineHousekeepingJobs } from '../src/housekeeping/jobs.js'
+import { renderTemplate, safeSegment, templateProblems } from '../src/housekeeping/template.js'
+import { JobQueue } from '../src/jobs/queue.js'
+import { addWork } from '../src/library/catalog.js'
+import { File, FileBatch, Library, Series, Work } from '../src/model/index.js'
+import { freshDatabase, tempDir, userWithToken } from './helpers.js'
+
+let sequelize: Sequelize
+let app: ReturnType<typeof createApp>
+let admin: Awaited<ReturnType<typeof userWithToken>>
+const queue = new JobQueue({ pollMs: 20 })
+const run = async () => {
+  await queue.start()
+  await queue.drain()
+  await queue.stop()
+}
+
+beforeAll(async () => {
+  sequelize = await freshDatabase()
+  defineInboxJobs(queue, undefined, () => [])
+  defineHousekeepingJobs(queue)
+  app = createApp(sequelize, { queue })
+  admin = await userWithToken('admin')
+})
+afterAll(() => sequelize.close())
+
+const touch = (p: string, body: string | Buffer = 'x') => {
+  mkdirSync(path.dirname(p), { recursive: true })
+  writeFileSync(p, body)
+}
+
+describe('templates and names', () => {
+  it('renders optional parts and safe segments', () => {
+    const t = '{author}/[{series}/][{position} - ]{title}'
+    expect(renderTemplate(t, { author: 'Mira Vale', title: 'Salt: Roads?', series: 'Coast', position: '2' })).toEqual(['Mira Vale', 'Coast', '2 - Salt Roads'])
+    expect(renderTemplate(t, { author: 'Mira Vale', title: 'Alone' })).toEqual(['Mira Vale', 'Alone'])
+    expect(renderTemplate('{author}/{title}', { author: 'A/B', title: 'T' })).toEqual(['A-B', 'T'])
+    expect(safeSegment('con')).toBe('con_')
+    expect(safeSegment('Ends with dots...')).toBe('Ends with dots')
+    expect(templateProblems('{author}/{nope}')).toEqual(['Unknown field {nope}', 'The template needs {title}, or books would land in the same folder'])
+    expect(templateProblems('../{title}')).toHaveLength(1)
+  })
+
+  it('guesses from file names', () => {
+    expect(guessFromName('Mira Vale - The Lantern Orchard.epub')).toEqual({ authors: ['Mira Vale'], title: 'The Lantern Orchard' })
+    expect(guessFromName('Mira Vale - Coast 2 - Salt Roads.m4b')).toEqual({ authors: ['Mira Vale'], title: 'Salt Roads', series: 'Coast', position: '2' })
+    expect(guessFromName('Coast #3 - Tide Bells.epub')).toMatchObject({ title: 'Tide Bells', series: 'Coast', position: '3' })
+    expect(guessFromName('Tide Bells (Mira Vale) [retail].epub')).toEqual({ title: 'Tide Bells', authors: ['Mira Vale'] })
+  })
+
+  it('reads image sizes from headers', () => {
+    const png = Buffer.alloc(24)
+    png.writeUInt32BE(0x89504e47, 0)
+    png.writeUInt32BE(200, 16)
+    png.writeUInt32BE(300, 20)
+    expect(sizeFromBuffer(png)).toEqual({ width: 200, height: 300 })
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x58, 0x01, 0x90, 0x03])
+    expect(sizeFromBuffer(jpeg)).toEqual({ width: 400, height: 600 })
+  })
+})
+
+describe('inbox, rename and undo', () => {
+  let root = ''
+  let inbox = ''
+  let libraryId = ''
+
+  beforeAll(async () => {
+    const base = tempDir('inbox')
+    root = path.join(base, 'library')
+    inbox = path.join(base, 'inbox')
+    mkdirSync(root, { recursive: true })
+    touch(path.join(inbox, 'Mira Vale - The Lantern Orchard.epub'), 'epub-bytes')
+    touch(path.join(inbox, 'Salt Roads', '01.mp3'), 'a')
+    touch(path.join(inbox, 'Salt Roads', '02.mp3'), 'b')
+    touch(
+      path.join(inbox, 'Salt Roads', 'metadata.opf'),
+      `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Salt Roads</dc:title><dc:creator opf:role="aut">Mira Vale</dc:creator><meta name="calibre:series" content="Coast"/><meta name="calibre:series_index" content="2"/></metadata></package>`
+    )
+    libraryId = (await Library.create({ name: 'Books', type: 'books', folders: [root] })).get('id') as string
+  })
+
+  it('scans the inbox folder into items', async () => {
+    expect((await request(app).put('/api/v2/inbox/folder').set(admin.auth).send({ folder: 'relative' })).status).toBe(400)
+    await request(app).put('/api/v2/inbox/folder').set(admin.auth).send({ folder: inbox })
+    expect((await request(app).post('/api/v2/inbox/scan').set(admin.auth)).status).toBe(202)
+    await run()
+    const list = await request(app).get('/api/v2/inbox').set(admin.auth)
+    expect(list.body.items).toHaveLength(2)
+    const audio = list.body.items.find((i: { format: string }) => i.format === 'audiobook')
+    expect(audio.detected).toMatchObject({ title: 'Salt Roads', authors: ['Mira Vale'], series: 'Coast', position: '2', from: 'sidecar' })
+    expect(audio.detected.files).toHaveLength(2)
+    // A second scan finds nothing new.
+    await queue.enqueue(INBOX_SCAN_JOB, {})
+    await run()
+    expect((await request(app).get('/api/v2/inbox').set(admin.auth)).body.items).toHaveLength(2)
+  })
+
+  it('accepts items into the library, filed by the template', async () => {
+    const items = (await request(app).get('/api/v2/inbox').set(admin.auth)).body.items as { id: string; format: string; detected: { title: string } }[]
+    const ebook = items.find((i) => i.format === 'ebook')!
+    const audio = items.find((i) => i.format === 'audiobook')!
+    const sheet = await request(app).get(`/api/v2/inbox/${ebook.id}`).set(admin.auth)
+    expect(sheet.body.libraries[0].template).toContain('{title}')
+
+    const comics = (await Library.create({ name: 'Comics', type: 'comics', folders: [] })).get('id')
+    expect((await request(app).post(`/api/v2/inbox/${ebook.id}/accept`).set(admin.auth).send({ libraryId: comics, title: 'X' })).body.error).toMatch(/can't hold/)
+
+    const a = await request(app).post(`/api/v2/inbox/${ebook.id}/accept`).set(admin.auth).send({ libraryId, title: 'The Lantern Orchard', authors: ['Mira Vale'] })
+    expect(a.status).toBe(200)
+    expect(existsSync(path.join(root, 'Mira Vale', 'The Lantern Orchard', 'Mira Vale - The Lantern Orchard.epub'))).toBe(true)
+    expect(existsSync(inbox)).toBe(true)
+
+    const b = await request(app)
+      .post(`/api/v2/inbox/${audio.id}/accept`)
+      .set(admin.auth)
+      .send({ libraryId, title: 'Salt Roads', authors: ['Mira Vale'], series: 'Coast', position: '2' })
+    expect(b.status).toBe(200)
+    const moved = path.join(root, 'Mira Vale', 'Coast', '2 - Salt Roads')
+    expect(readFileSync(path.join(moved, '02.mp3'), 'utf8')).toBe('b')
+    expect(existsSync(path.join(moved, 'metadata.opf'))).toBe(true)
+    expect(existsSync(path.join(inbox, 'Salt Roads'))).toBe(false)
+    const files = await File.findAll({ where: { holdingId: (await File.findOne({ where: { path: path.join(moved, '01.mp3') } }))!.get('holdingId') } })
+    expect(files).toHaveLength(2)
+    expect((await request(app).get('/api/v2/inbox').set(admin.auth)).body.items).toHaveLength(0)
+  })
+
+  it('previews and applies a new template, then undoes it newest first', async () => {
+    const preview = await request(app).post('/api/v2/rename/preview').set(admin.auth).send({ libraryId, template: '{author}/{title}' })
+    expect(preview.body.total).toBe(1)
+    expect(preview.body.unchanged).toBe(1)
+    expect(preview.body.moves[0].toFolder).toBe(path.join(root, 'Mira Vale', 'Salt Roads'))
+    expect((await request(app).post('/api/v2/rename/preview').set(admin.auth).send({ libraryId, template: '{nope}' })).status).toBe(400)
+
+    expect((await request(app).post('/api/v2/rename/apply').set(admin.auth).send({ libraryId, template: '{author}/{title}' })).status).toBe(202)
+    await run()
+    expect(existsSync(path.join(root, 'Mira Vale', 'Salt Roads', '01.mp3'))).toBe(true)
+    expect(existsSync(path.join(root, 'Mira Vale', 'Coast'))).toBe(false)
+
+    const history = (await request(app).get('/api/v2/rename/history').set(admin.auth)).body.batches
+    expect(history.map((b: { kind: string }) => b.kind)).toEqual(['rename', 'inbox', 'inbox'])
+    expect((await request(app).post('/api/v2/rename/undo').set(admin.auth).send({ batchId: history[1].id })).status).toBe(400)
+
+    expect((await request(app).post('/api/v2/rename/undo').set(admin.auth)).body.status).toBe('undone')
+    expect(existsSync(path.join(root, 'Mira Vale', 'Coast', '2 - Salt Roads', '01.mp3'))).toBe(true)
+
+    // Undoing the inbox accept puts the files back in the inbox and the item back on the list.
+    await request(app).post('/api/v2/rename/undo').set(admin.auth)
+    expect(existsSync(path.join(inbox, 'Salt Roads', '01.mp3'))).toBe(true)
+    expect(await Work.count({ where: { title: 'Salt Roads' } })).toBe(0)
+    expect((await request(app).get('/api/v2/inbox').set(admin.auth)).body.items).toHaveLength(1)
+    expect(await FileBatch.count({ where: { status: 'applied' } })).toBe(1)
+  })
+
+  it('flags a destination that is already taken', async () => {
+    mkdirSync(path.join(root, 'Elsewhere', 'The Lantern Orchard'), { recursive: true })
+    const preview = await request(app).post('/api/v2/rename/preview').set(admin.auth).send({ libraryId, template: 'Elsewhere/{title}' })
+    expect(preview.body.conflicts).toBe(1)
+    expect(preview.body.moves[0].conflict).toMatch(/already exists/)
+  })
+})
+
+describe('health', () => {
+  it('finds problems and fixes them', async () => {
+    const dir = tempDir('health')
+    const cover = Buffer.alloc(24)
+    cover.writeUInt32BE(0x89504e47, 0)
+    cover.writeUInt32BE(120, 16)
+    cover.writeUInt32BE(180, 20)
+    touch(path.join(dir, 'a', 'cover.png'), cover)
+    touch(path.join(dir, 'a', 'book.epub'), 'same')
+    touch(path.join(dir, 'b', 'book.epub'), 'same')
+    touch(path.join(dir, 'c', 'empty.mp3'), '')
+    const a = await addWork(sequelize, {
+      title: 'Tide Bells',
+      description: 'Waves.',
+      contributors: [{ name: 'Mira Vale', role: 'author' }],
+      series: [{ name: 'Harbour', position: '1' }],
+      editions: [{ format: 'ebook', holdings: [{ kind: 'local', folder: path.join(dir, 'a'), files: [{ path: path.join(dir, 'a', 'cover.png'), mime: 'image/png' }, { path: path.join(dir, 'a', 'book.epub'), contentHash: 'h1' }] }] }]
+    })
+    await addWork(sequelize, {
+      title: 'Tide Bells copy',
+      series: [{ name: 'Harbour', position: '4' }],
+      editions: [{ format: 'ebook', holdings: [{ kind: 'local', folder: path.join(dir, 'b'), files: [{ path: path.join(dir, 'b', 'book.epub'), contentHash: 'h1' }] }] }]
+    })
+    await addWork(sequelize, {
+      title: 'Quiet Track',
+      editions: [{ format: 'audiobook', holdings: [{ kind: 'local', folder: path.join(dir, 'c'), files: [{ path: path.join(dir, 'c', 'empty.mp3'), size: 0 }, { path: path.join(dir, 'c', 'gone.mp3'), size: 10 }] }] }]
+    })
+
+    const res = await request(app).get('/api/v2/health').set(admin.auth)
+    const ids = res.body.issues.map((i: { id: string }) => i.id) as string[]
+    expect(ids).toContain(`small-cover:${a.get('id')}`)
+    expect(ids).toContain('duplicate:h1')
+    const gap = res.body.issues.find((i: { kind: string; title: string }) => i.kind === 'series-gap' && i.title === 'Harbour')
+    expect(gap.detail).toBe('Missing books 2, 3')
+    const broken = res.body.issues.find((i: { kind: string }) => i.kind === 'broken-audio')
+    expect(broken.detail).toMatch(/2 tracks: empty file, file missing/)
+    const missing = res.body.issues.find((i: { id: string }) => i.id.startsWith('missing-metadata:') && i.title === 'Quiet Track')
+    expect(missing.detail).toBe('No description, author, cover')
+
+    const dup = await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: 'duplicate:h1', fix: 'remove-duplicate' })
+    expect(dup.body.message).toMatch(/Removed 1 duplicate/)
+    expect(existsSync(path.join(dir, 'b', 'book.epub'))).toBe(true)
+    await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: gap.id, fix: 'monitor-series' })
+    expect((await Series.findByPk(gap.seriesId))!.get('monitored')).toBe(true)
+    await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: missing.id, fix: 'ignore' })
+    const after = (await healthReport()).map((i) => i.id)
+    expect(after).not.toContain('duplicate:h1')
+    expect(after).not.toContain(missing.id)
+    await request(app).delete(`/api/v2/health/ignored/${encodeURIComponent(missing.id)}`).set(admin.auth)
+    expect((await healthReport(['missing-metadata'])).map((i) => i.id)).toContain(missing.id)
+
+    const brokenIssue = (await healthReport(['broken-audio']))[0]
+    await expect(applyHealthFix(brokenIssue, 'remove-missing')).rejects.toThrow(/does not apply/)
+    expect((await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: 'duplicate:nope', fix: 'ignore' })).status).toBe(404)
+  })
+})

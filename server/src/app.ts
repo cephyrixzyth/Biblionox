@@ -3,6 +3,7 @@ import path from 'node:path'
 import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
 import { acquisitionRouter } from './api/acquisition.js'
+import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
 import { comicsRouter } from './api/comics.js'
 import { housekeepingRouter } from './api/housekeeping.js'
@@ -10,6 +11,7 @@ import { physicalRouter } from './api/physical.js'
 import { readAlongRouter } from './api/readalong.js'
 import { storesRouter } from './api/stores.js'
 import { libraryRouter } from './api/library.js'
+import { shelvesRouter } from './api/shelves.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
@@ -38,11 +40,13 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     res.json({
       name: APP_NAME,
       license: 'AGPL-3.0-only',
-      source: process.env[SOURCE_URL_ENV] ?? null
+      source: process.env[SOURCE_URL_ENV] ?? null,
+      // A public demo server shows its read-only account on the sign-in screen.
+      demo: process.env.DEMO_LOGIN ? { username: process.env.DEMO_LOGIN.split(':')[0], password: process.env.DEMO_LOGIN.split(':').slice(1).join(':') } : null
     })
   })
 
-  app.use('/api/v2', housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options))
+  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter())
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', libraryRouter())

@@ -1,0 +1,54 @@
+# E-readers and reading apps
+
+Biblionox talks to e-readers and reading apps directly. Each person connects their own devices
+under **E-readers and apps** in the menu. Every device gets its own link or password, so one
+can be disconnected without touching the others.
+
+Before you start, make sure `PUBLIC_URL` is set to an address the device can reach (see
+[Configuration](configuration.md)). A device on your home Wi-Fi can't use `localhost`.
+
+## Kobo
+
+Your Biblionox books show up on the Kobo next to your store books, and reading positions sync
+both ways. Store books keep working.
+
+1. Under **E-readers and apps**, choose **Kobo e-reader** and **Connect a device**.
+2. Connect the Kobo to a computer with a USB cable.
+3. Open the file `.kobo/Kobo/Kobo eReader.conf` on the Kobo (the `.kobo` folder may be hidden).
+4. In the `[OneStoreServices]` section, set `api_endpoint` to the address Biblionox shows, and
+   save the file.
+5. Eject the Kobo and choose sync.
+
+To undo it, put back the original `api_endpoint` line, which is `https://storeapi.kobo.com`.
+
+## KOReader
+
+KOReader keeps its reading position in step with Biblionox and your other devices.
+
+1. Under **E-readers and apps**, choose **KOReader**.
+2. In KOReader, open **Tools**, **Progress sync**, **Custom sync server**, and enter the server
+   address Biblionox shows.
+3. Sign in with the username and password Biblionox shows. They are for this device only.
+
+To download books in KOReader as well, add the OPDS catalogue below.
+
+## Reading apps (OPDS)
+
+Any app that opens OPDS catalogues can browse and download your books.
+
+1. Under **E-readers and apps**, choose **Reading app (OPDS)**.
+2. In the app, add a catalogue with one of the two addresses shown. Use OPDS 2 if the app
+   supports it, OPDS 1.2 otherwise. The address carries its own key, so no password is needed.
+
+## Sending by email
+
+For e-readers with their own email address. The server needs `SMTP_URL` and `SMTP_FROM` set.
+
+1. Under **E-readers and apps**, choose **Send by email** and enter the device's address.
+2. Add the server's sending address (`SMTP_FROM`) to the e-reader's list of approved senders.
+3. Send books from any book's page.
+
+## Lost a link or password?
+
+They are only shown once. Choose **Make a new link** on the device to get a new one; the old
+one stops working straight away.

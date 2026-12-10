@@ -1,9 +1,10 @@
-import type { LibrarySummary, WorkSummary } from '@biblionox/api-client'
-import { useEffect, useState } from 'react'
+import type { LibrarySummary, WorkRules, WorkSummary } from '@biblionox/api-client'
+import { useEffect, useState, type FormEvent } from 'react'
 import { WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
+import { RuleFields } from '../shelves/Shelves'
 
 const PAGE = 60
 
@@ -11,8 +12,14 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const { client } = useApp()
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
   const [q, setQ] = useState('')
+  const [filters, setFilters] = useState<WorkRules>({})
   const [works, setWorks] = useState<WorkSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [shelfName, setShelfName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
+  const filtered = Object.values(filters).some((v) => v !== undefined && v !== 'title')
 
   useEffect(() => {
     client.libraries().then((r) => setLibraries(r.libraries), () => setLibraries([]))
@@ -21,7 +28,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => {
-      client.works({ libraryId, q, limit: PAGE }).then((r) => {
+      client.works({ ...rules, limit: PAGE }).then((r) => {
         if (!live) return
         setWorks(r.works)
         setTotal(r.total)
@@ -31,11 +38,22 @@ export function Library({ libraryId }: { libraryId?: string }) {
       live = false
       clearTimeout(timer)
     }
-  }, [client, libraryId, q])
+  }, [client, libraryId, q, JSON.stringify(filters)])
 
   async function more() {
-    const r = await client.works({ libraryId, q, limit: PAGE, offset: works.length })
+    const r = await client.works({ ...rules, limit: PAGE, offset: works.length })
     setWorks((w) => [...w, ...r.works])
+  }
+
+  async function saveShelf(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    try {
+      const shelf = await client.createShelf({ name: shelfName, kind: 'smart', rules })
+      navigate(href.shelf(shelf.id))
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   return (
@@ -55,6 +73,33 @@ export function Library({ libraryId }: { libraryId?: string }) {
         )}
         {total !== null && <span className="muted">{t('library.count', { count: String(total) })}</span>}
       </div>
+      <details className="library-filters" open={filtered || undefined}>
+        <summary>{t('shelves.filters')}</summary>
+        <div className="filters">
+          <RuleFields rules={filters} onChange={setFilters} libraries={[]} withSearch={false} />
+        </div>
+        {(filtered || q) &&
+          (saving ? (
+            <form className="inline-form" onSubmit={saveShelf}>
+              <input required aria-label={t('shelves.saveSmartName')} placeholder={t('shelves.saveSmartName')} maxLength={120} value={shelfName} onChange={(e) => setShelfName(e.target.value)} />
+              <button className="primary" type="submit">
+                {t('shelves.create')}
+              </button>
+              <button type="button" onClick={() => setSaving(false)}>
+                {t('common.cancel')}
+              </button>
+            </form>
+          ) : (
+            <button className="link" onClick={() => setSaving(true)}>
+              {t('shelves.saveSmart')}
+            </button>
+          ))}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </details>
       {total === 0 && <p>{t('library.empty')}</p>}
       <ul className="grid">
         {works.map((w) => (

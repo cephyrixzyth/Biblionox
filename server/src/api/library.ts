@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import express, { type Request, type Response, type Router } from 'express'
-import { Op, type WhereOptions } from 'sequelize'
+import { Op } from 'sequelize'
 import { checkPassword, issueToken, requireUser } from '../auth/index.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
+import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { recordProgress } from '../library/progress.js'
 import {
   Contributor,
@@ -64,6 +65,20 @@ const workInclude = [
   }
 ]
 
+// Library pages don't show files, so they skip loading them (an audiobook can have hundreds).
+const listInclude = [
+  workInclude[0],
+  workInclude[1],
+  {
+    model: Edition,
+    as: 'editions',
+    include: [
+      { model: EditionContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
+      { model: Holding, as: 'holdings' }
+    ]
+  }
+]
+
 function credits(list: (WorkContributor | EditionContributor)[] | undefined) {
   return (list ?? [])
     .slice()
@@ -88,10 +103,12 @@ function fileJson(f: File) {
   }
 }
 
-async function progressFor(userId: string, holdingIds: string[]) {
+type ProgressMap = Record<string, unknown>
+
+async function progressFor(userId: string, holdingIds: string[]): Promise<ProgressMap> {
   if (!holdingIds.length) return {}
   const events = await ProgressEvent.findAll({ where: { userId, holdingId: { [Op.in]: holdingIds } }, order: [['at', 'DESC']] })
-  const latest: Record<string, unknown> = {}
+  const latest: ProgressMap = {}
   for (const e of events) {
     const h = e.get('holdingId') as string
     if (latest[h]) continue
@@ -108,7 +125,23 @@ async function progressFor(userId: string, holdingIds: string[]) {
 }
 
 /** A work as the web and mobile apps show it: one card, with a chip per format the user has. */
-export async function workJson(work: Work, userId?: string, full = false) {
+const holdingIdsOf = (work: Work) => ((work.get('editions') as Edition[]) ?? []).flatMap((e) => ((e.get('holdings') as Holding[]) ?? []).map((h) => h.get('id') as string))
+
+/** Several works for a list, with the reader's progress fetched in one query rather than one per work. */
+export async function worksJson(works: Work[], userId: string) {
+  const progress = await progressFor(userId, works.flatMap(holdingIdsOf))
+  return Promise.all(works.map((w) => workJson(w, userId, false, progress)))
+}
+
+/** Loads works by id with what a list card needs, keeping the given order. */
+export async function loadForList(ids: string[]) {
+  if (!ids.length) return []
+  const rows = await Work.findAll({ where: { id: { [Op.in]: ids } }, include: listInclude })
+  const byId = new Map(rows.map((w) => [w.get('id') as string, w]))
+  return ids.map((id) => byId.get(id)).filter((w): w is Work => !!w)
+}
+
+export async function workJson(work: Work, userId?: string, full = false, preloaded?: ProgressMap) {
   const editions = ((work.get('editions') as Edition[]) ?? []).map((e) => {
     const holdings = ((e.get('holdings') as Holding[]) ?? []).map((h) => ({
       id: h.get('id') as string,
@@ -155,7 +188,7 @@ export async function workJson(work: Work, userId?: string, full = false) {
     })),
     formats,
     editions: full ? editions : undefined,
-    progress: userId ? await progressFor(userId, holdingIds) : undefined,
+    progress: preloaded ? Object.fromEntries(holdingIds.filter((h) => preloaded[h]).map((h) => [h, preloaded[h]])) : userId ? await progressFor(userId, holdingIds) : undefined,
     addedAt: work.get('createdAt')
   }
 }
@@ -194,30 +227,17 @@ export function libraryRouter(): Router {
     wrap(async (req, res) => {
       const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 60) || 60))
       const offset = Math.max(0, Number(req.query.offset ?? 0) || 0)
-      const q = typeof req.query.q === 'string' ? req.query.q.trim() : ''
-      const libraryId = typeof req.query.libraryId === 'string' && UUID.test(req.query.libraryId) ? req.query.libraryId : undefined
-      // Case-insensitive on every database: PostgreSQL needs ILIKE, the others compare case-insensitively already.
-      const like = Work.sequelize!.getDialect() === 'postgres' ? Op.iLike : Op.like
-      // Books that are only on the wanted list (no copy yet) live on the Wanted page, not here.
-      const notJustWanted = { [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] }
-      const where: WhereOptions = q ? { [Op.and]: [{ title: { [like]: `%${q.replace(/[%_]/g, '')}%` } }, notJustWanted] } : notJustWanted
-      const recent = req.query.sort === 'added'
-      const idRows = await Work.findAll({
-        attributes: ['id', 'sortTitle', 'createdAt'],
-        where,
-        include: libraryId
-          ? [{ model: Edition, as: 'editions', attributes: [], required: true, include: [{ model: Holding, as: 'holdings', attributes: [], required: true, where: { libraryId } }] }]
-          : [],
-        order: recent ? [['createdAt', 'DESC']] : [['sortTitle', 'ASC']],
-        raw: true
-      })
-      const ids = [...new Set(idRows.map((r) => (r as unknown as { id: string }).id))]
-      const page = ids.slice(offset, offset + limit)
-      const works = await Promise.all(page.map((id) => Work.findByPk(id, { include: workInclude })))
-      res.json({
-        total: ids.length,
-        works: await Promise.all(works.filter((w): w is Work => !!w).map((w) => workJson(w, req.user!.get('id') as string)))
-      })
+      let rules: WorkRules
+      try {
+        rules = cleanRules(req.query)
+      } catch (err) {
+        return void res.status(400).json({ error: (err as Error).message })
+      }
+      const where = workWhere(rules, req.user!.get('id') as string)
+      const total = await Work.count({ where })
+      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort), offset, limit })
+      const works = await loadForList(page.map((w) => w.get('id') as string))
+      res.json({ total, works: await worksJson(works, req.user!.get('id') as string) })
     })
   )
 
@@ -301,10 +321,63 @@ export function libraryRouter(): Router {
       const holdings = holdingIds.length ? await Holding.findAll({ where: { id: { [Op.in]: holdingIds.slice(0, 50) } }, include: [{ model: Edition, as: 'edition' }] }) : []
       const order = new Map(holdingIds.map((h, i) => [h, i]))
       const workIds = [...new Set(holdings.sort((a, b) => order.get(a.get('id') as string)! - order.get(b.get('id') as string)!).map((h) => (h.get('edition') as Edition).get('workId') as string))].slice(0, 20)
-      const works = await Promise.all(workIds.map((id) => Work.findByPk(id, { include: workInclude })))
-      res.json({ works: await Promise.all(works.filter((w): w is Work => !!w).map((w) => workJson(w, req.user!.get('id') as string))) })
+      res.json({ works: await worksJson(await loadForList(workIds), req.user!.get('id') as string) })
     })
   )
+
+  // Series and authors: lists with a book count, and a page of each one's books.
+  const people = (kind: 'series' | 'authors') =>
+    wrap(async (req, res) => {
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 100) || 100))
+      const offset = Math.max(0, Number(req.query.offset ?? 0) || 0)
+      const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase().replace(/[%_\\]/g, '') : ''
+      const sequelize = Work.sequelize!
+      const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+      const model = kind === 'series' ? Series : Contributor
+      const alias = kind === 'series' ? 'Series' : 'Contributor'
+      const link =
+        kind === 'series'
+          ? `FROM ${c('work_series')} l WHERE l.${c('seriesId')} = ${c(alias)}.${c('id')}`
+          : `FROM ${c('work_contributors')} l WHERE l.${c('contributorId')} = ${c(alias)}.${c('id')} AND l.${c('role')} IN ('author', 'writer')`
+      const where = {
+        [Op.and]: [
+          sequelize.literal(`EXISTS (SELECT 1 ${link})`),
+          ...(q ? [sequelize.where(sequelize.fn('LOWER', sequelize.col(`${alias}.name`)), { [Op.like]: `%${q}%` })] : [])
+        ]
+      }
+      const total = await (model as typeof Series).count({ where })
+      const rows = await (model as typeof Series).findAll({
+        attributes: ['id', 'name', [sequelize.literal(`(SELECT COUNT(*) ${link})`), 'books']],
+        where,
+        order: [['name', 'ASC'], ['id', 'ASC']],
+        offset,
+        limit
+      })
+      res.json({ total, [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')) })) })
+    })
+  const personWorks = (kind: 'series' | 'authors') =>
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const row = UUID.test(id) ? await (kind === 'series' ? Series.findByPk(id) : Contributor.findByPk(id)) : null
+      if (!row) return void res.status(404).json({ error: 'Not found' })
+      const links =
+        kind === 'series'
+          ? (await WorkSeries.findAll({ where: { seriesId: id } })).map((l) => ({ workId: l.get('workId') as string, position: l.get('position') as string | null }))
+          : (await WorkContributor.findAll({ where: { contributorId: id, role: { [Op.in]: ['author', 'writer'] } } })).map((l) => ({ workId: l.get('workId') as string, position: null }))
+      const works = await loadForList([...new Set(links.map((l) => l.workId))].slice(0, 500))
+      const pos = new Map(links.map((l) => [l.workId, parseFloat(l.position ?? '')]))
+      // Series in reading order; an author's books by title.
+      works.sort((a, b) =>
+        kind === 'series'
+          ? (pos.get(a.get('id') as string) || Number.MAX_SAFE_INTEGER) - (pos.get(b.get('id') as string) || Number.MAX_SAFE_INTEGER)
+          : String(a.get('sortTitle') ?? '').localeCompare(String(b.get('sortTitle') ?? ''))
+      )
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string) })
+    })
+  authed.get('/series', people('series'))
+  authed.get('/series/:id', personWorks('series'))
+  authed.get('/authors', people('authors'))
+  authed.get('/authors/:id', personWorks('authors'))
 
   r.use(authed)
   return r

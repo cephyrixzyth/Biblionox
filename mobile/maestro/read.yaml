@@ -22,7 +22,7 @@ appId: com.biblionox.app
     id: reader-next
 - tapOn:
     id: reader-close
-- back
+- runFlow: go-back.yaml
 - tapOn: "Harbor Notes.*"
 - tapOn:
     id: "read-.*"
@@ -36,7 +36,7 @@ appId: com.biblionox.app
     timeout: 10000
 - tapOn:
     id: reader-close
-- back
+- runFlow: go-back.yaml
 - tapOn: "Tides.*"
 - tapOn:
     id: "read-.*"
@@ -53,4 +53,4 @@ appId: com.biblionox.app
 - assertVisible: "Page 2 of 5"
 - tapOn:
     id: reader-close
-- back
+- runFlow: go-back.yaml

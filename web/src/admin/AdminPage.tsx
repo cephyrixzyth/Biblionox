@@ -1,0 +1,371 @@
+import { useState, type FormEvent } from 'react'
+import { useApp } from '../context'
+import { t } from '../i18n'
+import { api } from '../tools/api'
+import { Notice, Section, useAction, useLoad } from '../tools/ui'
+
+interface AdminLibrary {
+  id: string
+  name: string
+  type: string
+  folders: string[]
+  template: string | null
+}
+interface LibraryTypeInfo {
+  type: string
+  description: string
+}
+interface Account {
+  id: string
+  username: string
+  role: string
+}
+interface FolderListing {
+  path: string
+  parent: string | null
+  folders: { name: string; path: string }[]
+}
+
+/** Server administration: libraries and their folders, accounts, and the inbox folder. */
+export function AdminPage() {
+  const { user } = useApp()
+  if (user?.role !== 'admin') return <p>{t('admin.adminsOnly')}</p>
+  return (
+    <>
+      <Libraries />
+      <Accounts />
+      <ServerSettings />
+    </>
+  )
+}
+
+/** Lets an admin walk the server's folders and pick one, since the paths are the container's, not their computer's. */
+function FolderPicker({ label, onPick }: { label: string; onPick: (path: string) => void }) {
+  const [at, setAt] = useState<string | undefined>(undefined)
+  const [open, setOpen] = useState(false)
+  const { data, error } = useLoad(() => (open ? api<FolderListing>(`/admin/folders${at ? `?path=${encodeURIComponent(at)}` : ''}`) : Promise.resolve(null)), [open, at])
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+    )
+  return (
+    <div className="folder-picker" role="group" aria-label={label}>
+      {error && <p role="alert">{error}</p>}
+      {data && (
+        <>
+          <p>
+            <strong>{data.path}</strong>{' '}
+            <button
+              type="button"
+              onClick={() => {
+                onPick(data.path)
+                setOpen(false)
+              }}
+            >
+              {t('admin.useFolder')}
+            </button>{' '}
+            <button type="button" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </button>
+          </p>
+          <ul>
+            {data.parent && (
+              <li>
+                <button type="button" className="link" onClick={() => setAt(data.parent!)}>
+                  {t('admin.upFolder')}
+                </button>
+              </li>
+            )}
+            {data.folders.map((f) => (
+              <li key={f.path}>
+                <button type="button" className="link" onClick={() => setAt(f.path)}>
+                  {f.name}
+                </button>
+              </li>
+            ))}
+            {!data.folders.length && <li className="muted">{t('admin.noSubfolders')}</li>}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Libraries() {
+  const { data, reload } = useLoad(() => api<{ libraries: AdminLibrary[]; types: LibraryTypeInfo[] }>('/admin/libraries'))
+  const action = useAction()
+  const [name, setName] = useState('')
+  const [type, setType] = useState('books')
+  const [folders, setFolders] = useState<string[]>([])
+  const [typed, setTyped] = useState('')
+
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    const all = typed.trim() ? [...folders, typed.trim()] : folders
+    void action.run(async () => {
+      await api('/admin/libraries', 'POST', { name, type, folders: type === 'physical' ? [] : all })
+      setName('')
+      setFolders([])
+      setTyped('')
+      reload()
+      return t('admin.libraryAdded', { name })
+    })
+  }
+
+  const types = data?.types ?? []
+  return (
+    <Section title={t('admin.libraries')}>
+      <p className="muted">{t('admin.librariesHelp')}</p>
+      {data && !data.libraries.length && <p>{t('admin.noLibraries')}</p>}
+      <ul className="admin-list">
+        {data?.libraries.map((l) => (
+          <li key={l.id}>
+            <div>
+              <strong>{l.name}</strong> <span className="muted">{t(`libtype.${l.type}` as never)}</span>
+              <ul className="muted">
+                {l.folders.map((f) => (
+                  <li key={f}>
+                    <code>{f}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="row">
+              {l.type !== 'physical' && (
+                <button
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(async () => {
+                      await api(`/admin/libraries/${l.id}/scan`, 'POST')
+                      return t('admin.scanStarted', { name: l.name })
+                    })
+                  }
+                >
+                  {t('admin.scan')}
+                </button>
+              )}
+              <button
+                className="danger"
+                disabled={action.busy}
+                onClick={() => {
+                  if (!window.confirm(t('admin.removeLibraryConfirm', { name: l.name }))) return
+                  void action.run(async () => {
+                    await api(`/admin/libraries/${l.id}`, 'DELETE')
+                    reload()
+                    return t('admin.libraryRemoved', { name: l.name })
+                  })
+                }}
+              >
+                {t('admin.remove')}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Notice message={action.message} />
+      <form className="admin-form" onSubmit={add} aria-labelledby="add-library">
+        <h3 id="add-library">{t('admin.addLibrary')}</h3>
+        <label>
+          {t('admin.libraryName')}
+          <input value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <label>
+          {t('admin.libraryType')}
+          <select value={type} onChange={(e) => setType(e.target.value)}>
+            {types.map((ty) => (
+              <option key={ty.type} value={ty.type}>
+                {t(`libtype.${ty.type}` as never)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted">{types.find((ty) => ty.type === type)?.description}</p>
+        {type !== 'physical' && (
+          <fieldset>
+            <legend>{t('admin.folders')}</legend>
+            <p className="muted">{t('admin.foldersHelp')}</p>
+            <ul>
+              {folders.map((f) => (
+                <li key={f}>
+                  <code>{f}</code>{' '}
+                  <button type="button" className="link" onClick={() => setFolders(folders.filter((x) => x !== f))}>
+                    {t('admin.remove')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <label>
+              {t('admin.folderPath')}
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="/books" />
+            </label>
+            <FolderPicker label={t('admin.browseFolders')} onPick={(p) => setFolders((list) => (list.includes(p) ? list : [...list, p]))} />
+          </fieldset>
+        )}
+        <button className="primary" disabled={action.busy}>
+          {t('admin.addLibrary')}
+        </button>
+      </form>
+    </Section>
+  )
+}
+
+function Accounts() {
+  const { user } = useApp()
+  const { data, reload } = useLoad(() => api<{ users: Account[]; roles: string[] }>('/admin/users'))
+  const action = useAction()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('user')
+  const roles = data?.roles ?? ['admin', 'user', 'requester', 'guest']
+
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await api('/admin/users', 'POST', { username, password, role })
+      setUsername('')
+      setPassword('')
+      reload()
+      return t('admin.accountAdded', { name: username })
+    })
+  }
+
+  return (
+    <Section title={t('admin.accounts')}>
+      <p className="muted">{t('admin.rolesHelp')}</p>
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th scope="col">{t('login.username')}</th>
+            <th scope="col">{t('admin.role')}</th>
+            <th scope="col">
+              <span className="sr-only">{t('admin.actions')}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {data?.users.map((u) => (
+            <tr key={u.id}>
+              <th scope="row">{u.username}</th>
+              <td>
+                <select
+                  aria-label={t('admin.roleOf', { name: u.username })}
+                  value={u.role}
+                  disabled={action.busy}
+                  onChange={(e) =>
+                    action.run(async () => {
+                      await api(`/admin/users/${u.id}`, 'PATCH', { role: e.target.value })
+                      reload()
+                      return t('admin.saved')
+                    })
+                  }
+                >
+                  {roles.map((r) => (
+                    <option key={r} value={r}>
+                      {t(`role.${r}` as never)}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td className="row">
+                <button
+                  disabled={action.busy}
+                  onClick={() => {
+                    const next = window.prompt(t('admin.newPasswordFor', { name: u.username }))
+                    if (!next) return
+                    void action.run(async () => {
+                      await api(`/admin/users/${u.id}`, 'PATCH', { password: next })
+                      return t('admin.passwordChanged', { name: u.username })
+                    })
+                  }}
+                >
+                  {t('admin.setPassword')}
+                </button>
+                {u.id !== user?.id && (
+                  <button
+                    className="danger"
+                    disabled={action.busy}
+                    onClick={() => {
+                      if (!window.confirm(t('admin.removeAccountConfirm', { name: u.username }))) return
+                      void action.run(async () => {
+                        await api(`/admin/users/${u.id}`, 'DELETE')
+                        reload()
+                        return t('admin.accountRemoved', { name: u.username })
+                      })
+                    }}
+                  >
+                    {t('admin.remove')}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Notice message={action.message} />
+      <form className="admin-form" onSubmit={add} aria-labelledby="add-account">
+        <h3 id="add-account">{t('admin.addAccount')}</h3>
+        <label>
+          {t('login.username')}
+          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" required />
+        </label>
+        <label>
+          {t('login.password')}
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} required />
+        </label>
+        <label>
+          {t('admin.role')}
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {t(`role.${r}` as never)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="primary" disabled={action.busy}>
+          {t('admin.addAccount')}
+        </button>
+      </form>
+    </Section>
+  )
+}
+
+function ServerSettings() {
+  const { data, reload } = useLoad(() => api<{ inboxFolder: string | null }>('/admin/settings'))
+  const action = useAction()
+  const [inbox, setInbox] = useState<string | null>(null)
+  const value = inbox ?? data?.inboxFolder ?? ''
+  const save = (folder: string) =>
+    action.run(async () => {
+      await api('/admin/settings', 'PUT', { inboxFolder: folder })
+      setInbox(null)
+      reload()
+      return t('admin.saved')
+    })
+  return (
+    <Section title={t('admin.server')}>
+      <form
+        className="admin-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save(value)
+        }}
+      >
+        <label>
+          {t('admin.inboxFolder')}
+          <input value={value} onChange={(e) => setInbox(e.target.value)} placeholder="/inbox" />
+        </label>
+        <p className="muted">{t('admin.inboxHelp')}</p>
+        <div className="row">
+          <FolderPicker label={t('admin.browseFolders')} onPick={(p) => setInbox(p)} />
+          <button className="primary" disabled={action.busy}>
+            {t('common.save')}
+          </button>
+        </div>
+      </form>
+      <Notice message={action.message} />
+    </Section>
+  )
+}

@@ -6,8 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { importListeningRoom } from '../src/importers/listening-room.js'
+import { upgradeFromListeningRoom } from '../src/importers/upgrade.js'
 import { latestProgress } from '../src/library/progress.js'
-import { Edition, File, Holding, initModels, Library, User, Work, WorkContributor, Contributor } from '../src/model/index.js'
+import { Edition, File, Holding, initModels, Library, Setting, User, Work, WorkContributor, Contributor } from '../src/model/index.js'
 
 // A small, generated Listening Room database with the columns the importer reads.
 async function makeSource(file: string) {
@@ -110,5 +111,26 @@ describe('Listening Room import', () => {
     expect(report.works).toBe(0)
     expect(report.alreadyImported).toBeGreaterThan(0)
     expect(await Work.count()).toBe(before)
+  })
+})
+
+describe('in-place upgrade on first start', () => {
+  it('imports once, remembers it, and leaves later starts alone', async () => {
+    await umzug.down({ to: 0 })
+    await umzug.up()
+    await upgradeFromListeningRoom(sequelize, sourcePath)
+    expect(await Work.count()).toBe(2)
+    expect(await Setting.findByPk('upgrade.listening-room')).not.toBeNull()
+    await Work.destroy({ where: {} })
+    // A second start doesn't import again, even though the books are gone.
+    await upgradeFromListeningRoom(sequelize, sourcePath)
+    expect(await Work.count()).toBe(0)
+  })
+
+  it('does nothing when the old database is missing', async () => {
+    await umzug.down({ to: 0 })
+    await umzug.up()
+    await upgradeFromListeningRoom(sequelize, path.join(dir, 'nothing-here.sqlite'))
+    expect(await Setting.findByPk('upgrade.listening-room')).toBeNull()
   })
 })

@@ -114,7 +114,7 @@ const en = {
   'sources.removeAfterImport': 'Remove from the client after import (never while seeding)',
   'sources.enabled': 'On',
   'sources.saved': 'Saved.',
-  'sources.failing': 'Last error: {error}',
+  'sources.failing': 'Last problem: {error}',
   'sources.prowlarr': 'Copy indexers from Prowlarr',
   'sources.prowlarrUrl': 'Prowlarr address',
   'sources.prowlarrKey': 'Prowlarr API key',

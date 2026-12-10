@@ -9,7 +9,7 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: Remove from this device
     timeout: 30000
-- back
+- runFlow: go-back.yaml
 - setAirplaneMode: enabled
 - stopApp
 - launchApp
@@ -32,5 +32,5 @@ appId: com.biblionox.app
     timeout: 10000
 - tapOn:
     id: reader-close
-- back
+- runFlow: go-back.yaml
 - setAirplaneMode: disabled

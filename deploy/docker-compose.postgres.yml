@@ -1,0 +1,41 @@
+# Biblionox with PostgreSQL. Use this if you already run PostgreSQL or want the database separate.
+# Start with `docker compose -f docker-compose.postgres.yml up -d`. Docs: docs/install.md
+services:
+  biblionox:
+    image: ghcr.io/cephyrixzyth/biblionox:latest
+    container_name: biblionox
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+      DB_DIALECT: postgres
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: biblionox
+      DB_USER: biblionox
+      DB_PASSWORD: change-me-too
+    volumes:
+      - ./data:/data
+      - ./plugins:/app/plugins
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: biblionox
+      POSTGRES_USER: biblionox
+      POSTGRES_PASSWORD: change-me-too
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U biblionox"]
+      interval: 5s
+      retries: 20

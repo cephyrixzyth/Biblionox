@@ -55,10 +55,15 @@ const detail = {
   ]
 }
 
-function fakeClient({ online = true, signedIn = true } = {}) {
+function fakeClient({ online = true, signedIn = true, fresh = false } = {}) {
   const fetchImpl = vi.fn(async (url: URL, init: RequestInit) => {
     if (!online) return new Response('', { status: 503 })
     const p = url.pathname
+    if (p === '/api/v2/setup' && init.method === 'GET') return Response.json({ needed: fresh })
+    if (p === '/api/v2/setup') {
+      fresh = false
+      return Response.json({ id: 'u1', token: 't' }, { status: 201 })
+    }
     if (p === '/api/v2/about') return Response.json({ name: 'Biblionox', license: 'AGPL-3.0-only', source: 'https://example.com/src' })
     if (p === '/api/v2/login') {
       const b = JSON.parse(String(init.body))
@@ -89,7 +94,7 @@ afterEach(cleanup)
 describe('sign-in', () => {
   it('asks to sign in, rejects a wrong password and lets the right one through', async () => {
     render(<App client={fakeClient({ signedIn: false })} />)
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ada' } })
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'ada' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
@@ -97,6 +102,21 @@ describe('sign-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
     expect(localStorage.getItem('biblionox.token')).toBe('t')
+  })
+})
+
+describe('first run', () => {
+  it('creates the first admin on a new server, then signs in', async () => {
+    render(<App client={fakeClient({ signedIn: false, fresh: true })} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Set up Biblionox' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'ada' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'right' } })
+    fireEvent.change(screen.getByLabelText('Password again'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create admin and sign in' }))
+    expect((await screen.findByRole('alert')).textContent).toContain("don't match")
+    fireEvent.change(screen.getByLabelText('Password again'), { target: { value: 'right' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create admin and sign in' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
   })
 })
 

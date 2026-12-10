@@ -45,6 +45,14 @@ export function v2Router(services: V2Services): Router {
   const r = express.Router()
   r.use(express.json({ limit: '1mb' }))
 
+  // First run: the web app asks whether to show the setup screen.
+  r.get(
+    '/setup',
+    wrap(async (_req, res) => {
+      res.json({ needed: (await User.count()) === 0 })
+    })
+  )
+
   // First run: creates the first admin. Closed as soon as any user exists.
   r.post(
     '/setup',

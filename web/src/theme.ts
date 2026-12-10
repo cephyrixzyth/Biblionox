@@ -12,6 +12,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
     '--muted': c.muted,
     '--accent': c.accent,
     '--accent-text': c.accentText,
+    '--danger': c.danger,
     '--font-ui': font.ui,
     '--font-reading': font.reading,
     '--radius-md': `${radius.md}px`,

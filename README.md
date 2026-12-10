@@ -4,7 +4,17 @@ A self-hosted library for ebooks, audiobooks, comics, manga, podcasts and
 physical books, with built-in readers, a player, device sync and a plugin
 system for everything else.
 
-> Status: early development (milestone M0). Not ready for use.
+> Status: alpha. All planned features are in; expect rough edges.
+
+## Install
+
+```sh
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+Then open `http://<your server>:3333` and create the first admin. The full steps, including
+Unraid, are in [docs/install.md](docs/install.md). Coming from Listening Room? See
+[docs/upgrade-from-listening-room.md](docs/upgrade-from-listening-room.md).
 
 ## Layout
 
@@ -19,7 +29,8 @@ system for everything else.
 | `services/` | Optional heavy services that run as separate containers |
 | `services/aligner` | Read-along alignment service ([docs/read-along.md](docs/read-along.md)) |
 | `plugins/` | Your local plugins (gitignored) |
-| `docs/` | Documentation, including [acquisition](docs/acquisition.md) (follows, downloads, requests) and [store import](docs/store-import.md) |
+| `deploy/` | Docker Compose files, Unraid template, demo server |
+| `docs/` | Documentation and its site ([docs/README.md](docs/README.md)) |
 
 ## Databases
 

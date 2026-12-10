@@ -203,6 +203,39 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
       - run: npm test --workspace @biblionox/server
+      - name: Timings on a 50,000-book library
+        env:
+          DB_STORAGE: ${{ matrix.dialect == 'sqlite' && format('{0}/perf.db', runner.temp) || '' }}
+          PERF_REPORT: ${{ runner.temp }}/perf.json
+        run: |
+          status=0
+          npm run perf --workspace @biblionox/server || status=$?
+          node scripts/perf-summary.mjs "$PERF_REPORT" >> "$GITHUB_STEP_SUMMARY" || true
+          exit $status
+
+  docs:
+    name: Docs site, and install and upgrade from the docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the docs site (fails on broken links)
+        run: npm run docs:build
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: biblionox:ci
+          cache-from: type=gha,scope=linux/amd64
+      - name: Fresh install and Listening Room upgrade, following the docs
+        run: node scripts/install-check.mjs --image biblionox:ci
 
   docker:
     name: Docker image (${{ matrix.platform }})

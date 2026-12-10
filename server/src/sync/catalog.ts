@@ -3,7 +3,7 @@ import { Contributor, Edition, File, Holding, Series, Work, WorkContributor, Wor
 
 /**
  * Queries for what a device can read: works with an ebook or comic edition held as local files.
- * Filters are EXISTS subqueries rather than IN lists, so they stay fast and stay inside SQL
+ * Filters are subqueries rather than lists of ids, so they stay fast and stay inside SQL
  * Server's parameter limit on large libraries.
  */
 
@@ -63,10 +63,27 @@ export class DeviceCatalog {
     )
   }
 
+  /** The same test as readableSql, as IN (subquery): the database can then start from the files instead of checking every book. */
+  private readableIn(workRef: string, filter: CatalogFilter) {
+    const q = (s: string) => this.q(s)
+    const libs = filter.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${filter.libraryIds.map((l) => this.esc(l)).join(', ')})` : ''
+    const exts = filter.extensions?.length
+      ? ` AND (${filter.extensions.map((x) => `LOWER(f.${q('path')}) LIKE ${this.esc(`%.${x.toLowerCase()}`)}`).join(' OR ')})`
+      : ''
+    return (
+      `${workRef} IN (SELECT e.${q('workId')} FROM ${q('editions')} e JOIN ${q('holdings')} h ON h.${q('editionId')} = e.${q('id')} ` +
+      `JOIN ${q('files')} f ON f.${q('holdingId')} = h.${q('id')} ` +
+      `WHERE e.${q('format')} IN ('ebook', 'comic') AND h.${q('kind')} = 'local'${libs}${exts})`
+    )
+  }
+
   workWhere(filter: CatalogFilter): WhereOptions {
     const q = (s: string) => this.q(s)
     const workRef = `${q('Work')}.${q('id')}`
-    const parts = [this.sequelize.literal(this.readableSql(workRef, filter))]
+    // A search, author or series narrows the books first, so checking each of those is cheapest.
+    // A whole-library feed is cheaper to build from the files side.
+    const narrowed = !!(filter.contributorId || filter.seriesId || filter.query?.trim())
+    const parts = [this.sequelize.literal(narrowed ? this.readableSql(workRef, filter) : this.readableIn(workRef, filter))]
     if (filter.contributorId) {
       parts.push(this.sequelize.literal(`EXISTS (SELECT 1 FROM ${q('work_contributors')} wc WHERE wc.${q('workId')} = ${workRef} AND wc.${q('contributorId')} = ${this.esc(filter.contributorId)})`))
     }
@@ -77,8 +94,8 @@ export class DeviceCatalog {
       const like = this.esc(`%${filter.query.trim().toLowerCase().replace(/[%_\\]/g, '')}%`)
       parts.push(
         this.sequelize.literal(
-          `(LOWER(${q('Work')}.${q('title')}) LIKE ${like} OR EXISTS (SELECT 1 FROM ${q('work_contributors')} wc JOIN ${q('contributors')} c ON c.${q('id')} = wc.${q('contributorId')} ` +
-            `WHERE wc.${q('workId')} = ${workRef} AND LOWER(c.${q('name')}) LIKE ${like}))`
+          `(LOWER(${q('Work')}.${q('title')}) LIKE ${like} OR ${workRef} IN (SELECT wc.${q('workId')} FROM ${q('work_contributors')} wc JOIN ${q('contributors')} c ON c.${q('id')} = wc.${q('contributorId')} ` +
+            `WHERE LOWER(c.${q('name')}) LIKE ${like}))`
         )
       )
     }

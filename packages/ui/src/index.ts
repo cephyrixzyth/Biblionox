@@ -3,9 +3,9 @@
  * Biblionox identity and will be refined in the design-system work.
  */
 export const color = {
-  light: { bg: '#F7F4EE', surface: '#FFFFFF', text: '#1B1A22', muted: '#5D5A6B', accent: '#3E3A8C', accentText: '#FFFFFF' },
-  dark: { bg: '#12111A', surface: '#1C1B26', text: '#ECEAF4', muted: '#A19EB3', accent: '#9C95F0', accentText: '#12111A' },
-  black: { bg: '#000000', surface: '#0B0B10', text: '#E6E4EE', muted: '#8E8BA0', accent: '#9C95F0', accentText: '#000000' }
+  light: { bg: '#F7F4EE', surface: '#FFFFFF', text: '#1B1A22', muted: '#5D5A6B', accent: '#3E3A8C', accentText: '#FFFFFF', danger: '#B42318' },
+  dark: { bg: '#12111A', surface: '#1C1B26', text: '#ECEAF4', muted: '#A19EB3', accent: '#9C95F0', accentText: '#12111A', danger: '#FF9B8F' },
+  black: { bg: '#000000', surface: '#0B0B10', text: '#E6E4EE', muted: '#8E8BA0', accent: '#9C95F0', accentText: '#000000', danger: '#FF9B8F' }
 } as const
 export type Theme = keyof typeof color
 

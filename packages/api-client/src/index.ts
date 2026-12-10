@@ -2,6 +2,8 @@ export interface About {
   name: string
   license: string
   source: string | null
+  /** Set on a public demo server: its read-only account. */
+  demo?: { username: string; password: string } | null
 }
 
 export interface Health {
@@ -13,6 +15,48 @@ export interface SessionUser {
   id: string
   username: string
   role: string
+}
+
+/** A series or an author, with how many of the library's books they have. */
+export interface PersonSummary {
+  id: string
+  name: string
+  books: number
+}
+
+export interface PersonDetail {
+  id: string
+  name: string
+  works: WorkSummary[]
+}
+
+/** A filter over the library, as the library list takes it and a smart shelf saves it. */
+export interface WorkRules {
+  q?: string
+  libraryId?: string
+  format?: 'ebook' | 'audiobook' | 'comic' | 'physical'
+  status?: 'unread' | 'reading' | 'finished'
+  authorId?: string
+  seriesId?: string
+  /** Only books added in the last this many days. */
+  addedWithinDays?: number
+  sort?: 'title' | 'added'
+}
+
+export interface ShelfSummary {
+  id: string
+  name: string
+  kind: 'manual' | 'smart'
+  /** A smart shelf's filter; null on a manual shelf. */
+  rules: WorkRules | null
+  books: number
+  /** When listed for one book: whether this manual shelf holds it. */
+  contains?: boolean
+}
+
+export interface ShelfPage extends ShelfSummary {
+  total: number
+  works: WorkSummary[]
 }
 
 export interface LibrarySummary {
@@ -277,6 +321,11 @@ export class ApiError extends Error {
 }
 
 /** Typed client shared by the web and mobile apps. */
+const query = (params: object) => {
+  const qs = new URLSearchParams(Object.entries(params as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+  return qs.size ? `?${qs}` : ''
+}
+
 export class BiblionoxClient {
   constructor(
     private readonly baseUrl: string,
@@ -319,6 +368,32 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/login', { username, password })
   }
 
+  /** True on a new server that has no accounts yet. */
+  async setupNeeded(): Promise<boolean> {
+    return (await this.request<{ needed: boolean }>('GET', '/api/v2/setup')).needed
+  }
+
+  /** Creates the first admin account on a new server. */
+  setup(username: string, password: string): Promise<{ id: string; token: string }> {
+    return this.request('POST', '/api/v2/setup', { username, password })
+  }
+
+  series(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; series: PersonSummary[] }> {
+    return this.request('GET', `/api/v2/series${query(params)}`)
+  }
+
+  seriesDetail(id: string): Promise<PersonDetail> {
+    return this.request('GET', `/api/v2/series/${encodeURIComponent(id)}`)
+  }
+
+  authors(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; authors: PersonSummary[] }> {
+    return this.request('GET', `/api/v2/authors${query(params)}`)
+  }
+
+  authorDetail(id: string): Promise<PersonDetail> {
+    return this.request('GET', `/api/v2/authors/${encodeURIComponent(id)}`)
+  }
+
   me(): Promise<SessionUser> {
     return this.request('GET', '/api/v2/me')
   }
@@ -327,9 +402,37 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/libraries')
   }
 
-  works(params: { libraryId?: string; q?: string; sort?: 'title' | 'added'; limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
-    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
-    return this.request('GET', `/api/v2/works${qs.size ? `?${qs}` : ''}`)
+  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
+    return this.request('GET', `/api/v2/works${query(params)}`)
+  }
+
+  /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */
+  shelves(workId?: string): Promise<{ shelves: ShelfSummary[] }> {
+    return this.request('GET', `/api/v2/shelves${query({ workId })}`)
+  }
+
+  shelf(id: string, params: { limit?: number; offset?: number } = {}): Promise<ShelfPage> {
+    return this.request('GET', `/api/v2/shelves/${encodeURIComponent(id)}${query(params)}`)
+  }
+
+  createShelf(input: { name: string; kind: 'manual'; workIds?: string[] } | { name: string; kind: 'smart'; rules: WorkRules }): Promise<ShelfSummary> {
+    return this.request('POST', '/api/v2/shelves', input)
+  }
+
+  updateShelf(id: string, input: { name?: string; rules?: WorkRules }): Promise<ShelfSummary> {
+    return this.request('PATCH', `/api/v2/shelves/${encodeURIComponent(id)}`, input)
+  }
+
+  deleteShelf(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/shelves/${encodeURIComponent(id)}`)
+  }
+
+  addToShelf(shelfId: string, workId: string): Promise<unknown> {
+    return this.request('PUT', `/api/v2/shelves/${encodeURIComponent(shelfId)}/works/${encodeURIComponent(workId)}`)
+  }
+
+  removeFromShelf(shelfId: string, workId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/shelves/${encodeURIComponent(shelfId)}/works/${encodeURIComponent(workId)}`)
   }
 
   work(id: string): Promise<WorkDetail> {

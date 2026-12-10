@@ -17,7 +17,7 @@ main button.tools-link { border: 0; background: none; padding: 0; color: var(--a
 .tools-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
 .tools-list > li { padding: 8px 12px; background: var(--surface); border-radius: var(--radius-md); }
 .tools-issue, .tools-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
-.tools-error { border-left: 4px solid #c0392b; }
+.tools-error { border-left: 4px solid var(--danger); }
 .tools-warning { border-left: 4px solid #d68910; }
 .tools-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tools-muted, .tools-help { color: var(--muted); font-size: 14px; }

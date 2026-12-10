@@ -30,7 +30,8 @@ COPY --from=build /app/server/package.json server/
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
-RUN mkdir -p /data /app/plugins && chown node:node /data /app/plugins
+# /books exists so a named volume mounted there (as in the demo) is writable by the server.
+RUN mkdir -p /data /app/plugins /books && chown node:node /data /app/plugins /books
 USER node
 VOLUME ["/data", "/app/plugins"]
 EXPOSE 3333

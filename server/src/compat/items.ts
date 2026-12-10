@@ -1,4 +1,5 @@
 import { Op } from 'sequelize'
+import { inLibrary } from '../library/in-library.js'
 import {
   Contributor,
   Edition,
@@ -20,7 +21,7 @@ export const isUuid = (s: string) => UUID.test(s)
 const LEGACY = 'listening-room'
 
 /** Old item id (from an import) for a work, so apps that cached old ids keep working. */
-async function legacyIds(workIds: string[]): Promise<Map<string, string>> {
+export async function legacyIds(workIds: string[]): Promise<Map<string, string>> {
   if (!workIds.length) return new Map()
   const rows = await ImportMap.findAll({
     where: { source: LEGACY, sourceType: 'libraryItem', targetType: 'work', targetId: { [Op.in]: workIds } }
@@ -59,26 +60,23 @@ export async function loadWork(workId: string) {
   return Work.findByPk(workId, { include: workInclude })
 }
 
+async function loadWorks(ids: string[]) {
+  if (!ids.length) return []
+  const rows = await Work.findAll({ where: { id: { [Op.in]: ids } }, include: workInclude })
+  const byId = new Map(rows.map((w) => [w.get('id') as string, w]))
+  return ids.map((id) => byId.get(id)).filter((w): w is Work => !!w)
+}
+
 export async function listWorks(libraryId: string, limit: number, offset: number) {
-  // One join instead of id lists, so large libraries stay under parameter limits on every database.
-  const rows = await Work.findAll({
-    attributes: ['id', 'sortTitle'],
-    include: [
-      {
-        model: Edition,
-        as: 'editions',
-        attributes: [],
-        required: true,
-        include: [{ model: Holding, as: 'holdings', attributes: [], required: true, where: { libraryId } }]
-      }
-    ],
-    order: [['sortTitle', 'ASC']],
-    raw: true
-  })
-  const ordered = [...new Set(rows.map((r) => (r as unknown as { id: string }).id))]
-  const page = limit ? ordered.slice(offset, offset + limit) : ordered
-  const works = await Promise.all(page.map((id) => loadWork(id)))
-  return { total: ordered.length, works: works.filter((w): w is Work => !!w) }
+  const where = { [Op.and]: [inLibrary(libraryId)] }
+  const total = await Work.count({ where })
+  // limit 0 means everything, as the legacy apps expect.
+  const page = await Work.findAll({ attributes: ['id'], where, order: [['sortTitle', 'ASC'], ['id', 'ASC']], ...(limit ? { offset, limit } : {}) })
+  const ids = page.map((w) => w.get('id') as string)
+  const works: Work[] = []
+  // Loaded in slices so a limit-0 request on a big library doesn't build one enormous query.
+  for (let i = 0; i < ids.length; i += 200) works.push(...(await loadWorks(ids.slice(i, i + 200))))
+  return { total, works }
 }
 
 interface Parts {

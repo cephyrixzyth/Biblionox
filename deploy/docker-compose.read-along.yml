@@ -1,0 +1,18 @@
+# Adds the read-along alignment service to either compose file above:
+#   docker compose -f docker-compose.yml -f docker-compose.read-along.yml up -d
+# It matches audiobooks to their text; see docs/read-along.md. It needs a few GB of memory while it works.
+services:
+  aligner:
+    image: ghcr.io/cephyrixzyth/biblionox-aligner:latest
+    container_name: biblionox-aligner
+    restart: unless-stopped
+    environment:
+      ALIGNER_TOKEN: change-me-to-another-long-random-string
+    volumes:
+      # The aligner reads the same book files, at the same paths, as Biblionox.
+      - /path/to/books:/books:ro
+      - /path/to/audiobooks:/audiobooks:ro
+  biblionox:
+    environment:
+      ALIGNER_URL: http://aligner:3334
+      ALIGNER_TOKEN: change-me-to-another-long-random-string

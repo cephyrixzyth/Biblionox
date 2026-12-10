@@ -1,0 +1,123 @@
+# Install
+
+Biblionox runs as a Docker container. These steps take you from nothing to a working library.
+You need a machine with Docker and Docker Compose, and the folders that hold your books.
+
+## 1. Create the compose file
+
+Make a folder for Biblionox, and in it a file called `docker-compose.yml`:
+
+```yaml
+services:
+  biblionox:
+    image: ghcr.io/cephyrixzyth/biblionox:latest
+    container_name: biblionox
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      # Where people reach the server; used in links for e-readers.
+      PUBLIC_URL: http://localhost:3333
+      # Encrypts download-client and store passwords. Any long random string; keep a copy.
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+    volumes:
+      - ./data:/data            # database, settings and cache: back this up
+      - ./plugins:/app/plugins  # your own plugins (optional)
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox   # new files to sort (optional)
+```
+
+Change these before you start:
+
+- **`PUBLIC_URL`**: the address other devices use to reach the server, such as
+  `http://books.local:3333` or `https://books.example.org`. E-readers and phone apps get links
+  built from it.
+- **`SECRETS_KEY`**: a long random string. You can make one with `openssl rand -hex 32`.
+- **The book folders**: the part before the colon is the folder on your machine; the part after
+  is where Biblionox sees it. Add a line for each folder.
+
+The same file is in the repository as `deploy/docker-compose.yml`, with variants for
+PostgreSQL (`deploy/docker-compose.postgres.yml`) and for the read-along service
+(`deploy/docker-compose.read-along.yml`).
+
+::: tip The data folder
+The container runs as user 1000. If Docker creates `./data` for you as root, the server can't
+write to it. Create it first with `mkdir data plugins`, or `chown 1000:1000 data plugins`.
+:::
+
+## 2. Start it
+
+```sh
+docker compose up -d
+docker compose logs -f biblionox
+```
+
+When the log says the server is listening, open `http://<your server>:3333` in a browser.
+
+## 3. Create the first admin
+
+The first time you open Biblionox it asks for the username and password of its first admin.
+That account can do everything; you add other people afterwards.
+
+## 4. Add your libraries
+
+Open **Admin** in the menu, then **Libraries**:
+
+1. Give the library a name and choose its type: books (ebooks and audiobooks together),
+   audiobooks, comics, manga or podcasts.
+2. Add its folders using the path **inside the container**, such as `/books`. The **Browse**
+   button (Browse the server's folders) shows the folders the server can see.
+3. Choose **Add library**. Biblionox starts reading the books in the folders straight away;
+   they appear in the library as they are found. A large library can take a while the first
+   time. Later scans skip files they already know.
+
+Use **Look for new books** on a library to scan it again after adding files.
+
+## 5. Add the people who use it
+
+Under **Admin**, **Accounts**, add an account for each person:
+
+| Role | Can |
+| --- | --- |
+| Admin | Everything, including libraries, accounts and settings |
+| Member | Read and listen, edit book details, tidy the library |
+| Requester | Read and listen, and ask for books |
+| Guest | Read and listen only |
+
+## 6. Optional extras
+
+- **Inbox**: under **Admin**, **Server**, set the inbox folder (for example `/inbox`). Files
+  dropped there wait in the Inbox for you to check the match, then are filed into a library.
+- **E-readers and reading apps**: open **E-readers and apps** in the menu; see [E-readers and reading apps](devices.md).
+- **Phone apps**: install Biblionox on your phone, enter the address from `PUBLIC_URL` and sign
+  in with your account.
+- **Install the web app**: in Chrome, Edge or Safari, use "Install" or "Add to Home Screen".
+- **Read-along**: needs the separate alignment service; see [Read-along](read-along.md).
+- **Getting new books**: see [Getting books](acquisition.md).
+- **Another database**: see [Configuration](configuration.md#database).
+
+## Unraid
+
+A template is in the repository at `deploy/unraid/biblionox.xml`. Copy it to
+`/boot/config/plugins/dockerMan/templates-user/` on the Unraid server, then choose
+**Add Container** and pick **biblionox** from the template list. Fill in the paths and
+`PUBLIC_URL`, then carry on from step 3 above.
+
+## Updating
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Database changes are applied when the server starts. With SQLite, copy the `data` folder
+somewhere safe before an update; with another database, use its own backup tools.
+
+## Backups
+
+Everything Biblionox knows lives in the database (by default `data/biblionox.db`). Stop the
+container, or use `sqlite3 data/biblionox.db ".backup backup.db"`, and keep the copy with your
+`SECRETS_KEY`. Your book files are never changed by Biblionox, except when the inbox files new
+books into a library.

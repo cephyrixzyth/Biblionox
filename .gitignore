@@ -45,3 +45,5 @@ playwright-report/
 Thumbs.db
 .vscode/
 .idea/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

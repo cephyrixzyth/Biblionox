@@ -3,7 +3,7 @@ import express, { type Request, type Response, type Router } from 'express'
 import { checkPassword, issueToken, requireUser } from '../auth/index.js'
 import { recordProgress } from '../library/progress.js'
 import { Edition, File, Holding, ImportMap, Library, ProgressEvent, User, Work } from '../model/index.js'
-import { itemJson, listWorks, loadWork, partsOf, progressJson, resolveLibraryId, resolveWorkId } from './items.js'
+import { itemJson, legacyIds, listWorks, loadWork, partsOf, progressJson, resolveLibraryId, resolveWorkId } from './items.js'
 
 /**
  * The legacy REST paths that existing mobile and desktop apps use, served from the new model,
@@ -175,7 +175,10 @@ export function compatRouter(): Router {
       const limit = Math.max(0, Number(req.query.limit ?? 0) || 0)
       const page = Math.max(0, Number(req.query.page ?? 0) || 0)
       const { total, works } = await listWorks(id, limit, page * limit)
-      res.json({ results: await Promise.all(works.map((w) => itemJson(w))), total, limit, page, mediaType: 'book' })
+      const ids = new Map<string, string>()
+      // One lookup per slice of works, not one per work.
+      for (let i = 0; i < works.length; i += 200) for (const [k, v] of await legacyIds(works.slice(i, i + 200).map((w) => w.get('id') as string))) ids.set(k, v)
+      res.json({ results: await Promise.all(works.map((w) => itemJson(w, ids.get(w.get('id') as string) ?? (w.get('id') as string)))), total, limit, page, mediaType: 'book' })
     })
   )
 

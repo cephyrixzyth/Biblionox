@@ -26,7 +26,7 @@ test('library shows format chips and the shelf location', async ({ page }) => {
 
 test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => {
   await openBook(page, 'The Lantern')
-  await page.getByRole('link', { name: 'Read' }).click()
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
   const status = page.locator('.reader-status')
   await expect(status).toContainText('Chapter One')
   await page.getByRole('button', { name: 'Contents' }).click()
@@ -44,7 +44,7 @@ test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => 
 
 test('reads a PDF page by page and searches it', async ({ page }) => {
   await openBook(page, 'Harbor Notes')
-  await page.getByRole('link', { name: 'Read' }).click()
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
   await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
   await page.getByRole('button', { name: 'Next page' }).click()
   await expect(page.locator('.reader-status')).toHaveText('Page 2 of 2')
@@ -56,7 +56,7 @@ test('reads a PDF page by page and searches it', async ({ page }) => {
 
 test('reads a comic in two-page, right-to-left and long-strip layouts', async ({ page }) => {
   await openBook(page, 'Tides')
-  await page.getByRole('link', { name: 'Read' }).click()
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
   await expect(page.locator('.reader-status')).toHaveText('Page 1 of 5')
   await page.getByRole('button', { name: 'Reading settings' }).click()
   await page.getByLabel('Two pages, cover alone').check()
@@ -76,7 +76,7 @@ test('reads a CBR, which the server repacks, and saves it for offline reading', 
   await openBook(page, 'Waves')
   await page.getByRole('button', { name: 'Save for offline' }).click()
   await expect(page.getByRole('button', { name: 'Remove offline copy' })).toBeVisible()
-  await page.getByRole('link', { name: 'Read' }).click()
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
   await expect(page.locator('.reader-status')).toHaveText('Page 1 of 4')
   // Pages come in natural order: w10 is last.
   await page.getByRole('button', { name: 'Next page' }).click()

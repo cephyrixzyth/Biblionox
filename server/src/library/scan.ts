@@ -1,0 +1,86 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import type { Sequelize } from 'sequelize'
+import { refreshPlannerStats } from '../db/stats.js'
+import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
+import type { JobQueue } from '../jobs/queue.js'
+import { File, Library, LIBRARY_FORMATS, type LibraryType } from '../model/index.js'
+import { addWork } from './catalog.js'
+import { pathHash } from './paths.js'
+
+export const LIBRARY_SCAN_JOB = 'library.scan'
+
+export interface ScanReport {
+  added: number
+  known: number
+  /** Folders that could not be read, with the reason. */
+  problems: string[]
+}
+
+/**
+ * Adds the books already sitting in a library's folders, where they are: nothing is moved or
+ * renamed. Files the library knows already are skipped, so a scan can run again at any time.
+ * New downloads and loose files go through the inbox instead, which files them by template.
+ */
+export async function scanLibrary(sequelize: Sequelize, libraryId: string, onProgress?: (done: number, total: number) => Promise<void> | void): Promise<ScanReport> {
+  const library = await Library.findByPk(libraryId)
+  if (!library) throw new Error('Library not found')
+  const type = library.get('type') as LibraryType
+  const formats = LIBRARY_FORMATS[type]
+  const report: ScanReport = { added: 0, known: 0, problems: [] }
+  const folders = (library.get('folders') as string[] | null) ?? []
+  for (const folder of folders) {
+    const root = path.resolve(folder)
+    if (!existsSync(root)) {
+      report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
+      continue
+    }
+    const groups = mediaGroups(root).filter((g) => formats.includes(g.format))
+    for (const [i, g] of groups.entries()) {
+      if (await File.findOne({ attributes: ['id'], where: { pathHash: pathHash(g.files[0]) } })) {
+        report.known++
+        continue
+      }
+      try {
+        const d = detectGroup(g, root)
+        const ownFolder = g.path !== d.files[0].path
+        await addWork(sequelize, {
+          title: d.title,
+          description: d.description,
+          language: d.language,
+          contributors: d.authors.filter(Boolean).map((name) => ({ name, role: type === 'comics' || type === 'manga' ? ('writer' as const) : ('author' as const) })),
+          series: d.series ? [{ name: d.series, position: d.position }] : [],
+          editions: [
+            {
+              format: g.format,
+              isbn: d.isbn,
+              publisher: d.publisher,
+              contributors: d.narrator ? [{ name: d.narrator, role: 'narrator' as const }] : [],
+              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex })) }]
+            }
+          ]
+        })
+        report.added++
+      } catch (err) {
+        report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+      if (onProgress && i % 50 === 0) await onProgress(i, groups.length)
+    }
+  }
+  if (report.added) await refreshPlannerStats(sequelize)
+  return report
+}
+
+export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
+  queue.define<{ libraryId: string }, { report?: ScanReport }>(LIBRARY_SCAN_JOB, {
+    maxAttempts: 1,
+    stages: [
+      {
+        name: 'scan',
+        async run(ctx) {
+          ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId)
+        }
+      }
+    ]
+  })
+}

@@ -11,36 +11,66 @@ import { Library } from './pages/Library'
 import { Login } from './pages/Login'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { AdminPage } from './admin/AdminPage'
+import { DevicesPage } from './devices/DevicesPage'
+import { Person, PeopleList } from './pages/People'
+import { Shelf, ShelvesPage } from './shelves/Shelves'
 import { TOOL_PAGES } from './tools'
 import { href, navigate, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 
-const NAV: { id: string; label: StringKey }[] = [
-  { id: 'home', label: 'nav.home' },
-  { id: 'library', label: 'nav.library' },
-  { id: 'series', label: 'nav.series' },
-  { id: 'authors', label: 'nav.authors' },
-  { id: 'shelves', label: 'nav.shelves' },
-  { id: 'physical', label: 'nav.physical' },
-  { id: 'wanted', label: 'nav.wanted' },
-  { id: 'requests', label: 'nav.requests' },
-  { id: 'downloads', label: 'nav.downloads' },
-  { id: 'stores', label: 'nav.stores' },
-  { id: 'browse', label: 'nav.browse' },
-  { id: 'following', label: 'nav.following' },
-  { id: 'pull-list', label: 'nav.pullList' },
-  { id: 'arcs', label: 'nav.arcs' },
-  { id: 'inbox', label: 'nav.inbox' },
-  { id: 'health', label: 'nav.health' },
-  { id: 'annotations', label: 'nav.annotations' },
-  { id: 'sources', label: 'nav.sources' },
-  { id: 'admin', label: 'nav.admin' }
+type NavItem = { id: string; label: StringKey; adminOnly?: boolean }
+// The menu in groups, reader words first; the tidying and server pages are for admins only.
+const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
+  {
+    label: 'navgroup.read',
+    items: [
+      { id: 'home', label: 'nav.home' },
+      { id: 'library', label: 'nav.library' },
+      { id: 'series', label: 'nav.series' },
+      { id: 'authors', label: 'nav.authors' },
+      { id: 'shelves', label: 'nav.shelves' },
+      { id: 'physical', label: 'nav.physical' },
+      { id: 'annotations', label: 'nav.annotations' },
+      { id: 'devices', label: 'nav.devices' }
+    ]
+  },
+  {
+    label: 'navgroup.get',
+    items: [
+      { id: 'wanted', label: 'nav.wanted' },
+      { id: 'requests', label: 'nav.requests' },
+      { id: 'downloads', label: 'nav.downloads' },
+      { id: 'stores', label: 'nav.stores' }
+    ]
+  },
+  {
+    label: 'navgroup.comics',
+    items: [
+      { id: 'browse', label: 'nav.browse' },
+      { id: 'following', label: 'nav.following' },
+      { id: 'pull-list', label: 'nav.pullList' },
+      { id: 'arcs', label: 'nav.arcs' }
+    ]
+  },
+  {
+    label: 'navgroup.manage',
+    items: [
+      { id: 'inbox', label: 'nav.inbox', adminOnly: true },
+      { id: 'health', label: 'nav.health', adminOnly: true },
+      { id: 'sources', label: 'nav.sources', adminOnly: true },
+      { id: 'admin', label: 'nav.admin', adminOnly: true }
+    ]
+  }
 ]
+const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items)
 
 function navId(route: Route) {
   if (route.name === 'page') return route.page
   if (route.name === 'work' || route.name === 'read') return 'library'
+  if (route.name === 'person') return route.kind
+  if (route.name === 'shelf') return 'shelves'
   return route.name
 }
 
@@ -96,11 +126,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
 
   const commands = useMemo<Command[]>(
     () => [
-      ...NAV.map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : href.page(n.id)) })),
+      ...NAV.filter((n) => !n.adminOnly || user?.role === 'admin').map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : href.page(n.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
-    []
+    [user?.role]
   )
 
   if (!user) {
@@ -147,16 +177,25 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
             </header>
           )}
           {!reading && (
-            <nav className="rail" aria-label="Main">
-              <ul>
-                {NAV.map((n) => (
-                  <li key={n.id}>
-                    <a className="navlink" href={n.id === 'home' ? href.home() : href.page(n.id)} aria-current={n.id === current ? 'page' : undefined}>
-                      {t(n.label)}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+            <nav className="rail" aria-label={t('nav.main')}>
+              {NAV_GROUPS.map((g) => {
+                const items = g.items.filter((n) => !n.adminOnly || user.role === 'admin')
+                if (!items.length) return null
+                return (
+                  <div key={g.label} className="rail-group">
+                    <h2 className="rail-heading">{t(g.label)}</h2>
+                    <ul>
+                      {items.map((n) => (
+                        <li key={n.id}>
+                          <a className="navlink" href={n.id === 'home' ? href.home() : href.page(n.id)} aria-current={n.id === current ? 'page' : undefined}>
+                            {t(n.label)}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })}
             </nav>
           )}
           <main id="main" tabIndex={-1}>
@@ -197,10 +236,16 @@ function Page({ route }: { route: Route }) {
       return <Book id={route.id} />
     case 'read':
       return <ReaderPage key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}`} workId={route.workId} holdingId={route.holdingId} readAlong={route.readAlong} />
+    case 'person':
+      return <Person kind={route.kind} id={route.id} />
+    case 'shelf':
+      return <Shelf id={route.id} />
     case 'page': {
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
-      const Tool = TOOL_PAGES[route.page]
+      if (route.page === 'shelves') return <ShelvesPage />
+      if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
+      const Tool = route.page === 'admin' ? AdminPage : route.page === 'devices' ? DevicesPage : TOOL_PAGES[route.page]
       if (Tool)
         return (
           <>

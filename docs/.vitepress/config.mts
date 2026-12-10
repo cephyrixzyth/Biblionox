@@ -1,0 +1,45 @@
+import { defineConfig } from 'vitepress'
+
+// The documentation site. Build with `npm run docs:build`; preview with `npm run docs:dev`.
+export default defineConfig({
+  title: 'Biblionox',
+  description: 'A self-hosted library for ebooks, audiobooks, comics, manga, podcasts and physical books.',
+  lang: 'en',
+  base: process.env.DOCS_BASE ?? '/',
+  cleanUrls: true,
+  lastUpdated: false,
+  srcExclude: ['README.md'],
+  head: [['link', { rel: 'icon', href: `${process.env.DOCS_BASE ?? '/'}icon.svg` }]],
+  themeConfig: {
+    logo: '/icon.svg',
+    search: { provider: 'local' },
+    nav: [
+      { text: 'Install', link: '/install' },
+      { text: 'Upgrade from Listening Room', link: '/upgrade-from-listening-room' },
+      { text: 'Configuration', link: '/configuration' }
+    ],
+    sidebar: [
+      {
+        text: 'Getting started',
+        items: [
+          { text: 'Introduction', link: '/' },
+          { text: 'Install', link: '/install' },
+          { text: 'Upgrade from Listening Room', link: '/upgrade-from-listening-room' },
+          { text: 'Configuration', link: '/configuration' },
+          { text: 'Run a demo server', link: '/demo' }
+        ]
+      },
+      {
+        text: 'Using Biblionox',
+        items: [
+          { text: 'E-readers and reading apps', link: '/devices' },
+          { text: 'Read-along', link: '/read-along' },
+          { text: 'Getting books', link: '/acquisition' },
+          { text: 'Comic and manga sources', link: '/comic-sources' },
+          { text: 'Store import', link: '/store-import' }
+        ]
+      }
+    ],
+    footer: { message: 'Released under the AGPL-3.0 licence.' }
+  }
+})

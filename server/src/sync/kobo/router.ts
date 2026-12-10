@@ -136,10 +136,12 @@ export class KoboLibrary {
   constructor(private sequelize: Sequelize) {}
 
   /** Every book this device should have: local EPUBs in the chosen libraries. */
-  async eligible(settings: Settings): Promise<Map<string, Eligible>> {
+  async eligible(settings: Settings, holdingId?: string): Promise<Map<string, Eligible>> {
     const qi = this.sequelize.getQueryInterface()
     const q = (s: string) => qi.quoteIdentifier(s)
-    const libs = settings.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ''
+    let libs = settings.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ''
+    // One book's metadata or download only needs that book checked, not the whole library listed.
+    if (holdingId) libs += ` AND h.${q('id')} = ${this.sequelize.escape(holdingId)}`
     const rows = await this.sequelize.query<Record<string, unknown>>(
       `SELECT h.${q('id')} AS ${q('holdingId')}, e.${q('workId')} AS ${q('workId')}, f.${q('path')} AS ${q('path')}, ` +
         `h.${q('updatedAt')} AS ${q('hU')}, e.${q('updatedAt')} AS ${q('eU')}, w.${q('updatedAt')} AS ${q('wU')}, h.${q('createdAt')} AS ${q('hC')} ` +
@@ -441,7 +443,7 @@ export function koboRouter(sequelize: Sequelize): Router {
   const ownBook = async (req: Request) => {
     const id = String(req.params.id)
     if (!UUID.test(id)) return null
-    const eligible = await lib.eligible(settingsOf(req.device!))
+    const eligible = await lib.eligible(settingsOf(req.device!), id)
     return eligible.get(id) ?? null
   }
 
@@ -552,7 +554,7 @@ export function koboRouter(sequelize: Sequelize): Router {
 
   const cover = wrap(async (req, res) => {
     const id = String(req.params.id)
-    const book = UUID.test(id) ? await lib.eligible(settingsOf(req.device!)).then((m) => m.get(id)) : undefined
+    const book = UUID.test(id) ? await lib.eligible(settingsOf(req.device!), id).then((m) => m.get(id)) : undefined
     const found = book ? await coverFor(book.path) : null
     if (found) {
       res.setHeader('Cache-Control', 'private, max-age=86400')

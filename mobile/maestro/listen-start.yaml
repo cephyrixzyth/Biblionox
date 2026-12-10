@@ -15,7 +15,8 @@ appId: com.biblionox.app
     timeout: 20000
 - tapOn:
     id: chapters
-- tapOn: keeper-02
+- tapOn:
+    id: chapter-1
 - extendedWaitUntil:
     visible:
       id: position

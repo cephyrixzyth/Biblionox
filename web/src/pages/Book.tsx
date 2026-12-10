@@ -7,6 +7,7 @@ import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { usePlayer } from '../player/Player'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { href } from '../router'
+import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 
 function names(e: EditionInfo, roles: string[]) {
@@ -121,6 +122,7 @@ export function Book({ id }: { id: string }) {
           </p>
         ))}
         <FormatChips formats={work.formats} />
+        <ShelfPicker workId={work.id} />
         {work.description && <p className="description">{work.description}</p>}
         {work.editions
           .filter((e) => e.holdings.length)

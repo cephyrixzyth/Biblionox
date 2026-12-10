@@ -97,7 +97,9 @@ export default function Player() {
               getItemLayout={(_, i) => ({ length: 48, offset: 48 * i, index: i })}
               renderItem={({ item, index }) => (
                 <Pressable
+                  testID={`chapter-${index}`}
                   accessibilityRole="button"
+                  accessibilityLabel={`${item.title}, ${formatTime(item.start)}`}
                   onPress={() => {
                     void seekBook(item.start)
                     setPanel(null)

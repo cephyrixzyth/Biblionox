@@ -83,8 +83,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const base = normaliseServer(address)
     await checkServer(base)
     const c = new BiblionoxClient(base)
-    const { token, user: u } = await c.login(username, password)
-    await SecureStore.setItemAsync(TOKEN_KEY, token)
+    let login: Awaited<ReturnType<BiblionoxClient['login']>>
+    try {
+      login = await c.login(username, password)
+    } catch (e) {
+      throw new Error(e instanceof ApiError && e.status === 401 ? t('signin.wrong') : t('signin.badServer'))
+    }
+    const { token, user: u } = login
+    try {
+      await SecureStore.setItemAsync(TOKEN_KEY, token)
+    } catch {
+      // The device's secure storage refused the sign-in (a build without keychain access, for one).
+      throw new Error(t('signin.cantSave'))
+    }
     kv.set(SERVER_KEY, base)
     kv.set(USER_KEY, u)
     setServer(base)

@@ -1,0 +1,192 @@
+import express, { type Request, type Response, type Router } from 'express'
+import { Op } from 'sequelize'
+import { requireUser } from '../auth/index.js'
+import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { SHELF_KINDS, ReadingShelf, ReadingShelfItem, Work, type ShelfKind } from '../model/index.js'
+import { loadForList, worksJson } from './library.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const wrap =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response) => {
+    fn(req, res).catch((err) => {
+      if (err instanceof Error && err.name === 'BadInput') return void res.status(400).json({ error: err.message })
+      console.error(err)
+      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
+    })
+  }
+
+const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
+
+function cleanName(name: unknown): string {
+  const n = typeof name === 'string' ? name.trim() : ''
+  if (!n) throw bad('Give the shelf a name')
+  return n.slice(0, 120)
+}
+
+function rulesOf(input: unknown): WorkRules {
+  try {
+    return cleanRules(input)
+  } catch (err) {
+    throw bad((err as Error).message)
+  }
+}
+
+/** A manual shelf's books, newest first; a smart shelf's books, by its rules. */
+function shelfQuery(shelf: ReadingShelf, userId: string) {
+  const sequelize = Work.sequelize!
+  const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+  if (shelf.get('kind') === 'smart') {
+    const rules = (shelf.get('rules') ?? {}) as WorkRules
+    return { where: workWhere(rules, userId), order: workOrder(rules.sort) }
+  }
+  const id = sequelize.escape(shelf.get('id') as string)
+  return {
+    where: sequelize.literal(`${c('Work')}.${c('id')} IN (SELECT s.${c('workId')} FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id})`),
+    // Most recently shelved first.
+    order: [
+      [sequelize.literal(`(SELECT MAX(s.${c('createdAt')}) FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id} AND s.${c('workId')} = ${c('Work')}.${c('id')})`), 'DESC'],
+      ['id', 'ASC']
+    ] as never
+  }
+}
+
+const shelfJson = (s: ReadingShelf, books: number, contains?: boolean) => ({
+  id: s.get('id'),
+  name: s.get('name'),
+  kind: s.get('kind'),
+  rules: s.get('kind') === 'smart' ? (s.get('rules') ?? {}) : null,
+  books,
+  ...(contains === undefined ? {} : { contains })
+})
+
+/** Each person's shelves: /api/v2/shelves. */
+export function shelvesRouter(): Router {
+  const r = express.Router()
+  r.use('/shelves', requireUser)
+
+  const own = async (req: Request) => {
+    const id = String(req.params.id)
+    if (!UUID.test(id)) return null
+    return ReadingShelf.findOne({ where: { id, userId: req.user!.get('id') } })
+  }
+
+  r.get(
+    '/shelves',
+    wrap(async (req, res) => {
+      const userId = req.user!.get('id') as string
+      const shelves = await ReadingShelf.findAll({ where: { userId }, order: [['name', 'ASC'], ['id', 'ASC']] })
+      const workId = typeof req.query.workId === 'string' && UUID.test(req.query.workId) ? req.query.workId : null
+      const manualIds = shelves.filter((s) => s.get('kind') === 'manual').map((s) => s.get('id') as string)
+      const counts = new Map<string, number>()
+      const holding = new Set<string>()
+      if (manualIds.length) {
+        const rows = (await ReadingShelfItem.findAll({
+          attributes: ['shelfId', [Work.sequelize!.fn('COUNT', Work.sequelize!.col('id')), 'n']],
+          where: { shelfId: { [Op.in]: manualIds } },
+          group: ['shelfId'],
+          raw: true
+        })) as unknown as { shelfId: string; n: number | string }[]
+        for (const row of rows) counts.set(row.shelfId, Number(row.n))
+        if (workId) for (const item of await ReadingShelfItem.findAll({ where: { shelfId: { [Op.in]: manualIds }, workId } })) holding.add(item.get('shelfId') as string)
+      }
+      const out = []
+      for (const s of shelves) {
+        const id = s.get('id') as string
+        const books = s.get('kind') === 'smart' ? await Work.count({ where: shelfQuery(s, userId).where }) : (counts.get(id) ?? 0)
+        out.push(shelfJson(s, books, workId && s.get('kind') === 'manual' ? holding.has(id) : undefined))
+      }
+      res.json({ shelves: out })
+    })
+  )
+
+  r.post(
+    '/shelves',
+    wrap(async (req, res) => {
+      const body = (req.body ?? {}) as { name?: unknown; kind?: unknown; rules?: unknown; workIds?: unknown }
+      const kind = (body.kind ?? 'manual') as ShelfKind
+      if (!(SHELF_KINDS as readonly string[]).includes(kind)) throw bad(`kind must be one of ${SHELF_KINDS.join(', ')}`)
+      const shelf = await ReadingShelf.create({
+        userId: req.user!.get('id'),
+        name: cleanName(body.name),
+        kind,
+        rules: kind === 'smart' ? rulesOf(body.rules) : null
+      })
+      // A manual shelf can start with books on it, such as the book it was made from.
+      const workIds = kind === 'manual' && Array.isArray(body.workIds) ? body.workIds.filter((w): w is string => typeof w === 'string' && UUID.test(w)).slice(0, 200) : []
+      const known = workIds.length ? await Work.findAll({ attributes: ['id'], where: { id: { [Op.in]: workIds } } }) : []
+      for (const w of known) await ReadingShelfItem.create({ shelfId: shelf.get('id'), workId: w.get('id') })
+      res.status(201).json(shelfJson(shelf, known.length))
+    })
+  )
+
+  r.get(
+    '/shelves/:id',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      const userId = req.user!.get('id') as string
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 60) || 60))
+      const offset = Math.max(0, Number(req.query.offset ?? 0) || 0)
+      const { where, order } = shelfQuery(shelf, userId)
+      const total = await Work.count({ where })
+      const page = await Work.findAll({ attributes: ['id'], where, order, offset, limit })
+      const works = await worksJson(await loadForList(page.map((w) => w.get('id') as string)), userId)
+      res.json({ ...shelfJson(shelf, total), total, works })
+    })
+  )
+
+  r.patch(
+    '/shelves/:id',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      const body = (req.body ?? {}) as { name?: unknown; rules?: unknown }
+      if (body.name !== undefined) shelf.set('name', cleanName(body.name))
+      if (body.rules !== undefined) {
+        if (shelf.get('kind') !== 'smart') throw bad('Only smart shelves have rules')
+        shelf.set('rules', rulesOf(body.rules))
+      }
+      await shelf.save()
+      const books = await Work.count({ where: shelfQuery(shelf, req.user!.get('id') as string).where })
+      res.json(shelfJson(shelf, books))
+    })
+  )
+
+  r.delete(
+    '/shelves/:id',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      await ReadingShelfItem.destroy({ where: { shelfId: shelf.get('id') } })
+      await shelf.destroy()
+      res.status(204).end()
+    })
+  )
+
+  r.put(
+    '/shelves/:id/works/:workId',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      if (shelf.get('kind') !== 'manual') throw bad('Books join a smart shelf by matching its rules')
+      const workId = String(req.params.workId)
+      if (!UUID.test(workId) || !(await Work.findByPk(workId, { attributes: ['id'] }))) return void res.status(404).json({ error: 'Book not found' })
+      const [, created] = await ReadingShelfItem.findOrCreate({ where: { shelfId: shelf.get('id'), workId }, defaults: { shelfId: shelf.get('id'), workId } })
+      res.status(created ? 201 : 200).json({ ok: true })
+    })
+  )
+
+  r.delete(
+    '/shelves/:id/works/:workId',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      await ReadingShelfItem.destroy({ where: { shelfId: shelf.get('id'), workId: String(req.params.workId) } })
+      res.status(204).end()
+    })
+  )
+
+  return r
+}

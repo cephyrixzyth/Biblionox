@@ -19,4 +19,4 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: "Resume at 2:[3-5][0-9]"
     timeout: 20000
-- back
+- runFlow: go-back.yaml

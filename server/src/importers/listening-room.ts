@@ -1,4 +1,6 @@
-import { copyFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { QueryTypes, Sequelize, type Transaction } from 'sequelize'
 import { addWork, type EditionInput, type FileInput } from '../library/catalog.js'
 import { recordProgress } from '../library/progress.js'
@@ -58,19 +60,32 @@ function toFile(f: SourceFile): FileInput | null {
 }
 
 export interface ImportOptions {
-  /** Path of the Listening Room database file. Opened read-only. */
+  /** Path of the Listening Room database file. Only a copy of it is opened. */
   sourcePath: string
   dryRun?: boolean
   /** Path of the Biblionox SQLite file, copied before anything is written. */
   backupOf?: string
 }
 
+/**
+ * Copies the database, with its write-ahead log if there is one, to a temporary folder. SQLite
+ * needs to write beside a database that uses a log, even to read it, and the source is usually
+ * on a read-only mount.
+ */
+function readableCopy(sourcePath: string): { file: string; dir: string } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'listening-room-'))
+  const file = path.join(dir, 'source.sqlite')
+  copyFileSync(sourcePath, file)
+  if (existsSync(`${sourcePath}-wal`)) copyFileSync(`${sourcePath}-wal`, `${file}-wal`)
+  return { file, dir }
+}
+
 export async function importListeningRoom(target: Sequelize, options: ImportOptions): Promise<ImportReport> {
+  const copy = readableCopy(options.sourcePath)
   const source = new Sequelize({
     dialect: 'sqlite',
-    storage: options.sourcePath,
+    storage: copy.file,
     logging: false,
-    dialectOptions: { mode: 1 } // OPEN_READONLY: the source is never changed.
   })
   const report: ImportReport = {
     dryRun: !!options.dryRun,
@@ -301,6 +316,7 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
     return report
   } finally {
     await source.close()
+    rmSync(copy.dir, { recursive: true, force: true })
   }
 }
 

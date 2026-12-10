@@ -7,7 +7,6 @@
   "common.loading": "Loading…",
   "common.offline": "You're offline. Showing books saved on this device.",
   "common.error": "Something went wrong: {message}",
-
   "signin.title": "Sign in to your library",
   "signin.intro": "Enter the address of your Biblionox server, then your username and password.",
   "signin.server": "Server address",
@@ -18,21 +17,17 @@
   "signin.checking": "Signing in…",
   "signin.badServer": "Couldn't reach a Biblionox server at that address.",
   "signin.notBiblionox": "That address answered, but it isn't a Biblionox server.",
-
   "tabs.home": "Home",
   "tabs.library": "Library",
   "tabs.downloads": "On this device",
   "tabs.more": "More",
-
   "home.continue": "Continue",
   "home.nothing": "Nothing in progress yet. Open a book from your library to start.",
   "home.saved": "Saved on this device",
-
   "library.search": "Search titles and authors",
   "library.all": "All libraries",
   "library.empty": "No books match.",
   "library.count": "{count} books",
-
   "book.listen": "Listen",
   "book.resume": "Resume at {time}",
   "book.read": "Read",
@@ -49,7 +44,6 @@
   "book.finished": "Finished",
   "book.progress": "{percent}% done",
   "book.noFiles": "This book has no files you can open on a phone.",
-
   "player.play": "Play",
   "player.pause": "Pause",
   "player.back": "Back {seconds} seconds",
@@ -64,7 +58,6 @@
   "player.cast": "Cast",
   "player.nothing": "Nothing playing",
   "player.chapter": "Chapter {n} of {total}",
-
   "reader.contents": "Contents",
   "reader.settings": "Text settings",
   "reader.bookmark": "Bookmark this page",
@@ -77,19 +70,16 @@
   "reader.opening": "Opening the book…",
   "reader.failed": "This book couldn't be opened: {message}",
   "reader.rtl": "Right to left",
-
   "downloads.title": "On this device",
   "downloads.empty": "Books you save on this device appear here. You can read and listen to them without a connection.",
   "downloads.size": "{size} used",
   "downloads.remove": "Remove",
-
   "more.scan": "Scan printed books",
   "more.requests": "Requests",
   "more.signOut": "Sign out",
   "more.server": "Signed in to {server} as {user}",
   "more.version": "Version {version}",
   "more.syncing": "{count} reading positions waiting to sync",
-
   "scan.title": "Scan printed books",
   "scan.intro": "Point the camera at the barcode on the back of a book, or at a Biblionox shelf label.",
   "scan.permission": "Biblionox needs the camera to scan barcodes.",
@@ -106,7 +96,6 @@
   "scan.copy": "{title}, shelved at {place}",
   "scan.copyNoShelf": "{title}, not on a shelf yet",
   "scan.again": "Scan another",
-
   "requests.title": "Requests",
   "requests.intro": "Ask for a book you'd like in the library. Whoever runs the server decides.",
   "requests.search": "Title, author or ISBN",
@@ -124,9 +113,10 @@
   "requests.status.downloading": "Downloading",
   "requests.status.available": "In the library",
   "requests.status.declined": "Declined",
-  "requests.status.failed": "Couldn't be found",
-
+  "requests.status.failed": "Not found yet",
   "car.continue": "Continue listening",
   "car.downloaded": "On this device",
-  "car.recent": "Recently added"
+  "car.recent": "Recently added",
+  "signin.wrong": "Wrong username or password.",
+  "signin.cantSave": "Signed in, but this device wouldn't store the sign-in safely, so it can't stay signed in."
 }

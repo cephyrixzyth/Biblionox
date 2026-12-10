@@ -2,6 +2,7 @@
 // Uses the same DB_* settings as the server. Without --dry-run, a SQLite target is backed up first.
 import { createSequelize, readDbConfig } from '../db/index.js'
 import { migrateUp } from '../db/migrate.js'
+import { refreshPlannerStats } from '../db/stats.js'
 import { importListeningRoom } from '../importers/listening-room.js'
 import { initModels } from '../model/index.js'
 
@@ -22,6 +23,7 @@ const report = await importListeningRoom(sequelize, {
   dryRun,
   backupOf: config.dialect === 'sqlite' && config.storage !== ':memory:' ? config.storage : undefined
 })
+if (!dryRun) await refreshPlannerStats(sequelize)
 await sequelize.close()
 
 console.log(dryRun ? 'Dry run: nothing was written.' : 'Import finished.')

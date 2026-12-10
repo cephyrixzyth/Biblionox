@@ -1,0 +1,14 @@
+# Goes back one screen. Maestro's back key only exists on Android, so iOS taps the header's back button.
+appId: com.biblionox.app
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: BackButton
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back

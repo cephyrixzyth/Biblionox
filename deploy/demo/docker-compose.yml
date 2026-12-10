@@ -1,0 +1,23 @@
+# A public demo server with public-domain books and a read-only account. Docs: docs/demo.md
+#   docker compose run --rm -e DEMO_ADMIN=admin:<a long password> biblionox node server/dist/cli/demo.js /books
+#   docker compose up -d
+# To start again from scratch each night, see docs/demo.md.
+services:
+  biblionox:
+    image: ghcr.io/cephyrixzyth/biblionox:latest
+    container_name: biblionox-demo
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: https://demo.example.org
+      # Shown on the sign-in screen. The account is a guest: it can read and listen, not change things.
+      DEMO_LOGIN: demo:demo
+      # Point this at the source you run, as the AGPL asks of a public server.
+      BIBLIONOX_SOURCE_URL: https://github.com/cephyrixzyth/Biblionox
+    volumes:
+      - demo-data:/data
+      - demo-books:/books
+volumes:
+  demo-data:
+  demo-books:

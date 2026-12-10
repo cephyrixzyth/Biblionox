@@ -3,13 +3,15 @@ import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
 import { createSequelize } from './db/index.js'
 import { migrateUp } from './db/migrate.js'
+import { upgradeFromListeningRoom } from './importers/upgrade.js'
 import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
-import { defineHousekeepingJobs } from './housekeeping/jobs.js'
+import { defineHousekeepingJobs, scheduleDbStats } from './housekeeping/jobs.js'
 import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
 import { providerOrder } from './library/providers.js'
 import { defineLoanJobs, scheduleLoanReminders } from './physical/jobs.js'
 import { JobQueue } from './jobs/queue.js'
+import { defineLibraryJobs } from './library/scan.js'
 import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
 import { PluginHost } from './plugins/host.js'
@@ -24,6 +26,7 @@ await sequelize.authenticate()
 initModels(sequelize)
 const applied = await migrateUp(sequelize)
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`)
+await upgradeFromListeningRoom(sequelize)
 const plugins = new PluginHost({
   folder: process.env.PLUGINS_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../plugins'),
   builtins: BUILTIN_PLUGINS,
@@ -35,6 +38,7 @@ queue.on('error', (err) => console.error('Job queue error', err))
 defineMetadataJobs(queue, plugins, providerOrder)
 defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
+defineLibraryJobs(queue, sequelize)
 defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
 const aligner = AlignerClient.fromEnv()
@@ -44,6 +48,7 @@ defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
 await queue.start()
 await scheduleLoanReminders(queue)
+await scheduleDbStats(queue)
 await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)

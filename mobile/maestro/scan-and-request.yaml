@@ -23,7 +23,7 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: "Added Field Notes to your shelves."
     timeout: 20000
-- back
+- runFlow: go-back.yaml
 - tapOn:
     id: open-requests
 - tapOn:

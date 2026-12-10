@@ -1,0 +1,27 @@
+# Biblionox with its built-in SQLite database: the simplest setup, fine for large libraries.
+# Start with `docker compose up -d`, then open http://<this machine>:3333 and create the first admin.
+# Docs: docs/install.md
+services:
+  biblionox:
+    image: ghcr.io/cephyrixzyth/biblionox:latest
+    container_name: biblionox
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      # Where people reach the server; used in links for e-readers and labels.
+      PUBLIC_URL: http://localhost:3333
+      # Encrypts download-client and store passwords. Any long random string; keep a copy.
+      SECRETS_KEY: change-me-to-a-long-random-string
+      # Your timezone, for loan reminders and release dates.
+      TZ: Etc/UTC
+    volumes:
+      # The database, settings and cache. Back this folder up.
+      - ./data:/data
+      # Your own plugins (optional).
+      - ./plugins:/app/plugins
+      # Your books. Mount each folder, then add it as a library under Admin using the path on the right.
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      # New files to sort (optional): set it as the inbox folder under Admin.
+      - /path/to/inbox:/inbox

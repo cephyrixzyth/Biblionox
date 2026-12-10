@@ -1,4 +1,5 @@
 import type { WorkSummary } from '@biblionox/api-client'
+import type { ReactNode } from 'react'
 import { t, type StringKey } from '../i18n'
 import { href } from '../router'
 
@@ -34,7 +35,8 @@ export function bestProgress(work: WorkSummary) {
   return all.sort((a, b) => b.at.localeCompare(a.at))[0]
 }
 
-export function WorkCard({ work }: { work: WorkSummary }) {
+/** A book in a grid. Anything passed as children goes under it, such as a button to take it off a shelf. */
+export function WorkCard({ work, children }: { work: WorkSummary; children?: ReactNode }) {
   const p = bestProgress(work)
   return (
     <li className="card">
@@ -44,11 +46,12 @@ export function WorkCard({ work }: { work: WorkSummary }) {
         {work.contributors.length > 0 && <span className="card-by">{work.contributors.map((c) => c.name).join(', ')}</span>}
       </a>
       {p && !p.finished && (
-        <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.fraction * 100)}>
+        <div className="bar" role="progressbar" aria-label={t('work.progressOf', { title: work.title })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.fraction * 100)}>
           <span style={{ width: `${p.fraction * 100}%` }} />
         </div>
       )}
       <FormatChips formats={work.formats} />
+      {children}
     </li>
   )
 }

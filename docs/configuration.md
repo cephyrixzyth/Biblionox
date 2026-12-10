@@ -1,0 +1,79 @@
+# Configuration
+
+Biblionox is configured with environment variables, set in the `environment:` section of the
+compose file (or in a `.env` file when running from source). Most settings that change while the
+server runs, such as libraries, accounts and the inbox folder, are made in the app under
+**Admin** instead.
+
+## Server
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `PORT` | `3333` | Port the server listens on |
+| `PUBLIC_URL` | address of the request | The address other devices use to reach the server. E-reader, OPDS and email links are built from it. Set it whenever Biblionox is behind a reverse proxy |
+| `SECRETS_KEY` | a key kept in the database | Encrypts download-client, indexer and store passwords. Any long random string. Keep a copy outside the database backups. Changing it means signing in to those services again |
+| `TZ` | `Etc/UTC` | Time zone, for loan reminders and release dates |
+| `JOB_CONCURRENCY` | `2` | How many background jobs (scans, conversions, downloads) run at once |
+| `CACHE_DIR` | a folder in the system temp folder | Converted files for e-readers and other things that can be made again |
+| `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
+| `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |
+| `BIBLIONOX_SOURCE_URL` | none | Link to the source code you run. The AGPL asks you to offer it when others use a modified server over a network |
+| `METADATA_PROVIDERS` | `builtin.open-library,builtin.google-books` | Metadata providers to ask, in order, as plugin ids separated by commas |
+
+## Database
+
+SQLite is the default and is fine for large libraries. To use a database server instead, set
+`DB_DIALECT` and its connection settings. A ready-made PostgreSQL setup is in
+`deploy/docker-compose.postgres.yml`.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `DB_DIALECT` | `sqlite` | `sqlite`, `postgres`, `mysql`, `mariadb` or `mssql` |
+| `DB_STORAGE` | `/data/biblionox.db` | SQLite only: the database file |
+| `DB_HOST` | `localhost` | Database server |
+| `DB_PORT` | the database's usual port | Database server port |
+| `DB_NAME` | `biblionox` | Database name. Create it before the first start |
+| `DB_USER` | `biblionox` | Database user |
+| `DB_PASSWORD` | none | Database password |
+| `DB_SSL` | `false` | Connect over TLS. MySQL 8 accounts that use its default sign-in method need it |
+| `DB_SSL_VERIFY` | `true` | Check the database server's certificate when `DB_SSL` is on |
+
+Biblionox creates and updates its tables itself when it starts.
+
+## Upgrading from Listening Room
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `LISTENING_ROOM_DB` | none | Path of a Listening Room database to bring over on the first start. See [Upgrade from Listening Room](upgrade-from-listening-room.md) |
+
+## E-readers and email
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SMTP_URL` | none | Mail server for sending books to e-readers, as a URL such as `smtps://mail.example.org:465`, with the username and password before the host (`smtps://name:password` then `@` then the host) |
+| `SMTP_FROM` | none | Sending address. Add it to the e-reader's approved senders |
+| `EBOOK_CONVERT_PATH` | none | A converter command for formats an e-reader can't open (it is given the input and output file) |
+| `KOBO_STORE_URL` | Kobo's store | Where Kobo requests that Biblionox doesn't answer are passed on, so store books keep working |
+
+## Read-along
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ALIGNER_URL` | none | Address of the alignment service, such as `http://aligner:3334`. Read-along is off without it |
+| `ALIGNER_TOKEN` | none | Shared secret between the server and the alignment service. Set the same value on both |
+
+See [Read-along](read-along.md) for the service's own settings.
+
+## Getting books
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `FFMPEG_PATH` | `ffmpeg` | ffmpeg, for checking and joining downloaded audiobooks. Included in the image |
+| `FFPROBE_PATH` | `ffprobe` | ffprobe, likewise |
+| `STORE_IMPORT` | off | Set to `on` to allow importing your own store purchases. Read [Store import](store-import.md) first |
+
+## Demo servers
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `DEMO_LOGIN` | none | `username:password` of a demo account, shown on the sign-in screen. See [Run a demo server](demo.md) |

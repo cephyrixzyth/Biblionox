@@ -24,7 +24,7 @@ const en = {
   'inbox.review': 'Review',
   'inbox.sheet': 'Review "{title}"',
   'inbox.foundIn': 'Read from the {from}',
-  'inbox.matches': 'Matches from metadata providers',
+  'inbox.matches': 'Matches from book databases',
   'inbox.findMatches': 'Find matches',
   'inbox.useMatch': 'Use this',
   'inbox.noMatches': 'No matches yet.',

@@ -131,7 +131,7 @@ function sidecar(dir: string): Partial<Detected> | null {
   return null
 }
 
-interface Group {
+export interface Group {
   path: string
   format: Format
   files: string[]
@@ -142,7 +142,7 @@ interface Group {
  * Splits the inbox into items: a folder of audio tracks (with no other books in it) is one
  * audiobook; every other media file is its own item.
  */
-function groups(root: string): Group[] {
+export function mediaGroups(root: string): Group[] {
   const out: Group[] = []
   const walk = (dir: string, depth: number) => {
     if (depth > 8) return
@@ -169,7 +169,7 @@ function groups(root: string): Group[] {
   return out
 }
 
-function detect(group: Group, root: string): Detected {
+export function detectGroup(group: Group, root: string): Detected {
   const ownFolder = group.dir !== root && (group.files.length > 1 || group.format === 'audiobook')
   const fromSidecar = ownFolder || group.dir !== root ? sidecar(group.dir) : null
   const name = ownFolder ? path.basename(group.dir) : path.basename(group.path)
@@ -190,11 +190,11 @@ function detect(group: Group, root: string): Detected {
 export async function scanInbox(root: string): Promise<{ added: number; ids: string[] }> {
   if (!existsSync(root)) throw new Error('The inbox folder does not exist')
   const ids: string[] = []
-  for (const g of groups(path.resolve(root))) {
+  for (const g of mediaGroups(path.resolve(root))) {
     const hash = pathHash(g.path)
     if (await InboxItem.findOne({ where: { pathHash: hash } })) continue
     if (await File.findOne({ where: { pathHash: pathHash(g.files[0]) } })) continue
-    const detected = detect(g, path.resolve(root))
+    const detected = detectGroup(g, path.resolve(root))
     const item = await InboxItem.create({
       path: g.path,
       pathHash: hash,

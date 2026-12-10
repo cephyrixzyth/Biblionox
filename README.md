@@ -42,4 +42,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first commit.
 AGPL-3.0-only. If you run a modified Biblionox for others over a network,
 you must offer them its source; set `BIBLIONOX_SOURCE_URL` so the app links
 to it. Bundled dependencies and their licences are listed in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The phone apps carry one
+extra permission, for linking Google's Cast and barcode-scanning libraries:
+see [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).

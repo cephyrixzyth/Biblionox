@@ -40,10 +40,12 @@ export default function SignIn() {
             value={server}
             onChangeText={setServer}
             autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
             keyboardType="url"
             textContentType="URL"
           />
-          <Field testID="username" label={t('signin.username')} value={username} onChangeText={setUsername} autoCapitalize="none" textContentType="username" autoComplete="username" />
+          <Field testID="username" label={t('signin.username')} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} spellCheck={false} textContentType="username" autoComplete="username" />
           <Field
             testID="password"
             label={t('signin.password')}

@@ -7,6 +7,14 @@ out="${2:-$here/../maestro-results}"
 mkdir -p "$out"
 export PATH="$HOME/.maestro/bin:$PATH"
 
+# On a failed flow, print what was on screen: CI can't show screenshots.
+on_fail() {
+  echo "::group::Screen when the flow failed"
+  maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id|hintText)" *: *"[^"]+"' | head -120 || true
+  echo "::endgroup::"
+}
+trap on_fail ERR
+
 xcrun simctl install booted "$app"
 maestro test -e SERVER=http://localhost:4319 --format junit --output "$out/sign-in.xml" "$here/sign-in.yaml"
 maestro test --output "$out/listen-start.xml" --format junit "$here/listen-start.yaml"

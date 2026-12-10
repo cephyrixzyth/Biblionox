@@ -21,6 +21,12 @@ env:
 - hideKeyboard
 - tapOn:
     id: sign-in
+# iOS may offer to save the password after signing in.
+- runFlow:
+    when:
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
 - extendedWaitUntil:
     visible: Continue
     timeout: 30000

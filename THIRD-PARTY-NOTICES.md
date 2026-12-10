@@ -34,6 +34,9 @@ The iOS and Android apps (`mobile/`) also bundle:
 | Google Cast SDK (iOS and Android) | Google APIs Terms of Service (not open source) |
 | Google ML Kit barcode scanning (Android, through expo-camera) | ML Kit Terms of Service (not open source) |
 
+The two Google libraries are linked under the additional permission in
+[LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
+
 The server image also installs, for checking and converting downloaded audiobooks:
 
 | Package | Licence |

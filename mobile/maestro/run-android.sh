@@ -6,6 +6,14 @@ apk="$1"
 out="${2:-$here/../maestro-results}"
 mkdir -p "$out"
 export PATH="$HOME/.maestro/bin:$PATH"
+
+# On a failed flow, print what was on screen: CI can't show screenshots.
+on_fail() {
+  echo "::group::Screen when the flow failed"
+  maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id|hintText)" *: *"[^"]+"' | head -120 || true
+  echo "::endgroup::"
+}
+trap on_fail ERR
 server=http://10.0.2.2:4319 # leak-scan:allow (the emulator's fixed address for its host)
 
 adb install -r "$apk"

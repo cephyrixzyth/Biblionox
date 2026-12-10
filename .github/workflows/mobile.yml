@@ -54,6 +54,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
+      - name: Free disk space for the emulator image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -78,6 +83,11 @@ jobs:
       - name: Build the app
         working-directory: mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Keep the APK and drop build intermediates
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/biblionox.apk"
+          rm -rf mobile/android/app/build/intermediates mobile/android/build
+          df -h /
       - name: Start the sample server
         run: |
           PORT=4319 nohup node web/e2e/serve.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
@@ -99,7 +109,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash mobile/maestro/run-android.sh mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/maestro"
+          script: bash mobile/maestro/run-android.sh "$RUNNER_TEMP/biblionox.apk" "$RUNNER_TEMP/maestro"
       - name: Logs on failure
         if: failure()
         run: |

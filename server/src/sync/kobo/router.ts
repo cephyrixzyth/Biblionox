@@ -282,7 +282,10 @@ async function adoptOtherProgress(userId: string, holdingIds: Set<string>, since
     const [state] = await KoboReadingState.findOrCreate({ where: { userId, holdingId }, defaults: { userId, holdingId, status: 'ReadyToRead' } })
     if ((state.get('updatedAt') as Date).getTime() >= at.getTime() && state.get('status') !== 'ReadyToRead') continue
     const finished = Boolean(e.get('finished'))
+    // A book first opened elsewhere counts as started, as it would if it were opened on the Kobo.
+    const started = !finished && state.get('status') !== 'Reading' ? { timesStartedReading: ((state.get('timesStartedReading') as number) ?? 0) + 1, lastTimeStartedReading: at } : {}
     await state.update({
+      ...started,
       status: finished ? 'Finished' : 'Reading',
       progressPercent: Math.round((e.get('fraction') as number) * 10000) / 100,
       contentSourceProgressPercent: null,

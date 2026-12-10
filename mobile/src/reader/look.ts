@@ -1,0 +1,27 @@
+import { kv } from '../storage'
+import type { Palette } from '../theme'
+import type { ReaderLook } from './protocol'
+
+const KEY = 'reader.look'
+
+export interface LookSettings {
+  fontSize: number
+  flow: 'paginated' | 'scrolled'
+  rtl: boolean
+}
+
+export const loadLook = (): LookSettings => ({ fontSize: 100, flow: 'paginated', rtl: false, ...kv.get<Partial<LookSettings>>(KEY, {}) })
+export const saveLook = (l: LookSettings) => kv.set(KEY, l)
+
+export function readerLook(settings: LookSettings, p: Palette): ReaderLook {
+  return { bg: p.bg, text: p.text, accent: p.accent, ...settings }
+}
+
+/** Splits base64 text into pieces small enough to pass into the WebView one at a time. */
+export function chunk(text: string, size = 1 << 20): string[] {
+  const out: string[] = []
+  // Keep piece boundaries on multiples of 4 so each piece decodes on its own.
+  const step = size - (size % 4)
+  for (let i = 0; i < text.length; i += step) out.push(text.slice(i, i + step))
+  return out
+}

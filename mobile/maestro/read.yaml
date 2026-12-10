@@ -1,0 +1,56 @@
+# Opens an EPUB, a PDF and a comic in the reader.
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-library
+- tapOn: "The Lantern.*"
+- tapOn:
+    id: "read-.*"
+- extendedWaitUntil:
+    notVisible: "Opening the book…"
+    timeout: 30000
+- assertNotVisible:
+    id: reader-error
+- tapOn:
+    point: 50%,50%
+- extendedWaitUntil:
+    visible:
+      id: reader-where
+      text: "[0-9]+%"
+    timeout: 10000
+- tapOn:
+    id: reader-next
+- tapOn:
+    id: reader-close
+- back
+- tapOn: "Harbor Notes.*"
+- tapOn:
+    id: "read-.*"
+- extendedWaitUntil:
+    notVisible: "Opening the book…"
+    timeout: 30000
+- tapOn:
+    point: 50%,50%
+- extendedWaitUntil:
+    visible: "Page 1 of 2"
+    timeout: 10000
+- tapOn:
+    id: reader-close
+- back
+- tapOn: "Tides.*"
+- tapOn:
+    id: "read-.*"
+- extendedWaitUntil:
+    notVisible: "Opening the book…"
+    timeout: 30000
+- tapOn:
+    point: 50%,50%
+- extendedWaitUntil:
+    visible: "Page 1 of 5"
+    timeout: 10000
+- tapOn:
+    id: reader-next
+- assertVisible: "Page 2 of 5"
+- tapOn:
+    id: reader-close
+- back

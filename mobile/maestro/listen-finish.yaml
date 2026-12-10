@@ -1,0 +1,22 @@
+# Pauses, restarts the app and checks the book offers to resume where it stopped.
+appId: com.biblionox.app
+---
+- extendedWaitUntil:
+    visible:
+      id: position
+      text: "2:(3[3-9]|[4-5][0-9])"
+    timeout: 30000
+- tapOn:
+    id: toggle
+- stopApp
+- launchApp
+- tapOn:
+    id: tab-library
+- extendedWaitUntil:
+    visible: "The Keeper.*"
+    timeout: 20000
+- tapOn: "The Keeper.*"
+- extendedWaitUntil:
+    visible: "Resume at 2:[3-5][0-9]"
+    timeout: 20000
+- back

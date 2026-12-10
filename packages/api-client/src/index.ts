@@ -161,6 +161,98 @@ export interface ReadAlongMap {
   }
 }
 
+export type RequestFormat = 'ebook' | 'audiobook' | 'comic'
+export type RequestStatus = 'pending' | 'approved' | 'downloading' | 'available' | 'declined' | 'failed'
+
+/** A book suggestion from a metadata provider. */
+export interface BookCandidate {
+  title: string
+  authors?: string[]
+  publisher?: string
+  publishedDate?: string
+  isbn?: string
+  description?: string
+  language?: string
+  provider?: string
+}
+
+export interface BookRequest {
+  id: string
+  userId: string
+  username: string | null
+  title: string
+  author: string | null
+  isbn: string | null
+  format: RequestFormat
+  candidate: BookCandidate | null
+  status: RequestStatus
+  note: string | null
+  reply: string | null
+  workId: string | null
+  createdAt: string
+}
+
+export interface RequestQuota {
+  limit: number
+  days: number
+  used: number
+  left: number
+}
+
+export interface RequestInput {
+  format: RequestFormat
+  title?: string
+  author?: string
+  isbn?: string
+  note?: string
+  candidate?: BookCandidate
+}
+
+export interface PhysicalLoan {
+  id: string
+  borrower: string
+  contact: string | null
+  outAt: string
+  dueAt: string | null
+  returnedAt: string | null
+}
+
+export interface PhysicalCopy {
+  id: string
+  workId: string
+  title: string
+  isbn: string | null
+  shelfId: string | null
+  room: string | null
+  shelf: string | null
+  condition: string | null
+  loan: PhysicalLoan | null
+}
+
+export interface CodeLookup {
+  /** "copy" is a scanned Biblionox shelf label; "other" is a code that is neither. */
+  code: { kind: 'isbn' | 'copy' | 'other'; value: string }
+  existing: { workId: string; title: string; format: string; physicalCopies: number }[]
+  candidates: BookCandidate[]
+  copy?: PhysicalCopy
+}
+
+export interface AddCopyInput {
+  isbn?: string
+  title?: string
+  authors?: string[]
+  candidate?: BookCandidate
+  workId?: string
+  shelfId?: string | null
+  condition?: string
+}
+
+export interface ShelfRoom {
+  id: string
+  name: string
+  shelves: { id: string; name: string }[]
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -279,6 +371,39 @@ export class BiblionoxClient {
     return this.fileUrl({ url: `/api/v2/readalongs/${encodeURIComponent(id)}/epub` })
   }
 
+  requests(): Promise<{ requests: BookRequest[]; quota: RequestQuota }> {
+    return this.request('GET', '/api/v2/requests')
+  }
+
+  lookupRequest(q: string, format: RequestFormat): Promise<{ candidates: BookCandidate[] }> {
+    return this.request('GET', `/api/v2/requests/lookup?${new URLSearchParams({ q, format })}`)
+  }
+
+  createRequest(input: RequestInput): Promise<BookRequest> {
+    return this.request('POST', '/api/v2/requests', input)
+  }
+
+  async cancelRequest(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/requests/${encodeURIComponent(id)}`)
+  }
+
+  /** Looks up a scanned barcode: an ISBN, or a Biblionox shelf label. */
+  lookupCode(code: string): Promise<CodeLookup> {
+    return this.request('POST', '/api/v2/physical/lookup', { code })
+  }
+
+  addPhysicalCopy(input: AddCopyInput): Promise<{ workId: string; editionId: string; holdingId: string; newWork: boolean }> {
+    return this.request('POST', '/api/v2/physical/copies', input)
+  }
+
+  physicalCopy(id: string): Promise<PhysicalCopy> {
+    return this.request('GET', `/api/v2/physical/copies/${encodeURIComponent(id)}`)
+  }
+
+  rooms(): Promise<{ rooms: ShelfRoom[] }> {
+    return this.request('GET', '/api/v2/physical/rooms')
+  }
+
   /** A URL a media element can load directly; the token rides along as a query parameter. */
   fileUrl(file: Pick<FileInfo, 'url'>): string {
     const url = new URL(file.url, this.baseUrl)
@@ -286,3 +411,5 @@ export class BiblionoxClient {
     return url.toString()
   }
 }
+
+export * from './timeline.js'

@@ -1,0 +1,53 @@
+import type { BiblionoxClient, ProgressUpdate } from '@biblionox/api-client'
+import { bestPosition, flushQueue, localPosition, pendingCount, progressSaver } from '../src/progress'
+
+function fakeClient(fail = false) {
+  const saved: ProgressUpdate[] = []
+  const client = {
+    saveProgress: jest.fn(async (u: ProgressUpdate) => {
+      if (fail) throw new Error('offline')
+      saved.push(u)
+      return { at: new Date().toISOString(), fraction: u.fraction }
+    })
+  } as unknown as BiblionoxClient
+  return { client, saved }
+}
+
+describe('progress', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  it('batches updates and sends the newest', async () => {
+    const { client, saved } = fakeClient()
+    const s = progressSaver(client, 'h1', 5000)
+    s.update({ fraction: 0.1, positionSec: 10 })
+    s.update({ fraction: 0.2, positionSec: 20 })
+    await jest.advanceTimersByTimeAsync(0)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ holdingId: 'h1', fraction: 0.2, positionSec: 20 })
+    expect(saved[0].device).toMatch(/Biblionox for/)
+    expect(localPosition('h1')?.positionSec).toBe(20)
+  })
+
+  it('queues while offline and sends once back', async () => {
+    const offline = fakeClient(true)
+    const s = progressSaver(offline.client, 'h2')
+    s.update({ fraction: 0.5, locator: 'epubcfi(/6/4!/4/2)' })
+    await s.flush()
+    expect(pendingCount()).toBe(1)
+    const online = fakeClient()
+    await flushQueue(online.client)
+    expect(online.saved).toEqual([expect.objectContaining({ holdingId: 'h2', locator: 'epubcfi(/6/4!/4/2)' })])
+    expect(pendingCount()).toBe(0)
+  })
+
+  it('prefers whichever position is newer', () => {
+    const { client } = fakeClient()
+    progressSaver(client, 'h3').update({ fraction: 0.4, positionSec: 40 })
+    const older = { fraction: 0.9, positionSec: 90, locator: null, finished: false, device: 'web', at: '2000-01-01T00:00:00.000Z' }
+    expect(bestPosition('h3', older).positionSec).toBe(40)
+    const newer = { ...older, at: '2999-01-01T00:00:00.000Z' }
+    expect(bestPosition('h3', newer).positionSec).toBe(90)
+    expect(bestPosition('none', undefined)).toEqual({ fraction: 0, positionSec: null, locator: null })
+  })
+})

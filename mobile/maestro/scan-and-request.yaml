@@ -1,0 +1,37 @@
+# Adds a printed book by ISBN (typed, as an emulator camera can't see a barcode) and asks for a book.
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-more
+- tapOn:
+    id: open-scan
+- tapOn:
+    id: isbn
+- inputText: "9780306406157"
+- hideKeyboard
+- tapOn:
+    id: look-up
+- extendedWaitUntil:
+    visible: "No details found.*"
+    timeout: 20000
+- tapOn:
+    id: manual-title
+- inputText: Field Notes
+- hideKeyboard
+- tapOn:
+    id: add-manual
+- extendedWaitUntil:
+    visible: "Added Field Notes to your shelves."
+    timeout: 20000
+- back
+- tapOn:
+    id: open-requests
+- tapOn:
+    id: request-search
+- inputText: The Sea Road
+- hideKeyboard
+- tapOn:
+    id: request-title
+- extendedWaitUntil:
+    visible: "Requested The Sea Road."
+    timeout: 20000

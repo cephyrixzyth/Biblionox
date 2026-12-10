@@ -1,0 +1,188 @@
+name: Mobile apps
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', 'packages/**', 'server/**', 'web/e2e/**', 'web/src/readers/comic.ts', '.github/workflows/mobile.yml']
+  pull_request:
+    paths: ['mobile/**', 'packages/**', 'server/**', 'web/e2e/**', 'web/src/readers/comic.ts', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Mobile tests and store-safe check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      # The reader tests share the web app's sample books, which need the root packages.
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+      - run: npm run typecheck
+        working-directory: mobile
+      - run: npm test -- --ci
+        working-directory: mobile
+      - name: Bundle both apps
+        working-directory: mobile
+        run: npx expo export --platform android --platform ios --output-dir dist
+      - name: Store-safe check (source, dependencies and the built bundles)
+        working-directory: mobile
+        run: node scripts/store-safe.mjs --bundle dist
+      - name: Install browsers for the reader page
+        working-directory: mobile
+        run: npx playwright install --with-deps chromium webkit
+      - name: Reader page on Chromium (Android) and WebKit (iOS)
+        working-directory: mobile
+        run: npx playwright test --trace off
+
+  android:
+    name: Android app on the emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Free disk space for the emulator image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force || true
+          df -h /
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Also save the cache from pull requests; a cold release build takes about 30 minutes.
+          cache-read-only: false
+      - run: npm ci
+      - name: Build the server and web app for the sample server
+        run: npm run build
+      - run: npm ci
+        working-directory: mobile
+      - name: Generate the Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Build the app
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Keep the APK and drop build intermediates
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/biblionox.apk"
+          rm -rf mobile/android/app/build/intermediates mobile/android/build
+          df -h /
+      - name: Start the sample server
+        run: |
+          PORT=4319 nohup node web/e2e/serve.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:4319/healthz && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Install the device test runner
+        run: curl -fsSL https://get.maestro.mobile.dev | bash
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Device checks on Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash mobile/maestro/run-android.sh "$RUNNER_TEMP/biblionox.apk" "$RUNNER_TEMP/maestro"
+      - name: Logs on failure
+        if: failure()
+        run: |
+          tail -80 "$RUNNER_TEMP/server.log" || true
+          ls -R ~/.maestro/tests 2>/dev/null | tail -40 || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-device-test-output
+          path: |
+            ~/.maestro/tests
+            ${{ runner.temp }}/maestro
+          retention-days: 7
+
+  ios:
+    name: iOS app on the simulator
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Build the server and web app for the sample server
+        run: npm run build
+      - run: npm ci
+        working-directory: mobile
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: npx expo prebuild --platform ios
+      - name: Build the app for the simulator
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Biblionox.xcworkspace -scheme Biblionox -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            build | tail -40
+      - name: Boot a simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices; const all=Object.entries(d).filter(([k])=>k.includes("iOS")).sort(([a],[b])=>b.localeCompare(a,undefined,{numeric:true})).flatMap(([,v])=>v); const p=all.find(x=>/^iPhone \d+$/.test(x.name))||all.find(x=>x.name.startsWith("iPhone")); console.log(p.udid)')
+          echo "Using $udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+      - name: Start the sample server
+        run: |
+          PORT=4319 nohup node web/e2e/serve.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:4319/healthz && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Install the device test runner
+        run: curl -fsSL https://get.maestro.mobile.dev | bash
+      - name: Device checks on iOS
+        run: bash mobile/maestro/run-ios.sh mobile/ios/build/Build/Products/Release-iphonesimulator/Biblionox.app "$RUNNER_TEMP/maestro"
+      - name: Logs on failure
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/server.log" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-device-test-output
+          path: |
+            ~/.maestro/tests
+            ${{ runner.temp }}/maestro
+          retention-days: 7

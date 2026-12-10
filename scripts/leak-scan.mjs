@@ -57,7 +57,7 @@ function sources(mode, arg) {
       ? git('diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z').split('\0')
       : git('ls-files', '-z').split('\0')
   return files
-    .filter((f) => f && !SKIP_FILES.has(f) && !SKIP_EXT.test(f))
+    .filter((f) => f && !SKIP_FILES.has(f.split('/').pop()) && !SKIP_EXT.test(f))
     .map((f) => ({
       name: f,
       text: mode === '--staged' ? git('show', `:${f}`) : existsSync(f) ? readFileSync(f, 'utf8') : ''

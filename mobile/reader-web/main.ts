@@ -1,0 +1,304 @@
+/**
+ * The reader page that runs inside the app's WebView: EPUB, FB2 and MOBI through foliate-js,
+ * PDF through pdf.js, and CBZ comics as plain images. Locators match the web app, so a place
+ * saved on a phone opens in the same place in a browser: a CFI for reflowable books, "page:<n>"
+ * for PDFs and comics.
+ */
+import { unzipSync } from 'fflate'
+import 'foliate-js/view.js'
+import { Overlayer } from 'foliate-js/overlayer.js'
+import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
+import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
+import { pageNames } from '../../web/src/readers/comic'
+import { pageFromLocator, type FromReader, type ReaderLook, type TocEntry, type ToReader } from '../src/reader/protocol'
+
+declare global {
+  interface Window {
+    ReactNativeWebView?: { postMessage(data: string): void }
+    reader: { receive(msg: ToReader): void }
+    __PDF_WORKER__: string
+  }
+}
+
+declare const READER_DEBUG: boolean
+const HIGHLIGHT = '#f5c542'
+const root = document.getElementById('root')!
+const send = (msg: FromReader) => window.ReactNativeWebView?.postMessage(JSON.stringify(msg))
+
+let chunks: string[] = []
+let look: ReaderLook = { bg: '#fff', text: '#000', accent: '#36c', fontSize: 100, flow: 'paginated', rtl: false }
+let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void } | null =
+  null
+
+function bytes(): Uint8Array {
+  const out: Uint8Array[] = []
+  let size = 0
+  for (const c of chunks) {
+    const bin = atob(c)
+    const arr = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
+    out.push(arr)
+    size += arr.length
+  }
+  chunks = []
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const a of out) {
+    all.set(a, at)
+    at += a.length
+  }
+  return all
+}
+
+function applyPageColors() {
+  document.documentElement.style.background = look.bg
+  document.body.style.color = look.text
+}
+
+/** Taps on the outer thirds turn pages; the middle shows or hides the app's controls. */
+function tapZone(x: number, width: number): 'left' | 'middle' | 'right' {
+  return x < width / 3 ? 'left' : x > (width * 2) / 3 ? 'right' : 'middle'
+}
+
+function flatToc(items: TocItem[] | null | undefined, depth = 0, out: TocEntry[] = []): TocEntry[] {
+  for (const i of items ?? []) {
+    out.push({ label: i.label?.trim() ?? '', href: i.href, depth })
+    flatToc(i.subitems, depth + 1, out)
+  }
+  return out
+}
+
+// Reflowable books
+
+async function openFoliate(data: Uint8Array, name: string, locator: string | null, fraction: number, highlights: string[]) {
+  const view = document.createElement('foliate-view') as View
+  root.append(view)
+  let marks = highlights
+  await view.open(new File([data as BlobPart], name))
+  const css = () => `
+    html { color-scheme: light dark; }
+    html, body { background: ${look.bg} !important; color: ${look.text} !important; }
+    body { font-size: ${look.fontSize}% !important; }
+    a:any-link { color: ${look.accent} !important; }
+    img, svg { max-width: 100%; }`
+  const setLook = () => {
+    applyPageColors()
+    view.renderer.setAttribute('flow', look.flow)
+    view.renderer.setAttribute('gap', '6%')
+    view.renderer.setAttribute('margin', '32px')
+    view.renderer.setStyles(css())
+  }
+  setLook()
+  view.addEventListener('relocate', (e) => {
+    const d = (e as CustomEvent<RelocateDetail>).detail
+    send({ type: 'relocate', fraction: d.fraction, locator: d.cfi, label: d.tocItem?.label ?? null, page: null, pages: null })
+  })
+  view.addEventListener('draw-annotation', (e) => {
+    const { draw } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void }>).detail
+    draw(Overlayer.highlight, { color: HIGHLIGHT })
+  })
+  view.addEventListener('create-overlay', () => {
+    for (const m of marks) void view.addAnnotation({ value: m })
+  })
+  view.addEventListener('load', (e) => {
+    const { doc } = (e as CustomEvent<{ doc: Document }>).detail
+    doc.addEventListener('selectionchange', () => {
+      const text = doc.getSelection()?.toString().trim() ?? ''
+      send({ type: 'selection', text: text || null })
+    })
+    doc.addEventListener('click', (ev) => {
+      if (doc.getSelection()?.toString()) return
+      const w = doc.defaultView?.innerWidth ?? window.innerWidth
+      // Inside a paginated column the x is relative to the whole section; use the screen position.
+      const zone = tapZone((ev as MouseEvent).screenX || (ev as MouseEvent).clientX % w, window.innerWidth)
+      if (zone === 'left') void view.goLeft()
+      else if (zone === 'right') void view.goRight()
+      else send({ type: 'tap', zone })
+    })
+  })
+  if (locator) await view.init({ lastLocation: locator })
+  else if (fraction > 0) await view.goToFraction(fraction)
+  else await view.init({ showTextStart: true })
+  for (const m of marks) void view.addAnnotation({ value: m })
+  send({ type: 'opened', toc: flatToc(view.book.toc), pages: null })
+  current = {
+    turn: (dir) => void (dir === 'next' ? view.next() : view.prev()),
+    goto: (target) => void view.goTo(target).catch((e: Error) => send({ type: 'error', message: e.message })),
+    setLook,
+    highlights(locators) {
+      for (const m of marks) void view.deleteAnnotation({ value: m })
+      marks = locators
+      for (const m of marks) void view.addAnnotation({ value: m })
+    },
+    highlightSelection() {
+      for (const { doc, index } of view.renderer.getContents()) {
+        const sel = doc.getSelection()
+        if (!sel || sel.isCollapsed) continue
+        const range = sel.getRangeAt(0)
+        const cfi = view.getCFI(index, range)
+        const text = sel.toString().trim()
+        sel.removeAllRanges()
+        marks = [...marks, cfi]
+        void view.addAnnotation({ value: cfi })
+        send({ type: 'highlighted', locator: cfi, text })
+        return
+      }
+    }
+  }
+}
+
+// Page-based books: PDFs and comics share one pager.
+
+function pager(count: number, start: number, show: (page: number) => void, onChange: (page: number) => void) {
+  let page = Math.min(Math.max(1, start), count)
+  const go = (p: number) => {
+    page = Math.min(Math.max(1, p), count)
+    show(page)
+    onChange(page)
+  }
+  root.addEventListener('click', (ev) => {
+    const zone = tapZone(ev.clientX, window.innerWidth)
+    if (zone === 'middle') return send({ type: 'tap', zone })
+    const forward = (zone === 'right') !== look.rtl
+    go(page + (forward ? 1 : -1))
+  })
+  let x0 = 0
+  root.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true })
+  root.addEventListener(
+    'touchend',
+    (e) => {
+      const dx = e.changedTouches[0].clientX - x0
+      if (Math.abs(dx) < 60) return
+      const forward = (dx < 0) !== look.rtl
+      go(page + (forward ? 1 : -1))
+    },
+    { passive: true }
+  )
+  go(page)
+  return {
+    turn: (dir: 'next' | 'prev') => go(page + (dir === 'next' ? 1 : -1)),
+    goto: (target: string) => go(pageFromLocator(target) ?? Number(target)),
+    rerender: () => show(page)
+  }
+}
+
+function startPage(count: number, locator: string | null, fraction: number) {
+  return pageFromLocator(locator) ?? Math.max(1, Math.round(fraction * count))
+}
+
+function reportPage(page: number, count: number) {
+  send({ type: 'relocate', fraction: count ? page / count : 0, locator: `page:${page}`, label: null, page, pages: count })
+}
+
+async function openPdf(data: Uint8Array, locator: string | null, fraction: number) {
+  GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([window.__PDF_WORKER__], { type: 'text/javascript' }))
+  const doc: PDFDocumentProxy = await getDocument({ data }).promise
+  const canvas = document.createElement('canvas')
+  canvas.className = 'page'
+  root.append(canvas)
+  let task: RenderTask | null = null
+  const show = async (n: number) => {
+    task?.cancel()
+    const p = await doc.getPage(n)
+    const base = p.getViewport({ scale: 1 })
+    const fit = Math.min(window.innerWidth / base.width, window.innerHeight / base.height)
+    const dpr = window.devicePixelRatio || 1
+    const vp = p.getViewport({ scale: fit * dpr })
+    canvas.width = vp.width
+    canvas.height = vp.height
+    canvas.style.width = `${vp.width / dpr}px`
+    canvas.style.height = `${vp.height / dpr}px`
+    task = p.render({ canvas, viewport: vp })
+    await task.promise.catch(() => undefined)
+  }
+  const outline = (await doc.getOutline().catch(() => null)) ?? []
+  const toc: TocEntry[] = []
+  const walk = async (items: typeof outline, depth: number) => {
+    for (const i of items) {
+      let page: number | null = null
+      try {
+        const dest = typeof i.dest === 'string' ? await doc.getDestination(i.dest) : i.dest
+        if (dest?.[0]) page = (await doc.getPageIndex(dest[0] as never)) + 1
+      } catch {
+        page = null
+      }
+      if (page) toc.push({ label: i.title, href: `page:${page}`, depth })
+      await walk(i.items ?? [], depth + 1)
+    }
+  }
+  await walk(outline, 0)
+  applyPageColors()
+  const p = pager(doc.numPages, startPage(doc.numPages, locator, fraction), (n) => void show(n), (n) => reportPage(n, doc.numPages))
+  send({ type: 'opened', toc, pages: doc.numPages })
+  current = { turn: p.turn, goto: p.goto, setLook: applyPageColors }
+  window.addEventListener('resize', p.rerender)
+}
+
+function openComic(data: Uint8Array, locator: string | null, fraction: number) {
+  const files = unzipSync(data, { filter: (f) => /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(f.name) })
+  const names = pageNames(Object.keys(files))
+  if (!names.length) throw new Error('No pages found in this archive')
+  const urls = names.map((n) => URL.createObjectURL(new Blob([files[n] as BlobPart])))
+  const img = document.createElement('img')
+  img.className = 'page'
+  img.alt = ''
+  root.append(img)
+  // Load the next page early so turning feels instant.
+  const ahead = new Image()
+  applyPageColors()
+  const p = pager(
+    urls.length,
+    startPage(urls.length, locator, fraction),
+    (n) => {
+      img.src = urls[n - 1]
+      if (n < urls.length) ahead.src = urls[n]
+    },
+    (n) => reportPage(n, urls.length)
+  )
+  send({ type: 'opened', toc: [], pages: urls.length })
+  current = { turn: p.turn, goto: p.goto, setLook: applyPageColors }
+}
+
+window.reader = {
+  receive(msg) {
+    try {
+      switch (msg.type) {
+        case 'chunk':
+          chunks.push(msg.data)
+          break
+        case 'open': {
+          look = msg.look
+          const data = bytes()
+          const run =
+            msg.format === 'pdf'
+              ? openPdf(data, msg.locator, msg.fraction)
+              : msg.format === 'comic'
+                ? Promise.resolve(openComic(data, msg.locator, msg.fraction))
+                : openFoliate(data, msg.name, msg.locator, msg.fraction, msg.highlights)
+          run.catch((e: Error) => send({ type: 'error', message: e.message + (READER_DEBUG ? ` ${e.stack}` : '') }))
+          break
+        }
+        case 'look':
+          look = msg.look
+          current?.setLook()
+          break
+        case 'goto':
+          current?.goto(msg.target)
+          break
+        case 'turn':
+          current?.turn(msg.dir)
+          break
+        case 'highlights':
+          current?.highlights?.(msg.locators)
+          break
+        case 'highlightSelection':
+          current?.highlightSelection?.()
+          break
+      }
+    } catch (e) {
+      send({ type: 'error', message: (e as Error).message })
+    }
+  }
+}
+
+send({ type: 'ready' })

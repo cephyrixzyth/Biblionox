@@ -1,7 +1,6 @@
 # Signs in to the sample server started by web/e2e/serve.mjs.
+# The run scripts pass SERVER with -e (a flow-level default would override it).
 appId: com.biblionox.app
-env:
-  SERVER: http://10.0.2.2:4319 # leak-scan:allow (the emulator's fixed address for its host)
 ---
 - launchApp:
     clearState: true

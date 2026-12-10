@@ -41,10 +41,16 @@ export function normaliseServer(input: string): string {
 }
 
 /** Checks the address answers as a Biblionox server before asking for a password. */
-export async function checkServer(server: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function checkServer(server: string, fetchImpl: typeof fetch = fetch, timeoutMs = 15000): Promise<void> {
   let name: string | undefined
+  // An address that never answers would otherwise leave the button spinning.
+  const timed: typeof fetch = (input, init) => {
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), timeoutMs)
+    return fetchImpl(input, { ...init, signal: abort.signal }).finally(() => clearTimeout(timer))
+  }
   try {
-    const about = await new BiblionoxClient(server, undefined, fetchImpl).about()
+    const about = await new BiblionoxClient(server, undefined, timed).about()
     name = about.name
   } catch (e) {
     if (e instanceof ApiError) throw new Error(t('signin.notBiblionox'))

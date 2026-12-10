@@ -15,6 +15,7 @@ process.env.DB_STORAGE = path.join(dir, 'e2e.sqlite')
 process.env.PORT ??= '4319'
 process.env.WEB_DIR = path.resolve(here, '../dist')
 process.env.METADATA_PROVIDERS = ''
+process.env.CACHE_DIR = path.join(dir, 'cache')
 
 const { createSequelize } = await import(path.join(server, 'db/index.js'))
 const { migrateUp } = await import(path.join(server, 'db/migrate.js'))
@@ -43,6 +44,7 @@ await addWork(sequelize, {
 })
 await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }] })
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
+await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holdings: local([files.cbr]) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
 // A book with a finished read-along, as if the alignment service had made it.
 const keeper = await addWork(sequelize, {

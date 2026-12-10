@@ -21,6 +21,7 @@ import {
 import type { PluginHost } from '../plugins/host.js'
 import { mapPath } from './connections.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
+import { archivePageCount, needsConversion } from '../comics/archive.js'
 import { cbzImageCount, decodeEdges, epubMetadata, probe, tool, toM4b } from './media.js'
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
@@ -139,6 +140,9 @@ export async function runChecks(files: string[], format: AcquireFormat, book: Wa
   } else if (format === 'comic' && ext(files[0]) === 'cbz') {
     const images = cbzImageCount(files[0])
     checks.push({ name: 'archive', ok: !!images, detail: images === null ? 'The CBZ could not be opened' : `${images} pages` })
+  } else if (format === 'comic' && needsConversion(files[0])) {
+    const images = await archivePageCount(files[0])
+    checks.push({ name: 'archive', ok: !!images, detail: images === null ? 'The archive could not be opened' : `${images} pages` })
   }
   if (!checks.some((c) => c.name === 'title')) {
     checks.push({ name: 'title', ok: matchScore(sourceName, book) >= 0.6 ? true : null, detail: `Release "${sourceName}"` })

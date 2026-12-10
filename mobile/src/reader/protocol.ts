@@ -51,6 +51,8 @@ export function readerFormat(format: string, mime: string): ReaderFormat | null 
   if (f === 'epub' || mime === 'application/epub+zip') return 'epub'
   if (f === 'pdf' || mime === 'application/pdf') return 'pdf'
   if (f === 'cbz' || f === 'zip' || mime === 'application/vnd.comicbook+zip') return 'comic'
+  // The server repacks these as CBZ, and the app downloads that copy (see forReading).
+  if (f === 'cbr' || f === 'cb7' || f === 'cbt') return 'comic'
   if (f === 'fb2' || f === 'fbz') return 'fb2'
   if (f === 'mobi' || f === 'azw3' || f === 'azw') return 'mobi'
   return null

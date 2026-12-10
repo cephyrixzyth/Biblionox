@@ -1,4 +1,4 @@
-import { ApiError, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
+import { ApiError, forReading, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
 import { useEffect, useState } from 'react'
 import { Cover, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
@@ -18,7 +18,8 @@ function names(e: EditionInfo, roles: string[]) {
 
 function OfflineButton({ holding }: { holding: HoldingInfo }) {
   const { client } = useApp()
-  const files = holding.files ?? []
+  // Comics in CBR, CB7 or CBT are saved as the CBZ the reader opens.
+  const files = (holding.files ?? []).map(forReading)
   const [saved, setSaved] = useState<boolean | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)

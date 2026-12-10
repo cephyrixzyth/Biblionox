@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-// Builds small but real sample books for the browser tests: an EPUB, a PDF, a CBZ and a two-track audiobook.
+// Builds small but real sample books for the browser tests: an EPUB, a PDF, a CBZ, a CBR and a two-track audiobook.
 import { strToU8, zipSync } from 'fflate'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -106,6 +106,41 @@ export function cbz() {
   })
 }
 
+/**
+ * An uncompressed RAR 5 archive of four pages, written by hand since no library writes RAR.
+ * The server repacks it as a CBZ for the reader.
+ */
+export function cbr() {
+  const vint = (n) => {
+    const out = []
+    do {
+      let b = n & 0x7f
+      n = Math.floor(n / 128)
+      if (n > 0) b |= 0x80
+      out.push(b)
+    } while (n > 0)
+    return Buffer.from(out)
+  }
+  const u32 = (n) => {
+    const b = Buffer.alloc(4)
+    b.writeUInt32LE(n >>> 0)
+    return b
+  }
+  const block = (body) => {
+    const sized = Buffer.concat([vint(body.length), body])
+    return Buffer.concat([u32(crc32(sized)), sized])
+  }
+  const pages = { 'Waves/w1.png': png(60, 90, [20, 60, 160]), 'Waves/w2.png': png(60, 90, [20, 120, 160]), 'Waves/w3.png': png(60, 90, [20, 160, 120]), 'Waves/w10.png': png(60, 90, [160, 60, 20]) }
+  const parts = [Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]), block(Buffer.concat([vint(1), vint(0), vint(0)]))]
+  for (const [name, data] of Object.entries(pages)) {
+    const n = Buffer.from(name)
+    // File header with a data area; store method, Unix host, CRC32 of the data.
+    parts.push(block(Buffer.concat([vint(2), vint(2), vint(data.length), vint(4), vint(data.length), vint(0o100644), u32(crc32(data)), vint(0), vint(1), vint(n.length), n])), data)
+  }
+  parts.push(block(Buffer.concat([vint(5), vint(0), vint(0)])))
+  return Buffer.concat(parts)
+}
+
 /** Silent mono WAV of the given length. */
 export function wav(seconds, rate = 8000) {
   const n = seconds * rate
@@ -180,6 +215,7 @@ export function writeFixtures(dir) {
     epub: path.join(dir, 'lantern.epub'),
     pdf: path.join(dir, 'harbor.pdf'),
     cbz: path.join(dir, 'tides.cbz'),
+    cbr: path.join(dir, 'waves.cbr'),
     track1: path.join(dir, 'chorus-01.wav'),
     track2: path.join(dir, 'chorus-02.wav'),
     keeper: path.join(dir, 'keeper.epub'),
@@ -189,6 +225,7 @@ export function writeFixtures(dir) {
   writeFileSync(files.epub, epub())
   writeFileSync(files.pdf, pdf())
   writeFileSync(files.cbz, cbz())
+  writeFileSync(files.cbr, cbr())
   writeFileSync(files.track1, wav(6))
   writeFileSync(files.track2, wav(6))
   writeFileSync(files.keeper, keeperEpub())

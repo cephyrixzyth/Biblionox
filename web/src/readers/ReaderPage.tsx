@@ -1,4 +1,4 @@
-import type { EditionInfo, FileInfo, HoldingInfo, ReadAlongInfo, WorkDetail } from '@biblionox/api-client'
+import { CONVERTED_COMIC_FORMATS, forReading, type EditionInfo, type FileInfo, type HoldingInfo, type ReadAlongInfo, type WorkDetail } from '@biblionox/api-client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
@@ -20,7 +20,9 @@ const KIND: Record<string, ReaderKind> = {
   fb2: 'epub',
   fbz: 'epub',
   pdf: 'pdf',
-  cbz: 'comic'
+  cbz: 'comic',
+  // The server repacks these as CBZ (see forReading).
+  ...Object.fromEntries(CONVERTED_COMIC_FORMATS.map((f) => [f, 'comic' as const]))
 }
 
 /** Picks the file to open from a holding, preferring formats the browser readers handle. */
@@ -87,7 +89,7 @@ export function ReaderPage({ workId, holdingId, readAlong = false }: { workId: s
     work,
     edition,
     holding,
-    file: picked.file,
+    file: forReading(picked.file),
     start,
     readAlong: ra && audioHolding ? { info: ra, audioHolding, autoStart: readAlong } : undefined
   }

@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import express, { type Request, type Response, type Router } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { checkPassword, issueToken, requireUser } from '../auth/index.js'
+import { needsConversion, readableCbz } from '../comics/archive.js'
 import { recordProgress } from '../library/progress.js'
 import {
   Contributor,
@@ -33,6 +35,8 @@ const MIME: Record<string, string> = {
   pdf: 'application/pdf',
   cbz: 'application/vnd.comicbook+zip',
   cbr: 'application/vnd.comicbook-rar',
+  cb7: 'application/x-cb7',
+  cbt: 'application/x-cbt',
   mp3: 'audio/mpeg',
   m4b: 'audio/mp4',
   m4a: 'audio/mp4',
@@ -78,7 +82,9 @@ function fileJson(f: File) {
     trackIndex: f.get('trackIndex'),
     durationSec: f.get('durationSec'),
     chapters: f.get('chapters'),
-    url: `/api/v2/files/${f.get('id')}`
+    url: `/api/v2/files/${f.get('id')}`,
+    // CBR, CB7 and CBT open in the readers as a CBZ the server repacks on first read.
+    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : undefined
   }
 }
 
@@ -236,6 +242,27 @@ export function libraryRouter(): Router {
       if (type) res.type(type)
       // Only paths stored in the library are served; range requests are handled by sendFile.
       res.sendFile(p, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, max-age=3600' } })
+    })
+  )
+
+  authed.get(
+    '/files/:id/cbz',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const file = UUID.test(id) ? await File.findByPk(id) : null
+      if (!file) return void res.status(404).json({ error: 'Not found' })
+      const p = file.get('path') as string
+      if (!needsConversion(p)) return void res.status(400).json({ error: 'Only CBR, CB7 and CBT files are converted' })
+      if (!existsSync(p)) return void res.status(404).json({ error: 'The file is missing from the library folder' })
+      let cbz: string
+      try {
+        cbz = await readableCbz(p)
+      } catch (e) {
+        return void res.status(422).json({ error: (e as Error).message })
+      }
+      res.type('application/vnd.comicbook+zip')
+      // The path is one the server made in its cache folder, which may sit under a dot folder.
+      res.sendFile(cbz, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=3600' } })
     })
   )
 

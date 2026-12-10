@@ -37,6 +37,20 @@ export interface FileInfo {
   durationSec: number | null
   chapters: { title: string; start: number; end: number }[] | null
   url: string
+  /** Set when the readers open another form of the file: CBR, CB7 and CBT come as a CBZ from here. */
+  readUrl?: string
+}
+
+/** Formats the server repacks as CBZ for reading. */
+export const CONVERTED_COMIC_FORMATS = ['cbr', 'cb7', 'cbt']
+
+/**
+ * The file as the readers should load and save it: a CBR, CB7 or CBT becomes the CBZ the server
+ * makes from it. Its size is unknown until it has been fetched. Other files come back unchanged.
+ */
+export function forReading(file: FileInfo): FileInfo {
+  if (!file.readUrl) return file
+  return { ...file, url: file.readUrl, readUrl: undefined, format: 'cbz', mime: 'application/vnd.comicbook+zip', name: file.name.replace(/\.[^.]+$/, '') + '.cbz', size: null }
 }
 
 export interface HoldingInfo {

@@ -7,7 +7,8 @@ describe('reader', () => {
     expect(readerFormat('', 'application/pdf')).toBe('pdf')
     expect(readerFormat('cbz', '')).toBe('comic')
     expect(readerFormat('azw3', '')).toBe('mobi')
-    expect(readerFormat('cbr', 'application/x-cbr')).toBeNull()
+    expect(readerFormat('cbr', 'application/x-cbr')).toBe('comic')
+    expect(readerFormat('CB7', '')).toBe('comic')
     expect(readerFormat('mp3', 'audio/mpeg')).toBeNull()
   })
 

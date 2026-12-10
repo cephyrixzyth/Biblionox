@@ -1,4 +1,4 @@
-import { ApiError, BiblionoxClient } from '@biblionox/api-client'
+import { ApiError, BiblionoxClient, forReading } from '@biblionox/api-client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { matches } from '../src/components/CommandPalette'
 import { AnnotationStore } from '../src/lib/annotations'
@@ -79,9 +79,18 @@ describe('routing and readers', () => {
     const f = (format: string) => ({ id: format, name: `x.${format}`, format, mime: '', size: 1, trackIndex: null, durationSec: null, chapters: null, url: '' })
     expect(pickFile([f('pdf'), f('epub')])?.kind).toBe('epub')
     expect(pickFile([f('cbz')])?.kind).toBe('comic')
-    expect(pickFile([f('cbr')])).toBeNull()
+    expect(pickFile([f('cbr')])?.kind).toBe('comic')
+    expect(pickFile([f('cb7'), f('pdf')])?.kind).toBe('comic')
+    expect(pickFile([f('mp3')])).toBeNull()
     expect(pageFromLocator('page:12')).toBe(12)
     expect(pageFromLocator('epubcfi(/6/2)')).toBeNull()
+  })
+
+  it('opens CBR, CB7 and CBT as the CBZ the server makes', () => {
+    const cbr = { id: 'c', name: 'Tides 01.cbr', format: 'cbr', mime: 'application/vnd.comicbook-rar', size: 9, trackIndex: null, durationSec: null, chapters: null, url: '/api/v2/files/c', readUrl: '/api/v2/files/c/cbz' }
+    expect(forReading(cbr)).toMatchObject({ id: 'c', name: 'Tides 01.cbz', format: 'cbz', mime: 'application/vnd.comicbook+zip', size: null, url: '/api/v2/files/c/cbz' })
+    const epub = { ...cbr, name: 'a.epub', format: 'epub', readUrl: undefined }
+    expect(forReading(epub)).toBe(epub)
   })
 
   it('matches palette commands on every word', () => {

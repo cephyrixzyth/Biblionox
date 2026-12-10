@@ -1,4 +1,4 @@
-import type { BiblionoxClient, FileInfo, HoldingInfo, WorkDetail } from '@biblionox/api-client'
+import { forReading, type BiblionoxClient, type FileInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
 import { Directory, File, Paths } from 'expo-file-system'
 import { useSyncExternalStore } from 'react'
 import { kv } from './storage'
@@ -90,7 +90,8 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
     const total = files.reduce((n, f) => n + (f.size ?? 0), 0)
     let done = 0
     const saved: SavedFile[] = []
-    for (const f of files) {
+    // Comics in CBR, CB7 or CBT are saved as the CBZ the reader opens.
+    for (const f of files.map(forReading)) {
       const target = new File(dir, `${f.id}${extension(f.name)}`)
       if (!target.exists || (f.size && target.size !== f.size)) {
         await File.downloadFileAsync(client.fileUrl(f), target, {
@@ -167,7 +168,8 @@ export function formatBytes(n: number): string {
 }
 
 /** A copy of a file the reader can open: the saved one, or a fresh download into the cache. */
-export async function fileForReading(client: BiblionoxClient, file: FileInfo): Promise<File> {
+export async function fileForReading(client: BiblionoxClient, original: FileInfo): Promise<File> {
+  const file = forReading(original)
   const saved = localFile(file.id)
   if (saved) return new File(saved.uri)
   const dir = new Directory(Paths.cache, 'reading')

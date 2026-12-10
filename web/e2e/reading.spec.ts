@@ -72,6 +72,19 @@ test('reads a comic in two-page, right-to-left and long-strip layouts', async ({
   await expect(page.locator('.strip img')).toHaveCount(5)
 })
 
+test('reads a CBR, which the server repacks, and saves it for offline reading', async ({ page }) => {
+  await openBook(page, 'Waves')
+  await page.getByRole('button', { name: 'Save for offline' }).click()
+  await expect(page.getByRole('button', { name: 'Remove offline copy' })).toBeVisible()
+  await page.getByRole('link', { name: 'Read' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 1 of 4')
+  // Pages come in natural order: w10 is last.
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 4 of 4')
+})
+
 test('plays an audiobook in the mini-player across pages', async ({ page }) => {
   await openBook(page, 'Chorus')
   await page.getByRole('button', { name: 'Listen' }).click()

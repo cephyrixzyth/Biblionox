@@ -151,6 +151,37 @@ jobs:
         if: failure()
         run: docker logs extension-host 2>&1 | tail -120
 
+  devices:
+    name: Device round trips (KOReader and Kobo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
+      - name: Fetch the latest KOReader release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api repos/koreader/koreader/releases/latest \
+            --jq '[.assets[] | select(.name | test("appimage"; "i")) | select(.name | test("x86_64|amd64")) | select(.name | endswith(".AppImage"))][0].browser_download_url')
+          test -n "$url" || { echo "No KOReader AppImage in the latest release"; exit 1; }
+          echo "KOReader: $url"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o koreader.AppImage "$url"
+          chmod +x koreader.AppImage
+          ./koreader.AppImage --appimage-extract > /dev/null
+          dir="$RUNNER_TEMP/squashfs-root"
+          test -x "$dir/luajit" || { ls -la "$dir"; exit 1; }
+          cat "$dir/git-rev" 2>/dev/null || true
+          echo "KOREADER_DIR=$dir" >> "$GITHUB_ENV"
+      - name: Sync, OPDS and Kobo library round trips
+        working-directory: server
+        run: npx vitest run test/device-roundtrip.test.ts
+
   database:
     name: Server tests on ${{ matrix.dialect }}
     runs-on: ubuntu-latest

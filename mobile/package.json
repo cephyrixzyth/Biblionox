@@ -1,0 +1,75 @@
+{
+  "name": "@biblionox/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "main": "expo-router/entry",
+  "scripts": {
+    "postinstall": "node scripts/build-reader.mjs",
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "build:reader": "node scripts/build-reader.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "store-safe": "node scripts/store-safe.mjs",
+    "bundle": "expo export --platform android --platform ios --output-dir dist"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "expo": "~58.1.2",
+    "expo-build-properties": "~58.0.12",
+    "expo-camera": "~58.0.14",
+    "expo-constants": "~58.0.16",
+    "expo-file-system": "~58.0.17",
+    "expo-image": "~58.0.19",
+    "expo-linking": "~58.0.17",
+    "expo-network": "~58.0.6",
+    "expo-router": "~58.0.35",
+    "expo-secure-store": "~58.0.4",
+    "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.18",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-nitro-modules": "^0.37.2",
+    "react-native-nitro-player": "^1.11.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.4",
+    "@types/react": "~19.3.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "foliate-js": "^1.0.1",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.16",
+    "pdfjs-dist": "^6.5.438",
+    "typescript": "~6.0.3"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/test/setup.ts"
+    ],
+    "testMatch": [
+      "<rootDir>/test/**/*.test.ts?(x)"
+    ],
+    "moduleNameMapper": {
+      "^@biblionox/api-client$": "<rootDir>/../packages/api-client/src/index.ts",
+      "^@biblionox/ui$": "<rootDir>/../packages/ui/src/index.ts",
+      "^\\./timeline\\.js$": "<rootDir>/../packages/api-client/src/timeline.ts",
+      "^\\./index\\.js$": "<rootDir>/../packages/api-client/src/index.ts",
+      "^.+/reader-html\\.generated$": "<rootDir>/test/reader-html.stub.ts"
+    },
+    "transformIgnorePatterns": [
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|expo-router|expo-modules-core|react-native-nitro-player|react-native-nitro-modules|standard-navigation))"
+    ]
+  }
+}

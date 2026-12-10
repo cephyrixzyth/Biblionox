@@ -1,0 +1,26 @@
+# Signs in to the sample server started by web/e2e/serve.mjs.
+appId: com.biblionox.app
+env:
+  SERVER: http://10.0.2.2:4319 # leak-scan:allow (the emulator's fixed address for its host)
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: server
+    timeout: 60000
+- tapOn:
+    id: server
+- inputText: ${SERVER}
+- tapOn:
+    id: username
+- inputText: reader
+- tapOn:
+    id: password
+- inputText: turn the page
+- hideKeyboard
+- tapOn:
+    id: sign-in
+- extendedWaitUntil:
+    visible: Continue
+    timeout: 30000

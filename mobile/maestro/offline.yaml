@@ -1,0 +1,36 @@
+# Saves a book, cuts the network, and reads it from the device. Android only (airplane mode).
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-library
+- tapOn: "The Lantern.*"
+- tapOn:
+    id: "save-.*"
+- extendedWaitUntil:
+    visible: Remove from this device
+    timeout: 30000
+- back
+- setAirplaneMode: enabled
+- stopApp
+- launchApp
+- tapOn:
+    id: tab-downloads
+- tapOn: "The Lantern.*"
+- tapOn:
+    id: "read-.*"
+- extendedWaitUntil:
+    notVisible: "Opening the book…"
+    timeout: 30000
+- assertNotVisible:
+    id: reader-error
+- tapOn:
+    point: 50%,50%
+- extendedWaitUntil:
+    visible:
+      id: reader-where
+      text: "[0-9]+%"
+    timeout: 10000
+- tapOn:
+    id: reader-close
+- back
+- setAirplaneMode: disabled

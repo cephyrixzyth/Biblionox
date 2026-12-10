@@ -1,0 +1,23 @@
+# Plays a two-track audiobook and moves into the second track (past 150 s).
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-library
+- extendedWaitUntil:
+    visible: "The Keeper.*"
+    timeout: 20000
+- tapOn: "The Keeper.*"
+- tapOn:
+    id: "listen-.*"
+- extendedWaitUntil:
+    visible:
+      id: toggle
+    timeout: 20000
+- tapOn:
+    id: chapters
+- tapOn: keeper-02
+- extendedWaitUntil:
+    visible:
+      id: position
+      text: "2:3[0-9]"
+    timeout: 20000

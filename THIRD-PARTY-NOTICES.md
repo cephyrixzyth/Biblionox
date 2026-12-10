@@ -22,6 +22,18 @@ packages below, under their own licences.
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
 
+The iOS and Android apps (`mobile/`) also bundle:
+
+| Package | Licence |
+| --- | --- |
+| react-native, expo and its modules, expo-router | MIT |
+| react-native-nitro-player, react-native-nitro-modules (audio, CarPlay, Android Auto) | MIT |
+| react-native-webview, react-native-screens, react-native-safe-area-context | MIT |
+| @expo/vector-icons (Ionicons) | MIT |
+| AndroidX Media3 and car libraries (Android) | Apache-2.0 |
+| Google Cast SDK (iOS and Android) | Google APIs Terms of Service (not open source) |
+| Google ML Kit barcode scanning (Android, through expo-camera) | ML Kit Terms of Service (not open source) |
+
 The server image also installs, for checking and converting downloaded audiobooks:
 
 | Package | Licence |

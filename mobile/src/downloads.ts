@@ -1,0 +1,178 @@
+import type { BiblionoxClient, FileInfo, HoldingInfo, WorkDetail } from '@biblionox/api-client'
+import { Directory, File, Paths } from 'expo-file-system'
+import { useSyncExternalStore } from 'react'
+import { kv } from './storage'
+
+const INDEX_KEY = 'downloads.index'
+
+export interface SavedFile extends FileInfo {
+  /** file:// address on this device. */
+  uri: string
+}
+
+export interface SavedBook {
+  holdingId: string
+  workId: string
+  /** The book page as it was when saved, so it opens offline. */
+  work: WorkDetail
+  format: string
+  files: SavedFile[]
+  bytes: number
+  savedAt: string
+}
+
+export interface ActiveDownload {
+  holdingId: string
+  fraction: number
+  error: string | null
+}
+
+type Index = Record<string, SavedBook>
+
+let index: Index = kv.get<Index>(INDEX_KEY, {})
+const active = new Map<string, ActiveDownload & { abort: AbortController }>()
+const listeners = new Set<() => void>()
+let snapshot = { index, active: [] as ActiveDownload[] }
+
+function changed() {
+  kv.set(INDEX_KEY, index)
+  snapshot = { index, active: [...active.values()].map(({ holdingId, fraction, error }) => ({ holdingId, fraction, error })) }
+  for (const l of listeners) l()
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/** Saved books and downloads in flight; re-renders when either changes. */
+export function useDownloads() {
+  return useSyncExternalStore(subscribe, () => snapshot)
+}
+
+export const savedBooks = (): SavedBook[] => Object.values(index).sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+export const savedBook = (holdingId: string): SavedBook | null => index[holdingId] ?? null
+
+/** Every saved book of a work, keyed by holding. */
+export function savedWork(workId: string): WorkDetail | null {
+  return Object.values(index).find((b) => b.workId === workId)?.work ?? null
+}
+
+/** A saved copy of a file, if this device has one. */
+export function localFile(fileId: string): SavedFile | null {
+  for (const b of Object.values(index)) {
+    const f = b.files.find((x) => x.id === fileId)
+    if (f && new File(f.uri).exists) return f
+  }
+  return null
+}
+
+function folder(holdingId: string) {
+  return new Directory(Paths.document, 'books', holdingId)
+}
+
+function extension(name: string) {
+  const m = /\.([A-Za-z0-9]{1,5})$/.exec(name)
+  return m ? `.${m[1].toLowerCase()}` : ''
+}
+
+/** Downloads every file of a holding into app storage. Resolves when all files are saved. */
+export async function saveHolding(client: BiblionoxClient, work: WorkDetail, holding: HoldingInfo, format: string): Promise<SavedBook> {
+  const files = holding.files ?? []
+  if (!files.length) throw new Error('Nothing to save')
+  if (active.has(holding.id)) throw new Error('Already saving')
+  const abort = new AbortController()
+  active.set(holding.id, { holdingId: holding.id, fraction: 0, error: null, abort })
+  changed()
+  const dir = folder(holding.id)
+  try {
+    if (!dir.exists) dir.create({ intermediates: true })
+    const total = files.reduce((n, f) => n + (f.size ?? 0), 0)
+    let done = 0
+    const saved: SavedFile[] = []
+    for (const f of files) {
+      const target = new File(dir, `${f.id}${extension(f.name)}`)
+      if (!target.exists || (f.size && target.size !== f.size)) {
+        await File.downloadFileAsync(client.fileUrl(f), target, {
+          idempotent: true,
+          signal: abort.signal,
+          onProgress: ({ bytesWritten }) => {
+            const a = active.get(holding.id)
+            if (!a) return
+            a.fraction = total ? Math.min(1, (done + bytesWritten) / total) : saved.length / files.length
+            changed()
+          }
+        })
+      }
+      done += f.size ?? target.size ?? 0
+      saved.push({ ...f, uri: target.uri })
+    }
+    const book: SavedBook = {
+      holdingId: holding.id,
+      workId: work.id,
+      work,
+      format,
+      files: saved,
+      bytes: saved.reduce((n, f) => n + (f.size ?? new File(f.uri).size ?? 0), 0),
+      savedAt: new Date().toISOString()
+    }
+    index = { ...index, [holding.id]: book }
+    active.delete(holding.id)
+    changed()
+    return book
+  } catch (e) {
+    const a = active.get(holding.id)
+    if (a) a.error = (e as Error).message
+    active.delete(holding.id)
+    changed()
+    throw e
+  }
+}
+
+export function cancelSave(holdingId: string) {
+  active.get(holdingId)?.abort.abort()
+}
+
+export function removeHolding(holdingId: string) {
+  const dir = folder(holdingId)
+  if (dir.exists) dir.delete()
+  const { [holdingId]: _gone, ...rest } = index
+  index = rest
+  changed()
+}
+
+/** Keeps the saved book page in step with the server when it's reachable. */
+export function refreshSavedWork(work: WorkDetail) {
+  let touched = false
+  for (const b of Object.values(index)) {
+    if (b.workId === work.id) {
+      b.work = work
+      touched = true
+    }
+  }
+  if (touched) {
+    index = { ...index }
+    changed()
+  }
+}
+
+export function totalBytes(): number {
+  return Object.values(index).reduce((n, b) => n + b.bytes, 0)
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
+  if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(1)} MB`
+  return `${(n / 1024 ** 3).toFixed(2)} GB`
+}
+
+/** A copy of a file the reader can open: the saved one, or a fresh download into the cache. */
+export async function fileForReading(client: BiblionoxClient, file: FileInfo): Promise<File> {
+  const saved = localFile(file.id)
+  if (saved) return new File(saved.uri)
+  const dir = new Directory(Paths.cache, 'reading')
+  if (!dir.exists) dir.create({ intermediates: true })
+  const target = new File(dir, `${file.id}${extension(file.name)}`)
+  if (target.exists && (!file.size || target.size === file.size)) return target
+  return File.downloadFileAsync(client.fileUrl(file), target, { idempotent: true })
+}

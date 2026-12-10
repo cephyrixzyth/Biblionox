@@ -14,6 +14,7 @@ import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
+import { initJournalModels } from './journal.js'
 import { initHousekeepingModels } from './housekeeping.js'
 import { initReadAlongModel } from './readalong.js'
 import { initSyncModels } from './sync.js'
@@ -316,6 +317,7 @@ export function initModels(sequelize: Sequelize) {
   initStoreModels(sequelize)
   initComicModels(sequelize)
   initShelfModels(sequelize)
+  initJournalModels(sequelize)
 
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }
@@ -329,3 +331,4 @@ export * from './acquisition.js'
 export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
+export * from './journal.js'

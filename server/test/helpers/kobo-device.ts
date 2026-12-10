@@ -15,7 +15,7 @@ export interface KoboEntitlement {
 
 export interface KoboState {
   EntitlementId: string
-  StatusInfo: { Status: string; LastModified: string }
+  StatusInfo: { Status: string; LastModified: string; TimesStartedReading?: number }
   CurrentBookmark: { ProgressPercent?: number; LastModified: string; Location?: { Value: string; Type: string; Source: string } }
   [key: string]: unknown
 }

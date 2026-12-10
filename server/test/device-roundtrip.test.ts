@@ -26,7 +26,7 @@ import { latestProgress } from '../src/library/progress.js'
 import { File, initModels, KosyncProgress, Library, User } from '../src/model/index.js'
 import { hashAllFiles, partialMd5 } from '../src/sync/document-hash.js'
 import { makeEpub } from './helpers/epub.js'
-import { KoboDevice } from './helpers/kobo-device.js'
+import { KoboDevice, type KoboState } from './helpers/kobo-device.js'
 
 const KOREADER_DIR = process.env.KOREADER_DIR
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -315,5 +315,137 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
     await fresh.start()
     await fresh.sync()
     expect([...fresh.library.values()].map((b) => b.title).sort()).toEqual(['Quiet Harbor', 'Salt Road'])
+  })
+})
+
+/**
+ * The Kobo half on its own, so it runs everywhere (no KOReader needed): a Kobo stand-in, the
+ * KOReader sync protocol spoken over HTTP, and the web app, all against one loopback server.
+ */
+describe('Kobo round trips over HTTP', () => {
+  const sequelize = createSequelize()
+  initModels(sequelize)
+  const app = createApp(sequelize)
+  const dir = mkdtempSync(path.join(tmpdir(), 'kobo-roundtrip-'))
+  const books: Record<string, { path: string; holdingId: string }> = {}
+  let server: Server
+  let base = ''
+  let bearer = ''
+  let userId = ''
+  let kobo: KoboDevice
+  let syncAuth = { 'x-auth-user': '', 'x-auth-key': '' }
+
+  const call = async (method: string, url: string, body?: unknown, headers: Record<string, string> = { Authorization: `Bearer ${bearer}` }) => {
+    const res = await fetch(`${base}${url}`, { method, headers: { ...headers, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+    const text = await res.text()
+    if (!res.ok) throw new Error(`${method} ${url} answered ${res.status}: ${text}`)
+    return text ? JSON.parse(text) : null
+  }
+
+  beforeAll(async () => {
+    const umzug = migrator(sequelize)
+    await umzug.down({ to: 0 })
+    await umzug.up()
+    resetSigningKeyCache()
+    process.env.CACHE_DIR = path.join(dir, 'cache')
+    process.env.KOBO_STORE_URL = 'http://127.0.0.1:9'
+    delete process.env.PUBLIC_URL
+    const user = await User.create({ username: 'reader', passwordHash: await hashPassword(PASSWORD), role: 'admin' })
+    userId = user.get('id') as string
+    bearer = await issueToken(userId)
+    const libraryId = (await Library.create({ name: 'Books', type: 'books', folders: [dir] })).get('id') as string
+    for (const title of TITLES) {
+      const p = path.join(dir, `${title}.epub`)
+      writeFileSync(p, longBook(title))
+      await addWork(sequelize, { title, contributors: [{ name: 'Ada Example', role: 'author' }], editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, files: [{ path: p }] }] }] })
+      const f = await File.findOne({ where: { path: p } })
+      books[title] = { path: p, holdingId: f!.get('holdingId') as string }
+    }
+    await hashAllFiles()
+    server = app.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const sync = (await call('POST', '/api/v2/devices', { kind: 'kosync', name: 'KOReader' })).setup
+    syncAuth = { 'x-auth-user': sync.username, 'x-auth-key': createHash('md5').update(sync.password).digest('hex') }
+    kobo = new KoboDevice((await call('POST', '/api/v2/devices', { kind: 'kobo', name: 'Kobo Libra', settings: { storeProxy: false } })).setup.apiEndpoint)
+  })
+
+  afterAll(async () => {
+    server?.close()
+    await sequelize.close()
+  })
+
+  it('syncs the library, downloads KEPUBs and covers, then has nothing new', async () => {
+    await kobo.start()
+    const items = await kobo.sync()
+    expect(items.filter((i) => i.NewEntitlement)).toHaveLength(TITLES.length)
+    for (const title of TITLES) {
+      const book = kobo.byTitle(title)
+      const file = await kobo.download(book)
+      expect(file.format).toBe('KEPUB')
+      const zip = unzipSync(file.bytes)
+      expect(strFromU8(zip.mimetype)).toBe('application/epub+zip')
+      expect(strFromU8(zip['OEBPS/text/c3.xhtml'])).toMatch(/class="koboSpan" id="kobo\.\d+\.\d+"/)
+      const cover = await kobo.cover(book)
+      expect(cover.status).toBe(200)
+      expect(cover.type).toMatch(/^image\//)
+    }
+    expect(await kobo.sync()).toEqual([])
+  })
+
+  it('a KOReader position reaches the Kobo, and the Kobo position reaches KOReader readers', async () => {
+    const document = await partialMd5(books['Quiet Harbor'].path)
+    await call('PUT', '/kosync/syncs/progress', { document, progress: '/body/DocFragment[5]/body/p[3]/text().0', percentage: 0.4, device: 'Clara', device_id: 'a' }, syncAuth)
+    await kobo.sync()
+    const state = kobo.byTitle('Quiet Harbor').readingState
+    expect(state?.StatusInfo.Status).toBe('Reading')
+    expect(state?.CurrentBookmark.ProgressPercent).toBe(40)
+
+    await kobo.putState(kobo.byTitle('Quiet Harbor'), 75, { Value: 'kobo.9.12', Source: 'OEBPS/text/c8.xhtml' })
+    const plugin = await call('GET', `/api/v2/koreader/books/${document}`, undefined, syncAuth)
+    expect(plugin.progress.fraction).toBe(0.75)
+    expect(plugin.progress.device).toBe('Kobo Libra')
+    // The Kobo may get its own state back; it must be exactly what it sent.
+    const echoed = (await kobo.sync()).map((i) => (i.ChangedReadingState as { ReadingState: KoboState } | undefined)?.ReadingState).filter(Boolean)
+    for (const s of echoed) expect(s?.CurrentBookmark).toMatchObject({ ProgressPercent: 75, Location: { Value: 'kobo.9.12' } })
+    expect(kobo.byTitle('Quiet Harbor').readingState?.StatusInfo.TimesStartedReading).toBe(1)
+  })
+
+  it('marking a book read in KOReader finishes it on the Kobo', async () => {
+    const document = await partialMd5(books['Quiet Harbor'].path)
+    await call('PUT', `/api/v2/koreader/books/${document}/status`, { status: 'finished', device: 'KOReader' }, syncAuth)
+    expect((await latestProgress(userId, books['Quiet Harbor'].holdingId))?.get('finished')).toBe(true)
+    await kobo.sync()
+    expect(kobo.byTitle('Quiet Harbor').readingState?.StatusInfo.Status).toBe('Finished')
+  })
+
+  it('web progress reaches the Kobo without a stale Kobo location', async () => {
+    await call('POST', '/api/v2/progress', { holdingId: books['Salt Road'].holdingId, fraction: 0.6, device: 'web' })
+    await kobo.sync()
+    const state = kobo.byTitle('Salt Road').readingState
+    expect(state?.CurrentBookmark.ProgressPercent).toBe(60)
+    expect(state?.CurrentBookmark.Location).toBeUndefined()
+  })
+
+  it('a second Kobo gets the positions of the first', async () => {
+    const other = new KoboDevice((await call('POST', '/api/v2/devices', { kind: 'kobo', name: 'Kobo Clara', settings: { storeProxy: false } })).setup.apiEndpoint)
+    await other.start()
+    await other.sync()
+    expect(other.byTitle('Quiet Harbor').readingState?.StatusInfo.Status).toBe('Finished')
+    expect(other.byTitle('Salt Road').readingState?.CurrentBookmark.ProgressPercent).toBe(60)
+    await other.putState(other.byTitle('Café Lantern'), 33, { Value: 'kobo.4.2', Source: 'OEBPS/text/c3.xhtml' })
+    await kobo.sync()
+    const state = kobo.byTitle('Café Lantern').readingState
+    expect(state?.CurrentBookmark.ProgressPercent).toBe(33)
+    expect(state?.CurrentBookmark.Location?.Value).toBe('kobo.4.2')
+  })
+
+  it('a book removed on the Kobo stays off it, even after a reset', async () => {
+    await kobo.remove(kobo.byTitle('Café Lantern'))
+    expect(await kobo.sync()).toEqual([])
+    const reset = new KoboDevice(kobo.apiEndpoint)
+    await reset.start()
+    await reset.sync()
+    expect([...reset.library.values()].map((b) => b.title).sort()).toEqual(['Quiet Harbor', 'Salt Road'])
   })
 })

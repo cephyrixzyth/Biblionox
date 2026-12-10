@@ -72,6 +72,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Also save the cache from pull requests; a cold release build takes about 30 minutes.
+          cache-read-only: false
       - run: npm ci
       - name: Build the server and web app for the sample server
         run: npm run build

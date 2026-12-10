@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
+import { useRef, useState, type ComponentRef } from 'react'
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
 import { useSession } from '../src/session'
@@ -14,6 +14,8 @@ export default function SignIn() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const usernameRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null)
 
   const submit = async () => {
     setBusy(true)
@@ -44,9 +46,20 @@ export default function SignIn() {
             spellCheck={false}
             keyboardType="url"
             textContentType="URL"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => usernameRef.current?.focus()}
           />
-          <Field testID="username" label={t('signin.username')} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} spellCheck={false} textContentType="username" autoComplete="username" />
           <Field
+            ref={usernameRef}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            testID="username"
+            label={t('signin.username')} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} spellCheck={false} textContentType="username" autoComplete="username" />
+          <Field
+            ref={passwordRef}
+            returnKeyType="go"
             testID="password"
             label={t('signin.password')}
             value={password}

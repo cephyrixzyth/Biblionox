@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ComponentRef, ReactNode, Ref } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native'
 import { radius, space, typeScale, usePalette } from './theme'
 
@@ -67,7 +67,7 @@ export function Button({
   )
 }
 
-export function Field(props: TextInputProps & { label: string }) {
+export function Field(props: TextInputProps & { label: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const p = usePalette()
   const { label, style, ...rest } = props
   return (

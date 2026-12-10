@@ -8,18 +8,16 @@ appId: com.biblionox.app
     visible:
       id: server
     timeout: 60000
+# Fill the form with the keyboard's return key, which moves to the next field
+# and finally submits; tapping fields while the keyboard opens is unreliable.
 - tapOn:
     id: server
 - inputText: ${SERVER}
-- tapOn:
-    id: username
+- pressKey: Enter
 - inputText: reader
-- tapOn:
-    id: password
+- pressKey: Enter
 - inputText: turn the page
-- hideKeyboard
-- tapOn:
-    id: sign-in
+- pressKey: Enter
 # iOS may offer to save the password after signing in.
 - runFlow:
     when:

@@ -36,7 +36,7 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
   const left: Pending[] = []
   for (const p of latest.values()) {
     try {
-      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device })
+      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device, at: p.at ?? p.queuedAt })
     } catch {
       left.push(p)
     }
@@ -74,8 +74,8 @@ export function progressSaver(client: BiblionoxClient, holdingId: string, interv
 
   return {
     update(u) {
-      pending = { ...u, holdingId, device: deviceName() }
-      kv.set(LOCAL_KEY + holdingId, { ...pending, at: new Date().toISOString() })
+      pending = { ...u, holdingId, device: deviceName(), at: new Date().toISOString() }
+      kv.set(LOCAL_KEY + holdingId, pending)
       if (timer) return
       timer = setTimeout(send, Math.max(0, intervalMs - (Date.now() - last)))
     },

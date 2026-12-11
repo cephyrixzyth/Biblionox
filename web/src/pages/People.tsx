@@ -13,16 +13,21 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<PersonSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const load = (offset: number) => (kind === 'series' ? client.series({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.series })) : client.authors({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.authors })))
 
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => {
-      load(0).then((r) => {
-        if (!live) return
-        setRows(r.rows)
-        setTotal(r.total)
-      })
+      load(0).then(
+        (r) => {
+          if (!live) return
+          setError(null)
+          setRows(r.rows)
+          setTotal(r.total)
+        },
+        (e: Error) => live && setError(e.message)
+      )
     }, 200)
     return () => {
       live = false
@@ -38,6 +43,11 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
         <input type="search" placeholder={label} aria-label={label} value={q} onChange={(e) => setQ(e.target.value)} />
         {total !== null && <span className="muted">{t(kind === 'series' ? 'people.seriesCount' : 'people.authorsCount', { count: total })}</span>}
       </div>
+      {error && (
+        <p className="error" role="alert">
+          {t('error.generic', { message: error })}
+        </p>
+      )}
       {total === 0 && <p>{q ? t('library.empty') : t(kind === 'series' ? 'people.noSeries' : 'people.noAuthors')}</p>}
       <ul className="people">
         {rows.map((r) => (
@@ -47,7 +57,7 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
         ))}
       </ul>
       {total !== null && rows.length < total && (
-        <button className="more" onClick={() => load(rows.length).then((r) => setRows((old) => [...old, ...r.rows]))}>
+        <button className="more" onClick={() => load(rows.length).then((r) => setRows((old) => [...old, ...r.rows]), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>
       )}

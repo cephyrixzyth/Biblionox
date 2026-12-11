@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import express, { type Request, type Response, type Router } from 'express'
 import { Op, QueryTypes, type Sequelize } from 'sequelize'
+import { addMeasuredTime } from '../../journal/track.js'
 import { recordProgress } from '../../library/progress.js'
 import {
   Contributor,
@@ -492,6 +493,8 @@ export function koboRouter(sequelize: Sequelize): Router {
         result.CurrentBookmarkResult = { Result: 'Success' }
       }
       const stats = incoming.Statistics as Record<string, unknown> | undefined
+      const spentBefore = (state.get('spentReadingMinutes') as number | null) ?? 0
+      const syncedBefore = (state.get('updatedAt') as Date).getTime()
       if (stats) {
         if (stats.SpentReadingMinutes != null) changes.spentReadingMinutes = Math.round(Number(stats.SpentReadingMinutes)) || 0
         if (stats.RemainingTimeMinutes != null) changes.remainingTimeMinutes = Math.round(Number(stats.RemainingTimeMinutes)) || 0
@@ -514,14 +517,24 @@ export function koboRouter(sequelize: Sequelize): Router {
 
       const pct = state.get('progressPercent') as number | null
       if (bookmark || changes.status) {
+        const at = new Date()
         await recordProgress({
           userId,
           holdingId: book.holdingId,
           fraction: state.get('status') === 'Finished' ? 1 : (pct ?? 0) / 100,
           finished: state.get('status') === 'Finished',
           locator: JSON.stringify({ type: 'kobo', value: state.get('locationValue'), kind: state.get('locationType'), source: state.get('locationSource') }),
-          device: (req.device!.get('name') as string).slice(0, 120)
+          device: (req.device!.get('name') as string).slice(0, 120),
+          at
         })
+        // The Kobo counts its own reading minutes; the new ones go into this sitting. A first sync
+        // can bring a total that covers days of earlier reading, so no more is counted than the
+        // time since the last sync.
+        const spentNow = (state.get('spentReadingMinutes') as number | null) ?? 0
+        if (spentNow > spentBefore) {
+          const seconds = Math.min((spentNow - spentBefore) * 60, Math.floor((at.getTime() - syncedBefore) / 1000))
+          await addMeasuredTime(userId, book.holdingId, seconds, at)
+        }
       }
       result.LastModified = koboTime(state.get('updatedAt') as Date)
       result.PriorityTimestamp = result.LastModified

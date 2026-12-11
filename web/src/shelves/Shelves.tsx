@@ -7,7 +7,7 @@ import { href, navigate } from '../router'
 
 const PAGE = 60
 const FORMATS = ['ebook', 'audiobook', 'comic', 'physical'] as const
-const STATES = ['unread', 'reading', 'finished'] as const
+const STATES = ['unread', 'want', 'reading', 'paused', 'finished', 'dnf'] as const
 
 /** The filter choices a smart shelf and the library list share. */
 export function RuleFields({ rules, onChange, libraries, withSearch = true }: { rules: WorkRules; onChange: (r: WorkRules) => void; libraries: LibrarySummary[]; withSearch?: boolean }) {
@@ -56,6 +56,20 @@ export function RuleFields({ rules, onChange, libraries, withSearch = true }: { 
         </select>
       </label>
       <label>
+        {t('shelves.minRating')}
+        <select value={rules.minRating ?? ''} onChange={(e) => set({ minRating: e.target.value ? Number(e.target.value) : undefined })}>
+          <option value="">{t('shelves.anyRating')}</option>
+          {[5, 4, 3, 2, 1].map((n) => (
+            <option key={n} value={n}>
+              {t('shelves.atLeastStars', { n: String(n) })}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox">
+        <input type="checkbox" checked={!!rules.favourite} onChange={(e) => set({ favourite: e.target.checked || undefined })} /> {t('shelves.favouritesOnly')}
+      </label>
+      <label>
         {t('shelves.added')}
         <select value={rules.addedWithinDays ?? ''} onChange={(e) => set({ addedWithinDays: e.target.value ? Number(e.target.value) : undefined })}>
           <option value="">{t('shelves.addedAny')}</option>
@@ -71,6 +85,7 @@ export function RuleFields({ rules, onChange, libraries, withSearch = true }: { 
         <select value={rules.sort ?? 'title'} onChange={(e) => set({ sort: e.target.value as WorkRules['sort'] })}>
           <option value="title">{t('shelves.sort.title')}</option>
           <option value="added">{t('shelves.sort.added')}</option>
+          <option value="rating">{t('shelves.sort.rating')}</option>
         </select>
       </label>
     </>
@@ -270,9 +285,14 @@ export function Shelf({ id }: { id: string }) {
         ))}
       </ul>
       {works.length < shelf.total && (
-        <button className="more" onClick={() => client.shelf(id, { limit: PAGE, offset: works.length }).then((s) => setWorks((old) => [...old, ...s.works]))}>
+        <button className="more" onClick={() => client.shelf(id, { limit: PAGE, offset: works.length }).then((s) => setWorks((old) => [...old, ...s.works]), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>
+      )}
+      {!editing && error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
       )}
     </>
   )

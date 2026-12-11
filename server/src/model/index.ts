@@ -14,7 +14,7 @@ import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
-import { initJournalModels } from './journal.js'
+import { Read, ReadingSession, WorkUserState, initJournalModels } from './journal.js'
 import { initReadingModels } from './reading.js'
 import { initNotifyModels } from './notify.js'
 import { initSearchModels } from './search.js'
@@ -321,6 +321,10 @@ export function initModels(sequelize: Sequelize) {
   initComicModels(sequelize)
   initShelfModels(sequelize)
   initJournalModels(sequelize)
+  WorkUserState.belongsTo(User, { foreignKey: 'userId', as: 'user' })
+  WorkUserState.belongsTo(Work, { foreignKey: 'workId', as: 'work' })
+  Read.belongsTo(Work, { foreignKey: 'workId', as: 'work' })
+  ReadingSession.belongsTo(Holding, { foreignKey: 'holdingId', as: 'holding' })
   initReadingModels(sequelize)
   initNotifyModels(sequelize)
   initSearchModels(sequelize)

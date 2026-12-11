@@ -32,6 +32,7 @@ export default defineConfig({
       {
         text: 'Using Biblionox',
         items: [
+          { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Search', link: '/search' },
           { text: 'Notifications', link: '/notifications' },
           { text: 'Phone app shortcuts and widgets', link: '/phone-shortcuts' },

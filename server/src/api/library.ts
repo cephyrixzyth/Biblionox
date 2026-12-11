@@ -4,6 +4,7 @@ import { Op } from 'sequelize'
 import { checkPassword, issueToken, requireUser } from '../auth/index.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { statesFor } from '../journal/service.js'
 import { recordProgress } from '../library/progress.js'
 import {
   Contributor,
@@ -105,6 +106,19 @@ function fileJson(f: File) {
 
 type ProgressMap = Record<string, unknown>
 
+/**
+ * When a saved position was reached. Apps send positions saved while offline later, with the time
+ * they were reached, so an old position doesn't land as the newest and today's stats don't count
+ * yesterday's reading. Times in the future or more than 90 days back are taken as now.
+ */
+export function reachedAt(raw: unknown, now = new Date()): Date {
+  if (typeof raw !== 'string') return now
+  const at = new Date(raw)
+  const t = at.getTime()
+  if (Number.isNaN(t) || t > now.getTime() + 60_000 || t < now.getTime() - 90 * 86_400_000) return now
+  return at
+}
+
 async function progressFor(userId: string, holdingIds: string[]): Promise<ProgressMap> {
   if (!holdingIds.length) return {}
   const events = await ProgressEvent.findAll({ where: { userId, holdingId: { [Op.in]: holdingIds } }, order: [['at', 'DESC']] })
@@ -129,9 +143,16 @@ const holdingIdsOf = (work: Work) => ((work.get('editions') as Edition[]) ?? [])
 
 /** Several works for a list, with the reader's progress fetched in one query rather than one per work. */
 export async function worksJson(works: Work[], userId: string) {
-  const progress = await progressFor(userId, works.flatMap(holdingIdsOf))
-  return Promise.all(works.map((w) => workJson(w, userId, false, progress)))
+  const [progress, states] = await Promise.all([progressFor(userId, works.flatMap(holdingIdsOf)), statesFor(userId, works.map((w) => w.get('id') as string))])
+  return Promise.all(works.map(async (w) => ({ ...(await workJson(w, userId, false, progress)), mine: mineJson(states.get(w.get('id') as string)) })))
 }
+
+/** What list cards show of the person's own journal: their status, stars and favourite. */
+const mineJson = (s: { status: string | null; rating: number | null; favourite: boolean } | undefined) => ({
+  status: s?.status ?? null,
+  rating: s?.rating ?? null,
+  favourite: s?.favourite ?? false
+})
 
 /** Loads works by id with what a list card needs, keeping the given order. */
 export async function loadForList(ids: string[]) {
@@ -235,7 +256,7 @@ export function libraryRouter(): Router {
       }
       const where = workWhere(rules, req.user!.get('id') as string)
       const total = await Work.count({ where })
-      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort), offset, limit })
+      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
       const works = await loadForList(page.map((w) => w.get('id') as string))
       res.json({ total, works: await worksJson(works, req.user!.get('id') as string) })
     })
@@ -247,7 +268,9 @@ export function libraryRouter(): Router {
       const id = String(req.params.id)
       const work = UUID.test(id) ? await Work.findByPk(id, { include: workInclude }) : null
       if (!work) return void res.status(404).json({ error: 'Not found' })
-      res.json(await workJson(work, req.user!.get('id') as string, true))
+      const userId = req.user!.get('id') as string
+      const states = await statesFor(userId, [id])
+      res.json({ ...(await workJson(work, userId, true)), mine: mineJson(states.get(id)) })
     })
   )
 
@@ -289,7 +312,9 @@ export function libraryRouter(): Router {
   authed.post(
     '/progress',
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { holdingId?: string; fraction?: number; positionSec?: number; locator?: string; finished?: boolean; device?: string }
+      const b = (req.body ?? {}) as { holdingId?: string; fraction?: number; positionSec?: number; locator?: string; finished?: boolean; device?: string; incognito?: boolean; at?: string }
+      // Reading incognito: nothing is saved, so the book's place, history and stats stay as they were.
+      if (b.incognito === true || req.get('x-incognito') === '1') return void res.status(202).json({ saved: false })
       if (!b.holdingId || !UUID.test(b.holdingId) || !(await Holding.findByPk(b.holdingId))) return void res.status(400).json({ error: 'Unknown holding' })
       if (typeof b.fraction !== 'number' || !Number.isFinite(b.fraction)) return void res.status(400).json({ error: 'fraction must be a number' })
       const e = await recordProgress({
@@ -299,7 +324,8 @@ export function libraryRouter(): Router {
         positionSec: typeof b.positionSec === 'number' ? b.positionSec : undefined,
         locator: typeof b.locator === 'string' ? b.locator.slice(0, 2000) : undefined,
         finished: !!b.finished,
-        device: typeof b.device === 'string' ? b.device.slice(0, 120) : 'web'
+        device: typeof b.device === 'string' ? b.device.slice(0, 120) : 'web',
+        at: reachedAt(b.at)
       })
       res.status(201).json({ at: e.get('at'), fraction: e.get('fraction') })
     })

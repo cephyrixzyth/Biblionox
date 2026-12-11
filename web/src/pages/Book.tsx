@@ -8,6 +8,7 @@ import { usePlayer } from '../player/Player'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
 import { href } from '../router'
+import { JournalPanel } from '../journal/JournalPanel'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 
@@ -138,6 +139,7 @@ export function Book({ id }: { id: string }) {
           ))}
         <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
+        <JournalPanel work={work} />
         <NarrationPanel work={work} onMade={reload} />
       </div>
     </article>

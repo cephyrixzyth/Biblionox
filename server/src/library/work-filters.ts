@@ -4,9 +4,11 @@ import { inLibrary } from './in-library.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const READ_STATES = ['unread', 'reading', 'finished'] as const
+// unread, reading and finished come from progress unless the person set a status themselves;
+// want, paused and dnf are only ever set by hand.
+export const READ_STATES = ['unread', 'want', 'reading', 'paused', 'finished', 'dnf'] as const
 export type ReadState = (typeof READ_STATES)[number]
-export const WORK_SORTS = ['title', 'added'] as const
+export const WORK_SORTS = ['title', 'added', 'rating'] as const
 export type WorkSort = (typeof WORK_SORTS)[number]
 
 /** A filter over the library: what a smart shelf saves, and what the library list accepts. */
@@ -19,6 +21,10 @@ export interface WorkRules {
   seriesId?: string
   /** Only books added in the last this many days. */
   addedWithinDays?: number
+  /** Only books the person marked as a favourite. */
+  favourite?: boolean
+  /** Only books the person rated at least this (0.25 to 5). */
+  minRating?: number
   sort?: WorkSort
 }
 
@@ -49,6 +55,12 @@ export function cleanRules(input: unknown): WorkRules {
     const days = Number(raw.addedWithinDays)
     if (!Number.isInteger(days) || days < 1 || days > 36500) throw new Error('addedWithinDays must be a whole number of days')
     rules.addedWithinDays = days
+  }
+  if (raw.favourite === true || raw.favourite === 'true' || raw.favourite === '1') rules.favourite = true
+  if (raw.minRating !== undefined && raw.minRating !== null && raw.minRating !== '') {
+    const min = Number(raw.minRating)
+    if (!Number.isFinite(min) || min < 0.25 || min > 5) throw new Error('minRating must be between 0.25 and 5')
+    rules.minRating = min
   }
   const sort = text(raw.sort)
   if (sort) {
@@ -85,23 +97,43 @@ export function workWhere(rules: WorkRules, userId: string): WhereOptions {
     parts.push(sequelize.literal(`${id} IN (SELECT l.${c('workId')} FROM ${c('work_series')} l WHERE l.${c('seriesId')} = ${sequelize.escape(rules.seriesId)})`))
   }
   if (rules.addedWithinDays) parts.push({ createdAt: { [Op.gte]: new Date(Date.now() - rules.addedWithinDays * 86_400_000) } })
+  const user = sequelize.escape(userId)
+  const states = (cond: string) => `SELECT s.${c('workId')} FROM ${c('work_user_states')} s WHERE s.${c('userId')} = ${user} AND ${cond}`
+  const truthy = sequelize.getDialect() === 'postgres' ? 'TRUE' : '1'
+  if (rules.favourite) parts.push(sequelize.literal(`${id} IN (${states(`s.${c('favourite')} = ${truthy}`)})`))
+  if (rules.minRating) parts.push(sequelize.literal(`${id} IN (${states(`s.${c('rating')} >= ${Number(rules.minRating)}`)})`))
   if (rules.status) {
-    const user = sequelize.escape(userId)
     // Works with any position saved by this user.
     const started =
       `SELECT ed.${c('workId')} FROM ${c('progress_events')} p JOIN ${c('holdings')} h ON h.${c('id')} = p.${c('holdingId')} ` +
       `JOIN ${c('editions')} ed ON ed.${c('id')} = h.${c('editionId')} WHERE p.${c('userId')} = ${user}`
     // Works where the newest position on one of its copies says finished.
     const finished =
-      `${started} AND p.${c('finished')} = ${sequelize.getDialect() === 'postgres' ? 'TRUE' : '1'} AND p.${c('at')} = ` +
+      `${started} AND p.${c('finished')} = ${truthy} AND p.${c('at')} = ` +
       `(SELECT MAX(x.${c('at')}) FROM ${c('progress_events')} x WHERE x.${c('userId')} = p.${c('userId')} AND x.${c('holdingId')} = p.${c('holdingId')})`
-    if (rules.status === 'unread') parts.push(sequelize.literal(`${id} NOT IN (${started})`))
-    if (rules.status === 'finished') parts.push(sequelize.literal(`${id} IN (${finished})`))
-    if (rules.status === 'reading') parts.push(sequelize.literal(`${id} IN (${started}) AND ${id} NOT IN (${finished})`))
+    // A status the person set wins over what progress says.
+    const set = (status: string) => `${id} IN (${states(`s.${c('status')} = ${sequelize.escape(status)}`)})`
+    const unset = `${id} NOT IN (${states(`s.${c('status')} IS NOT NULL`)})`
+    if (rules.status === 'unread') parts.push(sequelize.literal(`${id} NOT IN (${started}) AND ${unset}`))
+    if (rules.status === 'finished') parts.push(sequelize.literal(`(${set('finished')} OR (${id} IN (${finished}) AND ${unset}))`))
+    if (rules.status === 'reading') parts.push(sequelize.literal(`(${set('reading')} OR (${id} IN (${started}) AND ${id} NOT IN (${finished}) AND ${unset}))`))
+    if (rules.status === 'want' || rules.status === 'paused' || rules.status === 'dnf') parts.push(sequelize.literal(set(rules.status)))
   }
   return { [Op.and]: parts }
 }
 
-export function workOrder(sort: WorkSort | undefined): Order {
+export function workOrder(sort: WorkSort | undefined, userId?: string): Order {
+  if (sort === 'rating' && userId) {
+    const sequelize = Work.sequelize!
+    const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+    const rating = `(SELECT MAX(s.${c('rating')}) FROM ${c('work_user_states')} s WHERE s.${c('userId')} = ${sequelize.escape(userId)} AND s.${c('workId')} = ${c('Work')}.${c('id')})`
+    // Highest first, unrated last, on every database (not all of them know NULLS LAST).
+    return [
+      [sequelize.literal(`CASE WHEN ${rating} IS NULL THEN 1 ELSE 0 END`), 'ASC'],
+      [sequelize.literal(rating), 'DESC'],
+      ['sortTitle', 'ASC'],
+      ['id', 'ASC']
+    ] as Order
+  }
   return sort === 'added' ? [['createdAt', 'DESC'], ['id', 'ASC']] : [['sortTitle', 'ASC'], ['id', 'ASC']]
 }

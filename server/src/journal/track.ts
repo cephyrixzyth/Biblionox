@@ -1,0 +1,92 @@
+import { Op, type Transaction } from 'sequelize'
+import { Edition, Holding, Read, ReadingSession, WorkUserState } from '../model/index.js'
+
+/** A gap longer than this between two saved positions starts a new sitting. */
+export const SESSION_GAP_MS = 10 * 60_000
+
+export interface TrackInput {
+  userId: string
+  holdingId: string
+  fraction: number
+  finished?: boolean
+  device?: string
+  at: Date
+}
+
+/**
+ * Turns saved positions into the reading journal, for every device alike: each position extends
+ * the person's current sitting with that book (or starts one after a long gap), the first position
+ * opens a read-through, and a finish closes it. Time counts wall-clock between positions, so a gap
+ * longer than SESSION_GAP_MS adds nothing.
+ */
+export async function trackProgress(input: TrackInput, transaction?: Transaction): Promise<void> {
+  const holding = await Holding.findByPk(input.holdingId, {
+    attributes: ['id'],
+    include: [{ model: Edition, as: 'edition', attributes: ['workId', 'format'] }],
+    transaction
+  })
+  const edition = holding?.get('edition') as Edition | undefined
+  if (!edition) return
+  const workId = edition.get('workId') as string
+  const kind = edition.get('format') === 'audiobook' ? 'listen' : 'read'
+  const at = input.at
+  const since = new Date(at.getTime() - SESSION_GAP_MS)
+
+  const open = await ReadingSession.findOne({
+    where: { userId: input.userId, holdingId: input.holdingId, endedAt: { [Op.gte]: since, [Op.lte]: at } },
+    order: [['endedAt', 'DESC']],
+    transaction
+  })
+  if (open) {
+    const added = Math.round((at.getTime() - (open.get('endedAt') as Date).getTime()) / 1000)
+    await open.update(
+      { endedAt: at, seconds: (open.get('seconds') as number) + Math.max(0, added), toFraction: input.fraction, ...(input.device ? { device: input.device } : {}) },
+      { transaction }
+    )
+  } else {
+    await ReadingSession.create(
+      { userId: input.userId, holdingId: input.holdingId, kind, device: input.device ?? null, startedAt: at, endedAt: at, seconds: 0, fromFraction: input.fraction, toFraction: input.fraction },
+      { transaction }
+    )
+  }
+
+  const current = await Read.findOne({ where: { userId: input.userId, workId, outcome: 'reading' }, order: [['createdAt', 'DESC']], transaction })
+  if (input.finished) {
+    if (current) await current.update({ outcome: 'finished', finishedAt: at }, { transaction })
+    else {
+      // A finish with no open read-through counts once, not again on every later save.
+      const last = await Read.findOne({ where: { userId: input.userId, workId }, order: [['createdAt', 'DESC']], transaction })
+      if (!last || last.get('outcome') !== 'finished') {
+        await Read.create({ userId: input.userId, workId, startedAt: at, finishedAt: at, outcome: 'finished', source: 'progress' }, { transaction })
+      }
+    }
+    await clearStatus(input.userId, workId, ['want', 'reading', 'paused'], transaction)
+    return
+  }
+  if (!current) {
+    // Starting again after a finish only counts once some real reading has happened, so a
+    // stray sync of an old position doesn't open a re-read.
+    const last = await Read.findOne({ where: { userId: input.userId, workId }, order: [['createdAt', 'DESC']], transaction })
+    if (last && last.get('outcome') === 'finished' && input.fraction > 0.98) return
+    await Read.create({ userId: input.userId, workId, startedAt: at, outcome: 'reading', source: 'progress' }, { transaction })
+    await clearStatus(input.userId, workId, ['want'], transaction)
+  }
+}
+
+/** Starting or finishing a book replaces a status the person set that no longer fits. */
+async function clearStatus(userId: string, workId: string, from: string[], transaction?: Transaction) {
+  await WorkUserState.update({ status: null }, { where: { userId, workId, status: { [Op.in]: from } }, transaction })
+}
+
+/**
+ * Adds reading time a device measured itself (a Kobo reports total minutes spent in a book) to
+ * the sitting that ends at `at`. Such devices only sync now and then, so the time between their
+ * saves says little about how long someone read.
+ */
+export async function addMeasuredTime(userId: string, holdingId: string, seconds: number, at: Date, transaction?: Transaction): Promise<void> {
+  if (!(seconds > 0)) return
+  const session = await ReadingSession.findOne({ where: { userId, holdingId, endedAt: at }, transaction })
+  if (!session) return
+  const started = new Date(Math.min((session.get('startedAt') as Date).getTime(), at.getTime() - seconds * 1000))
+  await session.update({ seconds: Math.max(session.get('seconds') as number, seconds), startedAt: started }, { transaction })
+}

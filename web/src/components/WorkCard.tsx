@@ -1,6 +1,7 @@
 import type { WorkSummary } from '@biblionox/api-client'
 import type { ReactNode } from 'react'
 import { t, type StringKey } from '../i18n'
+import { Stars } from '../journal/Stars'
 import { href } from '../router'
 
 /** A stable colour per title, for covers until cover art arrives. */
@@ -51,6 +52,17 @@ export function WorkCard({ work, children }: { work: WorkSummary; children?: Rea
         </div>
       )}
       <FormatChips formats={work.formats} />
+      {(work.mine?.rating != null || work.mine?.favourite) && (
+        <span className="card-mine">
+          <Stars value={work.mine.rating} />
+          {work.mine.favourite && (
+            <span className="fav-mark" title={t('journal.favourited')}>
+              <span aria-hidden="true">♥</span>
+              <span className="sr">{t('journal.favourited')}</span>
+            </span>
+          )}
+        </span>
+      )}
       {children}
     </li>
   )

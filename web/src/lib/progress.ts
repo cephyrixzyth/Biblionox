@@ -1,5 +1,6 @@
 import type { BiblionoxClient, ProgressUpdate } from '@biblionox/api-client'
 import { deviceName } from '../session'
+import { isIncognito } from './incognito'
 
 const QUEUE_KEY = 'biblionox.progressQueue'
 const LOCAL_KEY = 'biblionox.position.'
@@ -36,7 +37,7 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
   const left: Pending[] = []
   for (const p of latest.values()) {
     try {
-      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device })
+      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device, at: p.at ?? p.queuedAt })
     } catch {
       left.push(p)
     }
@@ -69,7 +70,8 @@ export function progressSaver(client: BiblionoxClient, holdingId: string, interv
 
   return {
     update(u: Omit<ProgressUpdate, 'holdingId' | 'device'>) {
-      pending = { ...u, holdingId, device: deviceName() }
+      if (isIncognito(holdingId)) return
+      pending = { ...u, holdingId, device: deviceName(), at: new Date().toISOString() }
       localStorage.setItem(LOCAL_KEY + holdingId, JSON.stringify(pending))
       if (timer) return
       timer = setTimeout(send, Math.max(0, intervalMs - (Date.now() - last)))

@@ -11,6 +11,8 @@ const PAGES = [
   '#/series',
   '#/authors',
   '#/shelves',
+  '#/stats',
+  `#/year/${new Date().getFullYear()}`,
   '#/physical',
   '#/annotations',
   '#/devices',

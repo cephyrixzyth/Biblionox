@@ -7,7 +7,9 @@ import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { Edition, Holding, Library, LIBRARY_TYPES, Setting, User, Work, type LibraryType } from '../model/index.js'
+import { Edition, Holding, Library, LIBRARY_TYPES, Setting, StoreAccount, User, Work, type LibraryType } from '../model/index.js'
+import type { PluginHost } from '../plugins/host.js'
+import { unlink } from '../stores/accounts.js'
 import { adminOnly, wrap } from './util.js'
 
 const ROLES = ['admin', 'user', 'requester', 'guest'] as const
@@ -31,7 +33,7 @@ function cleanFolders(value: unknown): string[] {
 }
 
 /** Libraries, accounts and server settings. Every route is for admins. */
-export function adminRouter(services: { queue?: JobQueue }): Router {
+export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }): Router {
   const r = express.Router()
   r.use(express.json({ limit: '256kb' }))
   const guard = [requireUser, adminOnly]
@@ -185,6 +187,9 @@ export function adminRouter(services: { queue?: JobQueue }): Router {
       if (!user) return void res.status(404).json({ error: 'Account not found' })
       if (user.get('id') === req.user!.get('id')) throw new Error("You can't remove your own account")
       if (user.get('role') === 'admin' && (await User.count({ where: { role: 'admin' } })) === 1) throw new Error('Keep at least one admin')
+      // Store accounts aren't tied to the account in the database, so unlink them first: otherwise
+      // their saved sign-ins would stay behind and keep syncing for nobody.
+      for (const account of await StoreAccount.findAll({ where: { userId: user.get('id') } })) await unlink(services.plugins, account)
       await user.destroy()
       res.status(204).end()
     })

@@ -6,7 +6,7 @@ import type { Sequelize } from 'sequelize'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { defineLibraryJobs } from '../src/library/scan.js'
-import { File, User, Work } from '../src/model/index.js'
+import { File, StoreAccount, User, Work } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let sequelize: Sequelize
@@ -101,8 +101,11 @@ describe('admin', () => {
     expect((await request(app).post('/api/v2/login').send({ username: 'reader-b', password: 'a new password' })).status).toBe(200)
     expect((await request(app).post('/api/v2/admin/users').set(admin.auth).send({ username: 'reader-b', password: 'another one' })).body.error).toMatch(/taken/)
     expect((await request(app).delete(`/api/v2/admin/users/${admin.id}`).set(admin.auth)).body.error).toMatch(/own account/)
+    // A store account they linked goes with them (it has no database link to the account).
+    await StoreAccount.create({ userId: made.body.id, pluginId: 'test-store', store: 'test', name: 'Their store', status: 'linked' })
     await request(app).delete(`/api/v2/admin/users/${made.body.id}`).set(admin.auth).expect(204)
     expect(await User.findOne({ where: { username: 'reader-b' } })).toBeNull()
+    expect(await StoreAccount.count({ where: { userId: made.body.id } })).toBe(0)
   })
 
   it('stores the inbox folder and lists folders to choose from', async () => {

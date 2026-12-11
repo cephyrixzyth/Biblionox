@@ -39,7 +39,7 @@ function shelfQuery(shelf: ReadingShelf, userId: string) {
   const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
   if (shelf.get('kind') === 'smart') {
     const rules = (shelf.get('rules') ?? {}) as WorkRules
-    return { where: workWhere(rules, userId), order: workOrder(rules.sort) }
+    return { where: workWhere(rules, userId), order: workOrder(rules.sort, userId) }
   }
   const id = sequelize.escape(shelf.get('id') as string)
   return {

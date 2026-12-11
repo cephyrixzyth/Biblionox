@@ -18,6 +18,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const [saving, setSaving] = useState(false)
   const [shelfName, setShelfName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
   const filtered = Object.values(filters).some((v) => v !== undefined && v !== 'title')
 
@@ -28,11 +29,15 @@ export function Library({ libraryId }: { libraryId?: string }) {
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => {
-      client.works({ ...rules, limit: PAGE }).then((r) => {
-        if (!live) return
-        setWorks(r.works)
-        setTotal(r.total)
-      })
+      client.works({ ...rules, limit: PAGE }).then(
+        (r) => {
+          if (!live) return
+          setLoadError(null)
+          setWorks(r.works)
+          setTotal(r.total)
+        },
+        (e: Error) => live && setLoadError(e.message)
+      )
     }, 200)
     return () => {
       live = false
@@ -41,8 +46,12 @@ export function Library({ libraryId }: { libraryId?: string }) {
   }, [client, libraryId, q, JSON.stringify(filters)])
 
   async function more() {
-    const r = await client.works({ ...rules, limit: PAGE, offset: works.length })
-    setWorks((w) => [...w, ...r.works])
+    try {
+      const r = await client.works({ ...rules, limit: PAGE, offset: works.length })
+      setWorks((w) => [...w, ...r.works])
+    } catch (e) {
+      setLoadError((e as Error).message)
+    }
   }
 
   async function saveShelf(e: FormEvent) {
@@ -100,6 +109,11 @@ export function Library({ libraryId }: { libraryId?: string }) {
           </p>
         )}
       </details>
+      {loadError && (
+        <p className="error" role="alert">
+          {t('error.generic', { message: loadError })}
+        </p>
+      )}
       {total === 0 && <p>{t('library.empty')}</p>}
       <ul className="grid">
         {works.map((w) => (

@@ -160,6 +160,52 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .library-filters { margin-bottom: 20px; }
 .library-filters summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
 
+/* Reading journal and stats */
+.journal { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 12px; margin-top: 16px; display: grid; gap: 10px; }
+.journal h2, .journal h3 { margin: 4px 0; }
+.journal-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.journal-row label { display: grid; gap: 4px; }
+.journal-review { display: grid; gap: 6px; max-width: 65ch; }
+.journal-reads, .journal-sessions, .journal-others { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.journal-incognito { font-size: 14px; }
+.stars { display: inline-flex; font-size: 20px; line-height: 1; letter-spacing: 1px; }
+.stars-ro .stars { font-size: 14px; }
+.star { color: transparent; background: linear-gradient(90deg, var(--accent) var(--fill), color-mix(in srgb, var(--muted) 45%, transparent) var(--fill)); background-clip: text; -webkit-background-clip: text; }
+.stars-edit { display: inline-flex; align-items: center; gap: 8px; border-radius: var(--radius-md); }
+.stars-edit:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stars-hit { cursor: pointer; }
+.sr-range { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.card-mine { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.fav-mark { color: var(--accent); }
+.inline-form label, label.checkbox { display: inline-flex; gap: 6px; align-items: center; }
+.home-today { margin-top: -8px; }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 0 0 24px; }
+.stat-tiles > div { background: var(--surface); border-radius: var(--radius-md); padding: 12px; }
+.stat-tiles dt { font-size: 13px; color: var(--muted); }
+.stat-tiles dd { margin: 4px 0 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+.daybars { display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); }
+.daybar { flex: 1; min-width: 2px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.daybar-read { background: var(--accent); }
+.daybar-listen { background: color-mix(in srgb, var(--accent) 45%, var(--muted)); }
+.legend { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.swatch-read { background: var(--accent); }
+.swatch-listen { background: color-mix(in srgb, var(--accent) 45%, var(--muted)); margin-left: 10px; }
+.calendar { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 3px; overflow-x: auto; padding-bottom: 6px; }
+.cal-day { border-radius: 2px; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.cal-pad { background: none; }
+.cal-1 { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.cal-2 { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.cal-3 { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+.cal-4 { background: var(--accent); }
+.goal-meter { display: grid; gap: 4px; max-width: 420px; margin-bottom: 10px; }
+.goal-meter .bar { height: 8px; }
+.top-books, .year-books { display: grid; gap: 6px; }
+.year-lead { font-size: 20px; max-width: 60ch; }
+.months { list-style: none; padding: 0; display: grid; gap: 6px; max-width: 640px; }
+.months li { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; }
+.month-bar { height: 10px; background: color-mix(in srgb, var(--muted) 20%, transparent); border-radius: 3px; overflow: hidden; }
+.month-bar span { display: block; height: 100%; background: var(--accent); }
 /* Reader extras */
 .reader-stage { position: relative; min-height: 0; height: 100%; overflow: hidden; }
 .reader-stage > .reader-host { height: 100%; }

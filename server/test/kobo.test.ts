@@ -12,7 +12,7 @@ import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
 import { latestProgress, recordProgress } from '../src/library/progress.js'
-import { File, Holding, initModels, Library, User } from '../src/model/index.js'
+import { File, Holding, initModels, KoboReadingState, Library, ReadingSession, User } from '../src/model/index.js'
 import { makeEpub } from './helpers/epub.js'
 
 const sequelize = createSequelize()
@@ -163,6 +163,20 @@ describe('Kobo sync', () => {
     const latest = await latestProgress(userId, id)
     expect(latest?.get('fraction')).toBeCloseTo(0.37)
     expect(latest?.get('device')).toBe('Kobo Libra')
+
+    // The Kobo's own count of reading minutes goes into the stats, but never more than the time
+    // since its last sync, so a first sync's total from earlier days isn't put on today.
+    const sequelize = KoboReadingState.sequelize!
+    const q = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+    await sequelize.query(`UPDATE ${q('kobo_reading_states')} SET ${q('updatedAt')} = :at WHERE ${q('userId')} = :userId AND ${q('holdingId')} = :id`, {
+      replacements: { at: new Date(Date.now() - 30 * 60_000), userId, id }
+    })
+    await request(app)
+      .put(`${base}/v1/library/${id}/state`)
+      .send({ ReadingStates: [{ EntitlementId: id, CurrentBookmark: { ProgressPercent: 37 }, Statistics: { SpentReadingMinutes: 32 } }] })
+      .expect(200)
+    const sitting = await ReadingSession.findOne({ where: { userId, holdingId: id }, order: [['endedAt', 'DESC']] })
+    expect(sitting!.get('seconds')).toBe(20 * 60)
   })
 
   it("syncs one Kobo's position to a second Kobo, and positions from other readers", async () => {

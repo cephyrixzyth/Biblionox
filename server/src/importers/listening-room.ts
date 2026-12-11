@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { QueryTypes, Sequelize, type Transaction } from 'sequelize'
 import { addWork, type EditionInput, type FileInput } from '../library/catalog.js'
+import { upsertRead } from '../journal/service.js'
 import { recordProgress } from '../library/progress.js'
 import { Edition, Holding, ImportMap, Library, User, type LibraryType } from '../model/index.js'
 
@@ -177,7 +178,7 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
       }
 
       // Progress in the source is keyed by book id; remember which new holdings each book became.
-      const holdingsByBook = new Map<string, { audio?: string; ebook?: string }>()
+      const holdingsByBook = new Map<string, { audio?: string; ebook?: string; workId?: string }>()
 
       for (const item of items) {
         const itemId = item.id as string
@@ -281,7 +282,7 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
               finished,
               device: 'import',
               at
-            }, t)
+            }, t, { journal: false })
           }
         }
         const ebookFraction = Number(p.ebookProgress) || 0
@@ -296,8 +297,15 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
               finished,
               device: 'import',
               at
-            }, t)
+            }, t, { journal: false })
           }
+        }
+        // A finished book becomes a read-through in the journal, once however often the import runs.
+        if (finished && holdings.workId && !options.dryRun) {
+          await upsertRead(
+            { userId, workId: holdings.workId, source: 'listening-room', externalId: `${p.userId}:${bookId}`, outcome: 'finished', finishedAt: at },
+            t
+          )
         }
       }
     }
@@ -326,7 +334,7 @@ async function holdingsOf(workId: string, transaction: Transaction) {
     include: [{ model: Edition, as: 'edition', where: { workId } }],
     transaction
   })
-  const result: { audio?: string; ebook?: string } = {}
+  const result: { audio?: string; ebook?: string; workId?: string } = { workId }
   for (const h of holdings) {
     const format = (h.get('edition') as Edition).get('format')
     if (format === 'audiobook') result.audio = h.get('id') as string

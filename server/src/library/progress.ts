@@ -1,4 +1,5 @@
 import { Op, type Transaction } from 'sequelize'
+import { trackProgress } from '../journal/track.js'
 import { Edition, Holding, ProgressEvent } from '../model/index.js'
 
 export interface ProgressInput {
@@ -12,10 +13,17 @@ export interface ProgressInput {
   at?: Date
 }
 
-/** Appends a position to the log. Nothing is overwritten, so any device's history can be replayed. */
-export async function recordProgress(input: ProgressInput, transaction?: Transaction) {
+/**
+ * Appends a position to the log. Nothing is overwritten, so any device's history can be replayed.
+ * Live saves also feed the reading journal (sittings and read-throughs); imports of old history
+ * pass `journal: false`.
+ */
+export async function recordProgress(input: ProgressInput, transaction?: Transaction, opts: { journal?: boolean } = {}) {
   const fraction = Math.min(1, Math.max(0, input.fraction))
-  return ProgressEvent.create({ ...input, fraction, at: input.at ?? new Date() }, { transaction })
+  const at = input.at ?? new Date()
+  const event = await ProgressEvent.create({ ...input, fraction, at }, { transaction })
+  if (opts.journal !== false) await trackProgress({ userId: input.userId, holdingId: input.holdingId, fraction, finished: input.finished, device: input.device, at }, transaction)
+  return event
 }
 
 /** The newest position for one user on one holding. */

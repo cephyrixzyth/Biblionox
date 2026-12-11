@@ -18,6 +18,7 @@ import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
+import { StatsPage, YearPage } from './journal/StatsPage'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
@@ -37,6 +38,7 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'series', label: 'nav.series' },
       { id: 'authors', label: 'nav.authors' },
       { id: 'shelves', label: 'nav.shelves' },
+      { id: 'stats', label: 'nav.stats' },
       { id: 'physical', label: 'nav.physical' },
       { id: 'annotations', label: 'nav.annotations' },
       { id: 'vocabulary', label: 'nav.vocabulary' },
@@ -80,6 +82,7 @@ function navId(route: Route) {
   if (route.name === 'work' || route.name === 'read') return 'library'
   if (route.name === 'person') return route.kind
   if (route.name === 'shelf') return 'shelves'
+  if (route.name === 'year') return 'stats'
   if (route.name === 'search') return 'search'
   return route.name
 }
@@ -292,10 +295,13 @@ function Page({ route }: { route: Route }) {
       return <Person kind={route.kind} id={route.id} />
     case 'shelf':
       return <Shelf id={route.id} />
+    case 'year':
+      return <YearPage year={route.year} />
     case 'page': {
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
       if (route.page === 'shelves') return <ShelvesPage />
+      if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }

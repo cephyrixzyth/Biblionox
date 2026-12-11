@@ -8,6 +8,7 @@ export type Route =
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
+  | { name: 'year'; year: number }
   | { name: 'page'; page: string }
 
 export function parseRoute(hash: string): Route {
@@ -30,6 +31,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'search', q: parts.slice(1).join('/') }
     case 'shelves':
       return parts[1] ? { name: 'shelf', id: parts[1] } : { name: 'page', page: 'shelves' }
+    case 'year':
+      return /^\d{4}$/.test(parts[1] ?? '') ? { name: 'year', year: Number(parts[1]) } : { name: 'page', page: 'stats' }
     case 'series':
     case 'authors':
       return parts[1] ? { name: 'person', kind: parts[0], id: parts[1] } : { name: 'page', page: parts[0] }

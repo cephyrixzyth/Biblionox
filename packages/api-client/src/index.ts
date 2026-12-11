@@ -35,12 +35,96 @@ export interface WorkRules {
   q?: string
   libraryId?: string
   format?: 'ebook' | 'audiobook' | 'comic' | 'physical'
-  status?: 'unread' | 'reading' | 'finished'
+  status?: ReadingStatus
   authorId?: string
   seriesId?: string
   /** Only books added in the last this many days. */
   addedWithinDays?: number
-  sort?: 'title' | 'added'
+  /** Only books you marked as a favourite. */
+  favourite?: boolean
+  /** Only books you rated at least this. */
+  minRating?: number
+  sort?: 'title' | 'added' | 'rating'
+}
+
+/** unread, reading and finished follow your progress unless you set a status; the rest you set yourself. */
+export type ReadingStatus = 'unread' | 'want' | 'reading' | 'paused' | 'finished' | 'dnf'
+/** A status you can set on a book by hand. */
+export type UserStatus = 'want' | 'reading' | 'paused' | 'finished' | 'dnf'
+
+/** Your own take on a book, as list cards show it. */
+export interface MyTake {
+  status: UserStatus | null
+  /** 0.25 to 5 in quarter stars. */
+  rating: number | null
+  favourite: boolean
+}
+
+export interface ReadThrough {
+  id: string
+  outcome: 'reading' | 'finished' | 'dnf'
+  startedAt: string | null
+  finishedAt: string | null
+  /** manual, progress, or where it was imported from. */
+  source: string
+}
+
+export interface WorkJournal extends MyTake {
+  review: string | null
+  reviewSpoilers: boolean
+  private: boolean
+  timesRead: number
+  reads: ReadThrough[]
+  /** Other people on this server who rated or reviewed it. */
+  others: { username: string | null; rating: number | null; review: string | null; reviewSpoilers: boolean; at: string }[]
+}
+
+export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private'>>
+
+export interface ReadingSessionInfo {
+  id: string
+  kind: 'read' | 'listen'
+  device: string | null
+  startedAt: string
+  endedAt: string
+  seconds: number
+  fromFraction: number | null
+  toFraction: number | null
+  workId: string | null
+  format: string | null
+  title: string | null
+}
+
+export interface ReadingStats {
+  timeZone: string
+  from: string
+  to: string
+  totals: { readSeconds: number; listenSeconds: number; activeDays: number; finishedAllTime: number }
+  streak: { current: number; longest: number }
+  days: { date: string; readSeconds: number; listenSeconds: number }[]
+  topBooks: { workId: string; title: string; authors: string[]; seconds: number }[]
+  finishedByYear: { year: number; count: number }[]
+}
+
+export interface YearInReview {
+  year: number
+  timeZone: string
+  finished: { workId: string; title: string; authors: string[]; finishedAt: string; rating: number | null; favourite: boolean }[]
+  totals: { books: number; readSeconds: number; listenSeconds: number; activeDays: number }
+  longestStreak: number
+  busiestMonth: number | null
+  months: { month: number; seconds: number; finished: number }[]
+  topAuthors: { name: string; books: number }[]
+  averageRating: number | null
+}
+
+export interface ReadingGoal {
+  id: string
+  metric: 'books' | 'minutes'
+  /** The year a book goal is for; null for a daily minutes goal. */
+  year: number | null
+  target: number
+  progress: number
 }
 
 export interface ShelfSummary {
@@ -139,6 +223,8 @@ export interface WorkSummary {
   formats: string[]
   progress?: Record<string, ProgressInfo>
   addedAt: string
+  /** Your status, stars and favourite. */
+  mine?: MyTake
 }
 
 export interface WorkDetail extends WorkSummary {
@@ -153,6 +239,10 @@ export interface ProgressUpdate {
   locator?: string
   finished?: boolean
   device?: string
+  /** Reading incognito: the server saves nothing. */
+  incognito?: boolean
+  /** When the position was reached (ISO time), for saves sent later from an offline queue. */
+  at?: string
 }
 
 export interface Annotation {
@@ -591,8 +681,60 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/continue')
   }
 
-  saveProgress(update: ProgressUpdate): Promise<{ at: string; fraction: number }> {
+  saveProgress(update: ProgressUpdate): Promise<{ at: string; fraction: number } | { saved: false }> {
     return this.request('POST', '/api/v2/progress', update)
+  }
+
+  /** Your status, rating, review, favourite and read-throughs for a book, with other people's reviews. */
+  journal(workId: string): Promise<WorkJournal> {
+    return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}`)
+  }
+
+  updateJournal(workId: string, patch: JournalPatch): Promise<MyTake & Pick<WorkJournal, 'review' | 'reviewSpoilers' | 'private'>> {
+    return this.request('PATCH', `/api/v2/journal/works/${encodeURIComponent(workId)}`, patch)
+  }
+
+  addRead(workId: string, read: Partial<Omit<ReadThrough, 'id' | 'source'>>): Promise<ReadThrough> {
+    return this.request('POST', `/api/v2/journal/works/${encodeURIComponent(workId)}/reads`, read)
+  }
+
+  updateRead(id: string, read: Partial<Omit<ReadThrough, 'id' | 'source'>>): Promise<ReadThrough> {
+    return this.request('PATCH', `/api/v2/journal/reads/${encodeURIComponent(id)}`, read)
+  }
+
+  deleteRead(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/journal/reads/${encodeURIComponent(id)}`)
+  }
+
+  /** Your sittings, newest first; with a book's id, only that book's. */
+  readingSessions(params: { workId?: string; limit?: number } = {}): Promise<{ sessions: ReadingSessionInfo[] }> {
+    return this.request('GET', `/api/v2/journal/sessions${query(params)}`)
+  }
+
+  deleteReadingSession(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/journal/sessions/${encodeURIComponent(id)}`)
+  }
+
+  /** Time per day over the last `days` days, in your time zone, with streaks and top books. */
+  readingStats(params: { days?: number; tz?: string } = {}): Promise<ReadingStats> {
+    return this.request('GET', `/api/v2/journal/stats${query(params)}`)
+  }
+
+  yearInReview(year: number, tz?: string): Promise<YearInReview> {
+    return this.request('GET', `/api/v2/journal/year/${year}${query({ tz })}`)
+  }
+
+  goals(tz?: string): Promise<{ goals: ReadingGoal[] }> {
+    return this.request('GET', `/api/v2/journal/goals${query({ tz })}`)
+  }
+
+  /** Sets a goal: books in a year, or minutes a day. Setting it again changes the target. */
+  setGoal(goal: { metric: 'books'; year?: number; target: number } | { metric: 'minutes'; target: number }): Promise<Omit<ReadingGoal, 'progress'>> {
+    return this.request('PUT', '/api/v2/journal/goals', goal)
+  }
+
+  deleteGoal(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/journal/goals/${encodeURIComponent(id)}`)
   }
 
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {

@@ -311,6 +311,91 @@ export interface ShelfRoom {
   shelves: { id: string; name: string }[]
 }
 
+export interface SearchHit {
+  workId: string
+  holdingId: string
+  fileId: string
+  title: string | null
+  /** The section inside the book, such as an EPUB spine item. */
+  href: string | null
+  chapter: string | null
+  seq: number
+  snippet: { before: string; match: string; after: string }
+}
+
+export interface SearchResults {
+  q: string
+  terms: string[]
+  totalWorks: number
+  works: WorkSummary[]
+  authors: PersonSummary[]
+  series: PersonSummary[]
+  highlights: { id: string; workId: string | null; holdingId: string | null; kind: string; text: string | null; note: string | null; locator: string | null; chapter: string | null; bookTitle: string | null }[]
+  shelves: { id: string; name: string; kind: 'manual' | 'smart' }[]
+  inside: SearchHit[]
+  /** False when an admin has switched off searching inside books. */
+  fullText: boolean
+}
+
+export interface SearchIndexStatus {
+  enabled: boolean
+  books: number
+  empty: number
+  failed: number
+  passages: number
+  running: boolean
+  problems: { fileId: string; workId: string; error: string }[]
+}
+
+export type NotifyEvent =
+  | 'request.new'
+  | 'request.approved'
+  | 'request.ready'
+  | 'request.declined'
+  | 'library.added'
+  | 'comics.new-chapters'
+  | 'loan.due'
+  | 'store.added'
+  | 'store.attention'
+  | 'job.failed'
+  | 'server.message'
+  | 'test'
+
+export interface AppNotification {
+  id: string
+  event: NotifyEvent
+  title: string
+  body: string | null
+  level: 'info' | 'warning' | 'error'
+  /** A web app path such as "#/work/<id>". */
+  link: string | null
+  read: boolean
+  at: string
+}
+
+export type ChannelKind = 'webhook' | 'ntfy' | 'apprise' | 'discord' | 'gotify' | 'email'
+
+export interface NotifyChannel {
+  id: string
+  kind: ChannelKind
+  name: string
+  /** Secret fields come back masked; sending the mask back keeps them. */
+  config: Record<string, string>
+  /** null: every event. */
+  events: NotifyEvent[] | null
+  enabled: boolean
+  lastSentAt: string | null
+  lastError: string | null
+}
+
+export interface NotifySettings {
+  events: { event: NotifyEvent; audience: 'admins' | 'requester' | 'everyone'; inApp: boolean; push: boolean }[]
+  channelKinds: { kind: ChannelKind; fields: { name: string; required?: boolean; secret?: boolean; kind?: 'url' | 'email' | 'text'; default?: string }[] }[]
+  push: 'on' | 'private' | 'off'
+  phones: { id: string; name: string | null; platform: string; lastSeenAt: string }[]
+  admin?: { userChannels: boolean }
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -519,6 +604,82 @@ export class BiblionoxClient {
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  search(q: string, params: { limit?: number; include?: string } = {}): Promise<SearchResults> {
+    return this.request('GET', `/api/v2/search${query({ q, ...params })}`)
+  }
+
+  searchInside(workId: string, q: string): Promise<{ terms: string[]; hits: SearchHit[] }> {
+    return this.request('GET', `/api/v2/search/inside/${encodeURIComponent(workId)}${query({ q })}`)
+  }
+
+  searchStatus(): Promise<SearchIndexStatus> {
+    return this.request('GET', '/api/v2/search/status')
+  }
+
+  setFullTextSearch(enabled: boolean): Promise<{ enabled: boolean }> {
+    return this.request('PUT', '/api/v2/search/status', { enabled })
+  }
+
+  reindexSearch(all = false): Promise<{ ok: boolean }> {
+    return this.request('POST', '/api/v2/search/reindex', { all })
+  }
+
+  notifications(params: { limit?: number; unread?: boolean; before?: string } = {}): Promise<{ notifications: AppNotification[]; unread: number }> {
+    return this.request('GET', `/api/v2/notifications${query({ ...params, unread: params.unread ? 1 : undefined })}`)
+  }
+
+  markNotificationsRead(ids?: string[]): Promise<{ unread: number }> {
+    return this.request('POST', '/api/v2/notifications/read', ids ? { ids } : {})
+  }
+
+  async deleteNotification(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/notifications/${encodeURIComponent(id)}`)
+  }
+
+  async clearNotifications(all = false): Promise<void> {
+    await this.request('DELETE', `/api/v2/notifications${all ? '?all=1' : ''}`)
+  }
+
+  notificationSettings(): Promise<NotifySettings> {
+    return this.request('GET', '/api/v2/notifications/settings')
+  }
+
+  updateNotificationSettings(input: { events?: { inApp?: Partial<Record<NotifyEvent, boolean>>; push?: Partial<Record<NotifyEvent, boolean>> }; admin?: { userChannels: boolean } }): Promise<{ ok: boolean }> {
+    return this.request('PUT', '/api/v2/notifications/settings', input)
+  }
+
+  testNotification(): Promise<{ ok: boolean }> {
+    return this.request('POST', '/api/v2/notifications/test')
+  }
+
+  notifyChannels(): Promise<{ channels: NotifyChannel[] }> {
+    return this.request('GET', '/api/v2/notifications/channels')
+  }
+
+  createNotifyChannel(input: { kind: ChannelKind; name?: string; config: Record<string, string>; events?: NotifyEvent[] | null }): Promise<NotifyChannel> {
+    return this.request('POST', '/api/v2/notifications/channels', input)
+  }
+
+  updateNotifyChannel(id: string, input: { name?: string; config?: Record<string, string>; events?: NotifyEvent[] | null; enabled?: boolean }): Promise<NotifyChannel> {
+    return this.request('PUT', `/api/v2/notifications/channels/${encodeURIComponent(id)}`, input)
+  }
+
+  async deleteNotifyChannel(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/notifications/channels/${encodeURIComponent(id)}`)
+  }
+
+  testNotifyChannel(id: string): Promise<{ ok: boolean; error?: string }> {
+    return this.request('POST', `/api/v2/notifications/channels/${encodeURIComponent(id)}/test`)
+  }
+
+  registerPhone(input: { token: string; platform: 'ios' | 'android'; name?: string }): Promise<{ id: string }> {
+    return this.request('POST', '/api/v2/notifications/phones', input)
+  }
+
+  async forgetPhone(input: { token?: string; id?: string }): Promise<void> {
+    await this.request('DELETE', `/api/v2/notifications/phones${query({ id: input.id })}`, input.token ? { token: input.token } : undefined)
   }
 
   /** A URL a media element can load directly; the token rides along as a query parameter. */

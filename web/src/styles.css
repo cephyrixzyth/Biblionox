@@ -159,3 +159,25 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .filters label { display: grid; gap: 4px; }
 .library-filters { margin-bottom: 20px; }
 .library-filters summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+
+/* Search box in the top bar, the bell, and the search and notification pages. */
+.appbar-search { flex: 1; max-width: 420px; margin: 0 12px; }
+.appbar-search input { width: 100%; }
+.bell { position: relative; display: inline-flex; align-items: center; padding: 4px 8px; text-decoration: none; }
+.bell-count { position: absolute; top: -2px; right: -4px; min-width: 18px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--bg); font-size: 11px; line-height: 18px; text-align: center; }
+.search-form input { flex: 1; max-width: 640px; }
+.search-chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.search-hits { list-style: none; padding: 0; display: grid; gap: 14px; }
+.search-hits .plain li { margin: 6px 0; }
+.search-hits blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid var(--accent); }
+mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; border-radius: 2px; }
+.notify-list { list-style: none; padding: 0; display: grid; gap: 6px; }
+.notify-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+.notify-list li.unread { border-left: 4px solid var(--accent); }
+.notify-list li.level-error.unread { border-left-color: #d04040; }
+.notify-list li.level-warning.unread { border-left-color: #e0a020; }
+.notify-open { flex: 1; display: grid; gap: 2px; text-align: left; }
+.notify-body { white-space: pre-line; }
+.notify-events th[scope='row'] { text-align: left; font-weight: normal; padding-right: 16px; }
+.notify-events td { text-align: center; padding: 2px 12px; }
+@media (max-width: 720px) { .appbar-search { display: none; } }

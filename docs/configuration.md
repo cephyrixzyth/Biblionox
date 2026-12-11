@@ -18,6 +18,9 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |
 | `BIBLIONOX_SOURCE_URL` | none | Link to the source code you run. The AGPL asks you to offer it when others use a modified server over a network |
+| `PUSH_NOTIFICATIONS` | `on` | Push to the phone apps. `private` sends only “You have a new notification”, so no book titles leave the server; `off` stops push. See [Notifications](/notifications) |
+| `EXPO_PUSH_URL` | Expo's push service | Where phone pushes are sent. Only change it to use a relay of your own |
+| `EXPO_ACCESS_TOKEN` | none | Signs push requests, for Expo projects that require it |
 | `METADATA_PROVIDERS` | `builtin.open-library,builtin.google-books` | Metadata providers to ask, in order, as plugin ids separated by commas |
 
 ## Database

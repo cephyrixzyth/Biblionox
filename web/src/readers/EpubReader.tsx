@@ -54,7 +54,7 @@ function themeColors() {
 
 type Panel = null | 'toc' | 'search' | 'notes' | 'settings'
 
-export default function EpubReader({ work, holding, file, start, readAlong }: ReaderProps) {
+export default function EpubReader({ work, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
   const player = usePlayer()
   const [ready, setReady] = useState(false)
@@ -73,10 +73,11 @@ export default function EpubReader({ work, holding, file, start, readAlong }: Re
   const [error, setError] = useState<string | null>(null)
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [results, setResults] = useState<{ cfi: string; text: string }[] | null>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(find?.words ?? '')
   const store = useMemo(() => new AnnotationStore(client, work.id), [client, work.id])
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   const annotationsRef = useRef<Annotation[]>([])
+  const goneToFirst = useRef(false)
   annotationsRef.current = annotations
 
   useEffect(() => {
@@ -111,11 +112,17 @@ export default function EpubReader({ work, holding, file, start, readAlong }: Re
         doc.addEventListener('keydown', onKey)
         controller.current?.attach(doc, index)
       })
-      if (start.locator) await view.init({ lastLocation: start.locator })
-      else if (start.fraction > 0) await view.goToFraction(start.fraction)
+      // Opened from a search hit: go to that part of the book and show the matches there.
+      if (find?.at) await view.goTo(find.at).catch(() => view!.init({ showTextStart: true }))
+      else if (start.locator && !find) await view.init({ lastLocation: start.locator })
+      else if (start.fraction > 0 && !find) await view.goToFraction(start.fraction)
       else await view.init({ showTextStart: true })
       if (cancelled) return
       setReady(true)
+      if (find) {
+        setPanel('search')
+        void runSearch(find.words, !find.at)
+      }
       const list = await store.list()
       if (cancelled) return
       setAnnotations(list)
@@ -232,14 +239,18 @@ export default function EpubReader({ work, holding, file, start, readAlong }: Re
     setAnnotations((l) => l.filter((x) => x.id !== a.id))
   }
 
-  async function runSearch() {
+  async function runSearch(words = query, goToFirst = false) {
     const view = viewRef.current
-    if (!view || !query.trim()) return
+    if (!view || !words.trim()) return
     const found: { cfi: string; text: string }[] = []
     setResults([])
-    for await (const r of view.search({ query })) {
+    for await (const r of view.search({ query: words })) {
       if (r === 'done') break
       for (const s of r.subitems ?? []) found.push({ cfi: s.cfi, text: `${s.excerpt.pre}${s.excerpt.match}${s.excerpt.post}` })
+      if (goToFirst && found.length && !goneToFirst.current) {
+        goneToFirst.current = true
+        void view.goTo(found[0].cfi)
+      }
       setResults([...found])
     }
   }
@@ -315,7 +326,7 @@ export default function EpubReader({ work, holding, file, start, readAlong }: Re
                   className="row"
                   onSubmit={(e) => {
                     e.preventDefault()
-                    void runSearch()
+                    void runSearch(query)
                   }}
                 >
                   <input type="search" aria-label={t('reader.search')} value={query} onChange={(e) => setQuery(e.target.value)} />

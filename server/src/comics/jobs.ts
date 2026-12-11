@@ -57,7 +57,7 @@ export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
               }
             }
             Object.assign(ctx.state, { checked: follows.length, found, queued, errors })
-            if (scheduled && news.length) await notify(host, { title: 'New chapters', body: news.slice(0, 10).join('\n') })
+            if (scheduled && news.length) await notify(host, { event: 'comics.new-chapters', title: 'New chapters', body: news.slice(0, 10).join('\n'), link: '#/following' })
           } finally {
             if (scheduled && options.reschedule !== false) await queue.enqueue(COMIC_CHECK_JOB, {}, { runAfter: new Date(Date.now() + CHECK_ROUND_EVERY) })
           }

@@ -20,6 +20,8 @@ import { AlignerClient } from './readalong/client.js'
 import { defineReadAlongJobs } from './readalong/jobs.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
+import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
+import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -46,12 +48,17 @@ defineReadAlongJobs(queue, aligner)
 defineAcquisitionJobs(queue, sequelize, plugins, providerOrder)
 defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
+defineNotifyJobs(queue)
+defineSearchJobs(queue, sequelize)
+configureNotifications({ queue, host: plugins })
+watchFailedJobs(queue)
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)
 await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
+await scheduleSearchIndex(queue)
 const stopWatching = watchDownloads(queue)
 
 const port = Number(process.env.PORT ?? 3333)

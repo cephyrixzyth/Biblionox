@@ -44,9 +44,11 @@ export interface ReaderProps {
   start: { locator: string | null; fraction: number }
   /** A read-along for this file, if one has been made. */
   readAlong?: { info: ReadAlongInfo; audioHolding: HoldingInfo; autoStart: boolean }
+  /** Opened from a search: the words to find, and the section to open at. */
+  find?: { words: string; at?: string }
 }
 
-export function ReaderPage({ workId, holdingId, readAlong = false }: { workId: string; holdingId: string; readAlong?: boolean }) {
+export function ReaderPage({ workId, holdingId, readAlong = false, find }: { workId: string; holdingId: string; readAlong?: boolean; find?: { words: string; at?: string } }) {
   const { client } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [readAlongs, setReadAlongs] = useState<ReadAlongInfo[] | null>(null)
@@ -91,7 +93,8 @@ export function ReaderPage({ workId, holdingId, readAlong = false }: { workId: s
     holding,
     file: forReading(picked.file),
     start,
-    readAlong: ra && audioHolding ? { info: ra, audioHolding, autoStart: readAlong } : undefined
+    readAlong: ra && audioHolding ? { info: ra, audioHolding, autoStart: readAlong } : undefined,
+    find
   }
   const Reader = picked.kind === 'epub' ? EpubReader : picked.kind === 'pdf' ? PdfReader : ComicReader
   return (

@@ -1,4 +1,5 @@
 import type { Notifier, Release } from '@biblionox/sdk'
+import { publish, type Publish } from '../notify/index.js'
 import { Op } from 'sequelize'
 import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -128,16 +129,9 @@ export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ 
   return { grabbed: null, reason: 'No download client for the protocols found' }
 }
 
-/** Tells every enabled notifier. Failures are ignored; notifications are best effort. */
-export async function notify(host: PluginHost | undefined, message: Parameters<Notifier['notify']>[0]) {
-  if (!host) return
-  for (const id of await host.providers('notifier')) {
-    try {
-      await host.invoke(id, 'notifier', 'notify', [message])
-    } catch {
-      // One notifier failing doesn't stop the rest.
-    }
-  }
+/** Tells the people an event is for (admins unless the message names users). Best effort: never throws. */
+export async function notify(host: PluginHost | undefined, message: Parameters<Notifier['notify']>[0] & Partial<Pick<Publish, 'event' | 'userIds' | 'link'>>) {
+  await publish({ event: message.event ?? 'server.message', title: message.title, body: message.body, level: message.level, link: message.link, userIds: message.userIds }, host)
 }
 
 /**

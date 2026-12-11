@@ -31,6 +31,8 @@ The iOS and Android apps (`mobile/`) also bundle:
 | react-native-nitro-player, react-native-nitro-modules (audio, CarPlay, Android Auto) | MIT |
 | react-native-webview, react-native-screens, react-native-safe-area-context | MIT |
 | @expo/vector-icons (Ionicons) | MIT |
+| expo-notifications, expo-device, expo-widgets, @expo/ui, expo-app-intents (push, home screen widget, Live Activity, Siri and Shortcuts) | MIT |
+| expo-quick-actions (app icon shortcuts) | MIT |
 | AndroidX Media3 and car libraries (Android) | Apache-2.0 |
 | Google Cast SDK (iOS and Android) | Google APIs Terms of Service (not open source) |
 | Google ML Kit barcode scanning (Android, through expo-camera) | ML Kit Terms of Service (not open source) |

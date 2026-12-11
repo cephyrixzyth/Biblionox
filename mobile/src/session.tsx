@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { t } from './i18n'
+import { unregisterPush } from './push'
 import { kv } from './storage'
 
 const SERVER_KEY = 'session.server'
@@ -103,6 +104,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    // The server stops pushing to this phone while the token still works.
+    await unregisterPush(client)
     await SecureStore.deleteItemAsync(TOKEN_KEY)
     kv.remove(USER_KEY)
     client.setToken(undefined)

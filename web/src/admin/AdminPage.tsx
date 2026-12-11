@@ -35,6 +35,7 @@ export function AdminPage() {
       <Libraries />
       <Accounts />
       <ServerSettings />
+      <SearchIndex />
     </>
   )
 }
@@ -365,6 +366,76 @@ function ServerSettings() {
           </button>
         </div>
       </form>
+      <Notice message={action.message} />
+    </Section>
+  )
+}
+
+/** The text index behind "search inside books": how far it has got, and switching it off. */
+function SearchIndex() {
+  const { client } = useApp()
+  const { data, reload } = useLoad(() => client.searchStatus())
+  const action = useAction()
+  return (
+    <Section title={t('admin.search')}>
+      <p className="muted">{t('admin.searchIntro')}</p>
+      {data && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={data.enabled}
+              disabled={action.busy}
+              onChange={(e) =>
+                action.run(async () => {
+                  await client.setFullTextSearch(e.target.checked)
+                  reload()
+                })
+              }
+            />{' '}
+            {t('admin.searchOn')}
+          </label>
+          <p>{t('admin.searchStats', { books: String(data.books), passages: String(data.passages), failed: String(data.failed), empty: String(data.empty) })}</p>
+          {data.running && <p aria-live="polite">{t('admin.searchRunning')}</p>}
+          {data.problems.length > 0 && (
+            <ul className="plain muted">
+              {data.problems.map((p) => (
+                <li key={p.fileId}>
+                  <a href={`#/work/${p.workId}`}>{p.workId.slice(0, 8)}</a>: {p.error}
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.enabled && (
+            <div className="row">
+              <button
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(async () => {
+                    await client.reindexSearch()
+                    reload()
+                    return t('admin.searchStarted')
+                  })
+                }
+              >
+                {t('admin.searchNow')}
+              </button>
+              <button
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(async () => {
+                    await client.reindexSearch(true)
+                    reload()
+                    return t('admin.searchStarted')
+                  })
+                }
+              >
+                {t('admin.searchAll')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
       <Notice message={action.message} />
     </Section>
   )

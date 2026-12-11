@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import { refreshPlannerStats } from '../db/stats.js'
 import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
+import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { File, Library, LIBRARY_FORMATS, type LibraryType } from '../model/index.js'
 import { addWork } from './catalog.js'
@@ -79,6 +80,8 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
         name: 'scan',
         async run(ctx) {
           ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId)
+          // New and changed books become searchable inside soon after a scan.
+          if (ctx.state.report.added) await indexSoon(queue).catch(() => undefined)
         }
       }
     ]

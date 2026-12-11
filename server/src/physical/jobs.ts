@@ -1,5 +1,5 @@
-import type { Notifier } from '@biblionox/sdk'
 import type { JobQueue } from '../jobs/queue.js'
+import { publish } from '../notify/index.js'
 import { loansNeedingReminder } from '../library/loans.js'
 import { Edition, Holding, Job, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -8,7 +8,7 @@ export const LOAN_REMINDER_JOB = 'loans.remind'
 const DAY = 86_400_000
 
 /**
- * "loans.remind": once a day, tells every enabled notifier about loans due within a day or
+ * "loans.remind": once a day, tells admins (and plugin notifiers) about loans due within a day or
  * overdue. Each loan is reminded at most once a week. The job queues its own next run.
  */
 export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
@@ -18,7 +18,6 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
       {
         name: 'notify',
         async run(ctx) {
-          const notifiers = host ? await host.providers('notifier') : []
           const now = new Date()
           let sent = 0
           for (const loan of await loansNeedingReminder(now)) {
@@ -28,18 +27,16 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
             const title = ((holding?.get('edition') as Edition | undefined)?.get('work') as Work | undefined)?.get('title') ?? 'A book'
             const due = new Date(loan.get('dueAt') as Date)
             const overdue = due < now
-            const message: Parameters<Notifier['notify']>[0] = {
-              title: overdue ? 'Loan overdue' : 'Loan due soon',
-              body: `${title} (lent to ${loan.get('borrower')}) ${overdue ? 'was' : 'is'} due ${due.toISOString().slice(0, 10)}.`,
-              level: overdue ? 'warning' : 'info'
-            }
-            for (const id of notifiers) {
-              try {
-                await host!.invoke(id, 'notifier', 'notify', [message])
-              } catch {
-                // One failing notifier doesn't stop the others; the job log keeps the count.
-              }
-            }
+            await publish(
+              {
+                event: 'loan.due',
+                title: overdue ? 'Loan overdue' : 'Loan due soon',
+                body: `${title} (lent to ${loan.get('borrower')}) ${overdue ? 'was' : 'is'} due ${due.toISOString().slice(0, 10)}.`,
+                level: overdue ? 'warning' : 'info',
+                link: '#/physical'
+              },
+              host
+            )
             loan.set('remindedAt', now)
             await loan.save()
             sent++

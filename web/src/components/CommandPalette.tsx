@@ -7,7 +7,7 @@ import { href, navigate } from '../router'
 export interface Command {
   id: string
   label: string
-  group: 'books' | 'pages' | 'actions'
+  group: 'books' | 'pages' | 'actions' | 'search'
   run: () => void
 }
 
@@ -49,6 +49,8 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
   const items = useMemo<Command[]>(
     () => [
       ...books.map((b) => ({ id: `book:${b.id}`, label: b.title, group: 'books' as const, run: () => navigate(href.work(b.id)) })),
+      // Searches titles, people, highlights and the words inside books.
+      ...(q.trim().length >= 2 ? [{ id: 'search', label: t('palette.searchAll', { q: q.trim() }), group: 'search' as const, run: () => navigate(href.search(q.trim())) }] : []),
       ...commands.filter((c) => matches(c.label, q))
     ],
     [books, commands, q]

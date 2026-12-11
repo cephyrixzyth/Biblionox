@@ -15,6 +15,8 @@ import { AdminPage } from './admin/AdminPage'
 import { DevicesPage } from './devices/DevicesPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
+import { NotificationBell, NotificationsPage } from './notify/Notifications'
+import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
 import { href, navigate, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
@@ -27,13 +29,15 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
     label: 'navgroup.read',
     items: [
       { id: 'home', label: 'nav.home' },
+      { id: 'search', label: 'nav.search' },
       { id: 'library', label: 'nav.library' },
       { id: 'series', label: 'nav.series' },
       { id: 'authors', label: 'nav.authors' },
       { id: 'shelves', label: 'nav.shelves' },
       { id: 'physical', label: 'nav.physical' },
       { id: 'annotations', label: 'nav.annotations' },
-      { id: 'devices', label: 'nav.devices' }
+      { id: 'devices', label: 'nav.devices' },
+      { id: 'notifications', label: 'nav.notifications' }
     ]
   },
   {
@@ -71,6 +75,7 @@ function navId(route: Route) {
   if (route.name === 'work' || route.name === 'read') return 'library'
   if (route.name === 'person') return route.kind
   if (route.name === 'shelf') return 'shelves'
+  if (route.name === 'search') return 'search'
   return route.name
 }
 
@@ -113,6 +118,13 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPalette((p) => !p)
+      } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]'))) {
+        // "/" jumps to the search box, as on most sites.
+        const box = document.getElementById('appbar-search')
+        if (box) {
+          e.preventDefault()
+          box.focus()
+        }
       }
     }
     document.addEventListener('keydown', onKey)
@@ -158,7 +170,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           {!reading && (
             <header className="appbar">
               <span className="wordmark">{t('app.name')}</span>
+              <form
+                role="search"
+                className="appbar-search"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const q = (new FormData(e.currentTarget).get('q') as string).trim()
+                  if (q) navigate(href.search(q))
+                }}
+              >
+                <input id="appbar-search" name="q" type="search" aria-label={t('search.label')} placeholder={t('search.short')} aria-keyshortcuts="/" key={route.name === 'search' ? route.q : 'q'} defaultValue={route.name === 'search' ? route.q : ''} />
+              </form>
               <div className="appbar-tools">
+                <NotificationBell />
                 <button onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
                   {t('nav.palette')}
                 </button>
@@ -235,7 +259,17 @@ function Page({ route }: { route: Route }) {
     case 'work':
       return <Book id={route.id} />
     case 'read':
-      return <ReaderPage key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}`} workId={route.workId} holdingId={route.holdingId} readAlong={route.readAlong} />
+      return (
+        <ReaderPage
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}`}
+          workId={route.workId}
+          holdingId={route.holdingId}
+          readAlong={route.readAlong}
+          find={route.find ? { words: route.find, at: route.at } : undefined}
+        />
+      )
+    case 'search':
+      return <SearchPage q={route.q} />
     case 'person':
       return <Person kind={route.kind} id={route.id} />
     case 'shelf':
@@ -245,7 +279,8 @@ function Page({ route }: { route: Route }) {
       if (route.page === 'library') return <Library />
       if (route.page === 'shelves') return <ShelvesPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
-      const Tool = route.page === 'admin' ? AdminPage : route.page === 'devices' ? DevicesPage : TOOL_PAGES[route.page]
+      if (route.page === 'search') return <SearchPage q="" />
+      const Tool = route.page === 'admin' ? AdminPage : route.page === 'devices' ? DevicesPage : route.page === 'notifications' ? NotificationsPage : TOOL_PAGES[route.page]
       if (Tool)
         return (
           <>

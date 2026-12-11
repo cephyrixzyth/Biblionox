@@ -7,6 +7,9 @@ import { t } from '../src/i18n'
 import { attach } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
 import { flushQueue } from '../src/progress'
+import { handleNotificationTaps, registerForPush } from '../src/push'
+import { useShortcuts } from '../src/shortcuts'
+import { useListeningActivity } from '../src/widgets/sync'
 import { SessionProvider, useSession } from '../src/session'
 import { usePalette } from '../src/theme'
 import { Loading } from '../src/ui'
@@ -25,8 +28,16 @@ function Gate() {
     const sub = addNetworkStateListener((n) => {
       if (n.isInternetReachable || n.isConnected) void flushQueue(client)
     })
-    return () => sub.remove()
+    // Push notifications: asks once, then keeps the server's copy of this phone's token fresh.
+    void registerForPush(client).catch(() => undefined)
+    const taps = handleNotificationTaps()
+    return () => {
+      sub.remove()
+      taps()
+    }
   }, [user, client])
+  useShortcuts(client, !!user)
+  useListeningActivity()
 
   if (!ready) return <Loading />
   const inSignIn = segments[0] === 'sign-in'
@@ -44,6 +55,10 @@ function Gate() {
         <Stack.Screen name="reader/[fileId]" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ title: t('scan.title') }} />
         <Stack.Screen name="requests" options={{ title: t('requests.title') }} />
+        <Stack.Screen name="search" options={{ title: t('search.title') }} />
+        <Stack.Screen name="notifications" options={{ title: t('notify.title') }} />
+        <Stack.Screen name="resume" options={{ title: '' }} />
+        <Stack.Screen name="feature" options={{ headerShown: false }} />
       </Stack>
     </>
   )

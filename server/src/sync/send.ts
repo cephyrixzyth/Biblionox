@@ -61,6 +61,14 @@ function mailer(): Transporter | null {
   return transport
 }
 
+/** Sends a plain email, for notifications. */
+export async function sendMail(message: { to: string; subject: string; text: string }) {
+  const t = mailer()
+  const from = process.env.SMTP_FROM
+  if (!t || !from) throw new Error('Email is off: set SMTP_URL and SMTP_FROM')
+  await t.sendMail({ from, ...message })
+}
+
 export function sendingEnabled() {
   return Boolean(mailer() && process.env.SMTP_FROM)
 }

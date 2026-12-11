@@ -71,6 +71,13 @@ await ReadAlong.create({
   stats: keeperAlignment().map.stats,
   data: encodePayload(keeperAlignment())
 })
+// Read the books' text now, so search inside books works without waiting for the indexing job.
+const { filesToIndex, indexFile } = await import(path.join(server, 'search/indexer.js'))
+for (const f of await filesToIndex(100)) await indexFile(sequelize, f)
+// One unread notification for the bell.
+const { publish } = await import(path.join(server, 'notify/index.js'))
+const reader = await User.findOne({ where: { username: 'reader' } })
+await publish({ event: 'request.ready', title: 'Requested book ready', body: 'The Lantern is now in Books.', userIds: [reader.get('id')], link: '#/library' })
 await sequelize.close()
 
 await import(path.join(server, 'index.js'))

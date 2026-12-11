@@ -327,9 +327,14 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
     download.set('report', report)
     await download.save()
   }
+  const added = `${book.title}${book.authors.length ? ` by ${book.authors.join(', ')}` : ''} is now in ${library.get('name')} (${format}).`
+  const link = `#/work/${work.get('id')}`
+  if (requests.length) await notify(host, { event: 'request.ready', userIds: requests.map((r) => r.get('userId') as string), title: 'Requested book ready', body: added, link })
   await notify(host, {
-    title: requests.length ? 'Requested book ready' : 'New book added',
-    body: `${book.title}${book.authors.length ? ` by ${book.authors.join(', ')}` : ''} is now in ${library.get('name')} (${format}).${fromPack.length ? ` ${fromPack.length} more issue${fromPack.length === 1 ? '' : 's'} from the same pack too.` : ''}`
+    event: 'library.added',
+    title: 'New book added',
+    body: `${added}${fromPack.length ? ` ${fromPack.length} more issue${fromPack.length === 1 ? '' : 's'} from the same pack too.` : ''}`,
+    link
   })
   if (host) await cleanUpClient(host, download, seeding)
   return { imported: true }

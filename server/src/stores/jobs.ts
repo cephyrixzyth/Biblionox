@@ -65,7 +65,7 @@ export function defineStoreJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
                 const failed = (await checkAccount(need(host), account)).filter((c) => c.ok === false)
                 if (failed.length) {
                   errors.push(`${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`)
-                  await notify(host, { title: 'Store import needs attention', body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
+                  await notify(host, { event: 'store.attention', link: '#/stores', title: 'Store import needs attention', body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
                   continue
                 }
               }

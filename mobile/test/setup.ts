@@ -39,3 +39,19 @@ jest.mock('expo-file-system', () => {
   }
   return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } }
 })
+
+// Push, Siri, quick actions and widgets need native code; tests record what the app asks of them.
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[test-token-1234]' })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getLastNotificationResponse: jest.fn(() => null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  setBadgeCountAsync: jest.fn(async () => true),
+  AndroidImportance: { DEFAULT: 3 }
+}))
+jest.mock('expo-device', () => ({ isDevice: true, deviceName: 'Test phone' }))
+jest.mock('expo-app-intents', () => ({ useAppIntents: jest.fn(), removePendingInvocationAsync: jest.fn(async () => undefined) }))
+jest.mock('expo-quick-actions', () => ({ setItems: jest.fn(async () => undefined), addListener: jest.fn(() => ({ remove: jest.fn() })), initial: null }))

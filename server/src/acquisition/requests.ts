@@ -76,7 +76,7 @@ export async function createRequest(sequelize: Sequelize, host: PluginHost | und
   }
   const request = await BookRequest.create({ userId, title, author: author ?? null, isbn: isbn ?? null, format: input.format, candidate: input.candidate ?? null, note: input.note?.trim() || null, status: 'pending' })
   if ((await autoApproveRoles()).includes(role)) return approveRequest(sequelize, host, request.get('id') as string, null)
-  await notify(host, { title: 'New book request', body: `${user.get('username')} asked for ${title}${author ? ` by ${author}` : ''} (${input.format}).` })
+  await notify(host, { event: 'request.new', title: 'New book request', body: `${user.get('username')} asked for ${title}${author ? ` by ${author}` : ''} (${input.format}).`, link: '#/requests' })
   return { request, searchWantedId: null }
 }
 
@@ -109,7 +109,9 @@ export async function approveRequest(sequelize: Sequelize, host: PluginHost | un
   const available = loaded ? hasLocalCopy(loaded, format) : false
   request.set({ status: available ? 'available' : 'approved', decidedBy: deciderId, decidedAt: new Date(), workId: work.get('id'), wantedId: wanted.get('id') })
   await request.save()
-  if (available) await notify(host, { title: 'Requested book ready', body: `${request.get('title')} is already in the library.` })
+  const requester = [request.get('userId') as string]
+  if (available) await notify(host, { event: 'request.ready', userIds: requester, title: 'Requested book ready', body: `${request.get('title')} is already in the library.`, link: `#/work/${work.get('id')}` })
+  else if (deciderId) await notify(host, { event: 'request.approved', userIds: requester, title: 'Book request approved', body: `${request.get('title')} will be added when it is found.`, link: '#/requests' })
   return { request, searchWantedId: !available && wanted.get('status') === 'wanted' ? (wanted.get('id') as string) : null }
 }
 
@@ -122,7 +124,7 @@ export async function declineRequest(host: PluginHost | undefined, id: string, d
   // A wanted item made only for this request stops being searched for.
   const wantedId = request.get('wantedId') as string | null
   if (wantedId) await WantedItem.update({ status: 'ignored' }, { where: { id: wantedId, requestId: id, followId: null, status: { [Op.in]: ['wanted', 'upcoming'] } } })
-  await notify(host, { title: 'Book request declined', body: `${request.get('title')}${reply ? `: ${reply}` : ''}` })
+  await notify(host, { event: 'request.declined', userIds: [request.get('userId') as string], title: 'Book request declined', body: `${request.get('title')}${reply ? `: ${reply}` : ''}`, link: '#/requests' })
   return request
 }
 

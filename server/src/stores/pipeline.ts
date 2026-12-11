@@ -317,5 +317,5 @@ export async function stageFile(sequelize: Sequelize, host: PluginHost | undefin
   await setTitle(title, { status: 'imported', progress: 1, localHoldingId: holding.get('id'), downloadedAt: new Date(), error: null, errorKind: null, retryAfter: null })
   if (title.get('workId')) await Work.update({ status: 'available' }, { where: { id: title.get('workId') } })
   rmSync(workDirFor(titleId), { recursive: true, force: true })
-  await notify(host, { title: 'Store purchase added', body: `${title.get('title')} from ${account.get('name')} is now in ${library.get('name')}.` })
+  await notify(host, { event: 'store.added', title: 'Store purchase added', body: `${title.get('title')} from ${account.get('name')} is now in ${library.get('name')}.` })
 }

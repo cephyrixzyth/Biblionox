@@ -46,9 +46,35 @@ const config: ExpoConfig = {
         android: { castEnabled: true, androidAutoEnabled: true, playbackResumptionEnabled: true },
         ios: { castEnabled: true, carPlayEnabled: true, localNetworkUsageDescription: 'Biblionox looks for Cast devices on your network so you can listen on them.' }
       }
-    ]
+    ],
+    // Push notifications. The phone registers with the server after sign-in (src/push.ts).
+    ['expo-notifications', { color: '#7C6CF2', defaultChannel: 'default' }],
+    // Home screen widget (iOS and Android) and the Live Activity while listening (iOS).
+    [
+      'expo-widgets',
+      {
+        enableAndroid: true,
+        widgets: [
+          {
+            name: 'Continue',
+            displayName: 'Continue',
+            description: 'The books you are reading and listening to.',
+            ios: { supportedFamilies: ['systemSmall', 'systemMedium', 'systemLarge', 'accessoryRectangular'] },
+            android: { minWidth: 180, minHeight: 110, targetCellWidth: 3, targetCellHeight: 2, resizeMode: 'both' }
+          }
+        ]
+      }
+    ],
+    // Siri and Shortcuts actions, declared in app-intents/.
+    'expo-app-intents',
+    // The long-press menu on the app icon.
+    'expo-quick-actions',
+    // Google Assistant App Actions and static Android shortcuts.
+    './plugins/with-app-actions'
   ],
-  experiments: { typedRoutes: false }
+  // Push tokens are issued for an Expo project; set EXPO_PROJECT_ID when building to turn push on.
+  extra: process.env.EXPO_PROJECT_ID ? { eas: { projectId: process.env.EXPO_PROJECT_ID } } : {},
+  experiments: { typedRoutes: false, inlineModules: { watchedDirectories: ['app-intents'] } }
 }
 
 export default config

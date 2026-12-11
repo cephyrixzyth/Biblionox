@@ -16,6 +16,10 @@ import * as m0022 from './migrations/0022-store-import.js'
 import * as m0023 from './migrations/0023-comic-sources.js'
 import * as m0024 from './migrations/0024-shelves.js'
 import * as m0025 from './migrations/0025-reading-journal.js'
+import * as m0045 from './migrations/0045-preferences.js'
+import * as m0046 from './migrations/0046-reader-fonts.js'
+import * as m0047 from './migrations/0047-vocabulary.js'
+import * as m0048 from './migrations/0048-narrations.js'
 import * as m0055 from './migrations/0055-notifications.js'
 import * as m0056 from './migrations/0056-book-text.js'
 
@@ -37,6 +41,10 @@ const MIGRATIONS = [
   { name: '0023-comic-sources', ...m0023 },
   { name: '0024-shelves', ...m0024 },
   { name: '0025-reading-journal', ...m0025 },
+  { name: '0045-preferences', ...m0045 },
+  { name: '0046-reader-fonts', ...m0046 },
+  { name: '0047-vocabulary', ...m0047 },
+  { name: '0048-narrations', ...m0048 },
   { name: '0055-notifications', ...m0055 },
   { name: '0056-book-text', ...m0056 }
 ]

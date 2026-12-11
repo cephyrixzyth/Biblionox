@@ -5,7 +5,7 @@ import process from 'node:process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { keeperAlignment, writeFixtures } from './fixtures.mjs'
+import { keeperAlignment, writeFixtures, writeStarDict } from './fixtures.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const server = path.resolve(here, '../../server/dist')
@@ -16,6 +16,8 @@ process.env.PORT ??= '4319'
 process.env.WEB_DIR = path.resolve(here, '../dist')
 process.env.METADATA_PROVIDERS = ''
 process.env.CACHE_DIR = path.join(dir, 'cache')
+process.env.DICT_DIR = path.join(dir, 'dicts')
+writeStarDict(process.env.DICT_DIR)
 
 const { createSequelize } = await import(path.join(server, 'db/index.js'))
 const { migrateUp } = await import(path.join(server, 'db/migrate.js'))
@@ -29,6 +31,8 @@ const sequelize = createSequelize()
 initModels(sequelize)
 await migrateUp(sequelize)
 await User.create({ username: 'reader', passwordHash: await hashPassword('turn the page'), role: 'admin' })
+// Its own account for the reader-extras tests, so their saved settings don't reach other tests.
+await User.create({ username: 'lexi', passwordHash: await hashPassword('turn the page'), role: 'user' })
 const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
 const libraryId = lib.get('id')
 const local = (paths, extra = {}) => [

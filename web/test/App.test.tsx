@@ -156,7 +156,7 @@ describe('signed in', () => {
       window.location.hash = '#/library'
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
-    expect(await screen.findByText('1 books')).toBeTruthy()
+    expect(await screen.findByText('1 book')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page')
   })
 

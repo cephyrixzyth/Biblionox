@@ -127,7 +127,7 @@ describe('following page', () => {
     fireEvent.click(await screen.findByLabelText('Chapter 2'))
     expect(screen.getByRole('link', { name: 'Read' }).getAttribute('href')).toBe('#/read/w1/h1')
     fireEvent.click(screen.getByRole('button', { name: 'Download selected' }))
-    expect(await screen.findByText('1 chapters queued.')).toBeTruthy()
+    expect(await screen.findByText('1 chapter queued.')).toBeTruthy()
     expect(calls.find((c) => c.path === '/comics/chapters/download')?.body).toEqual({ ids: ['c2'] })
   })
 })

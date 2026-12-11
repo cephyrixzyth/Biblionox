@@ -1,9 +1,10 @@
 import type { About, BiblionoxClient, SessionUser } from '@biblionox/api-client'
 import type { Theme } from '@biblionox/ui'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { AppContext } from './context'
-import { t, type StringKey } from './i18n'
+import { currentLocale, t, type StringKey } from './i18n'
+import { applyEink, stopSync, syncPrefs } from './lib/prefs'
 import { flushQueue } from './lib/progress'
 import { Book } from './pages/Book'
 import { Home } from './pages/Home'
@@ -13,6 +14,8 @@ import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AdminPage } from './admin/AdminPage'
 import { DevicesPage } from './devices/DevicesPage'
+import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
+import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
@@ -36,8 +39,10 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'shelves', label: 'nav.shelves' },
       { id: 'physical', label: 'nav.physical' },
       { id: 'annotations', label: 'nav.annotations' },
+      { id: 'vocabulary', label: 'nav.vocabulary' },
       { id: 'devices', label: 'nav.devices' },
-      { id: 'notifications', label: 'nav.notifications' }
+      { id: 'notifications', label: 'nav.notifications' },
+      { id: 'preferences', label: 'nav.preferences' }
     ]
   },
   {
@@ -112,6 +117,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   useEffect(() => {
     if (user) client.me().catch((e: { status?: number }) => e.status === 401 && signOut())
   }, [client])
+
+  // Reader settings and language follow the person between devices.
+  useEffect(() => {
+    applyEink()
+    if (!user) return
+    syncPrefs(client).then(
+      ({ locale }) => {
+        if (locale && locale !== currentLocale()) void changeLanguage(client, locale)
+      },
+      () => undefined
+    )
+    return stopSync
+  }, [client, user?.id])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -280,7 +298,8 @@ function Page({ route }: { route: Route }) {
       if (route.page === 'shelves') return <ShelvesPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
-      const Tool = route.page === 'admin' ? AdminPage : route.page === 'devices' ? DevicesPage : route.page === 'notifications' ? NotificationsPage : TOOL_PAGES[route.page]
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (
           <>

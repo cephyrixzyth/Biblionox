@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 // Builds small but real sample books for the browser tests: an EPUB, a PDF, a CBZ, a CBR and a two-track audiobook.
 import { strToU8, zipSync } from 'fflate'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { deflateSync } from 'node:zlib'
 
@@ -23,7 +23,9 @@ export function epub() {
         xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapter One</a></li><li><a href="c2.xhtml">Chapter Two</a></li></ol></nav>')
       ),
       'OEBPS/c1.xhtml': strToU8(xhtml('Chapter One', `<h1>Chapter One</h1>${para(40)}`)),
-      'OEBPS/c2.xhtml': strToU8(xhtml('Chapter Two', `<h1>Chapter Two</h1><p>The harbor bell rang twice.</p>${para(40)}`))
+      'OEBPS/c2.xhtml': strToU8(
+        xhtml('Chapter Two', `<h1>Chapter Two</h1><p>The harbor bell rang twice.<a epub:type="noteref" href="#n1">1</a></p>${para(40)}<aside epub:type="footnote" id="n1"><p>The bell is older than the town.</p></aside>`)
+      )
     },
     { level: 6 }
   )
@@ -232,4 +234,29 @@ export function writeFixtures(dir) {
   writeFileSync(files.keeper1, wav(150))
   writeFileSync(files.keeper2, wav(150))
   return files
+}
+
+/** A tiny StarDict dictionary (plain .dict) for the reader's word lookup. */
+export function writeStarDict(dir) {
+  mkdirSync(dir, { recursive: true })
+  const entries = [
+    ['harbor', 'A sheltered place where ships stay.'],
+    ['lantern', 'A case with a light inside, carried by hand.'],
+    ['quiet', 'Making little or no noise.']
+  ]
+  const idx = []
+  const data = []
+  let offset = 0
+  for (const [word, def] of entries) {
+    const d = Buffer.from(def, 'utf8')
+    const pos = Buffer.alloc(8)
+    pos.writeUInt32BE(offset, 0)
+    pos.writeUInt32BE(d.length, 4)
+    idx.push(Buffer.from(word + '\0', 'utf8'), pos)
+    data.push(d)
+    offset += d.length
+  }
+  writeFileSync(path.join(dir, 'sample-en.ifo'), `StarDict's dict ifo file\nversion=2.4.2\nbookname=Sample dictionary\nwordcount=${entries.length}\nsametypesequence=m\n`)
+  writeFileSync(path.join(dir, 'sample-en.idx'), Buffer.concat(idx))
+  writeFileSync(path.join(dir, 'sample-en.dict'), Buffer.concat(data))
 }

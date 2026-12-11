@@ -15,6 +15,7 @@ import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
 import { initJournalModels } from './journal.js'
+import { initReadingModels } from './reading.js'
 import { initNotifyModels } from './notify.js'
 import { initSearchModels } from './search.js'
 import { initHousekeepingModels } from './housekeeping.js'
@@ -320,6 +321,7 @@ export function initModels(sequelize: Sequelize) {
   initComicModels(sequelize)
   initShelfModels(sequelize)
   initJournalModels(sequelize)
+  initReadingModels(sequelize)
   initNotifyModels(sequelize)
   initSearchModels(sequelize)
 
@@ -336,5 +338,6 @@ export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
 export * from './journal.js'
+export * from './reading.js'
 export * from './notify.js'
 export * from './search.js'

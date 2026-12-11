@@ -28,6 +28,7 @@
   "library.all": "All libraries",
   "library.empty": "No books match.",
   "library.count": "{count} books",
+  "library.count_one": "{count} book",
   "book.listen": "Listen",
   "book.resume": "Resume at {time}",
   "book.read": "Read",
@@ -80,6 +81,7 @@
   "more.server": "Signed in to {server} as {user}",
   "more.version": "Version {version}",
   "more.syncing": "{count} reading positions waiting to sync",
+  "more.syncing_one": "{count} reading position waiting to sync",
   "scan.title": "Scan printed books",
   "scan.intro": "Point the camera at the barcode on the back of a book, or at a Biblionox shelf label.",
   "scan.permission": "Biblionox needs the camera to scan barcodes.",
@@ -143,5 +145,7 @@
   "shortcut.nothingToResume": "There's no audiobook to carry on with yet.",
   "widget.empty": "Nothing in progress",
   "widget.listen": "Listening",
-  "widget.read": "Reading"
+  "widget.read": "Reading",
+  "search.author_one": "{name}, {count} book",
+  "search.series_one": "{name} (series), {count} book"
 }

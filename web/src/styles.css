@@ -160,6 +160,43 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .library-filters { margin-bottom: 20px; }
 .library-filters summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
 
+/* Reader extras */
+.reader-stage { position: relative; min-height: 0; height: 100%; overflow: hidden; }
+.reader-stage > .reader-host { height: 100%; }
+.ruler { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.ruler-shade { position: absolute; left: 0; right: 0; }
+.ruler-band { position: absolute; left: 0; right: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+.eink-flash { position: absolute; inset: 0; background: #000; z-index: 6; }
+.footnote { position: absolute; inset: auto 5% 5% 5%; max-height: 45%; z-index: 4; display: grid; grid-template-rows: 1fr auto; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: var(--radius-lg); box-shadow: 0 8px 30px rgb(0 0 0 / 0.3); }
+.footnote-body { min-height: 80px; overflow: auto; }
+.footnote-body foliate-view { display: block; width: 100%; height: 100%; min-height: 120px; }
+.lookup { display: grid; gap: 10px; }
+.lookup-word { font-size: 20px; margin: 0; }
+.lookup-entry h3 { font-size: 15px; margin: 0 0 4px; }
+.lookup-context { margin: 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--muted); color: var(--muted); font-style: italic; }
+.lookup-translation { font-size: 17px; }
+.pre { white-space: pre-line; }
+.small { font-size: 13px; }
+.readaloud-bar { flex-wrap: wrap; }
+.readaloud-bar label { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+.key-chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: var(--radius-md); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); font-family: var(--font-ui); font-size: 13px; }
+.key-chip button { padding: 0 4px; border: 0; background: transparent; }
+.prefs { display: grid; gap: 24px; max-width: 760px; }
+.prefs section { display: grid; gap: 10px; }
+.prefs h2 { font-size: 18px; margin: 0; }
+.prefs table { border-collapse: collapse; }
+.prefs td { padding: 4px 8px 4px 0; vertical-align: middle; }
+.vocab-table { width: 100%; border-collapse: collapse; }
+.vocab-table th, .vocab-table td { text-align: start; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); vertical-align: top; }
+.vocab-table td.context { font-style: italic; color: var(--muted); max-width: 32ch; }
+
+/* E-ink: pure black on white, no motion, no shadows, thicker lines. */
+.eink { --bg: #ffffff !important; --surface: #ffffff !important; --text: #000000 !important; --muted: #000000 !important; --accent: #000000 !important; --accent-text: #ffffff !important; color-scheme: light !important; }
+.eink *, .eink *::before, .eink *::after { transition: none !important; animation: none !important; box-shadow: none !important; scroll-behavior: auto !important; }
+.eink .reader-bar, .eink .readalong-bar, .eink .reader-panel, .eink .footnote { border: 2px solid #000; }
+.eink .page-turn:hover { background: transparent; }
+.eink button { border-width: 2px; }
+
 /* Search box in the top bar, the bell, and the search and notification pages. */
 .appbar-search { flex: 1; max-width: 420px; margin: 0 12px; }
 .appbar-search input { width: 100%; }

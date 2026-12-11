@@ -6,12 +6,15 @@ import type { JobQueue } from '../jobs/queue.js'
 import { Job, PluginRecord, User } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import type { AlignerClient } from '../readalong/client.js'
+import type { DictionaryShelf } from '../reading/dictionary.js'
 
 export interface V2Services {
   queue?: JobQueue
   plugins?: PluginHost
   /** The read-along alignment service, when ALIGNER_URL is set. */
   aligner?: AlignerClient | null
+  /** Word lookup; read from DICT_DIR when not given. */
+  dictionaries?: DictionaryShelf
 }
 
 const wrap =

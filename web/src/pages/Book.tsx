@@ -6,6 +6,7 @@ import { t, type StringKey } from '../i18n'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { usePlayer } from '../player/Player'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
+import { NarrationPanel } from '../readers/NarrationPanel'
 import { href } from '../router'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
@@ -137,6 +138,7 @@ export function Book({ id }: { id: string }) {
           ))}
         <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
+        <NarrationPanel work={work} onMade={reload} />
       </div>
     </article>
   )

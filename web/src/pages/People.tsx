@@ -36,13 +36,13 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
       <h1>{kind === 'series' ? t('nav.series') : t('nav.authors')}</h1>
       <div className="toolbar">
         <input type="search" placeholder={label} aria-label={label} value={q} onChange={(e) => setQ(e.target.value)} />
-        {total !== null && <span className="muted">{t(kind === 'series' ? 'people.seriesCount' : 'people.authorsCount', { count: String(total) })}</span>}
+        {total !== null && <span className="muted">{t(kind === 'series' ? 'people.seriesCount' : 'people.authorsCount', { count: total })}</span>}
       </div>
       {total === 0 && <p>{q ? t('library.empty') : t(kind === 'series' ? 'people.noSeries' : 'people.noAuthors')}</p>}
       <ul className="people">
         {rows.map((r) => (
           <li key={r.id}>
-            <a href={href.person(kind, r.id)}>{r.name}</a> <span className="muted">{t('library.count', { count: String(r.books) })}</span>
+            <a href={href.person(kind, r.id)}>{r.name}</a> <span className="muted">{t('library.count', { count: r.books })}</span>
           </li>
         ))}
       </ul>
@@ -72,7 +72,7 @@ export function Person({ kind, id }: { kind: 'series' | 'authors'; id: string })
         <a href={href.page(kind)}>{kind === 'series' ? t('nav.series') : t('nav.authors')}</a>
       </p>
       <h1>{person.name}</h1>
-      <p className="muted">{t('library.count', { count: String(person.works.length) })}</p>
+      <p className="muted">{t('library.count', { count: person.works.length })}</p>
       <ul className="grid">
         {person.works.map((w) => (
           <WorkCard key={w.id} work={w} />

@@ -48,7 +48,7 @@ export function NotificationBell() {
     }
   }, [client])
 
-  const label = unread ? t('notify.bellUnread', { count: String(unread) }) : t('notify.bell')
+  const label = unread ? t('notify.bellUnread', { count: unread }) : t('notify.bell')
   return (
     <a className="bell" href={href.page('notifications')} aria-label={label} title={label}>
       <span aria-hidden="true">🔔</span>

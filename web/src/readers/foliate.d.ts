@@ -23,6 +23,8 @@ declare module 'foliate-js/view.js' {
     getContents(): { doc: Document; index: number }[]
     next(): Promise<void>
     prev(): Promise<void>
+    nextSection?(): Promise<void>
+    scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
   export class View extends HTMLElement {
     book: { toc?: TocItem[]; metadata?: { title?: unknown } }
@@ -49,5 +51,38 @@ declare module 'foliate-js/overlayer.js' {
   export class Overlayer {
     static highlight(rects: unknown, options?: { color?: string }): SVGElement
     static underline(rects: unknown, options?: { color?: string }): SVGElement
+  }
+}
+
+declare module 'foliate-js/text-walker.js' {
+  export const textWalker: unknown
+}
+
+declare module 'foliate-js/tts.js' {
+  /** Turns a chapter into blocks of SSML with a mark before each sentence or word. */
+  export class TTS {
+    doc: Document
+    constructor(doc: Document, textWalker: unknown, highlight: (range: Range) => void, granularity?: 'sentence' | 'word')
+    start(): string | undefined
+    resume(): string | undefined
+    prev(paused?: boolean): string | undefined
+    next(paused?: boolean): string | undefined
+    from(range: Range): string | undefined
+    setMark(mark: string): void
+  }
+}
+
+declare module 'foliate-js/footnotes.js' {
+  import type { View } from 'foliate-js/view.js'
+  /** Shows the target of a note link as its own small view instead of jumping there. */
+  export class FootnoteHandler extends EventTarget {
+    detectFootnotes: boolean
+    handle(book: unknown, e: Event): Promise<void> | undefined
+  }
+  export interface FootnoteRender {
+    view: View
+    href: string
+    type: string | null
+    hidden: boolean
   }
 }

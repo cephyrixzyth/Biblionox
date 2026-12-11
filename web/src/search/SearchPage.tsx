@@ -60,7 +60,7 @@ export function SearchPage({ q }: { q: string }) {
 
       {results && results.works.length > 0 && (
         <section aria-labelledby="s-books">
-          <h2 id="s-books">{t('search.books', { count: String(results.totalWorks) })}</h2>
+          <h2 id="s-books">{t('search.books', { count: results.totalWorks })}</h2>
           <ul className="shelf">
             {results.works.map((w) => (
               <WorkCard key={w.id} work={w} />
@@ -76,12 +76,12 @@ export function SearchPage({ q }: { q: string }) {
           <ul className="search-chips">
             {results.authors.map((a) => (
               <li key={a.id}>
-                <a href={href.person('authors', a.id)}>{a.name}</a> <span className="muted">{t('search.bookCount', { count: String(a.books) })}</span>
+                <a href={href.person('authors', a.id)}>{a.name}</a> <span className="muted">{t('search.bookCount', { count: a.books })}</span>
               </li>
             ))}
             {results.series.map((s) => (
               <li key={s.id}>
-                <a href={href.person('series', s.id)}>{s.name}</a> <span className="muted">{t('search.seriesCount', { count: String(s.books) })}</span>
+                <a href={href.person('series', s.id)}>{s.name}</a> <span className="muted">{t('search.seriesCount', { count: s.books })}</span>
               </li>
             ))}
           </ul>

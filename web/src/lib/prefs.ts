@@ -1,0 +1,139 @@
+import type { BiblionoxClient } from '@biblionox/api-client'
+import { useSyncExternalStore } from 'react'
+
+/** Things a person does in the readers that can have keys. */
+export const READER_ACTIONS = ['next', 'prev', 'contents', 'search', 'highlight', 'define', 'translate', 'readAloud', 'ruler', 'rulerUp', 'rulerDown', 'fullscreen', 'settings', 'back'] as const
+export type ReaderAction = (typeof READER_ACTIONS)[number]
+
+export const DEFAULT_KEYS: Record<ReaderAction, string[]> = {
+  next: ['ArrowRight', 'PageDown', ' '],
+  prev: ['ArrowLeft', 'PageUp', 'Shift+ '],
+  contents: ['t'],
+  search: ['/'],
+  highlight: ['h'],
+  define: ['d'],
+  translate: ['l'],
+  readAloud: ['r'],
+  ruler: ['u'],
+  rulerUp: ['ArrowUp'],
+  rulerDown: ['ArrowDown'],
+  fullscreen: ['f'],
+  settings: ['s'],
+  back: ['Escape']
+}
+
+export interface ReaderPrefs {
+  keys: Record<ReaderAction, string[]>
+  /** Black on white, no motion, paged; for e-paper screens. */
+  eink: boolean
+  /** On e-ink, flash the screen black then white every this many page turns to clear ghosting; 0 is never. */
+  einkRefreshEvery: number
+  ruler: { on: boolean; lines: number; dim: number }
+  readAloud: { engine: 'device' | 'server'; voice: string | null; rate: number }
+  /** Language to translate into; null is the interface language. */
+  translateTo: string | null
+}
+
+export const DEFAULT_PREFS: ReaderPrefs = {
+  keys: DEFAULT_KEYS,
+  eink: false,
+  einkRefreshEvery: 0,
+  ruler: { on: false, lines: 2, dim: 0.45 },
+  readAloud: { engine: 'device', voice: null, rate: 1 },
+  translateTo: null
+}
+
+const KEY = 'biblionox.reader'
+let prefs: ReaderPrefs = load()
+const listeners = new Set<() => void>()
+let client: BiblionoxClient | null = null
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
+  const s = saved ?? {}
+  return {
+    ...DEFAULT_PREFS,
+    ...s,
+    keys: { ...DEFAULT_KEYS, ...(s.keys ?? {}) },
+    ruler: { ...DEFAULT_PREFS.ruler, ...(s.ruler ?? {}) },
+    readAloud: { ...DEFAULT_PREFS.readAloud, ...(s.readAloud ?? {}) }
+  }
+}
+
+function load(): ReaderPrefs {
+  try {
+    return merge(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+  } catch {
+    return DEFAULT_PREFS
+  }
+}
+
+export const readerPrefs = () => prefs
+
+export function setReaderPrefs(patch: Partial<ReaderPrefs>) {
+  prefs = merge({ ...prefs, ...patch })
+  localStorage.setItem(KEY, JSON.stringify(prefs))
+  applyEink()
+  listeners.forEach((l) => l())
+  // Saved to the server a moment later, so a slider doesn't send a request per step.
+  if (client) {
+    if (saveTimer) clearTimeout(saveTimer)
+    const c = client
+    saveTimer = setTimeout(() => void c.savePreferences({ reader: prefs as unknown as Record<string, unknown> }).catch(() => undefined), 800)
+  }
+}
+
+export function useReaderPrefs(): ReaderPrefs {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => prefs
+  )
+}
+
+/** After signing in: the server's copy wins, so settings follow the person between devices. */
+export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null }> {
+  client = c
+  const server = await c.preferences()
+  if (server.reader && Object.keys(server.reader).length) {
+    prefs = merge(server.reader as Partial<ReaderPrefs>)
+    localStorage.setItem(KEY, JSON.stringify(prefs))
+    applyEink()
+    listeners.forEach((l) => l())
+  }
+  return { locale: server.locale }
+}
+
+export function stopSync() {
+  client = null
+}
+
+/** E-ink mode is app-wide: no animation, pure black on white. */
+export function applyEink(root: HTMLElement = document.documentElement) {
+  root.classList.toggle('eink', prefs.eink)
+}
+
+/** "Shift+ArrowRight", "Control+k", " ": how a key press is written in the key settings. */
+export function comboOf(e: KeyboardEvent): string {
+  const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.metaKey && 'Meta', e.shiftKey && e.key.length > 1 && 'Shift', e.shiftKey && e.key === ' ' && 'Shift'].filter(Boolean)
+  const key = e.key.length === 1 && e.key !== ' ' ? e.key.toLowerCase() : e.key
+  return [...new Set(mods), key].join('+')
+}
+
+/** The reader action a key press is bound to, if any. */
+export function actionFor(e: KeyboardEvent, keys: Record<ReaderAction, string[]>): ReaderAction | null {
+  const combo = comboOf(e)
+  for (const a of READER_ACTIONS) if (keys[a]?.includes(combo)) return a
+  return null
+}
+
+/** Shown on the key settings: "Space", "Shift + →". */
+export function keyLabel(combo: string): string {
+  const names: Record<string, string> = { ' ': 'Space', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc' }
+  return combo
+    .split('+')
+    .map((p) => names[p] ?? (p.length === 1 ? p.toUpperCase() : p))
+    .join(' + ')
+}

@@ -1,0 +1,437 @@
+import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import { Op } from 'sequelize'
+import { requireUser } from '../auth/index.js'
+import { Edition, File, Holding, Job, Narration, ReaderFont, UserPreferences, VocabularyWord, Work, WORD_STATES, type WordState } from '../model/index.js'
+import { buildApkg, buildCsv, buildTsv, type Flashcard } from '../reading/anki.js'
+import { DictionaryShelf, wiktionary, type DictionaryEntry } from '../reading/dictionary.js'
+import { removeNarrationFiles, startNarration } from '../reading/narrate.js'
+import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
+import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
+import { memberOnly, wrap } from './util.js'
+import type { V2Services } from './v2.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const FONT_MAX = 5 * 1024 * 1024
+const FONTS_PER_PERSON = 20
+const FONT_MIME: Record<string, string> = { woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' }
+
+/** A demo server's guest account can look but not keep anything. */
+function notGuest(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
+  next()
+}
+
+const onlineDictionary = () => /^(on|1|true|yes)$/i.test(process.env.DICTIONARY_ONLINE ?? '')
+
+/** What the font file says it is, from its first bytes. */
+export function fontFormat(buf: Buffer): string | null {
+  const sig = buf.subarray(0, 4).toString('latin1')
+  if (sig === 'wOF2') return 'woff2'
+  if (sig === 'wOFF') return 'woff'
+  if (sig === 'OTTO') return 'otf'
+  if (sig === '\x00\x01\x00\x00' || sig === 'true') return 'ttf'
+  return null
+}
+
+const cleanText = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const cleanLang = (v: unknown) => (typeof v === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v) ? v : null)
+
+const wordJson = (w: VocabularyWord, titles: Map<string, string>) => ({
+  id: w.get('id') as string,
+  word: w.get('word') as string,
+  language: w.get('language') as string,
+  context: w.get('context') as string | null,
+  definition: w.get('definition') as string | null,
+  note: w.get('note') as string | null,
+  workId: w.get('workId') as string | null,
+  workTitle: w.get('workId') ? (titles.get(w.get('workId') as string) ?? null) : null,
+  locator: w.get('locator') as string | null,
+  state: w.get('state') as WordState,
+  lookups: w.get('lookups') as number,
+  createdAt: w.get('createdAt'),
+  updatedAt: w.get('updatedAt')
+})
+
+async function titlesOf(words: VocabularyWord[]) {
+  const ids = [...new Set(words.map((w) => w.get('workId') as string | null).filter(Boolean))] as string[]
+  const works = ids.length ? await Work.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'title'] }) : []
+  return new Map(works.map((w) => [w.get('id') as string, w.get('title') as string]))
+}
+
+async function narrationJson(row: Narration) {
+  const job = row.get('jobId') ? await Job.findByPk(row.get('jobId') as string) : null
+  const jobStatus = job?.get('status') as string | undefined
+  let state: string
+  if (row.get('status') === 'ready') state = 'ready'
+  else if (jobStatus && ['queued', 'running', 'paused'].includes(jobStatus)) state = jobStatus
+  else state = jobStatus === 'cancelled' ? 'cancelled' : 'failed'
+  return {
+    id: row.get('id') as string,
+    workId: row.get('workId') as string,
+    textFileId: row.get('textFileId') as string,
+    voice: row.get('voice') as string,
+    speed: row.get('speed') as number,
+    state,
+    stage: state === 'running' ? (row.get('stage') as string | null) : null,
+    progress: state === 'ready' ? 1 : (row.get('progress') as number),
+    error: state === 'failed' ? ((job?.get('error') as string | null) ?? (row.get('error') as string | null) ?? 'The narration did not finish') : null,
+    holdingId: row.get('holdingId') as string | null,
+    jobId: row.get('jobId') as string | null,
+    createdAt: row.get('createdAt')
+  }
+}
+
+/** EPUB files of a work, for read-aloud audiobooks. */
+async function epubFilesOf(workId: string) {
+  const editions = await Edition.findAll({ where: { workId, format: 'ebook' }, include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }] })
+  return editions.flatMap((e) => ((e.get('holdings') as Holding[]) ?? []).flatMap((h) => ((h.get('files') as File[]) ?? []).filter((f) => /\.(epub|kepub)$/i.test(f.get('path') as string))))
+}
+
+/**
+ * Reading helpers: preferences, uploaded fonts, word lookup, translation, read-aloud voices,
+ * saved words with flashcard export, and audiobooks made by read-aloud voices.
+ */
+export function readingRouter(services: V2Services): Router {
+  const r = express.Router()
+  const dictionaries = services.dictionaries ?? new DictionaryShelf(process.env.DICT_DIR)
+  const json = express.json({ limit: '200kb' })
+
+  // ---- Preferences ----
+  r.get(
+    '/me/preferences',
+    requireUser,
+    wrap(async (req, res) => {
+      const row = await UserPreferences.findByPk(req.user!.get('id') as string)
+      res.json({ locale: (row?.get('locale') as string | null) ?? null, reader: (row?.get('reader') as object) ?? {} })
+    })
+  )
+
+  r.put(
+    '/me/preferences',
+    json,
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const b = (req.body ?? {}) as { locale?: unknown; reader?: unknown }
+      const userId = req.user!.get('id') as string
+      const row = (await UserPreferences.findByPk(userId)) ?? UserPreferences.build({ userId, reader: {} })
+      if (b.locale !== undefined) row.set('locale', b.locale === null ? null : (cleanLang(b.locale) ?? row.get('locale')))
+      if (b.reader !== undefined) {
+        if (!b.reader || typeof b.reader !== 'object' || Array.isArray(b.reader)) throw new Error('reader must be an object')
+        if (JSON.stringify(b.reader).length > 50_000) throw new Error('Reader settings are too large')
+        // Shallow merge, so one device saving its layout doesn't drop another's key bindings.
+        row.set('reader', { ...((row.get('reader') as object) ?? {}), ...(b.reader as object) })
+      }
+      await row.save()
+      res.json({ locale: row.get('locale') ?? null, reader: row.get('reader') ?? {} })
+    })
+  )
+
+  // ---- What this server offers ----
+  r.get(
+    '/reading/features',
+    requireUser,
+    wrap(async (_req, res) => {
+      const speech = speechConfig()
+      const tr = translateConfig()
+      res.json({
+        dictionaries: dictionaries.list(),
+        onlineDictionary: onlineDictionary(),
+        translate: tr ? { languages: await translateLanguages(tr) } : null,
+        speech: speech ? { voices: await speechVoices(speech) } : null
+      })
+    })
+  )
+
+  // ---- Fonts ----
+  r.get(
+    '/fonts',
+    requireUser,
+    wrap(async (req, res) => {
+      const rows = await ReaderFont.findAll({ where: { userId: req.user!.get('id') }, attributes: ['id', 'family', 'format', 'size', 'createdAt'], order: [['family', 'ASC']] })
+      res.json({ fonts: rows.map((f) => ({ id: f.get('id'), family: f.get('family'), format: f.get('format'), size: f.get('size') })) })
+    })
+  )
+
+  r.post(
+    '/fonts',
+    requireUser,
+    notGuest,
+    express.raw({ type: () => true, limit: FONT_MAX }),
+    wrap(async (req, res) => {
+      const userId = req.user!.get('id') as string
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      const format = fontFormat(body)
+      if (!format) throw new Error('This is not a font file (WOFF2, WOFF, TTF or OTF)')
+      const family = cleanText(req.query.family, 100).replace(/["'\\;{}<>]/g, '')
+      if (!family) throw new Error('Give the font a name')
+      if ((await ReaderFont.count({ where: { userId } })) >= FONTS_PER_PERSON) throw new Error(`Up to ${FONTS_PER_PERSON} fonts each`)
+      const existing = await ReaderFont.findOne({ where: { userId, family } })
+      const row = existing ?? ReaderFont.build({ userId, family })
+      row.set({ format, size: body.length, data: body.toString('base64') })
+      await row.save()
+      res.status(existing ? 200 : 201).json({ id: row.get('id'), family, format, size: body.length })
+    })
+  )
+
+  r.get(
+    '/fonts/:id/file',
+    requireUser,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const row = UUID.test(id) ? await ReaderFont.findOne({ where: { id, userId: req.user!.get('id') } }) : null
+      if (!row) return void res.status(404).json({ error: 'Not found' })
+      res.setHeader('Content-Type', FONT_MIME[row.get('format') as string] ?? 'application/octet-stream')
+      res.setHeader('Cache-Control', 'private, max-age=86400')
+      res.send(Buffer.from(row.get('data') as string, 'base64'))
+    })
+  )
+
+  r.delete(
+    '/fonts/:id',
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if (UUID.test(id)) await ReaderFont.destroy({ where: { id, userId: req.user!.get('id') } })
+      res.status(204).end()
+    })
+  )
+
+  // ---- Dictionary and translation ----
+  r.get(
+    '/dictionary',
+    requireUser,
+    wrap(async (req, res) => {
+      const word = cleanText(req.query.word, 100)
+      if (!word) throw new Error('Which word?')
+      const language = cleanLang(req.query.lang)
+      let entries: DictionaryEntry[] = dictionaries.lookup(word, language)
+      let online = false
+      if (!entries.length && onlineDictionary()) {
+        entries = await wiktionary(word, language).catch(() => [])
+        online = entries.length > 0
+      }
+      res.json({ word, entries, online })
+    })
+  )
+
+  r.post(
+    '/translate',
+    json,
+    requireUser,
+    wrap(async (req, res) => {
+      const c = translateConfig()
+      if (!c) return void res.status(501).json({ error: 'Translation is not set up on this server' })
+      const b = (req.body ?? {}) as { text?: unknown; target?: unknown; source?: unknown }
+      const text = cleanText(b.text, 5000)
+      const target = cleanLang(b.target)
+      if (!text || !target) throw new Error('Give the text and the language to translate into')
+      res.json(await translate(c, { text, target, source: cleanLang(b.source) ?? undefined }))
+    })
+  )
+
+  // ---- Read-aloud voices on the server ----
+  r.post(
+    '/speech',
+    json,
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const c = speechConfig()
+      if (!c) return void res.status(501).json({ error: 'Read-aloud voices are not set up on this server' })
+      const b = (req.body ?? {}) as { text?: unknown; voice?: unknown; speed?: unknown }
+      const text = cleanText(b.text, 4000)
+      if (!text) throw new Error('Nothing to read')
+      const audio = await synthesize(c, { text, voice: typeof b.voice === 'string' ? b.voice.slice(0, 100) : undefined, speed: typeof b.speed === 'number' ? b.speed : 1 })
+      res.setHeader('Content-Type', SPEECH_MIME[c.format])
+      res.setHeader('Cache-Control', 'private, max-age=3600')
+      res.send(audio)
+    })
+  )
+
+  // ---- Vocabulary ----
+  r.get(
+    '/vocabulary',
+    requireUser,
+    wrap(async (req, res) => {
+      const where: Record<string | symbol, unknown> = { userId: req.user!.get('id') }
+      if (typeof req.query.workId === 'string' && UUID.test(req.query.workId)) where.workId = req.query.workId
+      if (typeof req.query.state === 'string' && (WORD_STATES as readonly string[]).includes(req.query.state)) where.state = req.query.state
+      if (typeof req.query.language === 'string' && cleanLang(req.query.language)) where.language = req.query.language
+      const q = cleanText(req.query.q, 100).toLowerCase()
+      if (q) where.term = { [Op.like]: `%${q.replace(/[%_\\]/g, '')}%` }
+      const words = await VocabularyWord.findAll({ where, order: [['updatedAt', 'DESC'], ['id', 'ASC']], limit: 2000 })
+      const titles = await titlesOf(words)
+      res.json({ words: words.map((w) => wordJson(w, titles)) })
+    })
+  )
+
+  // Saving a word again updates it (new sentence, one more lookup) instead of adding a copy.
+  r.post(
+    '/vocabulary',
+    json,
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const b = (req.body ?? {}) as Record<string, unknown>
+      const word = cleanText(b.word, 200)
+      if (!word) throw new Error('Which word?')
+      const userId = req.user!.get('id') as string
+      const workId = typeof b.workId === 'string' && UUID.test(b.workId) ? b.workId : null
+      const work = workId ? await Work.findByPk(workId, { attributes: ['id', 'language'] }) : null
+      const language = cleanLang(b.language) ?? ((work?.get('language') as string | null) || 'und')
+      const term = word.toLowerCase()
+      const fields = {
+        word,
+        context: cleanText(b.context, 2000) || null,
+        definition: cleanText(b.definition, 5000) || null,
+        workId: work ? workId : null,
+        locator: cleanText(b.locator, 2000) || null
+      }
+      const existing = await VocabularyWord.findOne({ where: { userId, language, term } })
+      if (existing) {
+        existing.set({
+          ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null)),
+          lookups: (existing.get('lookups') as number) + 1
+        })
+        await existing.save()
+        return void res.json(wordJson(existing, await titlesOf([existing])))
+      }
+      const row = await VocabularyWord.create({ userId, term, language, state: 'new', lookups: 1, ...fields })
+      res.status(201).json(wordJson(row, await titlesOf([row])))
+    })
+  )
+
+  r.patch(
+    '/vocabulary/:id',
+    json,
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const row = UUID.test(id) ? await VocabularyWord.findOne({ where: { id, userId: req.user!.get('id') } }) : null
+      if (!row) return void res.status(404).json({ error: 'Not found' })
+      const b = (req.body ?? {}) as Record<string, unknown>
+      if (b.state !== undefined) {
+        if (!(WORD_STATES as readonly unknown[]).includes(b.state)) throw new Error('state is new, learning or known')
+        row.set('state', b.state)
+      }
+      if (b.definition !== undefined) row.set('definition', cleanText(b.definition, 5000) || null)
+      if (b.note !== undefined) row.set('note', cleanText(b.note, 5000) || null)
+      await row.save()
+      res.json(wordJson(row, await titlesOf([row])))
+    })
+  )
+
+  r.delete(
+    '/vocabulary/:id',
+    requireUser,
+    notGuest,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if (UUID.test(id)) await VocabularyWord.destroy({ where: { id, userId: req.user!.get('id') } })
+      res.status(204).end()
+    })
+  )
+
+  // ?format=apkg (Anki deck), tsv (Anki text import) or csv; &state= to leave out known words.
+  r.get(
+    '/vocabulary/export',
+    requireUser,
+    wrap(async (req, res) => {
+      const where: Record<string, unknown> = { userId: req.user!.get('id') }
+      const states = typeof req.query.state === 'string' ? req.query.state.split(',').filter((s) => (WORD_STATES as readonly string[]).includes(s)) : []
+      if (states.length) where.state = { [Op.in]: states }
+      if (typeof req.query.workId === 'string' && UUID.test(req.query.workId)) where.workId = req.query.workId
+      const words = await VocabularyWord.findAll({ where, order: [['createdAt', 'ASC'], ['id', 'ASC']] })
+      const titles = await titlesOf(words)
+      const format = String(req.query.format ?? 'apkg')
+      const stamp = new Date().toISOString().slice(0, 10)
+      if (format === 'csv') {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+        res.setHeader('Content-Disposition', `attachment; filename="vocabulary-${stamp}.csv"`)
+        return void res.send(
+          buildCsv(
+            words.map((w) => {
+              const j = wordJson(w, titles)
+              return { word: j.word, language: j.language, state: j.state, definition: j.definition, context: j.context, book: j.workTitle, note: j.note, lookups: j.lookups, saved: new Date(j.createdAt as string).toISOString() }
+            })
+          )
+        )
+      }
+      const cards: Flashcard[] = words.map((w) => {
+        const j = wordJson(w, titles)
+        return { word: j.word, definition: j.definition ?? '', context: j.context ?? '', book: j.workTitle ?? '', language: j.language, tags: ['biblionox', j.state, ...(j.workTitle ? [j.workTitle] : [])] }
+      })
+      if (format === 'tsv') {
+        res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8')
+        res.setHeader('Content-Disposition', `attachment; filename="vocabulary-${stamp}.txt"`)
+        return void res.send(buildTsv(cards))
+      }
+      if (format !== 'apkg') throw new Error('format is apkg, tsv or csv')
+      const deck = await buildApkg(cards, cleanText(req.query.deck, 100) || 'Biblionox vocabulary')
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('Content-Disposition', `attachment; filename="vocabulary-${stamp}.apkg"`)
+      res.send(deck)
+    })
+  )
+
+  // ---- Audiobooks made by read-aloud voices ----
+  r.get(
+    '/works/:id/narrations',
+    requireUser,
+    wrap(async (req, res) => {
+      const workId = String(req.params.id)
+      if (!UUID.test(workId)) return void res.status(404).json({ error: 'Not found' })
+      const rows = await Narration.findAll({ where: { workId }, order: [['createdAt', 'ASC']] })
+      const speech = speechConfig()
+      res.json({ configured: !!speech, epubFiles: (await epubFilesOf(workId)).map((f) => ({ id: f.get('id'), name: String(f.get('path')).split(/[\\/]/).pop() })), narrations: await Promise.all(rows.map(narrationJson)) })
+    })
+  )
+
+  r.post(
+    '/works/:id/narrations',
+    json,
+    requireUser,
+    memberOnly,
+    wrap(async (req, res) => {
+      if (!services.queue) throw new Error('Job queue is not running')
+      const speech = speechConfig()
+      if (!speech) return void res.status(501).json({ error: 'Read-aloud voices are not set up on this server: set TTS_URL' })
+      const workId = String(req.params.id)
+      if (!UUID.test(workId) || !(await Work.findByPk(workId))) return void res.status(404).json({ error: 'Not found' })
+      const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown }
+      const files = await epubFilesOf(workId)
+      const file = typeof b.textFileId === 'string' ? files.find((f) => f.get('id') === b.textFileId) : files[0]
+      if (!file) throw new Error('This book has no EPUB to read aloud')
+      const running = await Narration.findAll({ where: { workId, textFileId: file.get('id') } })
+      for (const n of running) {
+        const j = await narrationJson(n)
+        if (['queued', 'running', 'paused'].includes(j.state)) return void res.status(409).json({ error: 'An audiobook of this ebook is already being made', narration: j })
+      }
+      const voice = typeof b.voice === 'string' && b.voice.trim() ? b.voice.trim().slice(0, 100) : speech.voices[0]
+      const speed = typeof b.speed === 'number' && b.speed >= 0.5 && b.speed <= 2 ? b.speed : 1
+      const row = await startNarration(services.queue, { workId, textFileId: file.get('id') as string, voice, speed, userId: req.user!.get('id') as string })
+      res.status(202).json(await narrationJson(row))
+    })
+  )
+
+  // Removes the record and any half-made pieces; an audiobook already added stays in the library.
+  r.delete(
+    '/narrations/:id',
+    requireUser,
+    memberOnly,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const row = UUID.test(id) ? await Narration.findByPk(id) : null
+      if (!row) return void res.status(404).json({ error: 'Not found' })
+      if (row.get('jobId') && services.queue) await services.queue.cancel(row.get('jobId') as string).catch(() => false)
+      removeNarrationFiles(id)
+      await row.destroy()
+      res.status(204).end()
+    })
+  )
+
+  return r
+}

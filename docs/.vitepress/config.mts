@@ -36,10 +36,12 @@ export default defineConfig({
           { text: 'Notifications', link: '/notifications' },
           { text: 'Phone app shortcuts and widgets', link: '/phone-shortcuts' },
           { text: 'E-readers and reading apps', link: '/devices' },
+          { text: 'Reading extras', link: '/reading' },
           { text: 'Read-along', link: '/read-along' },
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },
-          { text: 'Store import', link: '/store-import' }
+          { text: 'Store import', link: '/store-import' },
+          { text: 'Translate Biblionox', link: '/translating' }
         ]
       }
     ],

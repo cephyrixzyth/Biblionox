@@ -113,7 +113,7 @@ export function ShelvesPage() {
         <ul className="people">
           {shelves.map((s) => (
             <li key={s.id}>
-              <a href={href.shelf(s.id)}>{s.name}</a> <span className="muted">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: String(s.books) })}</span>
+              <a href={href.shelf(s.id)}>{s.name}</a> <span className="muted">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: s.books })}</span>
             </li>
           ))}
         </ul>
@@ -213,7 +213,7 @@ export function Shelf({ id }: { id: string }) {
       <h1>{shelf.name}</h1>
       <div className="toolbar">
         <span className="muted">
-          {t(shelf.kind === 'smart' ? 'shelves.kind.smart' : 'shelves.kind.manual')} · {t('library.count', { count: String(shelf.total) })}
+          {t(shelf.kind === 'smart' ? 'shelves.kind.smart' : 'shelves.kind.manual')} · {t('library.count', { count: shelf.total })}
         </span>
         {!editing && (
           <button
@@ -316,7 +316,7 @@ export function ShelfPicker({ workId }: { workId: string }) {
 
   return (
     <details className="shelf-picker">
-      <summary>{t('shelves.onShelves', { count: String(shelves.filter((s) => s.contains).length) })}</summary>
+      <summary>{t('shelves.onShelves', { count: shelves.filter((s) => s.contains).length })}</summary>
       <fieldset>
         <legend className="sr-only">{t('nav.shelves')}</legend>
         {shelves.map((s) => (

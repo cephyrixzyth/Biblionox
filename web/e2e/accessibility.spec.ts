@@ -14,6 +14,8 @@ const PAGES = [
   '#/physical',
   '#/annotations',
   '#/devices',
+  '#/vocabulary',
+  '#/preferences',
   '#/wanted',
   '#/requests',
   '#/downloads',

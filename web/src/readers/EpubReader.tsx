@@ -1,24 +1,34 @@
 import type { Annotation } from '@biblionox/api-client'
+import { FootnoteHandler, type FootnoteRender } from 'foliate-js/footnotes.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { AnnotationStore } from '../lib/annotations'
+import { fontFaceCss, loadFonts, type LoadedFont } from '../lib/fonts'
+import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { loadFile } from '../lib/offline'
 import { progressSaver } from '../lib/progress'
 import { usePlayer } from '../player/Player'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
 import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
+import { toggleFullscreen, useReaderKeys } from './keys'
+import { contextOf, LookupPanel, type Selection } from './LookupPanel'
+import { READALOUD_CSS } from './readaloud'
+import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
+import { href } from '../router'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
+import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 
 export interface EpubSettings {
   flow: 'paginated' | 'scrolled'
   fontSize: number
   lineHeight: number
-  font: 'serif' | 'sans-serif' | 'publisher'
+  /** publisher, serif, sans-serif, monospace, or the family name of an uploaded font. */
+  font: string
 }
 
 const SETTINGS_KEY = 'biblionox.epub'
@@ -34,9 +44,13 @@ export function loadSettings(): EpubSettings {
 }
 
 /** CSS injected into each book page, so text follows the app theme and the reader's settings. */
-export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }): string {
-  const font = s.font === 'publisher' ? '' : `font-family: ${s.font} !important;`
+const GENERIC = ['serif', 'sans-serif', 'monospace']
+
+export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }, fontFaces = ''): string {
+  const family = GENERIC.includes(s.font) ? s.font : `"${s.font.replace(/"/g, '')}", serif`
+  const font = s.font === 'publisher' ? '' : `font-family: ${family} !important;`
   return `
+    ${fontFaces}
     html { color-scheme: light dark; }
     html, body { background: ${colors.bg} !important; color: ${colors.text} !important; }
     body { font-size: ${s.fontSize}% !important; ${font} }
@@ -47,14 +61,15 @@ export function bookCss(s: EpubSettings, colors: { bg: string; text: string; acc
 }
 
 function themeColors() {
+  if (readerPrefs().eink) return { bg: '#ffffff', text: '#000000', accent: '#000000' }
   const cs = getComputedStyle(document.documentElement)
   const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
 }
 
-type Panel = null | 'toc' | 'search' | 'notes' | 'settings'
+type Panel = null | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate'
 
-export default function EpubReader({ work, holding, file, start, readAlong, find }: ReaderProps) {
+export default function EpubReader({ work, edition, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
   const player = usePlayer()
   const [ready, setReady] = useState(false)
@@ -79,6 +94,42 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
   const annotationsRef = useRef<Annotation[]>([])
   const goneToFirst = useRef(false)
   annotationsRef.current = annotations
+  const prefs = useReaderPrefs()
+  const [fonts, setFonts] = useState<LoadedFont[]>([])
+  const fontsRef = useRef<LoadedFont[]>([])
+  fontsRef.current = fonts
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const selectionRange = useRef<Range | null>(null)
+  const [note, setNote] = useState<FootnoteRender | null>(null)
+  const noteHost = useRef<HTMLDivElement>(null)
+  const [readingAloud, setReadingAloud] = useState(false)
+  const ra = useReadAloud(viewRef, work.title)
+  const ruler = useRef<RulerHandle>(null)
+  const [flash, setFlash] = useState(false)
+  const turns = useRef(0)
+
+  const keyListener = useReaderKeys({
+    next: () => void viewRef.current?.goRight(),
+    prev: () => void viewRef.current?.goLeft(),
+    contents: () => setPanel((p) => (p === 'toc' ? null : 'toc')),
+    search: () => setPanel('search'),
+    highlight: () => void highlightSelection(),
+    define: () => setPanel((p) => (p === 'define' ? null : 'define')),
+    translate: () => setPanel((p) => (p === 'translate' ? null : 'translate')),
+    readAloud: () => startReadAloud(),
+    ruler: () => setReaderPrefs({ ruler: { ...readerPrefs().ruler, on: !readerPrefs().ruler.on } }),
+    rulerUp: readerPrefs().ruler.on ? () => ruler.current?.moveBy(-1) : undefined,
+    rulerDown: readerPrefs().ruler.on ? () => ruler.current?.moveBy(1) : undefined,
+    fullscreen: () => toggleFullscreen(),
+    settings: () => setPanel((p) => (p === 'settings' ? null : 'settings')),
+    back: () => (note ? setNote(null) : panel ? setPanel(null) : undefined)
+  })
+  const keyRef = useRef(keyListener)
+  keyRef.current = keyListener
+
+  useEffect(() => {
+    void loadFonts(client).then(setFonts)
+  }, [client])
 
   useEffect(() => {
     let cancelled = false
@@ -98,6 +149,30 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
         const d = (e as CustomEvent<RelocateDetail>).detail
         setLoc(d)
         saver.update({ fraction: d.fraction, locator: d.cfi, finished: d.fraction >= 0.999 })
+        // E-paper screens keep a ghost of earlier pages; a black-then-white flash clears it.
+        const every = readerPrefs().eink ? readerPrefs().einkRefreshEvery : 0
+        if (every > 0 && ++turns.current % every === 0) {
+          setFlash(true)
+          setTimeout(() => setFlash(false), 120)
+        }
+      })
+      // Note links open the note in a pop-up instead of jumping away from the page.
+      const footnotes = new FootnoteHandler()
+      let noteHref = ''
+      // The note's view has to be on the page before it can load, so it is shown straight away.
+      footnotes.addEventListener('before-render', (e) => {
+        const v = (e as CustomEvent<{ view: View }>).detail.view
+        setNote({ view: v, href: noteHref, type: null, hidden: false })
+      })
+      footnotes.addEventListener('render', (e) => {
+        const d = (e as CustomEvent<FootnoteRender>).detail
+        d.view.renderer.setAttribute('flow', 'scrolled')
+        d.view.renderer.setAttribute('margin', '0px')
+        d.view.renderer.setStyles(bookCss(loadSettings(), themeColors()))
+      })
+      view.addEventListener('link', (e) => {
+        noteHref = (e as CustomEvent<{ href: string }>).detail.href
+        void footnotes.handle(view!.book, e)?.catch(() => undefined)
       })
       view.addEventListener('draw-annotation', (e) => {
         const { draw, annotation } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void; annotation: { color?: string } }>).detail
@@ -109,8 +184,28 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
       })
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
-        doc.addEventListener('keydown', onKey)
+        doc.addEventListener('keydown', (ev) => keyRef.current(ev))
         controller.current?.attach(doc, index)
+        doc.addEventListener('selectionchange', () => {
+          const sel = doc.getSelection()
+          if (!sel || sel.isCollapsed || !sel.rangeCount) return
+          const range = sel.getRangeAt(0)
+          const text = range.toString().trim()
+          if (!text) return
+          selectionRange.current = range.cloneRange()
+          let locator: string | undefined
+          try {
+            locator = viewRef.current?.getCFI(index, range)
+          } catch {
+            locator = undefined
+          }
+          setSelection({ text: text.slice(0, 500), context: contextOf(range), locator })
+        })
+        // The ruler follows the pointer over the page too.
+        doc.addEventListener('pointermove', (ev) => {
+          const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
+          if (frame) ruler.current?.moveTo(ev.clientY + frame.top)
+        })
       })
       // Opened from a search hit: go to that part of the book and show the matches there.
       if (find?.at) await view.goTo(find.at).catch(() => view!.init({ showTextStart: true }))
@@ -128,14 +223,8 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
       setAnnotations(list)
       for (const a of list) void view.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
     })().catch((e: Error) => !cancelled && setError(e.message))
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'ArrowLeft') void viewRef.current?.goLeft()
-      else if (e.key === 'ArrowRight') void viewRef.current?.goRight()
-    }
-    document.addEventListener('keydown', onKey)
     return () => {
       cancelled = true
-      document.removeEventListener('keydown', onKey)
       void saver.flush()
       view?.close()
       view?.remove()
@@ -207,14 +296,33 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
     if (viewRef.current?.renderer) applySettings(viewRef.current, settings)
-  }, [settings])
+  }, [settings, fonts, prefs.eink])
 
   function applySettings(view: View, s: EpubSettings) {
-    view.renderer.setAttribute('flow', s.flow)
+    // E-ink pages turn without motion and never scroll: partial refreshes smear moving text.
+    view.renderer.setAttribute('flow', readerPrefs().eink ? 'paginated' : s.flow)
+    if (readerPrefs().eink) view.renderer.removeAttribute('animated')
     view.renderer.setAttribute('gap', '6%')
     view.renderer.setAttribute('max-inline-size', '720px')
-    view.renderer.setStyles(bookCss(s, themeColors()) + READALONG_CSS)
+    view.renderer.setStyles(bookCss(s, themeColors(), fontFaceCss(fontsRef.current)) + READALONG_CSS + READALOUD_CSS)
   }
+
+  function startReadAloud() {
+    setReadingAloud(true)
+    if (ra.state === 'stopped') ra.start(selectionRange.current && selection ? selectionRange.current : null)
+    else ra.toggle()
+  }
+
+  // The note pop-up shows the note's own little view.
+  useEffect(() => {
+    const host = noteHost.current
+    if (!note || !host) return
+    host.replaceChildren(note.view)
+    return () => {
+      note.view.close?.()
+      note.view.remove()
+    }
+  }, [note])
 
   async function highlightSelection() {
     const view = viewRef.current
@@ -273,12 +381,25 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
         <button onClick={() => setPanel(panel === 'settings' ? null : 'settings')} aria-pressed={panel === 'settings'}>
           {t('reader.settings')}
         </button>
+        <button onClick={() => setPanel(panel === 'define' ? null : 'define')} aria-pressed={panel === 'define'}>
+          {t('reader.define')}
+        </button>
+        <button onClick={() => setPanel(panel === 'translate' ? null : 'translate')} aria-pressed={panel === 'translate'}>
+          {t('reader.translate')}
+        </button>
+        <button onClick={startReadAloud} aria-pressed={readingAloud}>
+          {t('readaloud.toggle')}
+        </button>
+        <button onClick={() => setReaderPrefs({ ruler: { ...prefs.ruler, on: !prefs.ruler.on } })} aria-pressed={prefs.ruler.on}>
+          {t('ruler.toggle')}
+        </button>
         {readAlong && (
           <button onClick={() => setRaOn(!raOn)} aria-pressed={raOn}>
             {t('readalong.toggle')}
           </button>
         )}
       </ReaderChrome>
+      {readingAloud && <ReadAloudBar ra={ra} onClose={() => setReadingAloud(false)} />}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {readAlong && raOn && (
         <div className="readalong-bar" role="region" aria-label={t('readalong.region')}>
@@ -315,7 +436,28 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
       )}
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => void viewRef.current?.goLeft()} aria-label={t('reader.prev')} />
-        <div className="reader-host" ref={host} />
+        <div className="reader-stage">
+          <div className="reader-host" ref={host} />
+          {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {flash && <div className="eink-flash" aria-hidden="true" />}
+          {note && (
+            <div className="footnote" role="dialog" aria-label={t('reader.footnote')}>
+              <div className="footnote-body" ref={noteHost} />
+              <div className="row">
+                <button
+                  onClick={() => {
+                    const target = note.href
+                    setNote(null)
+                    void viewRef.current?.goTo(target)
+                  }}
+                >
+                  {t('reader.footnoteGo')}
+                </button>
+                <button onClick={() => setNote(null)}>{t('reader.close')}</button>
+              </div>
+            </div>
+          )}
+        </div>
         <button className="page-turn next" onClick={() => void viewRef.current?.goRight()} aria-label={t('reader.next')} />
         {panel && (
           <aside className="reader-panel">
@@ -366,7 +508,8 @@ export default function EpubReader({ work, holding, file, start, readAlong, find
                 </ul>
               </>
             )}
-            {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} />}
+            {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />}
+            {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
           </aside>
         )}
       </div>
@@ -389,7 +532,8 @@ function TocList({ items, go }: { items: TocItem[]; go: (href: string) => void }
   )
 }
 
-export function EpubSettingsForm({ value, onChange }: { value: EpubSettings; onChange: (s: EpubSettings) => void }) {
+export function EpubSettingsForm({ value, onChange, fonts = [] }: { value: EpubSettings; onChange: (s: EpubSettings) => void; fonts?: { family: string }[] }) {
+  const prefs = useReaderPrefs()
   return (
     <div className="settings">
       <fieldset>
@@ -411,11 +555,23 @@ export function EpubSettingsForm({ value, onChange }: { value: EpubSettings; onC
       </label>
       <label>
         {t('reader.font')}
-        <select value={value.font} onChange={(e) => onChange({ ...value, font: e.target.value as EpubSettings['font'] })}>
+        <select value={value.font} onChange={(e) => onChange({ ...value, font: e.target.value })}>
           <option value="publisher">{t('reader.fontPublisher')}</option>
           <option value="serif">{t('reader.fontSerif')}</option>
           <option value="sans-serif">{t('reader.fontSans')}</option>
+          <option value="monospace">{t('reader.fontMono')}</option>
+          {fonts.map((f) => (
+            <option key={f.family} value={f.family}>
+              {f.family}
+            </option>
+          ))}
         </select>
+      </label>
+      <p className="muted small">
+        <a href={href.page('preferences')}>{t('reader.moreSettings')}</a>
+      </p>
+      <label>
+        <input type="checkbox" checked={prefs.eink} onChange={(e) => setReaderPrefs({ eink: e.target.checked })} /> {t('prefs.eink')}
       </label>
     </div>
   )

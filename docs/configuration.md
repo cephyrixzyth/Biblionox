@@ -67,6 +67,24 @@ Biblionox creates and updates its tables itself when it starts.
 
 See [Read-along](read-along.md) for the service's own settings.
 
+## Reading extras
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `DICT_DIR` | none | Folder of StarDict dictionaries (`.ifo`, `.idx`, `.dict` or `.dict.dz`, optional `.syn`) for looking up words while reading. Sub-folders are searched too |
+| `DICTIONARY_ONLINE` | off | Set to `on` to look words up on Wiktionary when no local dictionary has them. The word you looked up is sent to Wiktionary |
+| `TRANSLATE_URL` | none | A LibreTranslate-compatible translation server, such as `http://translate:5000`. Translation is off without it |
+| `TRANSLATE_API_KEY` | none | API key for the translation server, if it needs one |
+| `TTS_URL` | none | An OpenAI-compatible speech server , given up to and including `/v1` (Biblionox calls `/audio/speech` under it), such as `http://speech:8880/v1`. Server voices and audiobooks made from ebooks are off without it; read-aloud still works with the reader's own device voices |
+| `TTS_API_KEY` | none | API key for the speech server, if it needs one |
+| `TTS_MODEL` | `tts-1` | Model name sent to the speech server |
+| `TTS_VOICES` | `alloy` | Comma-separated voices to offer, when the server doesn't list its own |
+| `TTS_FORMAT` | `mp3` | Audio format asked of the speech server: `mp3`, `opus`, `aac`, `flac` or `wav` |
+| `TTS_CHUNK_CHARS` | `1500` | Longest piece of text sent in one request when making an audiobook |
+| `TTS_BITRATE` | `64k` | Bitrate of audiobooks made from ebooks |
+
+See [Reading extras](reading.md).
+
 ## Getting books
 
 | Variable | Default | What it does |

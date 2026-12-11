@@ -71,7 +71,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
             ))}
           </select>
         )}
-        {total !== null && <span className="muted">{t('library.count', { count: String(total) })}</span>}
+        {total !== null && <span className="muted">{t('library.count', { count: total })}</span>}
       </div>
       <details className="library-filters" open={filtered || undefined}>
         <summary>{t('shelves.filters')}</summary>

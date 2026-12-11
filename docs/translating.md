@@ -1,0 +1,40 @@
+# Translate Biblionox
+
+Biblionox's screens are in English and Spanish. Adding a language needs no code changes beyond one line.
+
+## Web app
+
+The words live in `web/src/i18n/locales/<language>/`, one file per area of the app:
+
+| File | Covers |
+| --- | --- |
+| `core.json` | Library, books, readers, player, settings, everything else |
+| `tools.json` | Housekeeping, physical books and loans |
+| `acquire.json` | Getting books and requests |
+| `comics.json` | Comic and manga sources |
+| `stores.json` | Store import |
+
+To add a language:
+
+1. Copy `web/src/i18n/locales/en/` to a folder named with the language code, such as `fr` or `pt-BR`.
+2. Translate the values, not the keys. Keep every `{placeholder}` as it is.
+3. Add the language to `LANGUAGES` in `web/src/i18n/index.ts`, with its own name for itself, such as `{ code: 'fr', name: 'Français' }`. Right-to-left languages such as Arabic, Hebrew, Persian and Urdu switch the page direction by themselves.
+4. Run `npm test -w @biblionox/web`. It checks that each file has the same keys and placeholders as English.
+
+A key you leave out falls back to English, so a half-done language still works.
+
+### Plurals
+
+A key with a count has forms such as `books_one` and `books` (the "other" form). Add the forms your language needs, named after the plural categories: `_zero`, `_one`, `_two`, `_few`, `_many`. Biblionox picks the right one for the count.
+
+### Checking the layout
+
+Pick **Pseudo (layout test)** under Preferences, Language (only shown in development builds) to see every string lengthened and accented. Text that stays plain English isn't translatable yet; text that gets cut off needs more room.
+
+## Phone apps
+
+The phone apps follow the phone's language. Their words are in `mobile/src/i18n/en.json`; add `<language>.json` next to it, then import it and add it to `CATALOGUES` in `mobile/src/i18n/index.ts`.
+
+## Dates and numbers
+
+These follow the chosen language automatically; there's nothing to translate.

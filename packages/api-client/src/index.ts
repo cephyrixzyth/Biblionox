@@ -311,6 +311,69 @@ export interface ShelfRoom {
   shelves: { id: string; name: string }[]
 }
 
+/** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
+export interface Preferences {
+  locale: string | null
+  reader: Record<string, unknown>
+}
+
+export interface ReadingFeatures {
+  dictionaries: { id: string; name: string; words: number; language: string | null }[]
+  onlineDictionary: boolean
+  /** Null when no translation server is set up. */
+  translate: { languages: { code: string; name: string }[] } | null
+  /** Null when no speech server is set up; the browser's own voices still work. */
+  speech: { voices: string[] } | null
+}
+
+export interface DictionaryEntry {
+  dictionary: string
+  word: string
+  /** "html" comes from the dictionary file or Wiktionary and must be cleaned before showing. */
+  kind: 'html' | 'text'
+  definition: string
+}
+
+export interface ReaderFontInfo {
+  id: string
+  family: string
+  format: string
+  size: number
+}
+
+export type WordState = 'new' | 'learning' | 'known'
+
+export interface VocabularyWord {
+  id: string
+  word: string
+  language: string
+  context: string | null
+  definition: string | null
+  note: string | null
+  workId: string | null
+  workTitle: string | null
+  locator: string | null
+  state: WordState
+  lookups: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NarrationInfo {
+  id: string
+  workId: string
+  textFileId: string
+  voice: string
+  speed: number
+  state: 'queued' | 'running' | 'paused' | 'ready' | 'failed' | 'cancelled'
+  stage: string | null
+  progress: number
+  error: string | null
+  holdingId: string | null
+  jobId: string | null
+  createdAt: string
+}
+
 export interface SearchHit {
   workId: string
   holdingId: string
@@ -604,6 +667,90 @@ export class BiblionoxClient {
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  preferences(): Promise<Preferences> {
+    return this.request('GET', '/api/v2/me/preferences')
+  }
+
+  savePreferences(patch: Partial<Preferences>): Promise<Preferences> {
+    return this.request('PUT', '/api/v2/me/preferences', patch)
+  }
+
+  readingFeatures(): Promise<ReadingFeatures> {
+    return this.request('GET', '/api/v2/reading/features')
+  }
+
+  define(word: string, lang?: string | null): Promise<{ word: string; entries: DictionaryEntry[]; online: boolean }> {
+    return this.request('GET', `/api/v2/dictionary${query({ word, lang: lang ?? undefined })}`)
+  }
+
+  translate(text: string, target: string, source?: string): Promise<{ text: string; detected: string | null }> {
+    return this.request('POST', '/api/v2/translate', { text, target, source })
+  }
+
+  /** Speech from the server's voices, as audio. */
+  async speech(input: { text: string; voice?: string; speed?: number }, signal?: AbortSignal): Promise<Blob> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (this.token) headers.Authorization = `Bearer ${this.token}`
+    const res = await this.fetchImpl(new URL('/api/v2/speech', this.baseUrl), { method: 'POST', headers, body: JSON.stringify(input), signal })
+    if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Speech failed with ${res.status}`)
+    return res.blob()
+  }
+
+  fonts(): Promise<{ fonts: ReaderFontInfo[] }> {
+    return this.request('GET', '/api/v2/fonts')
+  }
+
+  async uploadFont(family: string, data: Blob | ArrayBuffer): Promise<ReaderFontInfo> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
+    if (this.token) headers.Authorization = `Bearer ${this.token}`
+    const res = await this.fetchImpl(new URL(`/api/v2/fonts${query({ family })}`, this.baseUrl), { method: 'POST', headers, body: data })
+    if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Upload failed with ${res.status}`)
+    return (await res.json()) as ReaderFontInfo
+  }
+
+  async fontFile(id: string): Promise<Blob> {
+    const res = await this.fetchImpl(new URL(this.fileUrl({ url: `/api/v2/fonts/${encodeURIComponent(id)}/file` })))
+    if (!res.ok) throw new ApiError(res.status, `Font download failed with ${res.status}`)
+    return res.blob()
+  }
+
+  async deleteFont(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/fonts/${encodeURIComponent(id)}`)
+  }
+
+  vocabulary(params: { workId?: string; state?: WordState; language?: string; q?: string } = {}): Promise<{ words: VocabularyWord[] }> {
+    return this.request('GET', `/api/v2/vocabulary${query(params)}`)
+  }
+
+  saveWord(input: { word: string; language?: string; context?: string; definition?: string; workId?: string; locator?: string }): Promise<VocabularyWord> {
+    return this.request('POST', '/api/v2/vocabulary', input)
+  }
+
+  updateWord(id: string, patch: { state?: WordState; definition?: string; note?: string }): Promise<VocabularyWord> {
+    return this.request('PATCH', `/api/v2/vocabulary/${encodeURIComponent(id)}`, patch)
+  }
+
+  async deleteWord(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/vocabulary/${encodeURIComponent(id)}`)
+  }
+
+  /** Download link for saved words: an Anki deck (apkg), Anki text (tsv) or a spreadsheet (csv). */
+  vocabularyExportUrl(format: 'apkg' | 'tsv' | 'csv', params: { state?: string; workId?: string } = {}): string {
+    return this.fileUrl({ url: `/api/v2/vocabulary/export${query({ format, ...params })}` })
+  }
+
+  narrations(workId: string): Promise<{ configured: boolean; epubFiles: { id: string; name: string }[]; narrations: NarrationInfo[] }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations`)
+  }
+
+  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number } = {}): Promise<NarrationInfo> {
+    return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/narrations`, input)
+  }
+
+  async deleteNarration(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/narrations/${encodeURIComponent(id)}`)
   }
 
   search(q: string, params: { limit?: number; include?: string } = {}): Promise<SearchResults> {

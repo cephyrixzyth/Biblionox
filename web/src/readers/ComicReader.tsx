@@ -6,6 +6,7 @@ import { loadFile } from '../lib/offline'
 import { progressSaver } from '../lib/progress'
 import { contentBox, fractionOf, pageNames, spreadOf, spreads, type ComicLayout } from './comic'
 import { pageFromLocator } from './PdfReader'
+import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 
@@ -116,17 +117,26 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
     [groups, current]
   )
 
+  // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
+  const paged = settings.layout !== 'webtoon'
+  useReaderKeys({
+    next: paged ? () => go(1) : undefined,
+    prev: paged ? () => go(-1) : undefined,
+    fullscreen: () => toggleFullscreen(),
+    settings: () => setShowSettings((s) => !s)
+  })
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (settings.layout === 'webtoon') return
-      const forward = settings.rtl ? 'ArrowLeft' : 'ArrowRight'
-      const back = settings.rtl ? 'ArrowRight' : 'ArrowLeft'
-      if (e.key === forward || e.key === ' ') go(1)
-      else if (e.key === back) go(-1)
+    if (!paged || !settings.rtl) return
+    // In right-to-left books the arrow keys follow the page direction.
+    const flip = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      go(e.key === 'ArrowLeft' ? 1 : -1)
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [go, settings])
+    window.addEventListener('keydown', flip, true)
+    return () => window.removeEventListener('keydown', flip, true)
+  }, [go, paged, settings.rtl])
 
   function onImg(i: number, img: HTMLImageElement) {
     if (img.naturalWidth > img.naturalHeight * 1.1 && !wide.has(i)) setWide((w) => new Set(w).add(i))

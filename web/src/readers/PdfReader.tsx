@@ -5,7 +5,10 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
 import { progressSaver } from '../lib/progress'
+import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
+import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
+import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -75,14 +78,16 @@ export default function PdfReader({ work, holding, file, start }: ReaderProps) {
     }
   }, [doc, page, zoom, saver])
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.target as HTMLElement).tagName === 'INPUT') return
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1)
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+  const prefs = useReaderPrefs()
+  const ruler = useRef<RulerHandle>(null)
+  useReaderKeys({
+    next: () => go(1),
+    prev: () => go(-1),
+    ruler: () => setReaderPrefs({ ruler: { ...prefs.ruler, on: !prefs.ruler.on } }),
+    rulerUp: prefs.ruler.on ? () => ruler.current?.moveBy(-1) : undefined,
+    rulerDown: prefs.ruler.on ? () => ruler.current?.moveBy(1) : undefined,
+    fullscreen: () => toggleFullscreen(),
+    search: () => document.querySelector<HTMLInputElement>('.reader-bar input[type=search]')?.focus()
   })
 
   function go(d: number) {
@@ -125,8 +130,11 @@ export default function PdfReader({ work, holding, file, start }: ReaderProps) {
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => go(-1)} aria-label={t('reader.prev')} />
-        <div className="reader-host pdf" ref={box}>
-          <canvas ref={canvas} />
+        <div className="reader-stage">
+          <div className="reader-host pdf" ref={box}>
+            <canvas ref={canvas} />
+          </div>
+          {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
         </div>
         <button className="page-turn next" onClick={() => go(1)} aria-label={t('reader.next')} />
         {hits && (

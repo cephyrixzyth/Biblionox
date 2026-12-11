@@ -165,7 +165,7 @@ export async function targetLibrary(libraryId: string | null, format: AcquireFor
   return null
 }
 
-function templateValues(book: WantedBook, work: Work, format: AcquireFormat): TemplateValues {
+export function templateValues(book: WantedBook, work: Work, format: AcquireFormat): TemplateValues {
   return {
     author: book.authors[0],
     authors: book.authors.join(', '),

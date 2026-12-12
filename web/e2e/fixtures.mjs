@@ -222,7 +222,9 @@ export function writeFixtures(dir) {
     track2: path.join(dir, 'chorus-02.wav'),
     keeper: path.join(dir, 'keeper.epub'),
     keeper1: path.join(dir, 'keeper-01.wav'),
-    keeper2: path.join(dir, 'keeper-02.wav')
+    keeper2: path.join(dir, 'keeper-02.wav'),
+    echo1: path.join(dir, 'echo-one.wav'),
+    echo2: path.join(dir, 'echo-two.wav')
   }
   writeFileSync(files.epub, epub())
   writeFileSync(files.pdf, pdf())
@@ -233,6 +235,8 @@ export function writeFixtures(dir) {
   writeFileSync(files.keeper, keeperEpub())
   writeFileSync(files.keeper1, wav(150))
   writeFileSync(files.keeper2, wav(150))
+  writeFileSync(files.echo1, wav(4))
+  writeFileSync(files.echo2, wav(4))
   return files
 }
 

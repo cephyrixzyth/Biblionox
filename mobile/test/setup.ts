@@ -40,6 +40,24 @@ jest.mock('expo-file-system', () => {
   return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } }
 })
 
+// Shake detection reads the accelerometer; tests drive it by hand.
+jest.mock('expo-sensors', () => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+  const listeners = new Set<Function>()
+  return {
+    Accelerometer: {
+      setUpdateInterval: jest.fn(),
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+      addListener: (fn: Function) => {
+        listeners.add(fn)
+        return { remove: () => listeners.delete(fn) }
+      },
+      emit: (reading: object) => listeners.forEach((fn) => fn(reading)),
+      listenerCount: () => listeners.size
+    }
+  }
+})
+
 // Push, Siri, quick actions and widgets need native code; tests record what the app asks of them.
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),

@@ -4,8 +4,10 @@ import { Cover, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
+import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
 import { usePlayer } from '../player/Player'
+import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
 import { href } from '../router'
@@ -89,6 +91,12 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
         </a>
       )}
       <OfflineButton holding={holding} />
+      {edition.format === 'audiobook' && (
+        <>
+          <ListenLater workId={work.id} holdingId={holding.id} />
+          <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
+        </>
+      )}
     </div>
   )
 }

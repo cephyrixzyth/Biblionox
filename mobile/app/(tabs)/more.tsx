@@ -14,6 +14,7 @@ export default function More() {
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }}>
       <Button testID="open-notifications" kind="secondary" label={t('more.notifications')} onPress={() => router.push('/notifications')} />
       <Button testID="open-scan" kind="secondary" label={t('more.scan')} onPress={() => router.push('/scan')} />
+      <Button testID="open-playlists" kind="secondary" label={t('playlists.title')} onPress={() => router.push('/playlists')} />
       <Button testID="open-requests" kind="secondary" label={t('more.requests')} onPress={() => router.push('/requests')} />
       <Body muted>{t('more.server', { server: server ?? '', user: user?.username ?? '' })}</Body>
       {waiting ? <Body muted>{t('more.syncing', { count: waiting })}</Body> : null}

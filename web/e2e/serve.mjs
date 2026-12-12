@@ -31,6 +31,8 @@ const sequelize = createSequelize()
 initModels(sequelize)
 await migrateUp(sequelize)
 await User.create({ username: 'reader', passwordHash: await hashPassword('turn the page'), role: 'admin' })
+// Up Next and playlists belong to a person, so the listening tests sign in as someone else.
+await User.create({ username: 'listener', passwordHash: await hashPassword('turn the page'), role: 'user' })
 // Accounts of their own for the sign-in tests, so turning on two-step sign-in or kids mode doesn't touch the others.
 await User.create({ username: 'guarded', passwordHash: await hashPassword('two steps please'), role: 'user' })
 await User.create({ username: 'parent', passwordHash: await hashPassword('kids come first'), role: 'admin' })
@@ -52,6 +54,8 @@ await addWork(sequelize, {
 await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }] })
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
 await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holdings: local([files.cbr]) }] })
+await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', holdings: local([files.echo1], { audio: 4 }) }] })
+await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
 // A book with a finished read-along, as if the alignment service had made it.
 const keeper = await addWork(sequelize, {

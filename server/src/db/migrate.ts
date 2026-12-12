@@ -22,6 +22,9 @@ import * as m0036 from './migrations/0036-sessions.js'
 import * as m0037 from './migrations/0037-api-keys.js'
 import * as m0038 from './migrations/0038-two-factor.js'
 import * as m0039 from './migrations/0039-identities.js'
+import * as m0040 from './migrations/0040-play-queue.js'
+import * as m0041 from './migrations/0041-playlists.js'
+import * as m0042 from './migrations/0042-listening-settings.js'
 import * as m0045 from './migrations/0045-preferences.js'
 import * as m0046 from './migrations/0046-reader-fonts.js'
 import * as m0047 from './migrations/0047-vocabulary.js'
@@ -55,6 +58,9 @@ const MIGRATIONS = [
   { name: '0037-api-keys', ...m0037 },
   { name: '0038-two-factor', ...m0038 },
   { name: '0039-identities', ...m0039 },
+  { name: '0040-play-queue', ...m0040 },
+  { name: '0041-playlists', ...m0041 },
+  { name: '0042-listening-settings', ...m0042 },
   { name: '0045-preferences', ...m0045 },
   { name: '0046-reader-fonts', ...m0046 },
   { name: '0047-vocabulary', ...m0047 },

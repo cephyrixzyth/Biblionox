@@ -6,6 +6,7 @@ import { cancelSave, refreshSavedWork, removeHolding, saveHolding, savedBook, sa
 import { t } from '../../src/i18n'
 import { audioBook, audioFiles } from '../../src/player/book'
 import { playBook } from '../../src/player/controller'
+import { ListenLater } from '../../src/player/panels'
 import { bestPosition } from '../../src/progress'
 import { readerFormat } from '../../src/reader/protocol'
 import { useSession } from '../../src/session'
@@ -83,6 +84,7 @@ export default function Book() {
                 }}
               />
               <SaveButton work={work} holding={holding} format="audiobook" />
+              <ListenLater workId={work.id} holdingId={holding.id} />
             </View>
           )
         }

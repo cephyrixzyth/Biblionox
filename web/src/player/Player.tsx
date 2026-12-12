@@ -1,4 +1,21 @@
-import type { FileInfo, PodcastEpisode, WorkSummary } from '@biblionox/api-client'
+import {
+  DEFAULT_LISTENING,
+  audioLocator,
+  locatorSeconds,
+  pauseSkip,
+  sleepDue,
+  sleepRemaining,
+  smartRewindSeconds,
+  type Annotation,
+  type FileInfo,
+  type PodcastEpisode,
+  type ListeningSettings,
+  type Pause,
+  type QueueItem,
+  type SleepTimer,
+  type WorkDetail,
+  type WorkSummary
+} from '@biblionox/api-client'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
@@ -20,20 +37,36 @@ interface Session {
   timeline: Timeline
 }
 
+type SettingsPatch = Partial<Record<keyof ListeningSettings, number | boolean | null>>
+
 interface PlayerApi {
   session: Session | null
   playing: boolean
   position: number
   /** Length of what's playing, from the catalogue or else from the audio itself. */
   duration: number
-  start: (work: WorkSummary, holdingId: string, files: FileInfo[], at?: number) => void
   startEpisode: (episode: PodcastEpisode, at?: number) => void
+  start: (work: WorkSummary, holdingId: string, files: FileInfo[], at?: number) => void
+  /** Loads a book by id and plays its audiobook from where it was left. */
+  playWork: (workId: string, holdingId?: string | null) => Promise<void>
   toggle: () => void
   seek: (position: number) => void
   skip: (delta: number) => void
+  /** Sets the speed and keeps it for this book. */
   setRate: (rate: number) => void
   rate: number
   close: () => void
+  settings: ListeningSettings
+  /** Saves settings for this book (speed, boost, skip silence) or as your defaults. */
+  saveSettings: (patch: SettingsPatch, scope: 'book' | 'default') => Promise<void>
+  sleep: SleepTimer
+  setSleep: (choice: 'off' | 'chapter' | number) => void
+  queue: QueueItem[]
+  refreshQueue: () => Promise<void>
+  /** Starts the next book in Up Next now. */
+  playNext: () => Promise<void>
+  /** Whether skip silence has its pause map: null while unknown, false while the server finds pauses. */
+  pausesReady: boolean | null
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -44,7 +77,19 @@ export function usePlayer(): PlayerApi {
   return v
 }
 
-const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+const RATES = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+const BOOSTS = [1, 1.5, 2, 3]
+const SLEEP_MINUTES = [5, 10, 15, 30, 45, 60]
+const RATE_KEY = 'biblionox.rate'
+
+/** The audiobook copy to play from a work's details, and where it was left. */
+function playable(work: WorkDetail, holdingId?: string | null) {
+  const holdings = work.editions.filter((e) => e.format === 'audiobook').flatMap((e) => e.holdings.filter((h) => (h.files ?? []).some((f) => f.mime.startsWith('audio/'))))
+  const h = holdings.find((x) => x.id === holdingId) ?? holdings[0]
+  if (!h) return null
+  const p = work.progress?.[h.id]
+  return { holding: h, files: (h.files ?? []).filter((f) => f.mime.startsWith('audio/')), at: p && !p.finished ? (p.positionSec ?? 0) : 0 }
+}
 
 /** One audio element for the whole app, so playback carries on while you browse. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
@@ -55,8 +100,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(0)
   const [mediaDuration, setMediaDuration] = useState(0)
-  const [rate, setRateState] = useState(() => Number(localStorage.getItem('biblionox.rate')) || 1)
+  const [settings, setSettings] = useState<ListeningSettings>(() => ({ ...DEFAULT_LISTENING, speed: Number(localStorage.getItem(RATE_KEY)) || 1 }))
+  const [sleep, setSleepState] = useState<SleepTimer>(null)
+  const [queue, setQueue] = useState<QueueItem[]>([])
+  const [pauses, setPauses] = useState<Pause[] | null>(null)
+  const [pausesReady, setPausesReady] = useState<boolean | null>(null)
+  const rate = settings.speed
   const pendingOffset = useRef(0)
+  const pausedAt = useRef<number | null>(null)
+  const graph = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null)
   // True from switching tracks until the new one has loaded: until then the element still reports
   // the old track's time, which would put the position in the wrong place.
   const switching = useRef(false)
@@ -84,6 +136,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setSession(s)
       setPosition(at)
       setMediaDuration(0)
+      pausedAt.current = null
       const { index, offset } = locate(s.timeline, at)
       // Wait a tick so the audio element exists on first use.
       queueMicrotask(() => loadTrack(s, index, offset, true))
@@ -111,6 +164,93 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const duration = session ? session.timeline.duration || mediaDuration : 0
 
+  const playWork = useCallback(
+    async (workId: string, holdingId?: string | null) => {
+      const work = await client.work(workId)
+      const pick = playable(work, holdingId)
+      if (pick) start(work, pick.holding.id, pick.files, pick.at)
+    },
+    [client, start]
+  )
+
+  const refreshQueue = useCallback(async () => {
+    try {
+      setQueue((await client.queue()).items)
+    } catch {
+      // An older server has no Up Next.
+      setQueue([])
+    }
+  }, [client])
+
+  useEffect(() => {
+    void refreshQueue()
+  }, [refreshQueue])
+
+  // The book's settings (speed and the rest), when a book starts.
+  const workId = session?.work?.id
+  useEffect(() => {
+    if (!workId) return
+    let live = true
+    client.listeningSettings(workId).then(
+      (r) => live && setSettings(r.effective),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [client, workId])
+
+  useEffect(() => {
+    if (audio.current) audio.current.playbackRate = rate
+  }, [rate])
+
+  // Volume boost goes through the Web Audio API, which can go past the element's maximum of 1.
+  useEffect(() => {
+    const el = audio.current
+    if (!el || (settings.volumeBoost <= 1 && !graph.current)) return
+    if (!graph.current) {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx()
+      const gain = ctx.createGain()
+      ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination)
+      graph.current = { ctx, gain }
+    }
+    graph.current.gain.gain.value = settings.volumeBoost
+    void graph.current.ctx.resume().catch(() => undefined)
+  }, [settings.volumeBoost, session])
+
+  // Skip silence uses the server's map of the book's pauses; it asks for one if there isn't one yet.
+  const holdingId = session?.holdingId ?? undefined
+  useEffect(() => {
+    setPauses(null)
+    setPausesReady(null)
+    if (!holdingId || !settings.skipSilence) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = async (asked: boolean) => {
+      try {
+        const r = await client.pauses(holdingId)
+        if (!live) return
+        if (r.ready) {
+          setPauses(r.silences)
+          setPausesReady(true)
+          return
+        }
+        setPausesReady(false)
+        if (!asked) await client.findPauses(holdingId)
+        timer = setTimeout(() => void load(true), 15_000)
+      } catch {
+        if (live) setPausesReady(null)
+      }
+    }
+    void load(false)
+    return () => {
+      live = false
+      if (timer) clearTimeout(timer)
+    }
+  }, [client, holdingId, settings.skipSilence])
+
   const seek = useCallback(
     (pos: number) => {
       if (!session || !audio.current) return
@@ -123,6 +263,53 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [session, track, loadTrack, duration]
   )
 
+  const setSleep = useCallback(
+    (choice: 'off' | 'chapter' | number) => {
+      if (choice === 'off') return setSleepState(null)
+      if (choice === 'chapter') return setSleepState(session ? { kind: 'chapter', chapter: chapterAt(session.timeline, position) } : null)
+      setSleepState({ kind: 'minutes', minutes: choice, until: Date.now() + choice * 60_000 })
+    },
+    [session, position]
+  )
+
+  // A timer in minutes runs out even while nothing else happens.
+  useEffect(() => {
+    if (sleep?.kind !== 'minutes') return
+    const id = setInterval(() => {
+      if (sleepDue(sleep, { chapters: [] }, 0)) {
+        audio.current?.pause()
+        setSleepState(null)
+      }
+    }, 1000)
+    return () => clearInterval(id)
+  }, [sleep])
+
+  const saveSettings = useCallback(
+    async (patch: SettingsPatch, scope: 'book' | 'default') => {
+      // Show the change at once; the server's answer settles it.
+      setSettings((s) => ({ ...s, ...(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as Partial<ListeningSettings>) }))
+      if (typeof patch.speed === 'number') localStorage.setItem(RATE_KEY, String(patch.speed))
+      try {
+        const r = await client.saveListeningSettings(patch, scope === 'book' ? workId : undefined)
+        if (scope === 'book' || !workId) setSettings(r.effective)
+        else setSettings((await client.listeningSettings(workId)).effective)
+      } catch {
+        // Kept for this session only.
+      }
+    },
+    [client, workId]
+  )
+
+  const playNext = useCallback(async () => {
+    try {
+      const { next } = await client.advanceQueue()
+      await refreshQueue()
+      if (next) await playWork(next.workId, next.holdingId)
+    } catch {
+      // Nothing to play next.
+    }
+  }, [client, playWork, refreshQueue])
+
   const api: PlayerApi = {
     session,
     playing,
@@ -131,24 +318,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     rate,
     start,
     startEpisode,
+    playWork,
     seek,
     toggle: () => {
       const el = audio.current
       if (!el) return
-      if (el.paused) void el.play()
-      else el.pause()
+      if (!el.paused) return el.pause()
+      // Back a little after a pause, so you pick up the thread.
+      if (settings.smartRewind && pausedAt.current) {
+        const back = smartRewindSeconds(Date.now() - pausedAt.current)
+        if (back) seek(position - back)
+      }
+      pausedAt.current = null
+      void el.play()
     },
     skip: (d) => seek(position + d),
-    setRate: (r) => {
-      setRateState(r)
-      localStorage.setItem('biblionox.rate', String(r))
-      if (audio.current) audio.current.playbackRate = r
-    },
+    setRate: (r) => void saveSettings({ speed: r }, 'book'),
     close: () => {
       audio.current?.pause()
       void saver?.flush()
+      setSleepState(null)
       setSession(null)
-    }
+    },
+    settings,
+    saveSettings,
+    sleep,
+    setSleep,
+    queue,
+    refreshQueue,
+    playNext,
+    pausesReady
   }
 
   // Lock-screen and headset controls.
@@ -156,10 +355,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!session || !('mediaSession' in navigator)) return
     const art = session.episode?.imageUrl ?? session.episode?.podcastImageUrl
     navigator.mediaSession.metadata = new MediaMetadata({ title: session.title, artist: session.subtitle, ...(art ? { artwork: [{ src: art }] } : {}) })
-    navigator.mediaSession.setActionHandler('play', () => void audio.current?.play())
+    navigator.mediaSession.setActionHandler('play', () => api.toggle())
     navigator.mediaSession.setActionHandler('pause', () => audio.current?.pause())
-    navigator.mediaSession.setActionHandler('seekbackward', () => api.skip(-30))
-    navigator.mediaSession.setActionHandler('seekforward', () => api.skip(30))
+    navigator.mediaSession.setActionHandler('seekbackward', () => api.skip(-settings.skipBack))
+    navigator.mediaSession.setActionHandler('seekforward', () => api.skip(settings.skipForward))
+    navigator.mediaSession.setActionHandler('nexttrack', queue.length ? () => void playNext() : null)
   })
 
   function onTime() {
@@ -167,19 +367,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const pos = session.timeline.tracks[track].start + audio.current.currentTime
     setPosition(pos)
     const dur = session.timeline.duration || audio.current.duration || 0
-    if (session.episode) {
-      saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos, durationSec: Number.isFinite(dur) ? dur : undefined })
+    if (session.episode) saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos, durationSec: Number.isFinite(dur) ? dur : undefined })
+    else saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos })
+    if (sleep?.kind === 'chapter' && sleepDue(sleep, session.timeline, pos)) {
+      audio.current.pause()
+      setSleepState(null)
       return
     }
-    saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos })
+    if (settings.skipSilence && pauses && !audio.current.paused) {
+      const to = pauseSkip(pauses, pos)
+      if (to !== null) seek(to)
+    }
   }
 
-  function onEnded() {
+  async function onEnded() {
     if (!session) return
-    if (track + 1 < session.timeline.tracks.length) loadTrack(session, track + 1, 0, true)
-    else {
-      saver?.update({ fraction: 1, positionSec: duration, finished: true })
-      void saver?.flush()
+    if (track + 1 < session.timeline.tracks.length) return loadTrack(session, track + 1, 0, true)
+    saver?.update({ fraction: 1, positionSec: duration, finished: true })
+    await saver?.flush()
+    // Up next holds books; an episode ending stops here.
+    if (!settings.autoAdvance || !session.work) return
+    try {
+      const { next } = await client.advanceQueue(session.work.id)
+      await refreshQueue()
+      if (next) await playWork(next.workId, next.holdingId)
+    } catch {
+      // Up Next isn't available; stop here.
     }
   }
 
@@ -192,6 +405,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onLoadedMetadata={() => {
           if (audio.current && Number.isFinite(audio.current.duration)) setMediaDuration(audio.current.duration)
           if (audio.current && pendingOffset.current) audio.current.currentTime = pendingOffset.current
+          if (audio.current) audio.current.playbackRate = rate
           pendingOffset.current = 0
           switching.current = false
         }}
@@ -199,20 +413,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onPlay={() => setPlaying(true)}
         onPause={() => {
           setPlaying(false)
+          pausedAt.current = Date.now()
           void saver?.flush()
         }}
-        onEnded={onEnded}
+        onEnded={() => void onEnded()}
       />
     </PlayerContext.Provider>
   )
 }
 
+type Panel = null | 'queue' | 'bookmarks' | 'sleep' | 'settings'
+
 export function MiniPlayer() {
   const p = usePlayer()
+  const [panel, setPanel] = useState<Panel>(null)
+  const [, tick] = useState(0)
+  // Keeps the sleep countdown moving.
+  useEffect(() => {
+    if (!p.sleep) return
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [p.sleep])
   if (!p.session) return null
   const { timeline } = p.session
-  const ch = chapterAt(timeline, p.position)
   const total = p.duration
+  const ch = chapterAt(timeline, p.position)
+  const toggle = (which: Panel) => setPanel((cur) => (cur === which ? null : which))
+  const sleepLeft = p.sleep ? formatTime(sleepRemaining(p.sleep, timeline, p.position, p.rate)) : null
   return (
     <section className="miniplayer" aria-label={t('player.title')}>
       <a className="mp-title" href={p.session.link}>
@@ -220,14 +447,14 @@ export function MiniPlayer() {
         <span>{p.session.episode ? p.session.subtitle : timeline.chapters[ch]?.title}</span>
       </a>
       <div className="mp-controls">
-        <button onClick={() => p.skip(-30)} aria-label={t('player.back')}>
-          ↺30
+        <button onClick={() => p.skip(-p.settings.skipBack)} aria-label={t('player.back', { seconds: String(p.settings.skipBack) })}>
+          ↺{p.settings.skipBack}
         </button>
         <button className="mp-play" onClick={p.toggle} aria-label={p.playing ? t('player.pause') : t('player.play')}>
           {p.playing ? '❚❚' : '▶'}
         </button>
-        <button onClick={() => p.skip(30)} aria-label={t('player.forward')}>
-          30↻
+        <button onClick={() => p.skip(p.settings.skipForward)} aria-label={t('player.forward', { seconds: String(p.settings.skipForward) })}>
+          {p.settings.skipForward}↻
         </button>
       </div>
       <input
@@ -258,16 +485,263 @@ export function MiniPlayer() {
       <label className="mp-select">
         <span className="sr">{t('player.speed')}</span>
         <select value={p.rate} onChange={(e) => p.setRate(Number(e.target.value))}>
-          {RATES.map((r) => (
+          {(RATES.includes(p.rate) ? RATES : [...RATES, p.rate].sort((a, b) => a - b)).map((r) => (
             <option key={r} value={r}>
               {r}×
             </option>
           ))}
         </select>
       </label>
+      <div className="mp-more" role="group" aria-label={t('player.more')}>
+        <button aria-expanded={panel === 'queue'} onClick={() => toggle('queue')}>
+          {t('player.upNext')}
+          {p.queue.length ? ` (${p.queue.length})` : ''}
+        </button>
+        {p.session.work && (
+          <button aria-expanded={panel === 'bookmarks'} onClick={() => toggle('bookmarks')}>
+            {t('player.bookmarks')}
+          </button>
+        )}
+        <button aria-expanded={panel === 'sleep'} onClick={() => toggle('sleep')}>
+          {sleepLeft ? t('player.sleepLeft', { time: sleepLeft }) : t('player.sleep')}
+        </button>
+        <button aria-expanded={panel === 'settings'} onClick={() => toggle('settings')}>
+          {t('player.settings')}
+        </button>
+      </div>
       <button onClick={p.close} aria-label={t('player.close')}>
         ✕
       </button>
+      {panel && (
+        <div className="mp-panel" role="region" aria-label={t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
+          {panel === 'queue' && <QueuePanel />}
+          {panel === 'bookmarks' && p.session.work && <BookmarksPanel />}
+          {panel === 'sleep' && <SleepPanel onDone={() => setPanel(null)} />}
+          {panel === 'settings' && <SettingsPanel />}
+        </div>
+      )}
     </section>
+  )
+}
+
+function QueuePanel() {
+  const { client } = useApp()
+  const p = usePlayer()
+  const items = p.queue
+  async function move(i: number, by: number) {
+    const ids = items.map((x) => x.id)
+    const [it] = ids.splice(i, 1)
+    ids.splice(Math.max(0, Math.min(ids.length, i + by)), 0, it)
+    await client.reorderQueue(ids)
+    await p.refreshQueue()
+  }
+  if (!items.length) return <p className="muted">{t('queue.empty')}</p>
+  return (
+    <>
+      <ol className="plain queue">
+        {items.map((item, i) => (
+          <li key={item.id}>
+            <a href={href.work(item.workId)}>{item.work.title}</a>
+            <span className="row">
+              <button
+                onClick={async () => {
+                  await client.removeFromQueue(item.id)
+                  await p.refreshQueue()
+                  await p.playWork(item.workId, item.holdingId)
+                }}
+              >
+                {t('player.play')}
+              </button>
+              <button disabled={i === 0} onClick={() => void move(i, -1)} aria-label={t('queue.up', { title: item.work.title })}>
+                ↑
+              </button>
+              <button disabled={i === items.length - 1} onClick={() => void move(i, 1)} aria-label={t('queue.down', { title: item.work.title })}>
+                ↓
+              </button>
+              <button
+                onClick={async () => {
+                  await client.removeFromQueue(item.id)
+                  await p.refreshQueue()
+                }}
+                aria-label={t('queue.remove', { title: item.work.title })}
+              >
+                ✕
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="row">
+        <button onClick={() => void p.playNext()}>{t('queue.playNext')}</button>
+        <button
+          onClick={async () => {
+            await client.clearQueue()
+            await p.refreshQueue()
+          }}
+        >
+          {t('queue.clear')}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function BookmarksPanel() {
+  const { client } = useApp()
+  const p = usePlayer()
+  const session = p.session!
+  const [list, setList] = useState<Annotation[] | null>(null)
+  const [note, setNote] = useState('')
+  const [editing, setEditing] = useState<{ id: string; note: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(() => {
+    client.annotations(session.work!.id).then(
+      (r) => setList(r.annotations.filter((a) => a.kind === 'bookmark' && locatorSeconds(a.locator) !== null).sort((a, b) => locatorSeconds(a.locator)! - locatorSeconds(b.locator)!)),
+      (e) => setError((e as Error).message)
+    )
+  }, [client, session.work!.id])
+  useEffect(load, [load])
+  return (
+    <>
+      <form
+        className="row"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setError(null)
+          try {
+            await client.addAnnotation({ workId: session.work!.id, holdingId: session.holdingId ?? undefined, kind: 'bookmark', locator: audioLocator(p.position), note: note.trim() || undefined, text: session.timeline.chapters[chapterAt(session.timeline, p.position)]?.title })
+            setNote('')
+            load()
+          } catch (err) {
+            setError((err as Error).message)
+          }
+        }}
+      >
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('bookmarks.notePlaceholder')} aria-label={t('bookmarks.note')} />
+        <button type="submit">{t('bookmarks.add', { time: formatTime(p.position) })}</button>
+      </form>
+      {error && <p className="error">{t('error.generic', { message: error })}</p>}
+      {list?.length === 0 && <p className="muted">{t('bookmarks.none')}</p>}
+      <ul className="plain">
+        {list?.map((b) => {
+          const at = locatorSeconds(b.locator)!
+          return (
+            <li key={b.id} className="note">
+              <span className="row">
+                <button onClick={() => p.seek(at)}>{formatTime(at)}</button>
+                <span className="muted">{b.text}</span>
+              </span>
+              {editing?.id === b.id ? (
+                <form
+                  className="row"
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    await client.updateAnnotation(b.id, { note: editing.note })
+                    setEditing(null)
+                    load()
+                  }}
+                >
+                  <input value={editing.note} onChange={(e) => setEditing({ id: b.id, note: e.target.value })} aria-label={t('bookmarks.note')} autoFocus />
+                  <button type="submit">{t('common.save')}</button>
+                </form>
+              ) : (
+                b.note && <span>{b.note}</span>
+              )}
+              <span className="row">
+                <button onClick={() => setEditing({ id: b.id, note: b.note ?? '' })}>{t('bookmarks.editNote')}</button>
+                <button
+                  onClick={async () => {
+                    await client.deleteAnnotation(b.id)
+                    load()
+                  }}
+                >
+                  {t('common.delete')}
+                </button>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+function SleepPanel({ onDone }: { onDone: () => void }) {
+  const p = usePlayer()
+  const pick = (c: 'off' | 'chapter' | number) => {
+    p.setSleep(c)
+    onDone()
+  }
+  return (
+    <div className="row wrap">
+      {p.sleep && <button onClick={() => pick('off')}>{t('player.sleepOff')}</button>}
+      {p.sleep?.kind === 'minutes' && <button onClick={() => p.setSleep((p.sleep as { minutes: number }).minutes)}>{t('player.sleepRestart')}</button>}
+      <button onClick={() => pick('chapter')}>{t('player.sleepChapter')}</button>
+      {SLEEP_MINUTES.map((m) => (
+        <button key={m} onClick={() => pick(m)}>
+          {t('player.sleepMinutes', { minutes: String(m) })}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function SettingsPanel() {
+  const p = usePlayer()
+  const s = p.settings
+  return (
+    <div className="settings">
+      <fieldset>
+        <legend>{t('player.thisBook')}</legend>
+        <label>
+          {t('player.boost')}
+          <select value={s.volumeBoost} onChange={(e) => void p.saveSettings({ volumeBoost: Number(e.target.value) }, 'book')}>
+            {BOOSTS.map((b) => (
+              <option key={b} value={b}>
+                {b === 1 ? t('player.boostOff') : `${b}×`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" checked={s.skipSilence} onChange={(e) => void p.saveSettings({ skipSilence: e.target.checked }, 'book')} />
+          {t('player.skipSilence')}
+          {s.skipSilence && p.pausesReady === false && <span className="muted"> {t('player.findingPauses')}</span>}
+        </label>
+        <button onClick={() => void p.saveSettings({ speed: null, volumeBoost: null, skipSilence: null }, 'book')}>{t('player.useDefaults')}</button>
+      </fieldset>
+      <fieldset>
+        <legend>{t('player.everyBook')}</legend>
+        <button onClick={() => void p.saveSettings({ speed: s.speed, volumeBoost: s.volumeBoost, skipSilence: s.skipSilence }, 'default')}>{t('player.makeDefault')}</button>
+        <label>
+          <input type="checkbox" checked={s.smartRewind} onChange={(e) => void p.saveSettings({ smartRewind: e.target.checked }, 'default')} />
+          {t('player.smartRewind')}
+        </label>
+        <label>
+          <input type="checkbox" checked={s.autoAdvance} onChange={(e) => void p.saveSettings({ autoAdvance: e.target.checked }, 'default')} />
+          {t('player.autoAdvance')}
+        </label>
+        <label>
+          {t('player.skipBackSetting')}
+          <select value={s.skipBack} onChange={(e) => void p.saveSettings({ skipBack: Number(e.target.value) }, 'default')}>
+            {[10, 15, 30, 45, 60].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t('player.skipForwardSetting')}
+          <select value={s.skipForward} onChange={(e) => void p.saveSettings({ skipForward: Number(e.target.value) }, 'default')}>
+            {[10, 15, 30, 45, 60].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+    </div>
   )
 }

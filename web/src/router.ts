@@ -8,6 +8,7 @@ export type Route =
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
+  | { name: 'playlist'; id: string }
   | { name: 'podcast'; id: string }
   | { name: 'year'; year: number }
   | { name: 'page'; page: string }
@@ -23,6 +24,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'library', id: parts[1] }
     case 'work':
       return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
+    case 'playlists':
+      return parts[1] ? { name: 'playlist', id: parts[1] } : { name: 'page', page: 'playlists' }
     case 'read':
       if (!parts[1] || !parts[2]) return { name: 'home' }
       // read/<work>/<holding>/find/<words>[/<section>]: opens at a search hit and shows the matches.
@@ -53,6 +56,7 @@ export const href = {
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}/find/${encodeURIComponent(words)}${section ? `/${encodeURIComponent(section)}` : ''}`,
   search: (q = '') => `#/search${q ? `/${encodeURIComponent(q)}` : ''}`,
   shelf: (id: string) => `#/shelves/${encodeURIComponent(id)}`,
+  playlist: (id: string) => `#/playlists/${encodeURIComponent(id)}`,
   podcast: (id: string) => `#/podcasts/${encodeURIComponent(id)}`,
   person: (kind: 'series' | 'authors', id: string) => `#/${kind}/${encodeURIComponent(id)}`,
   page: (p: string) => `#/${p}`

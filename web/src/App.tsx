@@ -20,6 +20,7 @@ import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
+import { Playlist, PlaylistsPage } from './playlists/Playlists'
 import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
 import { StatsPage, YearPage } from './journal/StatsPage'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
@@ -41,6 +42,7 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'series', label: 'nav.series', inKidsMode: true },
       { id: 'authors', label: 'nav.authors', inKidsMode: true },
       { id: 'shelves', label: 'nav.shelves', inKidsMode: true },
+      { id: 'playlists', label: 'nav.playlists' },
       { id: 'podcasts', label: 'nav.podcasts' },
       { id: 'stats', label: 'nav.stats' },
       { id: 'physical', label: 'nav.physical' },
@@ -91,6 +93,7 @@ function navId(route: Route) {
   if (route.name === 'work' || route.name === 'read') return 'library'
   if (route.name === 'person') return route.kind
   if (route.name === 'shelf') return 'shelves'
+  if (route.name === 'playlist') return 'playlists'
   if (route.name === 'podcast') return 'podcasts'
   if (route.name === 'year') return 'stats'
   if (route.name === 'search') return 'search'
@@ -338,6 +341,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <Person kind={route.kind} id={route.id} />
     case 'shelf':
       return <Shelf id={route.id} />
+    case 'playlist':
+      return <Playlist id={route.id} />
     case 'podcast':
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
@@ -346,6 +351,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
       if (route.page === 'shelves') return <ShelvesPage />
+      if (route.page === 'playlists') return <PlaylistsPage />
       if (route.page === 'podcasts') return <PodcastsPage onEnabledChange={onPodcastsChange} />
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />

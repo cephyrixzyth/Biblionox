@@ -1,0 +1,105 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function signIn(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('listener')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+}
+
+async function openBook(page: Page, title: string) {
+  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
+  await page.locator('.card-title', { hasText: title }).click()
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+}
+
+test.describe.configure({ mode: 'serial' })
+test.beforeEach(async ({ page }) => signIn(page))
+
+test('plays the next book in Up next when one ends', async ({ page }) => {
+  await openBook(page, 'Echo Two')
+  await page.getByRole('button', { name: 'Add to Up next' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Added to Up next' })).toBeVisible()
+  await openBook(page, 'Echo One')
+  await page.getByRole('button', { name: 'Listen' }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await expect(player.getByRole('button', { name: 'Up next (1)' })).toBeVisible()
+  await player.getByRole('button', { name: 'Up next (1)' }).click()
+  await expect(player.getByRole('region', { name: 'Up next' })).toContainText('Echo Two')
+  // Jump to the end: Echo Two starts by itself and leaves Up next.
+  await player.getByRole('button', { name: 'Forward 30 seconds' }).click()
+  await expect(player.locator('.mp-title strong')).toHaveText('Echo Two')
+  await expect(player.getByRole('button', { name: 'Up next', exact: true })).toBeVisible()
+  await expect(player.getByRole('region', { name: 'Up next' })).toContainText('Nothing in Up next')
+})
+
+test('keeps bookmarks with notes and a sleep timer', async ({ page }) => {
+  await openBook(page, 'Echo One')
+  await page.getByRole('button', { name: /Listen|Resume/ }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await player.getByRole('button', { name: 'Bookmarks' }).click()
+  const panel = player.getByRole('region', { name: 'Bookmarks' })
+  await panel.getByRole('textbox', { name: 'Note' }).fill('The good bit')
+  await panel.getByRole('button', { name: /^Bookmark / }).click()
+  await expect(panel.getByText('The good bit')).toBeVisible()
+  await panel.getByRole('button', { name: 'Edit note' }).click()
+  await panel.getByRole('textbox', { name: 'Note' }).last().fill('The best bit')
+  await panel.getByRole('button', { name: 'Save' }).click()
+  await expect(panel.getByText('The best bit')).toBeVisible()
+
+  await player.getByRole('button', { name: 'Sleep timer' }).click()
+  await player.getByRole('region', { name: 'Sleep timer' }).getByRole('button', { name: '15 minutes' }).click()
+  await expect(player.getByRole('button', { name: /^Sleep in 1[45]:/ })).toBeVisible()
+})
+
+test('settings follow the book: speed and skip silence', async ({ page }) => {
+  await openBook(page, 'Echo One')
+  await page.getByRole('button', { name: /Listen|Resume/ }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await player.getByRole('combobox', { name: 'Speed' }).selectOption('1.5')
+  await player.getByRole('button', { name: 'Close player' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: /Listen|Resume/ }).click()
+  await expect(player.getByRole('combobox', { name: 'Speed' })).toHaveValue('1.5')
+  await player.getByRole('button', { name: 'Settings' }).click()
+  await player.getByRole('checkbox', { name: /Skip silence/ }).check()
+  await expect(player.getByRole('checkbox', { name: /Skip silence/ })).toBeChecked()
+  await player.getByRole('button', { name: 'Use my usual settings' }).click()
+  await expect(player.getByRole('combobox', { name: 'Speed' })).toHaveValue('1')
+})
+
+test('makes a playlist from a book page and plays it in order', async ({ page }) => {
+  await openBook(page, 'Echo One')
+  await page.getByText(/On 0 playlists/).click()
+  await page.getByRole('textbox', { name: 'New playlist name' }).fill('Echoes')
+  await page.getByRole('button', { name: 'Add to new playlist' }).click()
+  await openBook(page, 'Echo Two')
+  await page.getByText(/On 0 playlists/).click()
+  await page.getByRole('checkbox', { name: 'Echoes' }).check()
+  await page.getByRole('link', { name: 'Playlists' }).click()
+  await page.getByRole('link', { name: 'Echoes' }).click()
+  await expect(page.locator('.card-title')).toHaveText(['Echo One', 'Echo Two'])
+  await page.getByRole('button', { name: 'Move Echo Two up' }).click()
+  await expect(page.locator('.card-title')).toHaveText(['Echo Two', 'Echo One'])
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await expect(player.locator('.mp-title strong')).toHaveText('Echo Two')
+  await expect(player.getByRole('button', { name: 'Up next (1)' })).toBeVisible()
+})
+
+test('edits chapters in the audio tools', async ({ page }) => {
+  await openBook(page, 'Echo One')
+  await page.getByText('Audio tools').click()
+  await expect(page.getByRole('textbox', { name: 'Title of chapter 1' })).toHaveValue('echo-one')
+  await page.getByRole('textbox', { name: 'Title of chapter 1' }).fill('Opening')
+  await page.getByRole('button', { name: 'Add a chapter' }).click()
+  await page.getByRole('textbox', { name: 'Start of chapter 2' }).fill('0:02')
+  await page.getByRole('textbox', { name: 'Title of chapter 2' }).fill('Closing')
+  await page.getByRole('button', { name: 'Save chapters' }).click()
+  await expect(page.getByText('Chapters saved.')).toBeVisible()
+  await page.getByRole('button', { name: /Listen|Resume/ }).click()
+  const chapter = page.getByRole('region', { name: 'Now playing' }).getByRole('combobox', { name: 'Chapter' })
+  await expect(chapter.locator('option')).toHaveText(['Opening', 'Closing'])
+})

@@ -1,3 +1,4 @@
+import type { ListeningSettings, Pause, SettingsResponse } from './listening.js'
 export interface About {
   name: string
   license: string
@@ -416,6 +417,53 @@ export interface ShelfRoom {
   name: string
   shelves: { id: string; name: string }[]
 }
+
+export interface QueueItem {
+  id: string
+  workId: string
+  holdingId: string | null
+  work: WorkSummary
+}
+
+export interface PlaylistSummary {
+  id: string
+  name: string
+  description: string | null
+  books: number
+  /** When listed for one book: whether this playlist holds it. */
+  contains?: boolean
+}
+
+export interface PlaylistPage extends PlaylistSummary {
+  works: WorkSummary[]
+}
+
+/** What to play next: a book and its audiobook copy. */
+export interface NextUp {
+  workId: string
+  holdingId: string
+}
+
+export interface AudioChapters {
+  duration: number
+  /** False until the server has read the files' lengths. */
+  lengthsKnown: boolean
+  files: { id: string; name: string; start: number; duration: number }[]
+  chapters: { title: string; start: number; end: number }[]
+}
+
+export interface AudioJob {
+  id: string
+  type: string
+  status: 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
+  progress: number
+  error: string | null
+  result: unknown
+  /** Suggested chapters, from a chapter detection job. */
+  chapters: { title: string; start: number }[] | null
+}
+
+export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapters/detect'
 
 /** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
 export interface Preferences {
@@ -936,6 +984,107 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/physical/rooms')
   }
 
+  queue(): Promise<{ items: QueueItem[] }> {
+    return this.request('GET', '/api/v2/queue')
+  }
+
+  /** Adds a book to Up Next, at the end or (with next) to play next. */
+  addToQueue(workId: string, options: { holdingId?: string; next?: boolean } = {}): Promise<{ items: QueueItem[] }> {
+    return this.request('POST', '/api/v2/queue', { workId, ...options })
+  }
+
+  reorderQueue(itemIds: string[]): Promise<{ items: QueueItem[] }> {
+    return this.request('PUT', '/api/v2/queue', { ids: itemIds })
+  }
+
+  replaceQueue(workIds: string[]): Promise<{ items: QueueItem[] }> {
+    return this.request('PUT', '/api/v2/queue', { workIds })
+  }
+
+  /** Takes an item (or a book, by its id) off Up Next. */
+  async removeFromQueue(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/queue/${encodeURIComponent(id)}`)
+  }
+
+  async clearQueue(): Promise<void> {
+    await this.request('DELETE', '/api/v2/queue')
+  }
+
+  /** Takes the next book off Up Next; the finished book leaves the list wherever it is. */
+  advanceQueue(finishedWorkId?: string): Promise<{ next: NextUp | null }> {
+    return this.request('POST', '/api/v2/queue/advance', { finishedWorkId })
+  }
+
+  playlists(workId?: string): Promise<{ playlists: PlaylistSummary[] }> {
+    return this.request('GET', `/api/v2/playlists${query({ workId })}`)
+  }
+
+  playlist(id: string): Promise<PlaylistPage> {
+    return this.request('GET', `/api/v2/playlists/${encodeURIComponent(id)}`)
+  }
+
+  createPlaylist(input: { name: string; description?: string; workIds?: string[] }): Promise<PlaylistPage> {
+    return this.request('POST', '/api/v2/playlists', input)
+  }
+
+  /** Rename, describe, or reorder (workIds in the new order). */
+  updatePlaylist(id: string, input: { name?: string; description?: string | null; workIds?: string[] }): Promise<PlaylistPage> {
+    return this.request('PATCH', `/api/v2/playlists/${encodeURIComponent(id)}`, input)
+  }
+
+  async deletePlaylist(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/playlists/${encodeURIComponent(id)}`)
+  }
+
+  addToPlaylist(id: string, workId: string): Promise<unknown> {
+    return this.request('PUT', `/api/v2/playlists/${encodeURIComponent(id)}/works/${encodeURIComponent(workId)}`)
+  }
+
+  async removeFromPlaylist(id: string, workId: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/playlists/${encodeURIComponent(id)}/works/${encodeURIComponent(workId)}`)
+  }
+
+  /** Makes the playlist Up Next and returns its first book to start. */
+  playPlaylist(id: string): Promise<{ next: NextUp | null }> {
+    return this.request('POST', `/api/v2/playlists/${encodeURIComponent(id)}/play`)
+  }
+
+  listeningSettings(workId?: string): Promise<SettingsResponse> {
+    return this.request('GET', `/api/v2/listening/settings${query({ workId })}`)
+  }
+
+  /** Saves defaults, or (with a work id) one book's settings. A null value goes back to the default. */
+  saveListeningSettings(patch: Partial<Record<keyof ListeningSettings, number | boolean | null>>, workId?: string): Promise<SettingsResponse> {
+    return this.request('PATCH', `/api/v2/listening/settings${workId ? `/${encodeURIComponent(workId)}` : ''}`, patch)
+  }
+
+  audioChapters(holdingId: string): Promise<AudioChapters> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/chapters`)
+  }
+
+  saveAudioChapters(holdingId: string, chapters: { title: string; start: number }[]): Promise<{ chapters: AudioChapters['chapters'] }> {
+    return this.request('PUT', `/api/v2/holdings/${encodeURIComponent(holdingId)}/chapters`, { chapters })
+  }
+
+  /** Starts an audio tool on a copy; follow it with audioJob(). */
+  runAudioTool(holdingId: string, tool: AudioTool, options: { keepOriginals?: boolean; bitrate?: string; minChapterSec?: number } = {}): Promise<AudioJob> {
+    return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/${tool}`, options)
+  }
+
+  audioJob(id: string): Promise<AudioJob> {
+    return this.request('GET', `/api/v2/audio-jobs/${encodeURIComponent(id)}`)
+  }
+
+  /** The pauses skip silence jumps over; ready is false until they've been found. */
+  pauses(holdingId: string): Promise<{ ready: boolean; silences: Pause[] }> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/silences`)
+  }
+
+  /** Asks the server to find a book's pauses. */
+  findPauses(holdingId: string): Promise<unknown> {
+    return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/silences`)
+  }
+
   /** Your podcast subscriptions, or with all every show on the server. */
   podcasts(all = false): Promise<{ enabled: boolean; podcasts: PodcastShow[] }> {
     return this.request('GET', `/api/v2/podcasts${all ? '?all=1' : ''}`)
@@ -1197,3 +1346,4 @@ export class BiblionoxClient {
 }
 
 export * from './timeline.js'
+export * from './listening.js'

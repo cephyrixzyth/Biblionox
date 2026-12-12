@@ -32,6 +32,7 @@
     "expo-quick-actions": "^6.0.2",
     "expo-router": "~58.0.35",
     "expo-secure-store": "~58.0.4",
+    "expo-sensors": "~58.0.5",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.6",
@@ -71,6 +72,7 @@
       "^@biblionox/api-client$": "<rootDir>/../packages/api-client/src/index.ts",
       "^@biblionox/ui$": "<rootDir>/../packages/ui/src/index.ts",
       "^\\./timeline\\.js$": "<rootDir>/../packages/api-client/src/timeline.ts",
+      "^\\./listening\\.js$": "<rootDir>/../packages/api-client/src/listening.ts",
       "^\\./index\\.js$": "<rootDir>/../packages/api-client/src/index.ts",
       "^.+/reader-html\\.generated$": "<rootDir>/test/reader-html.stub.ts"
     },

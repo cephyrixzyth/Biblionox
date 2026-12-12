@@ -176,6 +176,23 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 @media (max-width: 700px) { .podcast-head { grid-template-columns: 1fr; } }
 
+/* Player extras */
+.mp-more { display: flex; gap: 6px; flex-wrap: wrap; }
+.mp-panel { grid-column: 1 / -1; max-height: 50vh; overflow: auto; padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.mp-panel .settings label { flex-wrap: wrap; }
+.queue li { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; }
+.row.wrap { flex-wrap: wrap; }
+.listen-later { display: grid; gap: 6px; flex-basis: 100%; }
+.audio-tools { flex-basis: 100%; }
+.chapter-editor table { border-collapse: collapse; width: 100%; max-width: 640px; }
+.chapter-editor td { padding: 2px 4px; }
+.chapter-editor input { width: 100%; }
+.chapter-editor input.time { width: 8em; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .miniplayer .mp-more { grid-column: 1 / -1; }
+}
+
+
 /* Sign-in security and kids mode */
 .login-or {
   text-align: center;

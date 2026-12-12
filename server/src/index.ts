@@ -18,6 +18,7 @@ import { PluginHost } from './plugins/host.js'
 import { defineDeviceJobs } from './sync/jobs.js'
 import { AlignerClient } from './readalong/client.js'
 import { defineReadAlongJobs } from './readalong/jobs.js'
+import { defineAudioJobs } from './audio/jobs.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
@@ -44,6 +45,7 @@ defineMetadataJobs(queue, plugins, providerOrder)
 defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
 defineLibraryJobs(queue, sequelize)
+defineAudioJobs(queue, sequelize)
 defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
 const aligner = AlignerClient.fromEnv()

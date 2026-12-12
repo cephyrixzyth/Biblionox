@@ -32,6 +32,7 @@ export default defineConfig({
       {
         text: 'Using Biblionox',
         items: [
+          { text: 'Listening', link: '/listening' },
           { text: 'Accounts, sign-in and access', link: '/accounts-and-sign-in' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Search', link: '/search' },

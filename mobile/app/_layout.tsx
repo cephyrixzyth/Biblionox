@@ -55,6 +55,7 @@ function Gate() {
         <Stack.Screen name="reader/[fileId]" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ title: t('scan.title') }} />
         <Stack.Screen name="requests" options={{ title: t('requests.title') }} />
+        <Stack.Screen name="playlists" options={{ title: t('playlists.title') }} />
         <Stack.Screen name="search" options={{ title: t('search.title') }} />
         <Stack.Screen name="notifications" options={{ title: t('notify.title') }} />
         <Stack.Screen name="resume" options={{ title: '' }} />

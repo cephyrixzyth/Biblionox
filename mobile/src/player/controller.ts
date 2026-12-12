@@ -1,16 +1,35 @@
-import { chapterAt, locate, type BiblionoxClient } from '@biblionox/api-client'
+import {
+  DEFAULT_LISTENING,
+  boostDb,
+  chapterAt,
+  extendSleep,
+  locate,
+  pauseSkip,
+  sleepDue,
+  smartRewindSeconds,
+  type BiblionoxClient,
+  type ListeningSettings,
+  type NextUp,
+  type Pause,
+  type SleepTimer
+} from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
-import { PlayerQueue, TrackPlayer, type TrackItem } from 'react-native-nitro-player'
+import { Equalizer, PlayerQueue, TrackPlayer, type TrackItem } from 'react-native-nitro-player'
 import { localFile } from '../downloads'
 import { localPosition, progressSaver, type ProgressSaver } from '../progress'
 import { kv } from '../storage'
-import { resumeTarget, trackId, type AudioBook } from './book'
+import { audioBook, audioHoldings, resumeTarget, trackId, type AudioBook } from './book'
+import { listenForShake } from './shake'
 
 export const SKIP_SECONDS = 30
 const PLAYLISTS_KEY = 'player.playlists'
 const SPEED_KEY = 'player.speed'
+const SETTINGS_KEY = 'player.settings.'
+const DEFAULTS_KEY = 'player.settings'
+const PAUSES_KEY = 'player.pauses.'
 
-export type Sleep = null | { kind: 'minutes'; until: number } | { kind: 'chapter'; chapter: number }
+export type Sleep = SleepTimer
+type SettingsPatch = Partial<Record<keyof ListeningSettings, number | boolean | null>>
 
 export interface PlayerSnapshot {
   book: AudioBook | null
@@ -20,9 +39,14 @@ export interface PlayerSnapshot {
   buffering: boolean
   speed: number
   sleep: Sleep
+  /** The settings in use for this book: synced from the server, kept on the phone for offline use. */
+  settings: ListeningSettings
+  /** Skip silence's pause map: null while unknown, false while the server finds the pauses. */
+  pausesReady: boolean | null
 }
 
-let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: kv.get(SPEED_KEY, 1), sleep: null }
+const startSettings = { ...DEFAULT_LISTENING, ...kv.get<Partial<ListeningSettings>>(DEFAULTS_KEY, {}), speed: kv.get(SPEED_KEY, 1) }
+let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: startSettings.speed, sleep: null, settings: startSettings, pausesReady: null }
 const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
 let saver: ProgressSaver | null = null
@@ -30,6 +54,12 @@ let trackStart = 0
 /** Set while this app itself starts a book, so a car-started track isn't mistaken for one. */
 let starting: { holdingId: string; until: number } | null = null
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
+let stopShake: (() => void) | null = null
+let pausedAt: number | null = null
+let pauses: Pause[] | null = null
+let pauseRetry: ReturnType<typeof setTimeout> | null = null
+/** Set while a finished book hands over to the next one, so the end is handled once. */
+let ending = false
 const known = new Map<string, AudioBook>()
 
 function set(patch: Partial<PlayerSnapshot>) {
@@ -92,17 +122,133 @@ export async function playBook(c: BiblionoxClient, book: AudioBook, from?: numbe
   starting = { holdingId: book.holdingId, until: Date.now() + 4000 }
   saver = progressSaver(c, book.holdingId)
   trackStart = book.timeline.tracks[at.index]?.start ?? 0
-  set({ book, position: start, buffering: true })
+  ending = false
+  pausedAt = null
+  const cached = { ...state.settings, ...kv.get<Partial<ListeningSettings>>(SETTINGS_KEY + book.workId, {}) }
+  set({ book, position: start, buffering: true, settings: cached, speed: cached.speed })
   await PlayerQueue.loadPlaylist(playlistId, at.index)
   await TrackPlayer.playSong(trackId(book.holdingId, book.timeline.tracks[at.index].file.id), playlistId)
   if (at.offset > 0.5) await TrackPlayer.seek(at.offset)
   await TrackPlayer.setPlaybackSpeed(state.speed)
   await TrackPlayer.play()
+  void applyBoost(cached.volumeBoost)
+  void loadSettings(c, book)
+}
+
+/** Fetches this book's settings from the server and applies them. Offline, the phone's copy stands. */
+async function loadSettings(c: BiblionoxClient, book: AudioBook) {
+  try {
+    const { effective } = await c.listeningSettings(book.workId)
+    if (state.book?.holdingId !== book.holdingId) return
+    await useSettings(book, effective)
+  } catch {
+    // Keep what the phone had.
+  }
+  void loadPauses(c, book)
+}
+
+async function useSettings(book: AudioBook, settings: ListeningSettings) {
+  kv.set(SETTINGS_KEY + book.workId, settings)
+  const speedChanged = settings.speed !== state.speed
+  set({ settings, speed: settings.speed })
+  if (speedChanged) await TrackPlayer.setPlaybackSpeed(settings.speed)
+  await applyBoost(settings.volumeBoost)
+}
+
+/** Louder than the recording, through the equaliser: every band raised by the same amount. */
+async function applyBoost(boost: number) {
+  try {
+    if (boost <= 1) return void (Equalizer.isEnabled() && (await Equalizer.setEnabled(false)))
+    await Equalizer.setEnabled(true)
+    await Equalizer.setAllBandGains(Array(10).fill(Math.min(12, boostDb(boost))))
+  } catch {
+    // No equaliser on this device.
+  }
+}
+
+/** Skip silence jumps over the pauses the server found in the book; it asks for them if needed. */
+async function loadPauses(c: BiblionoxClient, book: AudioBook, asked = false) {
+  if (pauseRetry) clearTimeout(pauseRetry)
+  pauseRetry = null
+  pauses = kv.get<Pause[] | null>(PAUSES_KEY + book.holdingId, null)
+  if (!state.settings.skipSilence) return set({ pausesReady: null })
+  if (pauses) return set({ pausesReady: true })
+  try {
+    const r = await c.pauses(book.holdingId)
+    if (state.book?.holdingId !== book.holdingId) return
+    if (r.ready) {
+      pauses = r.silences
+      kv.set(PAUSES_KEY + book.holdingId, r.silences)
+      return set({ pausesReady: true })
+    }
+    set({ pausesReady: false })
+    if (!asked) await c.findPauses(book.holdingId)
+    pauseRetry = setTimeout(() => void loadPauses(c, book, true), 15_000)
+  } catch {
+    set({ pausesReady: null })
+  }
+}
+
+/** Saves settings for this book (speed, boost, skip silence) or as the defaults for every book. */
+export async function saveSettings(patch: SettingsPatch, scope: 'book' | 'default') {
+  const book = state.book
+  const shown = { ...state.settings, ...(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as Partial<ListeningSettings>) }
+  if (book) await useSettings(book, shown)
+  else set({ settings: shown })
+  if (scope === 'default') kv.set(DEFAULTS_KEY, { ...kv.get<Partial<ListeningSettings>>(DEFAULTS_KEY, {}), ...patch })
+  if (!client) return
+  try {
+    await client.saveListeningSettings(patch, scope === 'book' ? book?.workId : undefined)
+    if (book) await useSettings(book, (await client.listeningSettings(book.workId)).effective)
+  } catch {
+    // Kept on the phone until the server can be reached.
+  }
+  if (book && 'skipSilence' in patch && client) void loadPauses(client, book)
 }
 
 export async function togglePlay() {
-  if (state.playing) await TrackPlayer.pause()
-  else await TrackPlayer.play()
+  if (state.playing) return TrackPlayer.pause()
+  // Back a little after a pause, so you pick up the thread.
+  if (state.settings.smartRewind && pausedAt) {
+    const back = smartRewindSeconds(Date.now() - pausedAt)
+    if (back) await seekBook(state.position - back)
+  }
+  pausedAt = null
+  await TrackPlayer.play()
+}
+
+/** Starts the next book in Up next; the one playing now leaves the list if it was on it. */
+export async function playNext(finished?: string) {
+  if (!client) return
+  const c = client
+  const { next } = await c.advanceQueue(finished)
+  if (next) await playWorkCopy(next)
+}
+
+/** Loads a book and plays its audiobook copy from where it was left. */
+export async function playWorkCopy(next: NextUp) {
+  if (!client) return
+  const c = client
+  const work = await c.work(next.workId)
+  const holding = audioHoldings(work).find((h) => h.id === next.holdingId) ?? audioHoldings(work)[0]
+  if (!holding) return
+  const p = work.progress?.[holding.id]
+  await playBook(c, audioBook(work, holding), p && !p.finished ? (p.positionSec ?? 0) : 0)
+}
+
+/** The last track ran out: mark the book finished, then go on to Up next. */
+export async function bookEnded() {
+  const book = state.book
+  if (!book || ending) return
+  ending = true
+  saver?.update({ fraction: 1, positionSec: book.timeline.duration, finished: true })
+  await saver?.flush()
+  if (!state.settings.autoAdvance) return
+  try {
+    await playNext(book.workId)
+  } catch {
+    // Up next can't be reached; stop here.
+  }
 }
 
 /** Seeks to a place in the whole book, moving between tracks when needed. */
@@ -124,26 +270,42 @@ export async function seekBook(seconds: number) {
 
 export const skip = (delta: number) => seekBook(state.position + delta)
 
+/** Sets the speed and keeps it for this book. */
 export async function setSpeed(speed: number) {
   kv.set(SPEED_KEY, speed)
   set({ speed })
   await TrackPlayer.setPlaybackSpeed(speed)
+  await saveSettings({ speed }, 'book')
+}
+
+function sleepNow() {
+  void TrackPlayer.pause()
+  setSleepTimer(null)
+}
+
+function setSleepTimer(sleep: Sleep) {
+  if (sleepTimer) clearTimeout(sleepTimer)
+  sleepTimer = null
+  if (sleep?.kind === 'minutes') sleepTimer = setTimeout(sleepNow, Math.max(0, sleep.until - Date.now()))
+  // While a timer runs, a shake starts it again.
+  if (sleep && state.settings.shakeToExtend) {
+    stopShake ??= listenForShake(() => {
+      if (state.sleep) setSleepTimer(extendSleep(state.sleep))
+    })
+  } else {
+    stopShake?.()
+    stopShake = null
+  }
+  set({ sleep })
 }
 
 export function setSleep(sleep: 'off' | 'chapter' | number) {
-  if (sleepTimer) clearTimeout(sleepTimer)
-  sleepTimer = null
-  if (sleep === 'off') return set({ sleep: null })
+  if (sleep === 'off') return setSleepTimer(null)
   if (sleep === 'chapter') {
     const book = state.book
-    return set({ sleep: book ? { kind: 'chapter', chapter: chapterAt(book.timeline, state.position) } : null })
+    return setSleepTimer(book ? { kind: 'chapter', chapter: chapterAt(book.timeline, state.position) } : null)
   }
-  const ms = sleep * 60_000
-  sleepTimer = setTimeout(() => {
-    void TrackPlayer.pause()
-    set({ sleep: null })
-  }, ms)
-  set({ sleep: { kind: 'minutes', until: Date.now() + ms } })
+  setSleepTimer({ kind: 'minutes', minutes: sleep, until: Date.now() + sleep * 60_000 })
 }
 
 function record(position: number) {
@@ -159,14 +321,13 @@ function onProgress(offset: number) {
   const position = trackStart + offset
   set({ position })
   record(position)
-  const sleep = state.sleep
-  if (sleep?.kind === 'chapter') {
-    const ch = book.timeline.chapters[sleep.chapter]
-    if (ch && position >= ch.end - 0.5) {
-      void TrackPlayer.pause()
-      set({ sleep: null })
-    }
+  if (state.sleep?.kind === 'chapter' && sleepDue(state.sleep, book.timeline, position)) return sleepNow()
+  if (state.settings.skipSilence && pauses && state.playing) {
+    const to = pauseSkip(pauses, position)
+    if (to !== null) return void seekBook(to)
   }
+  const last = book.timeline.tracks.length - 1
+  if (trackStart === (book.timeline.tracks[last]?.start ?? 0) && book.timeline.duration > 0 && position >= book.timeline.duration - 0.75) void bookEnded()
 }
 
 function onTrack(track: TrackItem, reason?: string) {
@@ -207,9 +368,13 @@ export function attach(c: BiblionoxClient) {
   })
   TrackPlayer.onPlaybackProgressChange((position) => onProgress(position))
   TrackPlayer.onChangeTrack((track, reason) => onTrack(track, reason))
-  TrackPlayer.onPlaybackStateChange((s) => {
+  TrackPlayer.onPlaybackStateChange((s, reason) => {
     set({ playing: s === 'playing', buffering: s === 'buffering' })
-    if (s === 'paused' || s === 'stopped') void saver?.flush()
+    if (s === 'paused' || s === 'stopped') {
+      pausedAt = Date.now()
+      void saver?.flush()
+    }
+    if (s === 'stopped' && reason === 'end') void bookEnded()
   })
 }
 

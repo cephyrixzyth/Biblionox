@@ -1,0 +1,54 @@
+# Listening
+
+Everything here works in the web app and the phone apps. Your settings, Up next, playlists and
+bookmarks are kept on the server, so they follow you between devices.
+
+## Up next and playlists
+
+- **Up next** is the list of audiobooks to play after the current one. Add a book from its page
+  with **Add to Up next**, or **Play next** to put it first. When a book ends, the next one starts
+  on its own (turn this off in the player settings). A finished book leaves the list.
+- **Playlists** are named lists you keep. **Play** starts the first book and puts the rest in Up
+  next. Add a book to a playlist from its page. Only audiobooks go on playlists.
+
+## Player settings
+
+| Setting | Kept for | What it does |
+| --- | --- | --- |
+| Speed | each book | Change the speed and that book remembers it. |
+| Volume boost | each book | Up to 3× louder than the recording, for quiet narrators. |
+| Skip silence | each book | Jumps over pauses longer than ¾ of a second. The first time, the server finds the book's pauses, which takes a few minutes for a long book. |
+| Smart rewind | every book | After a pause, goes back a little: 3 seconds after a short pause, up to 30 seconds after an hour or more. |
+| Skip buttons | every book | How far back and forward jump. |
+| Shake to restart (phones) | every book | While the sleep timer runs, shaking the phone starts it again (or moves "end of chapter" to the next chapter). |
+
+**Use my usual settings** clears a book's own settings. **Use this book's … for every book**
+makes them your defaults.
+
+## Sleep timer
+
+Stop after 5 to 60 minutes, or at the end of the chapter. The countdown shows on the player.
+
+## Bookmarks
+
+Open **Bookmarks** in the player to mark the current place, with an optional note. Notes can be
+edited later.
+
+## Audio tools
+
+On an audiobook's page, people who can change the library (not guests or requesters) get
+**Audio tools**:
+
+- **Read the files again**: finds each file's length and the chapters inside. New audiobooks get
+  this after a library scan; the players need it to move around a book.
+- **Chapter editor**: rename chapters, change where they start (as `1:02:03`), add or remove
+  them, then **Save chapters**. **Find chapters from pauses** suggests chapters from long pauses
+  for you to check before saving.
+- **Write chapters into the file**: for a book that is one M4B, M4A or MP3 file.
+- **Merge into one M4B**: joins a book's files into one M4B with its chapters (re-encoded as AAC,
+  64 kbit/s by default).
+- **Split into a file per chapter**: cuts a one-file book at its chapters, without re-encoding.
+
+Merge, split and writing chapters keep the files they replace in a hidden `.biblionox-originals`
+folder inside the book's folder, unless you untick that. Delete it once you're happy. Library
+scans skip it. All the tools need ffmpeg on the server (the Docker image has it).

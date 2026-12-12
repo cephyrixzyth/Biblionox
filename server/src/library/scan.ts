@@ -6,7 +6,7 @@ import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
-import { File, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
+import { File, Holding, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { addWork } from './catalog.js'
 import { pathHash } from './paths.js'
 
@@ -76,6 +76,17 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   return report
 }
 
+/** Audiobook copies in a library with audio files whose length isn't known yet. */
+export async function audioHoldingsToProbe(libraryId: string): Promise<string[]> {
+  const files = await File.findAll({
+    attributes: ['holdingId'],
+    where: { durationSec: null, mime: { [Op.like]: 'audio/%' } },
+    include: [{ model: Holding, as: 'holding', attributes: [], where: { libraryId } }],
+    raw: true
+  })
+  return [...new Set(files.map((f) => (f as unknown as { holdingId: string }).holdingId))]
+}
+
 export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
   queue.define<{ libraryId: string }, { report?: ScanReport }>(LIBRARY_SCAN_JOB, {
     maxAttempts: 1,
@@ -84,6 +95,8 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
         name: 'scan',
         async run(ctx) {
           ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId)
+          // Audiobooks need their lengths and chapters before the players can find their way around.
+          for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.
           if (ctx.state.report.added) await indexSoon(queue).catch(() => undefined)
         }

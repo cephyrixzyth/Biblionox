@@ -3,6 +3,7 @@
  * Plugins load from the local plugins/ folder or from a repository URL.
  */
 import { PROTOCOLS, type Protocol } from './acquisition.js'
+import type { TrackerFeatures } from './tracker.js'
 
 export const EXTENSION_POINTS = [
   'source',
@@ -14,7 +15,8 @@ export const EXTENSION_POINTS = [
   'device-sync',
   'notifier',
   'converter',
-  'ui-slot'
+  'ui-slot',
+  'tracker'
 ] as const
 export type ExtensionPoint = (typeof EXTENSION_POINTS)[number]
 
@@ -58,6 +60,10 @@ export interface PluginManifest {
   connectionSettings?: SettingsSchema
   /** Transfer protocols an indexer finds or a download client handles. */
   protocols?: Protocol[]
+  /** What a tracker plugin can do. Required when provides includes 'tracker'. */
+  tracker?: TrackerFeatures
+  /** Kinds of book a metadata provider describes; absent means every kind. */
+  metadataKinds?: MetadataKind[]
   homepage?: string
 }
 
@@ -86,6 +92,7 @@ export function validateManifest(m: Partial<PluginManifest>): string[] {
   for (const p of m.protocols ?? []) if (!PROTOCOLS.includes(p)) problems.push(`unknown protocol: ${p}`)
   if ((m.provides?.includes('indexer') || m.provides?.includes('download-client')) && !m.protocols?.length)
     problems.push('indexers and download clients must list their protocols')
+  if (m.provides?.includes('tracker') && !m.tracker?.kinds?.length) problems.push('trackers must list the kinds of book they track')
   return problems
 }
 
@@ -105,16 +112,36 @@ export interface MetadataCandidate {
   subjects?: string[]
   coverUrl?: string
   externalIds?: Record<string, string>
+  /** Audiobook running time. */
+  durationSec?: number
+  /** Audiobook chapters, in order. */
+  chapters?: { title: string; startSec: number; durationSec?: number }[]
+  pageCount?: number
+  /** Comics: issue or chapter number, and the volume (year or number) of the run. */
+  issueNumber?: string
+  volume?: string
+  /** Comics and manga: writer, artist and other credits by role. */
+  credits?: { name: string; role: string }[]
+  genres?: string[]
+  ageRating?: string
+  /** True for right-to-left manga. */
+  rightToLeft?: boolean
   /** How sure the provider is that this is the book asked for, 0 to 1. */
   confidence?: number
 }
+
+export type MetadataKind = 'book' | 'audiobook' | 'comic' | 'manga'
 
 export interface MetadataQuery {
   title?: string
   author?: string
   isbn?: string
   asin?: string
-  kind?: 'book' | 'audiobook' | 'comic'
+  kind?: MetadataKind
+  /** Comics and manga: the series, and the issue or chapter wanted (absent for the series itself). */
+  series?: string
+  issue?: string
+  year?: string
 }
 
 /** Extension point "metadata-provider". */
@@ -138,9 +165,11 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   'device-sync': ['handle'],
   notifier: ['notify'],
   converter: ['convert'],
-  'ui-slot': ['render']
+  'ui-slot': ['render'],
+  tracker: ['begin', 'finish', 'test', 'search', 'library', 'update', 'pushHighlights']
 }
 export * from './readalong.js'
 export * from './acquisition.js'
 export * from './store.js'
 export * from './source.js'
+export * from './tracker.js'

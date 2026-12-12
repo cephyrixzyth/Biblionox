@@ -13,6 +13,7 @@ The words live in `web/src/i18n/locales/<language>/`, one file per area of the a
 | `acquire.json` | Getting books and requests |
 | `comics.json` | Comic and manga sources |
 | `stores.json` | Store import |
+| `trackers.json` | Trackers, reading history import and book details |
 
 To add a language:
 

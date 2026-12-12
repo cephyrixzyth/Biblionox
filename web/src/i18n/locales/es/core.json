@@ -591,5 +591,7 @@
   "year.booksN": "{n} libros",
   "year.finished": "Libros terminados",
   "home.today": "Hoy: {time}",
-  "home.streak": "Racha de {n} días"
+  "home.streak": "Racha de {n} días",
+  "nav.trackers": "Seguimiento e importaciones",
+  "admin.writeMetadata": "Escribir los datos del libro en los archivos (EPUB, CBZ, etiquetas de audio) cuando cambien"
 }

@@ -21,7 +21,8 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `PUSH_NOTIFICATIONS` | `on` | Push to the phone apps. `private` sends only “You have a new notification”, so no book titles leave the server; `off` stops push. See [Notifications](/notifications) |
 | `EXPO_PUSH_URL` | Expo's push service | Where phone pushes are sent. Only change it to use a relay of your own |
 | `EXPO_ACCESS_TOKEN` | none | Signs push requests, for Expo projects that require it |
-| `METADATA_PROVIDERS` | `builtin.open-library,builtin.google-books` | Metadata providers to ask, in order, as plugin ids separated by commas |
+| `METADATA_PROVIDERS` | `builtin.open-library,builtin.google-books` | Metadata providers to ask first, in order, as plugin ids separated by commas. Other enabled providers are asked after them. See [Metadata, trackers and imports](metadata-and-trackers.md) |
+| `TRACKER_SYNC_MINUTES` | `60` | Minutes between tracker syncs (at least 5) |
 
 ## Database
 

@@ -16,6 +16,15 @@ import { manifest as openLibrary } from './open-library.js'
 import { manifest as audible } from './audible.js'
 import { manifest as koboStore } from './kobo-store.js'
 import { manifest as extensionHost } from './extension-host.js'
+import { manifest as audibleCatalog } from './audible-catalog.js'
+import { manifest as anilist } from './anilist.js'
+import { manifest as mangaUpdates } from './mangaupdates.js'
+import { manifest as comicVine } from './comic-vine.js'
+import { manifest as hardcover } from './hardcover.js'
+import { manifest as anilistSync } from './anilist-sync.js'
+import { manifest as myAnimeList } from './myanimelist.js'
+import { manifest as mangaUpdatesSync } from './mangaupdates-sync.js'
+import { manifest as readwise } from './readwise.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -26,6 +35,15 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
   { manifest: openLibrary, entry: compiled(here, 'open-library') },
   { manifest: googleBooks, entry: compiled(here, 'google-books') },
+  { manifest: audibleCatalog, entry: compiled(here, 'audible-catalog') },
+  { manifest: anilist, entry: compiled(here, 'anilist') },
+  { manifest: mangaUpdates, entry: compiled(here, 'mangaupdates') },
+  { manifest: comicVine, entry: compiled(here, 'comic-vine') },
+  { manifest: hardcover, entry: compiled(here, 'hardcover') },
+  { manifest: anilistSync, entry: compiled(here, 'anilist-sync') },
+  { manifest: myAnimeList, entry: compiled(here, 'myanimelist') },
+  { manifest: mangaUpdatesSync, entry: compiled(here, 'mangaupdates-sync') },
+  { manifest: readwise, entry: compiled(here, 'readwise') },
   { manifest: torznab, entry: compiled(here, 'torznab') },
   { manifest: newznab, entry: compiled(here, 'newznab') },
   { manifest: qbittorrent, entry: compiled(here, 'qbittorrent') },

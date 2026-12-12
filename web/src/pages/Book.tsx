@@ -11,6 +11,7 @@ import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
+import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
 
 function names(e: EditionInfo, roles: string[]) {
   return e.contributors
@@ -125,6 +126,7 @@ export function Book({ id }: { id: string }) {
         ))}
         <FormatChips formats={work.formats} />
         <ShelfPicker workId={work.id} />
+        <BookTrackers workId={work.id} />
         {work.description && <p className="description">{work.description}</p>}
         {work.editions
           .filter((e) => e.holdings.length)
@@ -141,6 +143,7 @@ export function Book({ id }: { id: string }) {
         <ReadAlongPanel work={work} />
         <JournalPanel work={work} />
         <NarrationPanel work={work} onMade={reload} />
+        <BookDetailsPanel workId={work.id} onChange={reload} />
       </div>
     </article>
   )

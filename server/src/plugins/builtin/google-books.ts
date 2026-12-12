@@ -8,6 +8,7 @@ export const manifest: PluginManifest = {
   description: 'Book details and descriptions from Google Books. An API key is optional.',
   provides: ['metadata-provider'],
   permissions: ['network'],
+  metadataKinds: ['book', 'audiobook'],
   settings: { type: 'object', properties: { apiKey: { type: 'string', title: 'API key (optional)', secret: true } } }
 }
 

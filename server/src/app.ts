@@ -12,6 +12,8 @@ import { physicalRouter } from './api/physical.js'
 import { readAlongRouter } from './api/readalong.js'
 import { storesRouter } from './api/stores.js'
 import { libraryRouter } from './api/library.js'
+import { metadataRouter } from './api/metadata.js'
+import { trackersRouter } from './api/trackers.js'
 import { shelvesRouter } from './api/shelves.js'
 import { podcastsRouter } from './api/podcasts.js'
 import { readingRouter } from './api/reading.js'
@@ -51,7 +53,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
-  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options))
+  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options))
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', libraryRouter())

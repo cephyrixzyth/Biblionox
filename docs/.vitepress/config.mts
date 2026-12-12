@@ -43,7 +43,8 @@ export default defineConfig({
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },
           { text: 'Store import', link: '/store-import' },
-          { text: 'Translate Biblionox', link: '/translating' }
+          { text: 'Translate Biblionox', link: '/translating' },
+          { text: 'Metadata, trackers and imports', link: '/metadata-and-trackers' }
         ]
       }
     ],

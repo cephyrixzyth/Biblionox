@@ -157,6 +157,12 @@ export class PluginHost {
     return ids
   }
 
+  /** The manifest of an installed plugin, or null. */
+  async manifestOf(id: string): Promise<PluginManifest | null> {
+    const rec = await PluginRecord.findByPk(id)
+    return rec ? (rec.get('manifest') as PluginManifest) : null
+  }
+
   async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = [], ctx: ScopeContext = {}): Promise<T> {
     if (!EXTENSION_METHODS[point]?.includes(method)) throw new Error(`${point} has no method ${method}`)
     if (!(await this.isEnabledFor(id, ctx))) throw new Error(`Plugin ${id} is not enabled here`)

@@ -15,6 +15,7 @@ import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
 import { initPodcastModels } from './podcasts.js'
+import { initTrackerModels } from './trackers.js'
 import { Read, ReadingSession, WorkUserState, initJournalModels } from './journal.js'
 import { initReadingModels } from './reading.js'
 import { initNotifyModels } from './notify.js'
@@ -322,6 +323,7 @@ export function initModels(sequelize: Sequelize) {
   initComicModels(sequelize)
   initShelfModels(sequelize)
   initPodcastModels(sequelize)
+  initTrackerModels(sequelize)
   initJournalModels(sequelize)
   WorkUserState.belongsTo(User, { foreignKey: 'userId', as: 'user' })
   WorkUserState.belongsTo(Work, { foreignKey: 'workId', as: 'work' })
@@ -344,6 +346,7 @@ export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
 export * from './podcasts.js'
+export * from './trackers.js'
 export * from './journal.js'
 export * from './reading.js'
 export * from './notify.js'

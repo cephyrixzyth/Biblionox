@@ -24,6 +24,7 @@ import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
 import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
 import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
+import { defineTrackerJobs, scheduleTrackerSync } from './trackers/jobs.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -56,6 +57,7 @@ defineNotifyJobs(queue)
 defineSearchJobs(queue, sequelize)
 configureNotifications({ queue, host: plugins })
 watchFailedJobs(queue)
+defineTrackerJobs(queue, plugins)
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)
@@ -64,6 +66,7 @@ await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
 await schedulePodcastChecks(queue)
 await scheduleSearchIndex(queue)
+await scheduleTrackerSync(queue)
 const stopWatching = watchDownloads(queue)
 
 const port = Number(process.env.PORT ?? 3333)

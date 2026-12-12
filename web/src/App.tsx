@@ -46,7 +46,8 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'vocabulary', label: 'nav.vocabulary' },
       { id: 'devices', label: 'nav.devices' },
       { id: 'notifications', label: 'nav.notifications' },
-      { id: 'preferences', label: 'nav.preferences' }
+      { id: 'preferences', label: 'nav.preferences' },
+      { id: 'trackers', label: 'nav.trackers' }
     ]
   },
   {

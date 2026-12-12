@@ -16,7 +16,12 @@ export interface MatchResult {
  * and skipped, so one outage never stops matching.
  */
 export async function matchBook(host: PluginHost, query: MetadataQuery, providerOrder: string[], ctx: ScopeContext = {}): Promise<MatchResult> {
-  const available = await host.providers('metadata-provider', ctx)
+  const available: string[] = []
+  for (const id of await host.providers('metadata-provider', ctx)) {
+    // A provider that names its kinds is only asked about those (no audiobook source for a comic).
+    const kinds = (await host.manifestOf(id))?.metadataKinds
+    if (!query.kind || !kinds?.length || kinds.includes(query.kind)) available.push(id)
+  }
   const order = [...providerOrder.filter((p) => available.includes(p)), ...available.filter((p) => !providerOrder.includes(p))]
   const candidates: MatchResult['candidates'] = []
   const errors: MatchResult['errors'] = []

@@ -21,6 +21,8 @@ import * as m0045 from './migrations/0045-preferences.js'
 import * as m0046 from './migrations/0046-reader-fonts.js'
 import * as m0047 from './migrations/0047-vocabulary.js'
 import * as m0048 from './migrations/0048-narrations.js'
+import * as m0050 from './migrations/0050-trackers.js'
+import * as m0051 from './migrations/0051-history-import.js'
 import * as m0055 from './migrations/0055-notifications.js'
 import * as m0056 from './migrations/0056-book-text.js'
 
@@ -47,6 +49,8 @@ const MIGRATIONS = [
   { name: '0046-reader-fonts', ...m0046 },
   { name: '0047-vocabulary', ...m0047 },
   { name: '0048-narrations', ...m0048 },
+  { name: '0050-trackers', ...m0050 },
+  { name: '0051-history-import', ...m0051 },
   { name: '0055-notifications', ...m0055 },
   { name: '0056-book-text', ...m0056 }
 ]

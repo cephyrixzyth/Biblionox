@@ -1,0 +1,168 @@
+import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import type { MetadataCandidate, MetadataQuery } from '@biblionox/sdk'
+import { Op } from 'sequelize'
+import { requireUser } from '../auth/index.js'
+import { WRITE_FILES_JOB, writesFiles } from '../jobs/metadata.js'
+import { EDITABLE, applyMatch, editBook, effectiveBook, type EditableField } from '../library/book-metadata.js'
+import { matchBook } from '../library/match.js'
+import { providerOrder } from '../library/providers.js'
+import { kindOf, loadWork, queryFor } from '../library/work-query.js'
+import { MetadataValue, Work } from '../model/index.js'
+import type { V2Services } from './v2.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const KINDS = ['book', 'audiobook', 'comic', 'manga'] as const
+
+const wrap =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response) => {
+    fn(req, res).catch((err) => {
+      if (!res.headersSent) res.status(err?.message === 'Work not found' ? 404 : 400).json({ error: err instanceof Error ? err.message : String(err) })
+    })
+  }
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
+  next()
+}
+
+const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
+
+/** Book details: what each provider said, edits, matching by hand, and writing into files. */
+export function metadataRouter(services: V2Services): Router {
+  const r = express.Router()
+  r.use(express.json({ limit: '2mb' }))
+  const guard = [requireUser, requireAdmin]
+  const workId = (req: Request) => {
+    const id = String(req.params.id)
+    if (!UUID.test(id)) throw new Error('Work not found')
+    return id
+  }
+
+  // The details shown, where each came from, and every provider's own values.
+  r.get(
+    '/works/:id/metadata',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      const work = await loadWork(id)
+      const effective = await effectiveBook(id, providerOrder())
+      const rows = await MetadataValue.findAll({ where: { entityType: 'work', entityId: id }, order: [['source', 'ASC']] })
+      const bySource: Record<string, Record<string, unknown>> = {}
+      for (const row of rows) (bySource[row.get('source') as string] ??= {})[row.get('field') as string] = row.get('value')
+      res.json({ kind: kindOf(work), query: queryFor(work), effective, sources: bySource, editable: EDITABLE, writeFiles: await writesFiles(id) })
+    })
+  )
+
+  // Searches the providers. The body can change the search (another title, an ISBN, a kind).
+  r.post(
+    '/works/:id/metadata/search',
+    ...guard,
+    wrap(async (req, res) => {
+      if (!services.plugins) throw new Error('Plugins are not available')
+      const work = await loadWork(workId(req))
+      const body = (req.body ?? {}) as Partial<MetadataQuery>
+      const query: MetadataQuery = { ...queryFor(work) }
+      for (const k of ['title', 'author', 'isbn', 'asin', 'series', 'issue', 'year'] as const) {
+        if (body[k] !== undefined) {
+          const v = str(body[k])
+          if (v) query[k] = v
+          else delete query[k]
+        }
+      }
+      if (body.kind && (KINDS as readonly string[]).includes(body.kind)) query.kind = body.kind
+      const result = await matchBook(services.plugins, query, providerOrder())
+      res.json({ query, ...result })
+    })
+  )
+
+  // Applies a match chosen by hand (from the search above).
+  r.post(
+    '/works/:id/metadata/apply',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      const c = req.body?.candidate as (MetadataCandidate & { provider?: string }) | undefined
+      if (!c || typeof c.title !== 'string' || typeof c.provider !== 'string' || !c.provider) throw new Error('Choose a match')
+      if (services.plugins && !(await services.plugins.manifestOf(c.provider))) throw new Error('Unknown provider')
+      const meta = await applyMatch(id, c as MetadataCandidate & { provider: string }, providerOrder())
+      const job = (await writesFiles(id)) && services.queue ? await services.queue.enqueue(WRITE_FILES_JOB, { workId: id }) : null
+      res.json({ effective: meta, writeJobId: job?.get('id') ?? null })
+    })
+  )
+
+  // Edits. A null or empty value clears the edit and goes back to the providers and files.
+  r.patch(
+    '/works/:id/metadata',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      const body = (req.body ?? {}) as Record<string, unknown>
+      const changes: Partial<Record<EditableField, unknown>> = {}
+      for (const [k, v] of Object.entries(body)) {
+        if (!(EDITABLE as readonly string[]).includes(k)) throw new Error(`${k} can't be edited`)
+        if (['authors', 'narrators', 'subjects', 'genres'].includes(k)) {
+          if (v !== null && !(Array.isArray(v) && v.every((x) => typeof x === 'string'))) throw new Error(`${k} must be a list of names`)
+          changes[k as EditableField] = v === null ? null : (v as string[]).map((x) => x.trim()).filter(Boolean).slice(0, 50)
+        } else if (k === 'series') {
+          const s = v as { name?: unknown; position?: unknown } | null
+          changes.series = s && str(s.name) ? { name: str(s.name), position: str(s.position, 20) } : null
+        } else changes[k as EditableField] = v === null ? null : (str(v, k === 'description' ? 20_000 : 500) ?? null)
+      }
+      const meta = await editBook(id, changes, providerOrder())
+      const job = (await writesFiles(id)) && services.queue ? await services.queue.enqueue(WRITE_FILES_JOB, { workId: id }) : null
+      res.json({ effective: meta, writeJobId: job?.get('id') ?? null })
+    })
+  )
+
+  // Writes the details into one book's files now, whatever the library setting.
+  r.post(
+    '/works/:id/metadata/write',
+    ...guard,
+    wrap(async (req, res) => {
+      if (!services.queue) throw new Error('Job queue is not running')
+      const id = workId(req)
+      await loadWork(id)
+      res.status(202).json({ jobId: (await services.queue.enqueue(WRITE_FILES_JOB, { workId: id })).get('id') })
+    })
+  )
+
+  // The same for many books (a selection in the library, or a whole series).
+  r.post(
+    '/metadata/write',
+    ...guard,
+    wrap(async (req, res) => {
+      if (!services.queue) throw new Error('Job queue is not running')
+      const ids = ((req.body?.workIds as unknown[]) ?? []).filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 5000)
+      if (!ids.length) throw new Error('No books chosen')
+      const works = await existingWorks(ids)
+      const jobs: string[] = []
+      for (const w of works) jobs.push((await services.queue.enqueue(WRITE_FILES_JOB, { workId: w.get('id') })).get('id') as string)
+      res.status(202).json({ jobIds: jobs })
+    })
+  )
+
+  // Matches many books in the background, each with the providers for its kind.
+  r.post(
+    '/metadata/match',
+    ...guard,
+    wrap(async (req, res) => {
+      if (!services.queue) throw new Error('Job queue is not running')
+      const ids = ((req.body?.workIds as unknown[]) ?? []).filter((x): x is string => typeof x === 'string' && UUID.test(x)).slice(0, 5000)
+      if (!ids.length) throw new Error('No books chosen')
+      const works = await existingWorks(ids)
+      const jobs: string[] = []
+      for (const w of works) jobs.push((await services.queue.enqueue('metadata.match-work', { workId: w.get('id') })).get('id') as string)
+      res.status(202).json({ jobIds: jobs })
+    })
+  )
+
+  return r
+}
+
+/** Which of these ids are books, looked up in chunks (MSSQL takes about 2,100 parameters a query). */
+async function existingWorks(ids: string[]) {
+  const found: Work[] = []
+  for (let i = 0; i < ids.length; i += 500) found.push(...(await Work.findAll({ where: { id: { [Op.in]: ids.slice(i, i + 500) } }, attributes: ['id'] })))
+  return found
+}

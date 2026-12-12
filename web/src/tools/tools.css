@@ -29,3 +29,13 @@ main button.tools-link { border: 0; background: none; padding: 0; color: var(--a
 .tools-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tools-table th, .tools-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--surface); word-break: break-all; }
 .tools-annotation blockquote { margin: 0 0 4px; padding-left: 12px; border-left: 3px solid var(--accent); font-family: var(--font-reading); }
+
+/* Trackers, history import and book details */
+.tools-form { display: grid; gap: 8px; max-width: 40rem; }
+.tools-form label { display: grid; gap: 4px; }
+.tools-form label.check, label.check { display: flex; align-items: center; gap: 6px; }
+.tracker-list > li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.meta-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
+.meta-list > div { display: contents; }
+.meta-list dt { color: var(--muted, inherit); }
+.meta-list dd { margin: 0; }

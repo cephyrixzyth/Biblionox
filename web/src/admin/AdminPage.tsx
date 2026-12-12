@@ -10,6 +10,7 @@ interface AdminLibrary {
   type: string
   folders: string[]
   template: string | null
+  writeMetadata?: boolean
 }
 interface LibraryTypeInfo {
   type: string
@@ -132,6 +133,22 @@ function Libraries() {
                   </li>
                 ))}
               </ul>
+              {l.type !== 'physical' && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!l.writeMetadata}
+                    disabled={action.busy}
+                    onChange={(e) =>
+                      void action.run(async () => {
+                        await api(`/admin/libraries/${l.id}`, 'PATCH', { writeMetadata: e.target.checked })
+                        reload()
+                      })
+                    }
+                  />{' '}
+                  {t('admin.writeMetadata')}
+                </label>
+              )}
             </div>
             <div className="row">
               {l.type !== 'physical' && (

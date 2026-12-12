@@ -7,7 +7,8 @@ export const manifest: PluginManifest = {
   sdk: 1,
   description: 'Book details from Open Library: titles, authors, subjects, editions and covers.',
   provides: ['metadata-provider'],
-  permissions: ['network']
+  permissions: ['network'],
+  metadataKinds: ['book', 'audiobook']
 }
 
 const BASE = 'https://openlibrary.org'

@@ -20,7 +20,9 @@ const libraryJson = (l: Library) => ({
   name: l.get('name'),
   type: l.get('type'),
   folders: l.get('folders') ?? [],
-  template: (l.get('settings') as { template?: string } | null)?.template ?? null
+  template: (l.get('settings') as { template?: string } | null)?.template ?? null,
+  // Write matched and edited details into the book files themselves (EPUB, CBZ, audio tags).
+  writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata
 })
 
 const userJson = (u: User) => ({ id: u.get('id'), username: u.get('username'), role: u.get('role'), createdAt: u.get('createdAt') })
@@ -70,13 +72,14 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const lib = UUID.test(String(req.params.id)) ? await Library.findByPk(String(req.params.id)) : null
       if (!lib) return void res.status(404).json({ error: 'Library not found' })
-      const { name, folders, template } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null }
+      const { name, folders, template, writeMetadata } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null; writeMetadata?: boolean }
       if (name !== undefined) {
         if (!name.trim()) throw new Error('Give the library a name')
         lib.set('name', name.trim())
       }
       if (folders !== undefined) lib.set('folders', cleanFolders(folders))
       if (template !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), template: template || undefined })
+      if (writeMetadata !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), writeMetadata: !!writeMetadata })
       await lib.save()
       res.json(libraryJson(lib))
     })

@@ -30,6 +30,7 @@ const PAGES = [
   '#/inbox',
   '#/health',
   '#/sources',
+  '#/trackers',
   '#/admin'
 ]
 

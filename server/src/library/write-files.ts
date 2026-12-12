@@ -258,7 +258,7 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
   for (const edition of (work.get('editions') as Edition[]) ?? []) {
     const holdings = ((edition.get('holdings') as Holding[]) ?? []).filter((h) => h.get('kind') === 'local')
     for (const h of holdings) {
-      const files = await File.findAll({ where: { holdingId: h.get('id') }, order: [['trackIndex', 'ASC']] })
+      const files = await File.findAll({ where: { holdingId: h.get('id') }, order: [['trackIndex', 'ASC'], ['path', 'ASC']] })
       const audio = files.filter((f) => AUDIO.has(ext(f.get('path') as string)))
       for (const f of files) {
         const p = f.get('path') as string

@@ -1,0 +1,87 @@
+# Podcasts
+
+Biblionox follows podcast feeds, lists their episodes, downloads them into a podcasts library and
+remembers each person's place in each episode.
+
+## Turning podcasts on
+
+Podcasts work without any setup: follow a show and its episodes can be played straight from the
+show's own server. To download episodes, add a library of the type **Podcasts** with a folder
+(Admin, Libraries). Each show gets its own folder inside it, and episodes are saved as
+`2026-12-10 - Episode title.mp3`.
+
+Anyone who doesn't listen to podcasts can untick **Show podcasts in my menu** on the Podcasts page.
+That only hides the menu entry for them; it changes nothing for anyone else.
+
+## Following shows
+
+On the Podcasts page you can:
+
+- **Search** the podcast directory (see below) and press **Follow**.
+- **Paste a feed address.** `itpc://`, `pcast://` and `feed://` links from podcast websites work
+  too.
+- **Import OPML**, the subscription list every podcast app can export. The shows are added at once
+  and their episodes fill in over the next few minutes.
+- **Export OPML** to take your subscriptions to another app.
+
+Shows are shared on the server: when two people follow the same feed it is fetched and stored
+once, but each person has their own list of shows and their own place in every episode.
+Requester and guest accounts can follow shows that are already on the server and listen to them;
+only members and admins can add new feeds, download episodes or change a show's settings.
+
+## New episodes and downloads
+
+Each feed is checked every hour by default (15 minutes to a week, per show). Biblionox asks the
+feed's server for changes only, follows feeds that have moved, and waits longer between checks of
+a feed that keeps failing. **Check now** on a show's page checks straight away.
+
+Under **Download and keep settings** on a show's page:
+
+| Setting | What it does |
+| --- | --- |
+| Download new episodes as they come out | New episodes download by themselves. Turning it on also downloads the latest episode now. At most 5 are queued per check, so a feed that resets itself can't flood the folder |
+| Keep at most this many downloads | The oldest downloads beyond this number are removed |
+| Remove downloads older than this many days | Measured from the episode's publish date |
+| Remove a download once everyone following has played it | Removed when every follower has finished it |
+
+These settings are shared by everyone who follows the show. Removed downloads stay listed and
+can still be played from the show's server, and are not downloaded again by themselves.
+**Ignore** keeps an episode from downloading by itself.
+
+Episodes in a show's folder are never added to the library as books, even when the library is
+scanned.
+
+## Search directory
+
+Admins choose where search looks with `PUT /api/v2/podcasts/settings`:
+
+| `directory` | Where search goes |
+| --- | --- |
+| `apple` (default) | The free public podcast directory most apps use. No account needed |
+| `podcastindex` | The open podcast directory. Needs a free API key and secret (`podcastIndexKey`, `podcastIndexSecret`; the secret is stored encrypted) |
+| `off` | No searches leave the server; shows are added by feed address or OPML only |
+
+Searches send only the words typed to the directory. Show artwork is loaded by the browser from
+the show's own server.
+
+## API
+
+All under `/api/v2/podcasts`, for any signed-in account unless noted.
+
+| Route | |
+| --- | --- |
+| `GET /podcasts` | Your shows with unplayed and downloaded counts; `?all=1` for every show on the server |
+| `POST /podcasts` `{ feedUrl, libraryId?, autoDownload? }` | Follow a feed (members add new feeds) |
+| `GET /podcasts/:id` | A show and its episodes, newest first (`limit`, `offset`, `q`, `filter=downloaded`) |
+| `PATCH /podcasts/:id` | Members: `autoDownload`, `keepEpisodes`, `keepDays`, `removePlayed`, `checkEveryMinutes`, `libraryId` |
+| `POST /podcasts/:id/refresh` | Check the feed now |
+| `PUT`/`DELETE /podcasts/:id/subscription` | Follow or unfollow |
+| `DELETE /podcasts/:id` | Admins: remove the show for everyone; `?files=1` deletes its downloads too |
+| `GET /podcasts/search?q=` | Search the directory |
+| `GET`/`POST /podcasts/opml` | Export your subscriptions; import a list (members; body is the OPML text or `{ opml }`) |
+| `GET /podcasts/episodes/recent`, `/in-progress` | New episodes across your shows; episodes you are partway through |
+| `GET /podcasts/episodes/:id/audio` | The download, or a redirect to the show's own file |
+| `POST`/`DELETE /podcasts/episodes/:id/download` | Members: download, or remove the download |
+| `POST /podcasts/episodes/:id/ignore` `{ ignored }` | Members |
+| `POST`/`DELETE /podcasts/episodes/:id/progress` | Save your place `{ positionSec, durationSec, finished }`, or start over |
+| `GET`/`PUT /podcasts/preferences` `{ enabled }` | Show or hide podcasts in your menu |

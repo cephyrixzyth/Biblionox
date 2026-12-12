@@ -15,8 +15,10 @@ working until you are happy with Biblionox.
 | Users | Accounts with the same usernames, passwords and roles |
 | Books and audiobooks | Books, with their files, chapters and details |
 | Listening and reading progress | Progress, including finished books |
+| Podcasts and their episodes | Shows and episodes, with downloads where they are, auto-download and the keep limit. Every account follows every show |
+| Places in podcast episodes | Each person's place, including played episodes |
 
-Podcast episodes (their libraries come over empty), playlists, collections and server settings are not brought over. Anything
+Playlists, collections and server settings are not brought over. Anything
 skipped is listed in the log with the reason.
 
 ## 1. Stop Listening Room and copy its config folder

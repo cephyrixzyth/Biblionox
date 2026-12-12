@@ -559,6 +559,85 @@ export class ApiError extends Error {
 }
 
 /** Typed client shared by the web and mobile apps. */
+/** A podcast show. Shows are shared on the server; subscriptions are each person's own. */
+export interface PodcastShow {
+  id: string
+  title: string
+  author: string | null
+  description: string | null
+  imageUrl: string | null
+  siteUrl: string | null
+  feedUrl: string
+  language: string | null
+  explicit: boolean
+  categories: string[]
+  libraryId: string | null
+  autoDownload: boolean
+  /** Keep at most this many downloads; 0 keeps them all. */
+  keepEpisodes: number
+  /** Remove downloads published more than this many days ago; 0 keeps them all. */
+  keepDays: number
+  /** Remove a download once every subscriber has finished it. */
+  removePlayed: boolean
+  checkEveryMinutes: number
+  lastCheckedAt: string | null
+  lastEpisodeAt: string | null
+  lastError: string | null
+  subscribed?: boolean
+  episodes?: number
+  unplayed?: number
+  downloaded?: number
+  subscribers?: number
+}
+
+export type EpisodeStatus = 'new' | 'queued' | 'downloading' | 'downloaded' | 'failed' | 'removed' | 'ignored'
+
+export interface PodcastEpisode {
+  id: string
+  podcastId: string
+  podcastTitle?: string
+  podcastImageUrl?: string | null
+  title: string
+  description: string | null
+  publishedAt: string | null
+  durationSec: number | null
+  season: number | null
+  episode: number | null
+  episodeType: string | null
+  imageUrl: string | null
+  link: string | null
+  chaptersUrl: string | null
+  transcriptUrl: string | null
+  explicit: boolean
+  status: EpisodeStatus
+  error: string | null
+  downloaded: boolean
+  size: number | null
+  /** Plays the download, or is sent on to the feed's own file. */
+  audioUrl: string
+  progress: { positionSec: number; durationSec: number | null; finished: boolean; updatedAt: string } | null
+}
+
+export interface PodcastSearchResult {
+  title: string
+  author: string | null
+  feedUrl: string
+  imageUrl: string | null
+  description: string | null
+  categories: string[]
+  episodeCount: number | null
+  explicit: boolean
+  /** Set when the show is already on this server. */
+  podcastId: string | null
+  subscribed: boolean
+}
+
+export interface PodcastDirectorySettings {
+  directory: 'apple' | 'podcastindex' | 'off'
+  podcastIndexKey: string | null
+  podcastIndexSecret: string | null
+}
+
 const query = (params: object) => {
   const qs = new URLSearchParams(Object.entries(params as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
   return qs.size ? `?${qs}` : ''
@@ -809,6 +888,98 @@ export class BiblionoxClient {
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  /** Your podcast subscriptions, or with all every show on the server. */
+  podcasts(all = false): Promise<{ enabled: boolean; podcasts: PodcastShow[] }> {
+    return this.request('GET', `/api/v2/podcasts${all ? '?all=1' : ''}`)
+  }
+
+  /** A show with a page of its episodes, newest first. */
+  podcast(id: string, params: { limit?: number; offset?: number; q?: string; filter?: 'downloaded' } = {}): Promise<PodcastShow & { total: number; episodes: PodcastEpisode[] }> {
+    return this.request('GET', `/api/v2/podcasts/${encodeURIComponent(id)}${query(params)}`)
+  }
+
+  subscribePodcast(feedUrl: string, options: { libraryId?: string; autoDownload?: boolean } = {}): Promise<PodcastShow & { created?: boolean }> {
+    return this.request('POST', '/api/v2/podcasts', { feedUrl, ...options })
+  }
+
+  followPodcast(id: string): Promise<unknown> {
+    return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
+  }
+
+  unsubscribePodcast(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
+  }
+
+  updatePodcast(id: string, input: Partial<Pick<PodcastShow, 'autoDownload' | 'keepEpisodes' | 'keepDays' | 'removePlayed' | 'checkEveryMinutes' | 'libraryId'>>): Promise<PodcastShow & { removed: number }> {
+    return this.request('PATCH', `/api/v2/podcasts/${encodeURIComponent(id)}`, input)
+  }
+
+  refreshPodcast(id: string): Promise<{ found: number; queued: number }> {
+    return this.request('POST', `/api/v2/podcasts/${encodeURIComponent(id)}/refresh`)
+  }
+
+  /** Admins: removes a show for everyone; with files, its downloads too. */
+  deletePodcast(id: string, files = false): Promise<void> {
+    return this.request('DELETE', `/api/v2/podcasts/${encodeURIComponent(id)}${files ? '?files=1' : ''}`)
+  }
+
+  searchPodcasts(q: string): Promise<{ directory: PodcastDirectorySettings['directory']; results: PodcastSearchResult[] }> {
+    return this.request('GET', `/api/v2/podcasts/search${query({ q })}`)
+  }
+
+  recentEpisodes(limit?: number): Promise<{ episodes: PodcastEpisode[] }> {
+    return this.request('GET', `/api/v2/podcasts/episodes/recent${query({ limit })}`)
+  }
+
+  episodesInProgress(): Promise<{ episodes: PodcastEpisode[] }> {
+    return this.request('GET', '/api/v2/podcasts/episodes/in-progress')
+  }
+
+  downloadEpisode(id: string): Promise<{ status: EpisodeStatus }> {
+    return this.request('POST', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/download`)
+  }
+
+  removeEpisodeDownload(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/download`)
+  }
+
+  ignoreEpisode(id: string, ignored = true): Promise<{ status: EpisodeStatus }> {
+    return this.request('POST', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/ignore`, { ignored })
+  }
+
+  saveEpisodeProgress(id: string, input: { positionSec?: number; durationSec?: number | null; finished?: boolean; device?: string }): Promise<{ positionSec: number; durationSec: number | null; finished: boolean }> {
+    return this.request('POST', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/progress`, input)
+  }
+
+  clearEpisodeProgress(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/progress`)
+  }
+
+  importOpml(opml: string, autoDownload = false): Promise<{ added: number; existing: number; failed: { feedUrl: string; error: string }[] }> {
+    return this.request('POST', '/api/v2/podcasts/opml', { opml, autoDownload })
+  }
+
+  /** A link that downloads your subscriptions as OPML. */
+  opmlUrl(): string {
+    return this.fileUrl({ url: '/api/v2/podcasts/opml' })
+  }
+
+  podcastPreferences(): Promise<{ enabled: boolean }> {
+    return this.request('GET', '/api/v2/podcasts/preferences')
+  }
+
+  setPodcastPreferences(enabled: boolean): Promise<{ enabled: boolean }> {
+    return this.request('PUT', '/api/v2/podcasts/preferences', { enabled })
+  }
+
+  podcastSettings(): Promise<PodcastDirectorySettings> {
+    return this.request('GET', '/api/v2/podcasts/settings')
+  }
+
+  savePodcastSettings(input: Partial<PodcastDirectorySettings>): Promise<PodcastDirectorySettings> {
+    return this.request('PUT', '/api/v2/podcasts/settings', input)
   }
 
   preferences(): Promise<Preferences> {

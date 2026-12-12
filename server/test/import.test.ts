@@ -8,7 +8,7 @@ import { migrator } from '../src/db/migrate.js'
 import { importListeningRoom } from '../src/importers/listening-room.js'
 import { upgradeFromListeningRoom } from '../src/importers/upgrade.js'
 import { latestProgress } from '../src/library/progress.js'
-import { Edition, File, Holding, initModels, Library, Setting, User, Work, WorkContributor, Contributor } from '../src/model/index.js'
+import { Edition, File, Holding, initModels, Library, Podcast, PodcastEpisode, PodcastProgress, PodcastSubscription, Setting, User, Work, WorkContributor, Contributor } from '../src/model/index.js'
 
 // A small, generated Listening Room database with the columns the importer reads.
 async function makeSource(file: string) {
@@ -30,6 +30,19 @@ async function makeSource(file: string) {
     'CREATE TABLE mediaProgresses (id TEXT, userId TEXT, mediaItemId TEXT, mediaItemType TEXT, duration REAL, currentTime REAL, isFinished INTEGER, ebookLocation TEXT, ebookProgress REAL, updatedAt TEXT)'
   )
 
+  await run(
+    'CREATE TABLE podcasts (id TEXT, title TEXT, author TEXT, feedURL TEXT, imageURL TEXT, description TEXT, language TEXT, explicit INTEGER, autoDownloadEpisodes INTEGER, maxEpisodesToKeep INTEGER, lastEpisodeCheck TEXT, genres TEXT)'
+  )
+  await run(
+    'CREATE TABLE podcastEpisodes (id TEXT, podcastId TEXT, season TEXT, episode TEXT, episodeType TEXT, title TEXT, description TEXT, pubDate TEXT, publishedAt INTEGER, enclosureURL TEXT, enclosureSize INTEGER, enclosureType TEXT, audioFile TEXT, extraData TEXT, createdAt TEXT)'
+  )
+  await run(
+    "INSERT INTO podcasts VALUES ('p1', 'Harbor Hours', 'Sam Host', 'https://example.org/harbor.xml', 'https://example.org/h.jpg', 'About harbors', 'en', 0, 1, 5, '2026-01-01 00:00:00', '[\"Books\"]')"
+  )
+  const episodeFile = JSON.stringify({ duration: 600, metadata: { path: '/media/shows/x/ep1.mp3', size: 2000 } })
+  await run(
+    `INSERT INTO podcastEpisodes VALUES ('e1', 'p1', '1', '1', 'full', 'First light', 'Notes', 'Thu, 01 Jan 2026 09:00:00 GMT', 1767258000000, 'https://example.org/ep1.mp3', 2000, 'audio/mpeg', '${episodeFile}', '{"guid":"harbor-1"}', ${ts}), ('e2', 'p1', NULL, NULL, NULL, 'Second tide', NULL, NULL, 1767344400000, 'https://example.org/ep2.mp3', NULL, 'audio/mpeg', NULL, NULL, ${ts})`
+  )
   await run("INSERT INTO libraries VALUES ('lib1', 'Audiobooks', 'book'), ('lib2', 'Shows', 'podcast')")
   await run("INSERT INTO libraryFolders VALUES ('f1', '/media/books', 'lib1')")
   await run("INSERT INTO users VALUES ('u1', 'reader', '$2a$10$generatedhashgeneratedhashgeneratedhashgenera', 'root')")
@@ -50,7 +63,7 @@ async function makeSource(file: string) {
   await run("INSERT INTO series VALUES ('s1', 'Signals')")
   await run("INSERT INTO bookSeries VALUES ('bs1', 'b1', 's1', '1')")
   await run(
-    `INSERT INTO mediaProgresses VALUES ('m1', 'u1', 'b1', 'book', 160, 120, 0, NULL, 0, '2026-02-01 10:00:00'), ('m2', 'u1', 'b2', 'book', 0, 0, 0, 'epubcfi(/6/8)', 0.4, '2026-02-02 10:00:00')`
+    `INSERT INTO mediaProgresses VALUES ('m1', 'u1', 'b1', 'book', 160, 120, 0, NULL, 0, '2026-02-01 10:00:00'), ('m2', 'u1', 'b2', 'book', 0, 0, 0, 'epubcfi(/6/8)', 0.4, '2026-02-02 10:00:00'), ('m3', 'u1', 'e1', 'podcastEpisode', 600, 300, 0, NULL, 0, '2026-02-03 10:00:00')`
   )
   await db.close()
 }
@@ -71,8 +84,8 @@ afterAll(() => sequelize.close())
 describe('Listening Room import', () => {
   it('reports what it would do on a dry run and writes nothing', async () => {
     const report = await importListeningRoom(sequelize, { sourcePath, dryRun: true })
-    expect(report).toMatchObject({ dryRun: true, libraries: 2, users: 1, works: 2, editions: 2, files: 3, progress: 2 })
-    expect(report.skipped.map((s) => s.kind).sort()).toEqual(['libraryItem', 'podcast'])
+    expect(report).toMatchObject({ dryRun: true, libraries: 2, users: 1, works: 2, editions: 2, files: 3, progress: 2, podcasts: 1, episodes: 2 })
+    expect(report.skipped.map((s) => s.kind).sort()).toEqual(['libraryItem'])
     expect(await Work.count()).toBe(0)
     expect(await Library.count()).toBe(0)
   })
@@ -103,6 +116,25 @@ describe('Listening Room import', () => {
     const ebookProgress = await latestProgress(user.get('id') as string, ebookHolding.get('id') as string)
     expect(ebookProgress!.get('locator')).toBe('epubcfi(/6/8)')
     expect((await Library.findOne({ where: { type: 'books' } }))!.get('folders')).toEqual(['/media/books'])
+
+    // Podcasts: the show with its keep rule, both episodes (one downloaded), the place in it, and
+    // the account following it.
+    expect(report).toMatchObject({ podcasts: 1, episodes: 2, episodeProgress: 1 })
+    const show = (await Podcast.findOne({ where: { title: 'Harbor Hours' } }))!
+    expect(show.get('feedUrl')).toBe('https://example.org/harbor.xml')
+    expect(show.get('libraryId')).toBe((await Library.findOne({ where: { type: 'podcasts' } }))!.get('id'))
+    expect(show.get('folder')).toBe('/media/shows/x')
+    expect(show.get('autoDownload')).toBe(true)
+    expect(show.get('keepEpisodes')).toBe(5)
+    const episodes = await PodcastEpisode.findAll({ where: { podcastId: show.get('id') }, order: [['publishedAt', 'ASC']] })
+    expect(episodes.map((e) => [e.get('title'), e.get('status'), e.get('guid')])).toEqual([
+      ['First light', 'downloaded', 'harbor-1'],
+      ['Second tide', 'new', 'https://example.org/ep2.mp3']
+    ])
+    expect(episodes[0].get('filePath')).toBe('/media/shows/x/ep1.mp3')
+    const place = (await PodcastProgress.findOne({ where: { userId: user.get('id'), episodeId: episodes[0].get('id') } }))!
+    expect(place.get('positionSec')).toBe(300)
+    expect(await PodcastSubscription.count({ where: { userId: user.get('id'), podcastId: show.get('id') } })).toBe(1)
   })
 
   it('can run again without duplicating anything', async () => {
@@ -111,6 +143,8 @@ describe('Listening Room import', () => {
     expect(report.works).toBe(0)
     expect(report.alreadyImported).toBeGreaterThan(0)
     expect(await Work.count()).toBe(before)
+    expect(report.podcasts).toBe(0)
+    expect(await PodcastEpisode.count()).toBe(2)
   })
 })
 

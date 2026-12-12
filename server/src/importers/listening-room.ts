@@ -5,7 +5,8 @@ import { QueryTypes, Sequelize, type Transaction } from 'sequelize'
 import { addWork, type EditionInput, type FileInput } from '../library/catalog.js'
 import { upsertRead } from '../journal/service.js'
 import { recordProgress } from '../library/progress.js'
-import { Edition, Holding, ImportMap, Library, User, type LibraryType } from '../model/index.js'
+import { Edition, Holding, ImportMap, Library, Podcast, PodcastEpisode, PodcastProgress, PodcastSubscription, User, type LibraryType } from '../model/index.js'
+import { feedKey, sha256 } from '../podcasts/feed.js'
 
 /** Reads a Listening Room (3.x) SQLite database and moves its library into Biblionox. */
 export const SOURCE = 'listening-room'
@@ -19,6 +20,10 @@ export interface ImportReport {
   editions: number
   files: number
   progress: number
+  /** Podcast shows, their episodes, and places in episodes. */
+  podcasts: number
+  episodes: number
+  episodeProgress: number
   alreadyImported: number
   skipped: { kind: string; id: string; reason: string }[]
 }
@@ -97,6 +102,9 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
     editions: 0,
     files: 0,
     progress: 0,
+    podcasts: 0,
+    episodes: 0,
+    episodeProgress: 0,
     alreadyImported: 0,
     skipped: []
   }
@@ -115,8 +123,13 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
     const progressRows = await q(
       "SELECT userId, mediaItemId, duration, currentTime, isFinished, ebookLocation, ebookProgress, updatedAt FROM mediaProgresses WHERE mediaItemType = 'book'"
     )
-    const podcastItems = await q("SELECT id FROM libraryItems WHERE mediaType = 'podcast'")
-    for (const p of podcastItems) report.skipped.push({ kind: 'podcast', id: p.id as string, reason: 'Podcasts move over in a later release' })
+    const podcastItems = await q("SELECT id, libraryId, mediaId, path, createdAt FROM libraryItems WHERE mediaType = 'podcast'")
+    const hasTable = async (name: string) => (await q(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${name}'`)).length > 0
+    const podcastRows = podcastItems.length && (await hasTable('podcasts')) ? new Map((await q('SELECT * FROM podcasts')).map((p) => [p.id as string, p])) : new Map<string, Row>()
+    const episodeRows = podcastRows.size && (await hasTable('podcastEpisodes')) ? await q('SELECT * FROM podcastEpisodes') : []
+    const episodeProgressRows = podcastRows.size
+      ? await q("SELECT userId, mediaItemId, duration, currentTime, isFinished, updatedAt FROM mediaProgresses WHERE mediaItemType = 'podcastEpisode'")
+      : []
 
     const authorsByBook = group(authorRows, 'bookId')
     const seriesByBook = group(seriesRows, 'bookId')
@@ -259,6 +272,8 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
         holdingsByBook.set(bookId, await holdingsOf(workId, t))
       }
 
+      await importPodcasts(t, libraryIds, userIds)
+
       for (const p of progressRows) {
         const bookId = p.mediaItemId as string
         const holdings = holdingsByBook.get(bookId)
@@ -307,6 +322,116 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
             t
           )
         }
+      }
+    }
+
+    // Shows, episodes and places in episodes. Every imported account follows every show, as every
+    // account could see them before. Shows with no feed (uploaded by hand) are kept, and not checked.
+    async function importPodcasts(t: Transaction, libraryIdsForImport: Map<string, string | undefined>, userIds: Map<string, string>) {
+      const mapped = async (sourceType: string, sourceId: string) => ImportMap.findOne({ where: { source: SOURCE, sourceType, sourceId }, transaction: t })
+      const remember = async (sourceType: string, sourceId: string, targetType: string, targetId: string) => {
+        if (!options.dryRun) await ImportMap.create({ source: SOURCE, sourceType, sourceId, targetType, targetId }, { transaction: t })
+      }
+      const accountIds = [...new Set(userIds.values())].filter((id) => !id.startsWith('dry-run:'))
+      const episodeIds = new Map<string, string>()
+      for (const item of podcastItems) {
+        const itemId = item.id as string
+        const show = podcastRows.get(item.mediaId as string)
+        if (!show) {
+          report.skipped.push({ kind: 'podcast', id: itemId, reason: 'No podcast record' })
+          continue
+        }
+        const prior = await mapped('podcast', itemId)
+        if (prior) {
+          report.alreadyImported++
+          for (const m of await ImportMap.findAll({ where: { source: SOURCE, sourceType: 'podcastEpisode' }, transaction: t })) episodeIds.set(m.get('sourceId') as string, m.get('targetId') as string)
+          continue
+        }
+        const feed = typeof show.feedURL === 'string' && /^https?:\/\//i.test(show.feedURL) ? show.feedURL : null
+        const feedUrl = feed ?? `local://listening-room/${itemId}`
+        const hash = feed ? feedKey(feed) : sha256(feedUrl)
+        const existing = await Podcast.findOne({ where: { feedHash: hash }, transaction: t })
+        if (existing) {
+          report.skipped.push({ kind: 'podcast', id: itemId, reason: 'This feed is already followed here' })
+          continue
+        }
+        const episodes = episodeRows.filter((e) => e.podcastId === show.id)
+        report.podcasts++
+        report.episodes += episodes.length
+        if (options.dryRun) continue
+        const keep = Number(show.maxEpisodesToKeep) || 0
+        const created = await Podcast.create(
+          {
+            feedUrl,
+            feedHash: hash,
+            title: ((show.title as string) || 'Untitled podcast').slice(0, 500),
+            author: (show.author as string) || null,
+            description: (show.description as string) || null,
+            imageUrl: typeof show.imageURL === 'string' && /^https?:/i.test(show.imageURL) ? show.imageURL : null,
+            language: ((show.language as string) || '').slice(0, 35) || null,
+            explicit: !!show.explicit,
+            categories: parse<string[]>(show.genres, []).slice(0, 20),
+            libraryId: libraryIdsForImport.get(item.libraryId as string) ?? null,
+            folder: (item.path as string) || null,
+            autoDownload: !!show.autoDownloadEpisodes,
+            keepEpisodes: keep,
+            lastCheckedAt: show.lastEpisodeCheck ? new Date(show.lastEpisodeCheck as string) : null,
+            // Checked soon after the upgrade; shows without a feed are never checked.
+            nextCheckAt: feed ? new Date() : new Date(Date.now() + 100 * 365 * 24 * 3600_000)
+          },
+          { transaction: t }
+        )
+        const podcastId = created.get('id') as string
+        await remember('podcast', itemId, 'podcast', podcastId)
+        for (const userId of accountIds) await PodcastSubscription.create({ userId, podcastId }, { transaction: t })
+        for (const e of episodes) {
+          const audio = parse<SourceFile | null>(e.audioFile, null)
+          const extra = parse<{ guid?: string }>(e.extraData, {})
+          const guid = extra.guid || (e.enclosureURL as string) || (e.id as string)
+          const file = audio?.metadata?.path ?? null
+          const published = e.publishedAt ? new Date(Number(e.publishedAt) || (e.publishedAt as string)) : e.pubDate ? new Date(e.pubDate as string) : null
+          const row = await PodcastEpisode.create(
+            {
+              podcastId,
+              guid,
+              guidHash: sha256(guid),
+              title: ((e.title as string) || 'Untitled episode').slice(0, 500),
+              description: (e.description as string) || null,
+              publishedAt: published && !Number.isNaN(published.getTime()) ? published : null,
+              durationSec: audio?.duration ?? null,
+              season: Number.parseInt(String(e.season ?? ''), 10) || null,
+              episode: Number.parseInt(String(e.episode ?? ''), 10) || null,
+              episodeType: ((e.episodeType as string) || '').slice(0, 20) || null,
+              enclosureUrl: (e.enclosureURL as string) || null,
+              enclosureType: (e.enclosureType as string) || null,
+              enclosureSize: Number(e.enclosureSize) || null,
+              status: file ? 'downloaded' : 'new',
+              filePath: file,
+              fileSize: audio?.metadata?.size ?? null,
+              downloadedAt: file ? new Date((e.createdAt as string) ?? Date.now()) : null
+            },
+            { transaction: t }
+          )
+          episodeIds.set(e.id as string, row.get('id') as string)
+          await remember('podcastEpisode', e.id as string, 'podcastEpisode', row.get('id') as string)
+        }
+      }
+      for (const p of episodeProgressRows) {
+        const episodeId = episodeIds.get(p.mediaItemId as string)
+        const userId = userIds.get(p.userId as string)
+        if (!episodeId || !userId || options.dryRun) {
+          if (options.dryRun && podcastRows.size) report.episodeProgress++
+          continue
+        }
+        const current = Number(p.currentTime) || 0
+        if (!current && !p.isFinished) continue
+        const exists = await PodcastProgress.findOne({ where: { userId, episodeId }, transaction: t })
+        if (exists) continue
+        await PodcastProgress.create(
+          { userId, episodeId, positionSec: current, durationSec: Number(p.duration) || null, finished: !!p.isFinished, device: 'import', updatedAt: p.updatedAt ? new Date(p.updatedAt as string) : new Date() },
+          { transaction: t }
+        )
+        report.episodeProgress++
       }
     }
 

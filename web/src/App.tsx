@@ -18,6 +18,7 @@ import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
+import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
 import { StatsPage, YearPage } from './journal/StatsPage'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
@@ -38,6 +39,7 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'series', label: 'nav.series' },
       { id: 'authors', label: 'nav.authors' },
       { id: 'shelves', label: 'nav.shelves' },
+      { id: 'podcasts', label: 'nav.podcasts' },
       { id: 'stats', label: 'nav.stats' },
       { id: 'physical', label: 'nav.physical' },
       { id: 'annotations', label: 'nav.annotations' },
@@ -82,6 +84,7 @@ function navId(route: Route) {
   if (route.name === 'work' || route.name === 'read') return 'library'
   if (route.name === 'person') return route.kind
   if (route.name === 'shelf') return 'shelves'
+  if (route.name === 'podcast') return 'podcasts'
   if (route.name === 'year') return 'stats'
   if (route.name === 'search') return 'search'
   return route.name
@@ -94,6 +97,8 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [about, setAbout] = useState<About | null>(null)
   const [online, setOnline] = useState<boolean | null>(null)
   const [palette, setPalette] = useState(false)
+  // Each person can hide podcasts from their menu.
+  const [podcastsOn, setPodcastsOn] = useState(true)
   const route = useRoute()
 
   useEffect(() => {
@@ -132,6 +137,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       () => undefined
     )
     return stopSync
+  }, [client, user?.id])
+
+  useEffect(() => {
+    if (user) client.podcastPreferences().then((p) => setPodcastsOn(p.enabled), () => undefined)
   }, [client, user?.id])
 
   useEffect(() => {
@@ -224,7 +233,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           {!reading && (
             <nav className="rail" aria-label={t('nav.main')}>
               {NAV_GROUPS.map((g) => {
-                const items = g.items.filter((n) => !n.adminOnly || user.role === 'admin')
+                const items = g.items.filter((n) => (!n.adminOnly || user.role === 'admin') && (n.id !== 'podcasts' || podcastsOn || current === 'podcasts'))
                 if (!items.length) return null
                 return (
                   <div key={g.label} className="rail-group">
@@ -244,7 +253,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
             </nav>
           )}
           <main id="main" tabIndex={-1}>
-            <Page route={route} />
+            <Page route={route} onPodcastsChange={setPodcastsOn} />
           </main>
           <MiniPlayer />
           {!reading && (
@@ -271,7 +280,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   )
 }
 
-function Page({ route }: { route: Route }) {
+function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on: boolean) => void }) {
   switch (route.name) {
     case 'home':
       return <Home />
@@ -295,12 +304,15 @@ function Page({ route }: { route: Route }) {
       return <Person kind={route.kind} id={route.id} />
     case 'shelf':
       return <Shelf id={route.id} />
+    case 'podcast':
+      return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
       return <YearPage year={route.year} />
     case 'page': {
       const nav = NAV.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
       if (route.page === 'shelves') return <ShelvesPage />
+      if (route.page === 'podcasts') return <PodcastsPage onEnabledChange={onPodcastsChange} />
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />

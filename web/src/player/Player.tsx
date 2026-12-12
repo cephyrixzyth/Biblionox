@@ -1,15 +1,22 @@
-import type { FileInfo, WorkSummary } from '@biblionox/api-client'
+import type { FileInfo, PodcastEpisode, WorkSummary } from '@biblionox/api-client'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { mediaUrl } from '../lib/offline'
+import { episodeSaver } from '../podcasts/progress'
 import { progressSaver } from '../lib/progress'
 import { href } from '../router'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
 interface Session {
-  work: WorkSummary
-  holdingId: string
+  /** The book playing; null for a podcast episode. */
+  work: WorkSummary | null
+  /** The podcast episode playing, when it is one. */
+  episode: PodcastEpisode | null
+  holdingId: string | null
+  title: string
+  subtitle: string
+  link: string
   timeline: Timeline
 }
 
@@ -17,7 +24,10 @@ interface PlayerApi {
   session: Session | null
   playing: boolean
   position: number
+  /** Length of what's playing, from the catalogue or else from the audio itself. */
+  duration: number
   start: (work: WorkSummary, holdingId: string, files: FileInfo[], at?: number) => void
+  startEpisode: (episode: PodcastEpisode, at?: number) => void
   toggle: () => void
   seek: (position: number) => void
   skip: (delta: number) => void
@@ -44,12 +54,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [track, setTrack] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(0)
+  const [mediaDuration, setMediaDuration] = useState(0)
   const [rate, setRateState] = useState(() => Number(localStorage.getItem('biblionox.rate')) || 1)
   const pendingOffset = useRef(0)
   // True from switching tracks until the new one has loaded: until then the element still reports
   // the old track's time, which would put the position in the wrong place.
   const switching = useRef(false)
-  const saver = useMemo(() => (session ? progressSaver(client, session.holdingId, 10000) : null), [client, session])
+  const saver = useMemo(() => {
+    if (session?.episode) return episodeSaver(client, session.episode.id, 10000)
+    return session?.holdingId ? progressSaver(client, session.holdingId, 10000) : null
+  }, [client, session])
 
   const loadTrack = useCallback(
     (s: Session, index: number, offset: number, play: boolean) => {
@@ -65,11 +79,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [client, rate]
   )
 
-  const start = useCallback(
-    (work: WorkSummary, holdingId: string, files: FileInfo[], at = 0) => {
-      const s = { work, holdingId, timeline: buildTimeline(files) }
+  const begin = useCallback(
+    (s: Session, at: number) => {
       setSession(s)
       setPosition(at)
+      setMediaDuration(0)
       const { index, offset } = locate(s.timeline, at)
       // Wait a tick so the audio element exists on first use.
       queueMicrotask(() => loadTrack(s, index, offset, true))
@@ -77,24 +91,46 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [loadTrack]
   )
 
+  const start = useCallback(
+    (work: WorkSummary, holdingId: string, files: FileInfo[], at = 0) => {
+      begin({ work, episode: null, holdingId, title: work.title, subtitle: work.contributors.map((c) => c.name).join(', '), link: href.work(work.id), timeline: buildTimeline(files) }, at)
+    },
+    [begin]
+  )
+
+  const startEpisode = useCallback(
+    (episode: PodcastEpisode, at = 0) => {
+      // One track: the downloaded file, or the feed's own file when not downloaded.
+      const file: FileInfo = { id: episode.id, name: episode.title, format: 'audio', mime: '', size: episode.size, trackIndex: 0, durationSec: episode.durationSec, chapters: null, url: episode.audioUrl }
+      const tl = buildTimeline([file])
+      tl.chapters = []
+      begin({ work: null, episode, holdingId: null, title: episode.title, subtitle: episode.podcastTitle ?? '', link: href.podcast(episode.podcastId), timeline: tl }, at)
+    },
+    [begin]
+  )
+
+  const duration = session ? session.timeline.duration || mediaDuration : 0
+
   const seek = useCallback(
     (pos: number) => {
       if (!session || !audio.current) return
-      const p = Math.max(0, session.timeline.duration ? Math.min(pos, session.timeline.duration) : pos)
+      const p = Math.max(0, duration ? Math.min(pos, duration) : pos)
       const { index, offset } = locate(session.timeline, p)
       if (index === track) audio.current.currentTime = offset
       else loadTrack(session, index, offset, !audio.current.paused)
       setPosition(p)
     },
-    [session, track, loadTrack]
+    [session, track, loadTrack, duration]
   )
 
   const api: PlayerApi = {
     session,
     playing,
     position,
+    duration,
     rate,
     start,
+    startEpisode,
     seek,
     toggle: () => {
       const el = audio.current
@@ -118,7 +154,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Lock-screen and headset controls.
   useEffect(() => {
     if (!session || !('mediaSession' in navigator)) return
-    navigator.mediaSession.metadata = new MediaMetadata({ title: session.work.title, artist: session.work.contributors.map((c) => c.name).join(', ') })
+    const art = session.episode?.imageUrl ?? session.episode?.podcastImageUrl
+    navigator.mediaSession.metadata = new MediaMetadata({ title: session.title, artist: session.subtitle, ...(art ? { artwork: [{ src: art }] } : {}) })
     navigator.mediaSession.setActionHandler('play', () => void audio.current?.play())
     navigator.mediaSession.setActionHandler('pause', () => audio.current?.pause())
     navigator.mediaSession.setActionHandler('seekbackward', () => api.skip(-30))
@@ -130,6 +167,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const pos = session.timeline.tracks[track].start + audio.current.currentTime
     setPosition(pos)
     const dur = session.timeline.duration || audio.current.duration || 0
+    if (session.episode) {
+      saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos, durationSec: Number.isFinite(dur) ? dur : undefined })
+      return
+    }
     saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos })
   }
 
@@ -137,7 +178,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!session) return
     if (track + 1 < session.timeline.tracks.length) loadTrack(session, track + 1, 0, true)
     else {
-      saver?.update({ fraction: 1, positionSec: session.timeline.duration, finished: true })
+      saver?.update({ fraction: 1, positionSec: duration, finished: true })
       void saver?.flush()
     }
   }
@@ -149,6 +190,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         ref={audio}
         preload="auto"
         onLoadedMetadata={() => {
+          if (audio.current && Number.isFinite(audio.current.duration)) setMediaDuration(audio.current.duration)
           if (audio.current && pendingOffset.current) audio.current.currentTime = pendingOffset.current
           pendingOffset.current = 0
           switching.current = false
@@ -168,13 +210,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 export function MiniPlayer() {
   const p = usePlayer()
   if (!p.session) return null
-  const { work, timeline } = p.session
+  const { timeline } = p.session
   const ch = chapterAt(timeline, p.position)
+  const total = p.duration
   return (
     <section className="miniplayer" aria-label={t('player.title')}>
-      <a className="mp-title" href={href.work(work.id)}>
-        <strong>{work.title}</strong>
-        <span>{timeline.chapters[ch]?.title}</span>
+      <a className="mp-title" href={p.session.link}>
+        <strong>{p.session.title}</strong>
+        <span>{p.session.episode ? p.session.subtitle : timeline.chapters[ch]?.title}</span>
       </a>
       <div className="mp-controls">
         <button onClick={() => p.skip(-30)} aria-label={t('player.back')}>
@@ -191,25 +234,27 @@ export function MiniPlayer() {
         className="mp-seek"
         type="range"
         min={0}
-        max={Math.max(1, Math.floor(timeline.duration))}
+        max={Math.max(1, Math.floor(total))}
         value={Math.floor(p.position)}
         onChange={(e) => p.seek(Number(e.target.value))}
         aria-label={t('player.position')}
-        aria-valuetext={`${formatTime(p.position)} / ${formatTime(timeline.duration)}`}
+        aria-valuetext={`${formatTime(p.position)} / ${formatTime(total)}`}
       />
       <span className="mp-time">
-        {formatTime(p.position)} / {formatTime(timeline.duration)}
+        {formatTime(p.position)} / {formatTime(total)}
       </span>
-      <label className="mp-select">
-        <span className="sr">{t('player.chapter')}</span>
-        <select value={ch} onChange={(e) => p.seek(timeline.chapters[Number(e.target.value)].start)}>
-          {timeline.chapters.map((c, i) => (
-            <option key={i} value={i}>
-              {c.title}
-            </option>
-          ))}
-        </select>
-      </label>
+      {timeline.chapters.length > 0 && (
+        <label className="mp-select">
+          <span className="sr">{t('player.chapter')}</span>
+          <select value={ch} onChange={(e) => p.seek(timeline.chapters[Number(e.target.value)].start)}>
+            {timeline.chapters.map((c, i) => (
+              <option key={i} value={i}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="mp-select">
         <span className="sr">{t('player.speed')}</span>
         <select value={p.rate} onChange={(e) => p.setRate(Number(e.target.value))}>

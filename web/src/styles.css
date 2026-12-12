@@ -159,6 +159,22 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .filters label { display: grid; gap: 4px; }
 .library-filters { margin-bottom: 20px; }
 .library-filters summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+/* Podcasts */
+.podcast-art { border-radius: var(--radius-md); object-fit: cover; flex: none; }
+.podcast-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); list-style: none; padding: 0; }
+.podcast-head { display: grid; grid-template-columns: 200px 1fr; gap: 24px; max-width: 1000px; margin-bottom: 24px; }
+.podcast-head h1 { margin-top: 0; }
+.podcast-results { list-style: none; padding: 0; display: grid; gap: 10px; max-width: 48rem; }
+.podcast-results li { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; }
+.episodes { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-width: 60rem; }
+.episode { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); display: grid; gap: 6px; }
+.episode-head { display: grid; gap: 2px; }
+.episode-notes { margin: 0; color: var(--muted); font-size: 14px; max-width: 65ch; }
+.show-settings { margin: 12px 0; }
+.show-settings summary { cursor: pointer; color: var(--accent); }
+.file-button { position: relative; cursor: pointer; color: var(--accent); }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 700px) { .podcast-head { grid-template-columns: 1fr; } }
 
 /* Reading journal and stats */
 .journal { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 12px; margin-top: 16px; display: grid; gap: 10px; }

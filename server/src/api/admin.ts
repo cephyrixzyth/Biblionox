@@ -7,7 +7,7 @@ import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { Edition, Holding, Library, LIBRARY_TYPES, Setting, StoreAccount, User, Work, type LibraryType } from '../model/index.js'
+import { Edition, Holding, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, Work, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
 import { adminOnly, wrap } from './util.js'
@@ -113,6 +113,8 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
             if (work && !((work.get('editions') as Edition[]) ?? []).length && !work.get('status')) await work.destroy({ transaction })
           }
         }
+        // Shows keep their downloads; later ones go to another podcasts library.
+        await Podcast.update({ libraryId: null, folder: null }, { where: { libraryId }, transaction })
         await lib.destroy({ transaction })
       })
       res.status(204).end()

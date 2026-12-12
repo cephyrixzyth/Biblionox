@@ -21,7 +21,7 @@ writeStarDict(process.env.DICT_DIR)
 
 const { createSequelize } = await import(path.join(server, 'db/index.js'))
 const { migrateUp } = await import(path.join(server, 'db/migrate.js'))
-const { initModels, File, Library, ReadAlong, User } = await import(path.join(server, 'model/index.js'))
+const { initModels, File, Library, Podcast, PodcastEpisode, ReadAlong, User } = await import(path.join(server, 'model/index.js'))
 const { encodePayload, inputKeyFor, audioFilesOf } = await import(path.join(server, 'readalong/store.js'))
 const { addWork } = await import(path.join(server, 'library/catalog.js'))
 const { hashPassword } = await import(path.join(server, 'auth/index.js'))
@@ -75,12 +75,30 @@ await ReadAlong.create({
   stats: keeperAlignment().map.stats,
   data: encodePayload(keeperAlignment())
 })
+// A followed podcast with one downloaded episode and one that only lives on its (unreachable) host.
+// The next check is far off, so the server never tries to fetch the made-up feed.
+const show = await Podcast.create({
+  feedUrl: 'https://podcasts.invalid/harbor.xml',
+  feedHash: 'e2e'.padEnd(64, '0'),
+  title: 'Harbor Hours',
+  author: 'Sam Host',
+  description: '<p>A show about <b>harbors</b>.</p>',
+  categories: ['Books'],
+  lastCheckedAt: new Date(),
+  nextCheckAt: new Date(Date.now() + 365 * 24 * 3600_000)
+})
+const episode = (n, title, extra = {}) =>
+  PodcastEpisode.create({ podcastId: show.get('id'), guid: `e2e-${n}`, guidHash: `e2e-${n}`.padEnd(64, '0'), title, publishedAt: new Date(Date.UTC(2026, 11, n)), enclosureUrl: `https://podcasts.invalid/${n}.mp3`, ...extra })
+await episode(1, 'First light', { status: 'downloaded', filePath: files.track1, durationSec: 6, description: '<p>Notes for the first one.</p>' })
+await episode(2, 'Second tide', { durationSec: 1800 })
+const { PodcastSubscription } = await import(path.join(server, 'model/index.js'))
+const reader = await User.findOne({ where: { username: 'reader' } })
+await PodcastSubscription.create({ userId: reader.get('id'), podcastId: show.get('id') })
 // Read the books' text now, so search inside books works without waiting for the indexing job.
 const { filesToIndex, indexFile } = await import(path.join(server, 'search/indexer.js'))
 for (const f of await filesToIndex(100)) await indexFile(sequelize, f)
 // One unread notification for the bell.
 const { publish } = await import(path.join(server, 'notify/index.js'))
-const reader = await User.findOne({ where: { username: 'reader' } })
 await publish({ event: 'request.ready', title: 'Requested book ready', body: 'The Lantern is now in Books.', userIds: [reader.get('id')], link: '#/library' })
 await sequelize.close()
 

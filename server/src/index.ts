@@ -20,6 +20,7 @@ import { AlignerClient } from './readalong/client.js'
 import { defineReadAlongJobs } from './readalong/jobs.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
+import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
 import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
 import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
@@ -49,6 +50,7 @@ defineReadAlongJobs(queue, aligner)
 defineAcquisitionJobs(queue, sequelize, plugins, providerOrder)
 defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
+definePodcastJobs(queue, sequelize, plugins)
 defineNarrationJobs(queue, sequelize)
 defineNotifyJobs(queue)
 defineSearchJobs(queue, sequelize)
@@ -60,6 +62,7 @@ await scheduleDbStats(queue)
 await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
+await schedulePodcastChecks(queue)
 await scheduleSearchIndex(queue)
 const stopWatching = watchDownloads(queue)
 

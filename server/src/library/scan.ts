@@ -5,7 +5,8 @@ import { refreshPlannerStats } from '../db/stats.js'
 import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { File, Library, LIBRARY_FORMATS, type LibraryType } from '../model/index.js'
+import { Op } from 'sequelize'
+import { File, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { addWork } from './catalog.js'
 import { pathHash } from './paths.js'
 
@@ -30,13 +31,16 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   const formats = LIBRARY_FORMATS[type]
   const report: ScanReport = { added: 0, known: 0, problems: [] }
   const folders = (library.get('folders') as string[] | null) ?? []
+  // Episodes of subscribed shows are kept by the podcast feature, not as books.
+  const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
+  const inShowFolder = (p: string) => showFolders.some((f) => p === f || p.startsWith(f + path.sep))
   for (const folder of folders) {
     const root = path.resolve(folder)
     if (!existsSync(root)) {
       report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
       continue
     }
-    const groups = mediaGroups(root).filter((g) => formats.includes(g.format))
+    const groups = mediaGroups(root).filter((g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)))
     for (const [i, g] of groups.entries()) {
       if (await File.findOne({ attributes: ['id'], where: { pathHash: pathHash(g.files[0]) } })) {
         report.known++

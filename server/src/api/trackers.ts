@@ -1,3 +1,4 @@
+import { canSeeWork, requestAccess } from '../auth/access.js'
 import express, { type Request, type Response, type Router } from 'express'
 import type { TrackerMatch, TrackerQuery } from '@biblionox/sdk'
 import { Op } from 'sequelize'
@@ -222,7 +223,7 @@ export function trackersRouter(services: V2Services): Router {
     requireUser,
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      if (!UUID.test(id)) throw new NotFound('Work not found')
+      if (!UUID.test(id) || !(await canSeeWork(await requestAccess(req), id))) throw new NotFound('Work not found')
       await loadWork(id).catch(() => {
         throw new NotFound('Work not found')
       })

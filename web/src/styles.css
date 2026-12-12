@@ -176,6 +176,53 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 @media (max-width: 700px) { .podcast-head { grid-template-columns: 1fr; } }
 
+/* Sign-in security and kids mode */
+.login-or {
+  text-align: center;
+  margin: 0.25rem 0;
+}
+.kids-badge {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.85rem;
+}
+.qr svg {
+  width: 12rem;
+  height: 12rem;
+  background: #fff;
+  padding: 0.5rem;
+}
+.secret {
+  word-break: break-all;
+  user-select: all;
+}
+.recovery-codes ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.25rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+.session-list {
+  list-style: none;
+  padding: 0;
+}
+.session-list li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--muted);
+}
+.session-list li button {
+  margin-top: 0.25rem;
+}
+.access-editor fieldset {
+  border: 1px solid var(--muted);
+  margin: 0 0 0.75rem;
+}
+.check.indent {
+  margin-left: 1.5rem;
+}
 /* Reading journal and stats */
 .journal { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 12px; margin-top: 16px; display: grid; gap: 10px; }
 .journal h2, .journal h3 { margin: 4px 0; }

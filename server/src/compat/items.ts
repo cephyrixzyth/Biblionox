@@ -1,4 +1,5 @@
 import { Op } from 'sequelize'
+import { visibleWorks, type Access } from '../auth/access.js'
 import { inLibrary } from '../library/in-library.js'
 import {
   Contributor,
@@ -67,8 +68,8 @@ async function loadWorks(ids: string[]) {
   return ids.map((id) => byId.get(id)).filter((w): w is Work => !!w)
 }
 
-export async function listWorks(libraryId: string, limit: number, offset: number) {
-  const where = { [Op.and]: [inLibrary(libraryId)] }
+export async function listWorks(libraryId: string, limit: number, offset: number, access?: Access) {
+  const where = { [Op.and]: [inLibrary(libraryId), ...(access ? [visibleWorks(access)] : [])] }
   const total = await Work.count({ where })
   // limit 0 means everything, as the legacy apps expect.
   const page = await Work.findAll({ attributes: ['id'], where, order: [['sortTitle', 'ASC'], ['id', 'ASC']], ...(limit ? { offset, limit } : {}) })

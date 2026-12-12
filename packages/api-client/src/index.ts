@@ -15,7 +15,23 @@ export interface SessionUser {
   id: string
   username: string
   role: string
+  /** False when an admin turned off downloads (and e-reader sync) for this person. */
+  canDownload?: boolean
+  /** Only books rated for children show, and nothing can be changed. */
+  kidsMode?: boolean
+  /** Two-step sign-in is on. */
+  twoFactor?: boolean
 }
+
+/** What the sign-in screen offers. */
+export interface SignInMethods {
+  password: boolean
+  sso: { label: string } | null
+  /** A trusted reverse proxy already knows who this is. */
+  proxy: boolean
+}
+
+export type LoginResult = { token: string; user: SessionUser } | { twoFactor: true; ticket: string }
 
 /** A series or an author, with how many of the library's books they have. */
 export interface PersonSummary {
@@ -681,8 +697,38 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/about')
   }
 
-  login(username: string, password: string): Promise<{ token: string; user: SessionUser }> {
-    return this.request('POST', '/api/v2/login', { username, password })
+  /** Signs in with a password. With two-step sign-in on, answers with a ticket for loginTwoFactor instead of a token. */
+  login(username: string, password: string, client?: string): Promise<LoginResult> {
+    return this.request('POST', '/api/v2/login', { username, password, client })
+  }
+
+  /** The second sign-in step: a code from the authenticator app, or a recovery code. */
+  loginTwoFactor(ticket: string, code: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/login/two-factor', { ticket, code })
+  }
+
+  signInMethods(): Promise<SignInMethods> {
+    return this.request('GET', '/api/v2/auth/methods')
+  }
+
+  /** The sign-on provider's address to go to. returnTo is for the phone app's own address. */
+  startSignOn(options: { link?: boolean; returnTo?: string } = {}): Promise<{ url: string }> {
+    return this.request('POST', '/api/v2/auth/oidc/start', options)
+  }
+
+  /** Swaps the one-time code the sign-on hands back for a session. */
+  finishSignOn(code: string, client?: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/oidc/finish', { code, client })
+  }
+
+  /** Behind a sign-in portal: turns what it knows into a session. */
+  proxySignIn(): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/proxy')
+  }
+
+  /** Ends this session on the server. */
+  logout(): Promise<void> {
+    return this.request('POST', '/api/v2/logout')
   }
 
   /** True on a new server that has no accounts yet. */

@@ -1,8 +1,12 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import type { NextFunction, Request, Response } from 'express'
 import { jwtVerify, SignJWT } from 'jose'
-import { Setting, User } from '../model/index.js'
+import { Op } from 'sequelize'
+import { ApiKey, AuthSession, Setting, User, type SignInMethod } from '../model/index.js'
+import { getAuthConfig, resetAuthConfigCache } from './config.js'
+import { proxyUser } from './proxy.js'
+import { clientIp, resetRateLimits } from './rate-limit.js'
 
 let secret: Uint8Array | null = null
 
@@ -19,50 +23,204 @@ async function signingKey(): Promise<Uint8Array> {
   return secret
 }
 
+/** Forgets cached keys and settings (tests use a fresh database each time). */
 export function resetSigningKeyCache() {
   secret = null
+  resetAuthConfigCache()
+  resetRateLimits()
 }
 
-export async function issueToken(userId: string): Promise<string> {
-  return new SignJWT({ sub: userId }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().sign(await signingKey())
+export interface SessionContext {
+  method?: SignInMethod
+  req?: Request
+  /** A name for the app or device, when the client gives one. */
+  client?: string
+}
+
+/** A short name for the app that signed in, from its User-Agent. */
+export function clientName(req?: Request, given?: string): string | null {
+  if (given) return given.slice(0, 200)
+  const ua = req?.get('user-agent')
+  if (!ua) return null
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iOS/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : null
+  if (browser || os) return [browser, os].filter(Boolean).join(' on ')
+  return ua.slice(0, 200)
+}
+
+/** Starts a session and returns its token. Each sign-in gets its own session. */
+export async function issueToken(userId: string, ctx: SessionContext = {}): Promise<string> {
+  const days = (await getAuthConfig()).sessionDays
+  const now = new Date()
+  const session = await AuthSession.create({
+    userId,
+    method: ctx.method ?? 'password',
+    client: clientName(ctx.req, ctx.client),
+    ip: ctx.req ? clientIp(ctx.req).slice(0, 64) : null,
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt: new Date(now.getTime() + days * 86_400_000)
+  })
+  return new SignJWT({ sub: userId, sid: session.get('id') as string })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .sign(await signingKey())
+}
+
+/** A short-lived signed note, for steps between requests (the second sign-in step, SSO hand-off). */
+export async function signTicket(claims: Record<string, unknown>, seconds: number): Promise<string> {
+  return new SignJWT(claims)
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + seconds)
+    .sign(await signingKey())
+}
+
+export async function readTicket(ticket: string, purpose: string): Promise<Record<string, unknown> | null> {
+  try {
+    const { payload } = await jwtVerify(ticket, await signingKey(), { algorithms: ['HS256'] })
+    return payload.purpose === purpose ? (payload as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
 }
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 10)
 }
 
-/** Checks a password. Accounts without a password accept only an empty one. */
+/**
+ * Checks a password. Accounts without one (made by single sign-on or a proxy, or imported
+ * without a password) never match: an admin sets them a password first.
+ */
 export async function checkPassword(user: User, password: string): Promise<boolean> {
   const hash = user.get('passwordHash') as string | null
-  if (!hash) return password === ''
+  if (!hash) return false
   return bcrypt.compare(password, hash)
 }
 
-export async function userFromToken(token: string | undefined): Promise<User | null> {
+export const hasTwoFactor = (user: User) => !!user.get('totpEnabledAt')
+
+// API keys look like bnx_<prefix>_<secret>. The prefix finds the row; only a hash of the whole key is kept.
+export const API_KEY_PATTERN = /^bnx_([0-9a-f]{12})_[A-Za-z0-9_-]{30,}$/
+export const hashApiKey = (key: string) => createHash('sha256').update(key).digest('hex')
+
+export function newApiKey() {
+  const prefix = randomBytes(6).toString('hex')
+  const key = `bnx_${prefix}_${randomBytes(30).toString('base64url')}`
+  return { key, prefix, keyHash: hashApiKey(key) }
+}
+
+export interface Authenticated {
+  user: User
+  session?: AuthSession
+  apiKey?: ApiKey
+}
+
+async function fromApiKey(key: string): Promise<Authenticated | null> {
+  const m = API_KEY_PATTERN.exec(key)
+  if (!m) return null
+  const row = await ApiKey.findOne({ where: { prefix: m[1] } })
+  if (!row || row.get('revokedAt')) return null
+  const want = Buffer.from(row.get('keyHash') as string, 'hex')
+  if (!timingSafeEqual(want, Buffer.from(hashApiKey(key), 'hex'))) return null
+  const expires = row.get('expiresAt') as Date | null
+  if (expires && expires.getTime() <= Date.now()) return null
+  const user = await User.findByPk(row.get('userId') as string)
+  if (!user || user.get('disabled')) return null
+  const last = row.get('lastUsedAt') as Date | null
+  if (!last || Date.now() - last.getTime() > 60_000) await ApiKey.update({ lastUsedAt: new Date() }, { where: { id: row.get('id') } })
+  return { user, apiKey: row }
+}
+
+/** Finds who a bearer token or API key belongs to. Revoked, expired and disabled ones find no one. */
+export async function authenticateToken(token: string | undefined): Promise<Authenticated | null> {
   if (!token) return null
+  if (token.startsWith('bnx_')) return fromApiKey(token)
+  let payload: { sub?: string; sid?: unknown; iat?: number; purpose?: unknown }
   try {
-    const { payload } = await jwtVerify(token, await signingKey(), { algorithms: ['HS256'] })
-    return payload.sub ? await User.findByPk(payload.sub) : null
+    payload = (await jwtVerify(token, await signingKey(), { algorithms: ['HS256'] })).payload
   } catch {
     return null
   }
+  // Tickets are for one step only; tokens from before sessions existed carry no session.
+  if (!payload.sub || typeof payload.sid !== 'string' || payload.purpose) return null
+  const session = await AuthSession.findByPk(payload.sid)
+  if (!session || session.get('revokedAt') || session.get('userId') !== payload.sub) return null
+  const now = Date.now()
+  if ((session.get('expiresAt') as Date).getTime() <= now) return null
+  const user = await User.findByPk(payload.sub)
+  if (!user || user.get('disabled')) return null
+  const after = user.get('tokensValidAfter') as Date | null
+  if (after && (payload.iat ?? 0) * 1000 < after.getTime() - 999) return null
+  // Using a session keeps it alive. Written at most every five minutes.
+  if (now - (session.get('lastSeenAt') as Date).getTime() > 5 * 60_000) {
+    const days = (await getAuthConfig()).sessionDays
+    const changes = { lastSeenAt: new Date(now), expiresAt: new Date(now + days * 86_400_000) }
+    await AuthSession.update(changes, { where: { id: session.get('id') } })
+    session.set(changes)
+  }
+  return { user, session }
+}
+
+export async function userFromToken(token: string | undefined): Promise<User | null> {
+  return (await authenticateToken(token))?.user ?? null
+}
+
+/** Ends every session and API key of a person, or every session but one. */
+export async function signOutEverywhere(userId: string, keep?: string) {
+  const where = keep ? { userId, revokedAt: null, id: { [Op.ne]: keep } } : { userId, revokedAt: null }
+  const [count] = await AuthSession.update({ revokedAt: new Date() }, { where })
+  return count
 }
 
 declare module 'express-serve-static-core' {
   interface Request {
     user?: User
+    authSession?: AuthSession
+    apiKey?: ApiKey
   }
 }
 
-/** Accepts "Authorization: Bearer <token>" or ?token= (needed for media URLs in players). */
-export async function requireUser(req: Request, res: Response, next: NextFunction) {
+/** The token a request carries: "Authorization: Bearer", "X-Api-Key", or ?token= (for media URLs in players). */
+export function requestToken(req: Request): string | undefined {
   const header = req.headers.authorization
-  const token = header?.startsWith('Bearer ') ? header.slice(7) : typeof req.query.token === 'string' ? req.query.token : undefined
-  const user = await userFromToken(token)
-  if (!user) {
+  if (header?.startsWith('Bearer ')) return header.slice(7)
+  const key = req.headers['x-api-key']
+  if (typeof key === 'string' && key) return key
+  return typeof req.query.token === 'string' ? req.query.token : undefined
+}
+
+/** Who sent a request: a token or API key, or a trusted reverse proxy's header. */
+export async function authenticate(req: Request): Promise<Authenticated | null> {
+  const token = requestToken(req)
+  // With no token, a failed proxy check (no database yet, say) is just "not signed in".
+  const proxied = token ? await proxyUser(req) : await proxyUser(req).catch(() => null)
+  const fromToken = await authenticateToken(token)
+  // When the proxy says who is signed in, a token for someone else doesn't count.
+  if (proxied && fromToken?.user.get('id') !== proxied.get('id')) return { user: proxied }
+  return fromToken ?? (proxied ? { user: proxied } : null)
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+export async function requireUser(req: Request, res: Response, next: NextFunction) {
+  let who: Authenticated | null
+  try {
+    who = await authenticate(req)
+  } catch (err) {
+    return next(err)
+  }
+  if (!who) {
     res.status(401).send('Unauthorized')
     return
   }
-  req.user = user
+  if (who.apiKey?.get('readOnly') && !READ_METHODS.has(req.method)) {
+    res.status(403).json({ error: 'This API key can only read' })
+    return
+  }
+  req.user = who.user
+  req.authSession = who.session
+  req.apiKey = who.apiKey
   next()
 }

@@ -7,13 +7,15 @@ import { space, usePalette } from '../src/theme'
 import { Body, Button, Field, Notice, Title } from '../src/ui'
 
 export default function SignIn() {
-  const { signIn, server: lastServer } = useSession()
+  const { signIn, confirmCode, server: lastServer } = useSession()
   const p = usePalette()
   const [server, setServer] = useState(lastServer ?? '')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [askCode, setAskCode] = useState(false)
+  const [code, setCode] = useState('')
   const usernameRef = useRef<ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null)
 
@@ -21,13 +23,64 @@ export default function SignIn() {
     setBusy(true)
     setError(null)
     try {
-      await signIn(server, username, password)
+      if ((await signIn(server, username, password)) === 'code') {
+        setCode('')
+        setAskCode(true)
+      }
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
+
+  const verify = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await confirmCode(code)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (askCode)
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={{ padding: space[5], gap: space[4] }} keyboardShouldPersistTaps="handled">
+            <Title>{t('signin.codeTitle')}</Title>
+            <Body muted>{t('signin.codeIntro')}</Body>
+            <Field
+              testID="code"
+              label={t('signin.code')}
+              value={code}
+              onChangeText={setCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              returnKeyType="go"
+              autoFocus
+              onSubmitEditing={verify}
+            />
+            <Notice kind="error" message={error} testID="signin-error" />
+            <Button testID="verify" label={busy ? t('signin.checking') : t('signin.verify')} onPress={verify} busy={busy} disabled={!code} />
+            <Button
+              kind="secondary"
+              testID="start-again"
+              label={t('signin.back')}
+              onPress={() => {
+                setAskCode(false)
+                setError(null)
+              }}
+            />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    )
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }}>

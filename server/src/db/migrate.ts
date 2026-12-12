@@ -17,6 +17,11 @@ import * as m0023 from './migrations/0023-comic-sources.js'
 import * as m0024 from './migrations/0024-shelves.js'
 import * as m0025 from './migrations/0025-reading-journal.js'
 import * as m0030 from './migrations/0030-podcasts.js'
+import * as m0035 from './migrations/0035-user-access.js'
+import * as m0036 from './migrations/0036-sessions.js'
+import * as m0037 from './migrations/0037-api-keys.js'
+import * as m0038 from './migrations/0038-two-factor.js'
+import * as m0039 from './migrations/0039-identities.js'
 import * as m0045 from './migrations/0045-preferences.js'
 import * as m0046 from './migrations/0046-reader-fonts.js'
 import * as m0047 from './migrations/0047-vocabulary.js'
@@ -45,6 +50,11 @@ const MIGRATIONS = [
   { name: '0024-shelves', ...m0024 },
   { name: '0025-reading-journal', ...m0025 },
   { name: '0030-podcasts', ...m0030 },
+  { name: '0035-user-access', ...m0035 },
+  { name: '0036-sessions', ...m0036 },
+  { name: '0037-api-keys', ...m0037 },
+  { name: '0038-two-factor', ...m0038 },
+  { name: '0039-identities', ...m0039 },
   { name: '0045-preferences', ...m0045 },
   { name: '0046-reader-fonts', ...m0046 },
   { name: '0047-vocabulary', ...m0047 },

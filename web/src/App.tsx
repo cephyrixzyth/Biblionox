@@ -12,7 +12,9 @@ import { Library } from './pages/Library'
 import { Login } from './pages/Login'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { AccountPage } from './account/AccountPage'
 import { AdminPage } from './admin/AdminPage'
+import { api } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
 import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
@@ -27,18 +29,18 @@ import { href, navigate, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 
-type NavItem = { id: string; label: StringKey; adminOnly?: boolean }
+type NavItem = { id: string; label: StringKey; adminOnly?: boolean; inKidsMode?: boolean }
 // The menu in groups, reader words first; the tidying and server pages are for admins only.
 const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
   {
     label: 'navgroup.read',
     items: [
-      { id: 'home', label: 'nav.home' },
-      { id: 'search', label: 'nav.search' },
-      { id: 'library', label: 'nav.library' },
-      { id: 'series', label: 'nav.series' },
-      { id: 'authors', label: 'nav.authors' },
-      { id: 'shelves', label: 'nav.shelves' },
+      { id: 'home', label: 'nav.home', inKidsMode: true },
+      { id: 'search', label: 'nav.search', inKidsMode: true },
+      { id: 'library', label: 'nav.library', inKidsMode: true },
+      { id: 'series', label: 'nav.series', inKidsMode: true },
+      { id: 'authors', label: 'nav.authors', inKidsMode: true },
+      { id: 'shelves', label: 'nav.shelves', inKidsMode: true },
       { id: 'podcasts', label: 'nav.podcasts' },
       { id: 'stats', label: 'nav.stats' },
       { id: 'physical', label: 'nav.physical' },
@@ -74,11 +76,15 @@ const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
       { id: 'inbox', label: 'nav.inbox', adminOnly: true },
       { id: 'health', label: 'nav.health', adminOnly: true },
       { id: 'sources', label: 'nav.sources', adminOnly: true },
-      { id: 'admin', label: 'nav.admin', adminOnly: true }
+      { id: 'admin', label: 'nav.admin', adminOnly: true },
+      { id: 'account', label: 'nav.account' }
     ]
   }
 ]
 const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items)
+
+/** Whether a menu item shows for this person. Kids mode keeps only the reading pages. */
+const showItem = (n: NavItem, user: SessionUser | null) => (!n.adminOnly || user?.role === 'admin') && (!user?.kidsMode || !!n.inKidsMode)
 
 function navId(route: Route) {
   if (route.name === 'page') return route.page
@@ -122,9 +128,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     return () => window.removeEventListener('online', check)
   }, [client])
 
-  // A stored session may have expired; drop it when the server says so.
+  // A stored session may have expired or been signed out elsewhere; drop it when the server says so.
+  // Otherwise refresh what the server says about this person (kids mode, downloads).
   useEffect(() => {
-    if (user) client.me().catch((e: { status?: number }) => e.status === 401 && signOut())
+    if (user) client.me().then(updateUser, (e: { status?: number }) => e.status === 401 && signOut())
   }, [client])
 
   // Reader settings and language follow the person between devices.
@@ -163,17 +170,34 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }, [])
 
   function signOut() {
+    // Ends the session on the server too; signing out works offline all the same.
+    client.logout().catch(() => undefined)
     clearSession(client)
     setUser(null)
   }
 
+  function updateUser(next: SessionUser) {
+    localStorage.setItem('biblionox.user', JSON.stringify(next))
+    setUser(next)
+  }
+
+  async function leaveKidsMode() {
+    const pin = window.prompt(t('kids.pinPrompt')) ?? undefined
+    if (pin === undefined) return
+    try {
+      updateUser(await api<SessionUser>('/account/kids-mode', 'POST', { on: false, pin }))
+    } catch (err) {
+      window.alert((err as Error).message)
+    }
+  }
+
   const commands = useMemo<Command[]>(
     () => [
-      ...NAV.filter((n) => !n.adminOnly || user?.role === 'admin').map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : href.page(n.id)) })),
+      ...NAV.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : href.page(n.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
-    [user?.role]
+    [user?.role, user?.kidsMode]
   )
 
   if (!user) {
@@ -192,7 +216,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const reading = route.name === 'read'
 
   return (
-    <AppContext.Provider value={{ client, user, signOut }}>
+    <AppContext.Provider value={{ client, user, signOut, updateUser }}>
       <PlayerProvider>
         <div className={reading ? 'shell reading' : 'shell'}>
           <a className="skip" href="#main">
@@ -201,6 +225,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           {!reading && (
             <header className="appbar">
               <span className="wordmark">{t('app.name')}</span>
+              {user.kidsMode && (
+                <span className="kids-badge" role="status">
+                  {t('kids.banner')}
+                </span>
+              )}
               <form
                 role="search"
                 className="appbar-search"
@@ -227,14 +256,18 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                     ))}
                   </select>
                 </label>
-                <button onClick={signOut}>{t('login.signOut')}</button>
+                {user.kidsMode ? (
+                  <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
+                ) : (
+                  <button onClick={signOut}>{t('login.signOut')}</button>
+                )}
               </div>
             </header>
           )}
           {!reading && (
             <nav className="rail" aria-label={t('nav.main')}>
               {NAV_GROUPS.map((g) => {
-                const items = g.items.filter((n) => (!n.adminOnly || user.role === 'admin') && (n.id !== 'podcasts' || podcastsOn || current === 'podcasts'))
+                const items = g.items.filter((n) => showItem(n, user) && (n.id !== 'podcasts' || podcastsOn || current === 'podcasts'))
                 if (!items.length) return null
                 return (
                   <div key={g.label} className="rail-group">
@@ -317,7 +350,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
-      const OWN: Record<string, ComponentType> = { admin: AdminPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (

@@ -1,3 +1,4 @@
+import { accessFor, canSeeWork } from '../auth/access.js'
 import type { Notifier } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
@@ -28,6 +29,8 @@ export interface Publish {
   link?: string | null
   /** Who gets it, for events about one person; otherwise the event's audience decides. */
   userIds?: string[]
+  /** The book it is about: people who may not see that book don't hear about it. */
+  workId?: string
 }
 
 export async function prefsOf(userId: string): Promise<NotifyPrefs> {
@@ -75,6 +78,8 @@ export async function publish(p: Publish, pluginHost: PluginHost | undefined = h
     for (const user of await recipients(p)) {
       const userId = user.get('id') as string
       const role = user.get('role') as string
+      if (user.get('disabled')) continue
+      if (p.workId && !(await canSeeWork(await accessFor(user), p.workId))) continue
       if (NOTIFY_EVENTS[p.event].audience === 'admins' && role !== 'admin' && !p.userIds) continue
       const prefs = await prefsOf(userId)
       if (wants(prefs, 'inApp', p.event)) await Notification.create({ userId, event: p.event, title: message.title, body: message.body, level: message.level, link: p.link ?? null })

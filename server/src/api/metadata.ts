@@ -23,6 +23,7 @@ const wrap =
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
+  if (req.user.get('kidsMode')) return void res.status(403).json({ error: 'Turn off kids mode first' })
   next()
 }
 

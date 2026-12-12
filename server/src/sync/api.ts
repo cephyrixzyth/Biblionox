@@ -1,7 +1,8 @@
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import { canSeeFile, requestAccess, requireDownload } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { Device, DEVICE_KINDS, File, Library, type DeviceKind } from '../model/index.js'
+import { Device, DEVICE_KINDS, Library, type DeviceKind } from '../model/index.js'
 import { createDevice, deviceJson, md5, newSyncPassword, newToken, sha256 } from './devices.js'
 import { SEND_FORMATS } from './send.js'
 
@@ -146,13 +147,14 @@ export function devicesRouter(services: DevicesServices): Router {
   r.post(
     '/devices/:id/send',
     requireUser,
+    requireDownload,
     wrap(async (req, res) => {
       if (!services.queue) throw new Error('Job queue is not running')
       const device = await own(req).catch(() => null)
       if (!device) return void res.status(404).json({ error: 'No such device' })
       if (device.get('kind') !== 'email') throw new Error('Only email devices can be sent books')
       const fileId = String(req.body?.fileId ?? '')
-      if (!(await File.findByPk(fileId))) throw new Error('No such file')
+      if (!(await canSeeFile(await requestAccess(req), fileId))) throw new Error('No such file')
       const job = await services.queue.enqueue('device.send', { deviceId: device.get('id'), fileId, userId: req.user!.get('id') })
       res.status(202).json({ jobId: job.get('id') })
     })

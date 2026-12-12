@@ -1,9 +1,10 @@
-import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import express, { type Request, type Response, type Router } from 'express'
 import { PERMISSIONS, type Permission } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import { hashPassword, issueToken, requireUser } from '../auth/index.js'
+import { adminOnly as adminGuard } from './util.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { Job, PluginRecord, User } from '../model/index.js'
+import { Job, PluginRecord, Setting, User } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import type { AlignerClient } from '../readalong/client.js'
 import type { DictionaryShelf } from '../reading/dictionary.js'
@@ -25,10 +26,6 @@ const wrap =
     })
   }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
-  next()
-}
 
 const jobJson = (j: Job) => ({
   id: j.get('id'),
@@ -63,13 +60,27 @@ export function v2Router(services: V2Services): Router {
       if ((await User.count()) > 0) return void res.status(409).json({ error: 'Already set up' })
       const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
       if (!username || !password || password.length < 8) throw new Error('A username and a password of at least 8 characters are needed')
-      const user = await User.create({ username, passwordHash: await hashPassword(password), role: 'admin' })
-      res.status(201).json({ id: user.get('id'), token: await issueToken(user.get('id') as string) })
+      const passwordHash = await hashPassword(password)
+      // The setting's key can only be written once, so of two first-run requests at the same
+      // moment only one gets past here and makes an admin.
+      try {
+        await Setting.create({ key: 'setupDone', value: new Date().toISOString() })
+      } catch {
+        return void res.status(409).json({ error: 'Already set up' })
+      }
+      let user: User
+      try {
+        user = await User.create({ username, passwordHash, role: 'admin' })
+      } catch (err) {
+        await Setting.destroy({ where: { key: 'setupDone' } })
+        throw err
+      }
+      res.status(201).json({ id: user.get('id'), token: await issueToken(user.get('id') as string, { method: 'setup', req }) })
     })
   )
 
   // Admin routes carry their own guard, so other /api/v2 routes stay open to every signed-in user.
-  const adminOnly = [requireUser, requireAdmin]
+  const adminOnly = [requireUser, adminGuard]
 
   r.get(
     '/jobs',

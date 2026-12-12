@@ -1,5 +1,6 @@
 import { Op, type Order, type WhereOptions } from 'sequelize'
 import { FORMATS, Work, type Format } from '../model/index.js'
+import { visibleWorks, type Access } from '../auth/access.js'
 import { inLibrary } from './in-library.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -74,13 +75,14 @@ export function cleanRules(input: unknown): WorkRules {
  * The works a filter matches, as a condition on the outer `Work` row. Every part is a subquery,
  * so the database counts and pages by itself however large the library is.
  */
-export function workWhere(rules: WorkRules, userId: string): WhereOptions {
+export function workWhere(rules: WorkRules, userId: string, access?: Access): WhereOptions {
   const sequelize = Work.sequelize!
   const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
   const id = `${c('Work')}.${c('id')}`
   const like = sequelize.getDialect() === 'postgres' ? Op.iLike : Op.like
   // Books that are only on the wanted list (no copy yet) live on the Wanted page.
   const parts: WhereOptions[] = [{ [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] }]
+  if (access && !access.unrestricted) parts.push(visibleWorks(access))
   if (rules.q) parts.push({ title: { [like]: `%${rules.q.replace(/[%_]/g, '')}%` } })
   if (rules.libraryId) parts.push(inLibrary(rules.libraryId))
   if (rules.format) {

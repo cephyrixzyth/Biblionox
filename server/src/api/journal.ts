@@ -1,5 +1,6 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { Op } from 'sequelize'
+import { canSeeWork, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
@@ -30,7 +31,8 @@ export function journalRouter(): Router {
 
   const work = async (req: Request) => {
     const id = String(req.params.workId)
-    return UUID.test(id) ? Work.findByPk(id, { attributes: ['id'] }) : null
+    // Books this person may not see are "not found", the same as everywhere else.
+    return UUID.test(id) && (await canSeeWork(await requestAccess(req), id)) ? id : null
   }
 
   r.get(

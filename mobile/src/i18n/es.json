@@ -147,5 +147,13 @@
   "shortcut.nothingToResume": "Todavía no hay ningún audiolibro con el que seguir.",
   "widget.empty": "Nada en curso",
   "widget.listen": "Escuchando",
-  "widget.read": "Leyendo"
+  "widget.read": "Leyendo",
+  "signin.codeTitle": "Inicio de sesión en dos pasos",
+  "signin.codeIntro": "Escribe el código de 6 dígitos de tu app de autenticación, o uno de tus códigos de recuperación.",
+  "signin.code": "Código",
+  "signin.verify": "Continuar",
+  "signin.back": "Volver a empezar",
+  "signin.badCode": "Ese código no ha funcionado.",
+  "signin.codeExpired": "Ha tardado demasiado. Vuelve a iniciar sesión.",
+  "signin.tooMany": "Demasiados intentos. Espera unos minutos y vuelve a probar."
 }

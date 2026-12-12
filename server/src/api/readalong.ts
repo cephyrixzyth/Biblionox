@@ -1,4 +1,5 @@
-import express, { type Router } from 'express'
+import express, { type Request, type Router } from 'express'
+import { canSeeWork, requestAccess, requireDownload } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { File, Job, ReadAlong, Work } from '../model/index.js'
 import type { AlignerClient } from '../readalong/client.js'
@@ -54,7 +55,11 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
   const r = express.Router()
   const signedIn = [express.json({ limit: '100kb' }), requireUser]
   const admin = [...signedIn, adminOnly]
-  const byId = async (id: string) => (UUID.test(id) ? ReadAlong.findByPk(id) : null)
+  // Read-alongs of books this person can't see don't exist for them.
+  const byId = async (req: Request, id: string) => {
+    const row = UUID.test(id) ? await ReadAlong.findByPk(id) : null
+    return row && (await canSeeWork(await requestAccess(req), row.get('workId') as string)) ? row : null
+  }
 
   r.get(
     '/readalong/service',
@@ -77,7 +82,9 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
     '/works/:id/readalongs',
     ...signedIn,
     wrap(async (req, res) => {
-      const rows = await ReadAlong.findAll({ where: { workId: String(req.params.id) }, order: [['createdAt', 'ASC']] })
+      const workId = String(req.params.id)
+      if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
+      const rows = await ReadAlong.findAll({ where: { workId }, order: [['createdAt', 'ASC']] })
       res.json({ configured: !!services.aligner, readAlongs: await Promise.all(rows.map(readAlongJson)) })
     })
   )
@@ -125,7 +132,7 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
     '/readalongs/:id',
     ...signedIn,
     wrap(async (req, res) => {
-      const row = await byId(String(req.params.id))
+      const row = await byId(req, String(req.params.id))
       if (!row) return void res.status(404).json({ error: 'Not found' })
       res.json(await readAlongJson(row))
     })
@@ -136,7 +143,7 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
     '/readalongs/:id/map',
     ...signedIn,
     wrap(async (req, res) => {
-      const row = await byId(String(req.params.id))
+      const row = await byId(req, String(req.params.id))
       if (!row || !row.get('data')) return void res.status(404).json({ error: 'Not found' })
       const etag = `"${String(row.get('inputKey')).slice(0, 16)}-${new Date(row.get('updatedAt') as Date).getTime()}"`
       res.setHeader('ETag', etag)
@@ -157,8 +164,9 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
   r.get(
     '/readalongs/:id/epub',
     ...signedIn,
+    requireDownload,
     wrap(async (req, res) => {
-      const row = await byId(String(req.params.id))
+      const row = await byId(req, String(req.params.id))
       const payload = row ? loadPayload(row) : null
       if (!row || !payload) return void res.status(404).json({ error: 'Not found' })
       const text = await File.findByPk(row.get('textFileId') as string)
@@ -182,7 +190,7 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
     '/readalongs/:id',
     ...admin,
     wrap(async (req, res) => {
-      const row = await byId(String(req.params.id))
+      const row = await byId(req, String(req.params.id))
       if (!row) return void res.status(404).json({ error: 'Not found' })
       const jobId = row.get('jobId') as string | null
       if (jobId) await services.queue?.cancel(jobId)

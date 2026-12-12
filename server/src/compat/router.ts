@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import express, { type Request, type Response, type Router } from 'express'
-import { checkPassword, issueToken, requireUser } from '../auth/index.js'
+import { accessFor, canSeeWork, requestAccess } from '../auth/access.js'
+import { issueToken, requireUser } from '../auth/index.js'
+import { legacySignIn } from '../auth/legacy.js'
+import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { recordProgress } from '../library/progress.js'
 import { Edition, File, Holding, ImportMap, Library, ProgressEvent, User, Work } from '../model/index.js'
 import { itemJson, legacyIds, listWorks, loadWork, partsOf, progressJson, resolveLibraryId, resolveWorkId } from './items.js'
@@ -69,6 +72,7 @@ async function userJson(user: User, token?: string) {
     if (p) progress.push(p)
   }
   const role = user.get('role') as string
+  const access = await accessFor(user)
   return {
     id: user.get('id'),
     username: user.get('username'),
@@ -80,15 +84,15 @@ async function userJson(user: User, token?: string) {
     isActive: true,
     isLocked: false,
     permissions: {
-      download: true,
+      download: access.canDownload,
       update: role === 'admin',
       delete: role === 'admin',
       upload: role === 'admin',
-      accessAllLibraries: true,
-      accessAllTags: true,
-      accessExplicitContent: true
+      accessAllLibraries: access.libraryIds === null,
+      accessAllTags: !access.hiddenTags.length,
+      accessExplicitContent: access.maxAge == null
     },
-    librariesAccessible: [],
+    librariesAccessible: access.libraryIds ?? [],
     itemTagsSelected: []
   }
 }
@@ -121,13 +125,19 @@ export function compatRouter(): Router {
     '/login',
     wrap(async (req, res) => {
       const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
-      const user = username ? await User.findOne({ where: { username } }) : null
-      if (!user || !(await checkPassword(user, password ?? ''))) {
-        res.status(401).send('Invalid username or password')
+      const account = String(username ?? '')
+      const wait = retryAfter(req, account)
+      if (wait) return void res.status(429).setHeader('Retry-After', String(wait)).send('Too many tries. Wait a few minutes.')
+      const user = await legacySignIn(account, password ?? '')
+      if (!user) {
+        recordFailure(req, account)
+        res.status(401).send('Invalid username or password. With two-step sign-in on, use an API key as the password.')
         return
       }
-      const token = await issueToken(user.get('id') as string)
-      const first = await Library.findOne({ order: [['createdAt', 'ASC']] })
+      clearFailures(account)
+      const token = await issueToken(user.get('id') as string, { method: 'password', req })
+      const access = await accessFor(user)
+      const first = (await Library.findAll({ order: [['createdAt', 'ASC']] })).find((l) => access.libraryIds === null || access.libraryIds.includes(l.get('id') as string))
       res.json({
         user: await userJson(user, token),
         userDefaultLibraryId: first ? (await libraryJson(first)).id : null,
@@ -141,6 +151,16 @@ export function compatRouter(): Router {
   // /api/v2 belongs to the new API, not this layer.
   api.use((req, _res, next) => (req.path.startsWith('/v2/') ? next('router') : next()))
   api.use(requireUser)
+  // Libraries and items this person may not see don't exist, as far as these apps can tell.
+  const visibleLibrary = async (req: Request, raw: string) => {
+    const id = await resolveLibraryId(raw)
+    const a = await requestAccess(req)
+    return id && (a.libraryIds === null || a.libraryIds.includes(id)) ? id : null
+  }
+  const visibleWork = async (req: Request, raw: string) => {
+    const id = await resolveWorkId(raw)
+    return id && (await canSeeWork(await requestAccess(req), id)) ? id : null
+  }
 
   api.get(
     '/me',
@@ -151,8 +171,9 @@ export function compatRouter(): Router {
 
   api.get(
     '/libraries',
-    wrap(async (_req, res) => {
-      const libs = await Library.findAll({ order: [['createdAt', 'ASC']] })
+    wrap(async (req, res) => {
+      const a = await requestAccess(req)
+      const libs = (await Library.findAll({ order: [['createdAt', 'ASC']] })).filter((l) => a.libraryIds === null || a.libraryIds.includes(l.get('id') as string))
       res.json({ libraries: await Promise.all(libs.map(libraryJson)) })
     })
   )
@@ -160,7 +181,7 @@ export function compatRouter(): Router {
   api.get(
     '/libraries/:id',
     wrap(async (req, res) => {
-      const id = await resolveLibraryId(String(req.params.id))
+      const id = await visibleLibrary(req, String(req.params.id))
       const lib = id && (await Library.findByPk(id))
       if (!lib) return void res.status(404).send('Library not found')
       res.json(await libraryJson(lib))
@@ -170,11 +191,11 @@ export function compatRouter(): Router {
   api.get(
     '/libraries/:id/items',
     wrap(async (req, res) => {
-      const id = await resolveLibraryId(String(req.params.id))
+      const id = await visibleLibrary(req, String(req.params.id))
       if (!id) return void res.status(404).send('Library not found')
       const limit = Math.max(0, Number(req.query.limit ?? 0) || 0)
       const page = Math.max(0, Number(req.query.page ?? 0) || 0)
-      const { total, works } = await listWorks(id, limit, page * limit)
+      const { total, works } = await listWorks(id, limit, page * limit, await requestAccess(req))
       const ids = new Map<string, string>()
       // One lookup per slice of works, not one per work.
       for (let i = 0; i < works.length; i += 200) for (const [k, v] of await legacyIds(works.slice(i, i + 200).map((w) => w.get('id') as string))) ids.set(k, v)
@@ -185,7 +206,7 @@ export function compatRouter(): Router {
   api.get(
     '/items/:id',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       if (!work) return void res.status(404).send('Item not found')
       const item = await itemJson(work)
@@ -197,7 +218,7 @@ export function compatRouter(): Router {
   api.get(
     '/items/:id/file/:fileId',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       if (!work) return void res.status(404).send('Item not found')
       const { audio, ebook } = partsOf(work)
@@ -212,7 +233,7 @@ export function compatRouter(): Router {
   api.get(
     '/items/:id/ebook',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       const ebook = work && partsOf(work).ebook
       if (!ebook) return void res.status(404).send('No ebook')
@@ -223,7 +244,7 @@ export function compatRouter(): Router {
   api.post(
     '/items/:id/play',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       const audio = work && partsOf(work).audio
       if (!work || !audio) return void res.status(404).send('Nothing to play')
@@ -295,7 +316,7 @@ export function compatRouter(): Router {
   api.get(
     '/me/progress/:id',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       const progress = work && (await progressJson(req.user!.get('id') as string, work))
       if (!progress) return void res.status(404).send('No progress')
@@ -306,7 +327,7 @@ export function compatRouter(): Router {
   api.patch(
     '/me/progress/:id',
     wrap(async (req, res) => {
-      const workId = await resolveWorkId(String(req.params.id))
+      const workId = await visibleWork(req, String(req.params.id))
       const work = workId && (await loadWork(workId))
       if (!work) return void res.status(404).send('Item not found')
       const { audio, ebook } = partsOf(work)

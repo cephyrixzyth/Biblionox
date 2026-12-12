@@ -1,5 +1,6 @@
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
+import { canSeeHolding, filterVisibleWorkIds, holdingAllowed, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { lend, returnLoan } from '../library/loans.js'
 import { providerOrder } from '../library/providers.js'
@@ -28,12 +29,17 @@ const roomJson = (r: Room) => ({
     .sort((a, b) => a.position - b.position)
 })
 
-async function copiesWhere(where: Record<string, unknown>) {
-  const holdings = await Holding.findAll({
+async function copiesWhere(where: Record<string, unknown>, access?: Access) {
+  let holdings = await Holding.findAll({
     where: { kind: 'physical', ...where },
     include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle'] }] }],
     limit: 5000
   })
+  // Copies in libraries, or of books, this person can't see are left out.
+  if (access && !access.unrestricted) {
+    const ok = new Set(await filterVisibleWorkIds(access, [...new Set(holdings.map((h) => (h.get('edition') as Edition).get('workId') as string))]))
+    holdings = holdings.filter((h) => holdingAllowed(access, h.get('libraryId') as string | null) && ok.has((h.get('edition') as Edition).get('workId') as string))
+  }
   const open = new Map(
     (await Loan.findAll({ where: { returnedAt: null, holdingId: { [Op.in]: holdings.map((h) => h.get('id') as string) } } })).map((l) => [l.get('holdingId') as string, l])
   )
@@ -91,14 +97,14 @@ export function physicalRouter(services: V2Services): Router {
         const shelves = await Shelf.findAll({ where: { roomId: req.query.roomId }, attributes: ['id'] })
         where.shelfId = { [Op.in]: shelves.map((s) => s.get('id') as string) }
       }
-      res.json({ copies: await copiesWhere(where) })
+      res.json({ copies: await copiesWhere(where, await requestAccess(req)) })
     })
   )
   r.get(
     '/physical/copies/:id',
     ...read,
     wrap(async (req, res) => {
-      const copy = await copyDetails(String(req.params.id))
+      const copy = (await canSeeHolding(await requestAccess(req), String(req.params.id))) ? await copyDetails(String(req.params.id)) : null
       if (!copy) return void res.status(404).json({ error: 'Not found' })
       res.json(copy)
     })
@@ -137,7 +143,7 @@ export function physicalRouter(services: V2Services): Router {
       if (ids.length) where.id = { [Op.in]: ids }
       else if (req.body?.shelfId) where.shelfId = req.body.shelfId
       else throw new Error('Choose copies or a shelf')
-      const copies = await copiesWhere(where)
+      const copies = await copiesWhere(where, await requestAccess(req))
       res.type('text/html').send(await labelSheet(publicUrl(req), copies, 'Shelf labels'))
     })
   )

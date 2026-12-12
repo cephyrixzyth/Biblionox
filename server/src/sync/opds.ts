@@ -3,7 +3,11 @@ import express, { type Request, type Response, type Router } from 'express'
 import { Op, type Sequelize } from 'sequelize'
 import { Contributor, Edition, File, Holding, Library, Series } from '../model/index.js'
 import { coverFor } from './covers.js'
+import { cachedAccess, canSeeFile } from '../auth/access.js'
 import { readerAuth } from './auth.js'
+
+/** An id no library has, for a filter that must match nothing. */
+const NO_LIBRARY = '00000000-0000-0000-0000-000000000000'
 import { DeviceCatalog, feedWork, MIME, extOf, type CatalogFilter, type FeedWork } from './catalog.js'
 
 /**
@@ -36,7 +40,12 @@ function pageOf(req: Request) {
 
 function filterFor(req: Request): CatalogFilter {
   const settings = (req.device?.get('settings') as { libraryIds?: string[] }) ?? {}
-  return { libraryIds: settings.libraryIds?.length ? settings.libraryIds : undefined }
+  const access = cachedAccess(req)
+  let libraryIds = settings.libraryIds?.length ? settings.libraryIds : undefined
+  // A device never shows libraries its owner can't use.
+  if (access?.libraryIds) libraryIds = (libraryIds ?? access.libraryIds).filter((id) => access.libraryIds!.includes(id))
+  if (libraryIds && !libraryIds.length) libraryIds = [NO_LIBRARY]
+  return { libraryIds, access }
 }
 
 interface FeedSpec {
@@ -307,6 +316,7 @@ export function opdsRouter(sequelize: Sequelize): Router {
       const file = await File.findByPk(String(req.params.fileId))
       const filePath = file?.get('path') as string | undefined
       if (!file || !filePath || !MIME[extOf(filePath)] || !existsSync(filePath)) return void res.status(404).send('Not found')
+      if (!(await canSeeFile(cachedAccess(req)!, file.get('id') as string))) return void res.status(404).send('Not found')
       // A device limited to some libraries can't fetch files from the others.
       const libs = filterFor(req).libraryIds
       if (libs) {

@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
 import express, { type Request, type Response, type Router } from 'express'
 import { Op } from 'sequelize'
-import { checkPassword, issueToken, requireUser } from '../auth/index.js'
+import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
+import { requireUser } from '../auth/index.js'
+import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { statesFor } from '../journal/service.js'
@@ -15,7 +17,6 @@ import {
   Library,
   ProgressEvent,
   Series,
-  User,
   Work,
   WorkContributor,
   WorkSeries
@@ -142,9 +143,9 @@ async function progressFor(userId: string, holdingIds: string[]): Promise<Progre
 const holdingIdsOf = (work: Work) => ((work.get('editions') as Edition[]) ?? []).flatMap((e) => ((e.get('holdings') as Holding[]) ?? []).map((h) => h.get('id') as string))
 
 /** Several works for a list, with the reader's progress fetched in one query rather than one per work. */
-export async function worksJson(works: Work[], userId: string) {
+export async function worksJson(works: Work[], userId: string, access?: Access) {
   const [progress, states] = await Promise.all([progressFor(userId, works.flatMap(holdingIdsOf)), statesFor(userId, works.map((w) => w.get('id') as string))])
-  return Promise.all(works.map(async (w) => ({ ...(await workJson(w, userId, false, progress)), mine: mineJson(states.get(w.get('id') as string)) })))
+  return Promise.all(works.map(async (w) => ({ ...(await workJson(w, userId, false, progress, access)), mine: mineJson(states.get(w.get('id') as string)) })))
 }
 
 /** What list cards show of the person's own journal: their status, stars and favourite. */
@@ -162,9 +163,11 @@ export async function loadForList(ids: string[]) {
   return ids.map((id) => byId.get(id)).filter((w): w is Work => !!w)
 }
 
-export async function workJson(work: Work, userId?: string, full = false, preloaded?: ProgressMap) {
+export async function workJson(work: Work, userId?: string, full = false, preloaded?: ProgressMap, access?: Access) {
   const editions = ((work.get('editions') as Edition[]) ?? []).map((e) => {
-    const holdings = ((e.get('holdings') as Holding[]) ?? []).map((h) => ({
+    // Copies in libraries this person can't use are left out.
+    const allowed = ((e.get('holdings') as Holding[]) ?? []).filter((h) => !access || holdingAllowed(access, h.get('libraryId') as string | null))
+    const holdings = allowed.map((h) => ({
       id: h.get('id') as string,
       kind: h.get('kind'),
       libraryId: h.get('libraryId'),
@@ -210,6 +213,7 @@ export async function workJson(work: Work, userId?: string, full = false, preloa
     formats,
     editions: full ? editions : undefined,
     progress: preloaded ? Object.fromEntries(holdingIds.filter((h) => preloaded[h]).map((h) => [h, preloaded[h]])) : userId ? await progressFor(userId, holdingIds) : undefined,
+    ageRating: work.get('ageRating') ?? null,
     addedAt: work.get('createdAt')
   }
 }
@@ -218,27 +222,21 @@ export function libraryRouter(): Router {
   const r = express.Router()
   r.use(express.json({ limit: '1mb' }))
 
-  r.post(
-    '/login',
-    wrap(async (req, res) => {
-      const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
-      const user = username ? await User.findOne({ where: { username } }) : null
-      if (!user || !(await checkPassword(user, password ?? ''))) return void res.status(401).json({ error: 'Wrong username or password' })
-      res.json({ token: await issueToken(user.get('id') as string), user: { id: user.get('id'), username: user.get('username'), role: user.get('role') } })
-    })
-  )
-
   const authed = express.Router()
   authed.use(requireUser)
 
-  authed.get('/me', (req, res) => {
-    res.json({ id: req.user!.get('id'), username: req.user!.get('username'), role: req.user!.get('role') })
-  })
+  authed.get(
+    '/me',
+    wrap(async (req, res) => {
+      res.json(await sessionUserJson(req.user!))
+    })
+  )
 
   authed.get(
     '/libraries',
-    wrap(async (_req, res) => {
-      const libs = await Library.findAll({ order: [['createdAt', 'ASC']] })
+    wrap(async (req, res) => {
+      const a = await requestAccess(req)
+      const libs = (await Library.findAll({ order: [['createdAt', 'ASC']] })).filter((l) => a.libraryIds === null || a.libraryIds.includes(l.get('id') as string))
       res.json({ libraries: libs.map((l) => ({ id: l.get('id'), name: l.get('name'), type: l.get('type') })) })
     })
   )
@@ -254,11 +252,12 @@ export function libraryRouter(): Router {
       } catch (err) {
         return void res.status(400).json({ error: (err as Error).message })
       }
-      const where = workWhere(rules, req.user!.get('id') as string)
+      const access = await requestAccess(req)
+      const where = workWhere(rules, req.user!.get('id') as string, access)
       const total = await Work.count({ where })
       const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
       const works = await loadForList(page.map((w) => w.get('id') as string))
-      res.json({ total, works: await worksJson(works, req.user!.get('id') as string) })
+      res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access) })
     })
   )
 
@@ -266,11 +265,12 @@ export function libraryRouter(): Router {
     '/works/:id',
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const work = UUID.test(id) ? await Work.findByPk(id, { include: workInclude }) : null
+      const access = await requestAccess(req)
+      const work = UUID.test(id) && (await canSeeWork(access, id)) ? await Work.findByPk(id, { include: workInclude }) : null
       if (!work) return void res.status(404).json({ error: 'Not found' })
       const userId = req.user!.get('id') as string
       const states = await statesFor(userId, [id])
-      res.json({ ...(await workJson(work, userId, true)), mine: mineJson(states.get(id)) })
+      res.json({ ...(await workJson(work, userId, true, undefined, access)), mine: mineJson(states.get(id)) })
     })
   )
 
@@ -278,9 +278,15 @@ export function libraryRouter(): Router {
     '/files/:id',
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const file = UUID.test(id) ? await File.findByPk(id) : null
+      const access = await requestAccess(req)
+      const file = UUID.test(id) && (await canSeeFile(access, id)) ? await File.findByPk(id) : null
       if (!file) return void res.status(404).json({ error: 'Not found' })
       const p = file.get('path') as string
+      // ?download=1 saves the file rather than streaming it, which needs download permission.
+      if (req.query.download !== undefined) {
+        if (!access.canDownload) return void res.status(403).json({ error: 'Downloads are turned off for this account' })
+        res.attachment(p.split(/[\\/]/).pop())
+      }
       const type = (file.get('mime') as string) ?? MIME[ext(p)]
       if (type) res.type(type)
       // Only paths stored in the library are served; range requests are handled by sendFile.
@@ -292,7 +298,7 @@ export function libraryRouter(): Router {
     '/files/:id/cbz',
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const file = UUID.test(id) ? await File.findByPk(id) : null
+      const file = UUID.test(id) && (await canSeeFile(await requestAccess(req), id)) ? await File.findByPk(id) : null
       if (!file) return void res.status(404).json({ error: 'Not found' })
       const p = file.get('path') as string
       if (!needsConversion(p)) return void res.status(400).json({ error: 'Only CBR, CB7 and CBT files are converted' })
@@ -315,7 +321,7 @@ export function libraryRouter(): Router {
       const b = (req.body ?? {}) as { holdingId?: string; fraction?: number; positionSec?: number; locator?: string; finished?: boolean; device?: string; incognito?: boolean; at?: string }
       // Reading incognito: nothing is saved, so the book's place, history and stats stay as they were.
       if (b.incognito === true || req.get('x-incognito') === '1') return void res.status(202).json({ saved: false })
-      if (!b.holdingId || !UUID.test(b.holdingId) || !(await Holding.findByPk(b.holdingId))) return void res.status(400).json({ error: 'Unknown holding' })
+      if (!b.holdingId || !UUID.test(b.holdingId) || !(await canSeeHolding(await requestAccess(req), b.holdingId))) return void res.status(400).json({ error: 'Unknown holding' })
       if (typeof b.fraction !== 'number' || !Number.isFinite(b.fraction)) return void res.status(400).json({ error: 'fraction must be a number' })
       const e = await recordProgress({
         userId: req.user!.get('id') as string,
@@ -346,8 +352,9 @@ export function libraryRouter(): Router {
       }
       const holdings = holdingIds.length ? await Holding.findAll({ where: { id: { [Op.in]: holdingIds.slice(0, 50) } }, include: [{ model: Edition, as: 'edition' }] }) : []
       const order = new Map(holdingIds.map((h, i) => [h, i]))
+      const access = await requestAccess(req)
       const workIds = [...new Set(holdings.sort((a, b) => order.get(a.get('id') as string)! - order.get(b.get('id') as string)!).map((h) => (h.get('edition') as Edition).get('workId') as string))].slice(0, 20)
-      res.json({ works: await worksJson(await loadForList(workIds), req.user!.get('id') as string) })
+      res.json({ works: await worksJson(await loadForList(await filterVisibleWorkIds(access, workIds)), req.user!.get('id') as string, access) })
     })
   )
 
@@ -361,10 +368,12 @@ export function libraryRouter(): Router {
       const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
       const model = kind === 'series' ? Series : Contributor
       const alias = kind === 'series' ? 'Series' : 'Contributor'
+      // Only books this person may see count.
+      const visible = visibleWorkSql(await requestAccess(req), `l.${c('workId')}`, `(SELECT w.${c('ageRating')} FROM ${c('works')} w WHERE w.${c('id')} = l.${c('workId')})`)
       const link =
-        kind === 'series'
+        (kind === 'series'
           ? `FROM ${c('work_series')} l WHERE l.${c('seriesId')} = ${c(alias)}.${c('id')}`
-          : `FROM ${c('work_contributors')} l WHERE l.${c('contributorId')} = ${c(alias)}.${c('id')} AND l.${c('role')} IN ('author', 'writer')`
+          : `FROM ${c('work_contributors')} l WHERE l.${c('contributorId')} = ${c(alias)}.${c('id')} AND l.${c('role')} IN ('author', 'writer')`) + (visible ? ` AND ${visible}` : '')
       const where = {
         [Op.and]: [
           sequelize.literal(`EXISTS (SELECT 1 ${link})`),
@@ -390,7 +399,8 @@ export function libraryRouter(): Router {
         kind === 'series'
           ? (await WorkSeries.findAll({ where: { seriesId: id } })).map((l) => ({ workId: l.get('workId') as string, position: l.get('position') as string | null }))
           : (await WorkContributor.findAll({ where: { contributorId: id, role: { [Op.in]: ['author', 'writer'] } } })).map((l) => ({ workId: l.get('workId') as string, position: null }))
-      const works = await loadForList([...new Set(links.map((l) => l.workId))].slice(0, 500))
+      const access = await requestAccess(req)
+      const works = await loadForList(await filterVisibleWorkIds(access, [...new Set(links.map((l) => l.workId))].slice(0, 500)))
       const pos = new Map(links.map((l) => [l.workId, parseFloat(l.position ?? '')]))
       // Series in reading order; an author's books by title.
       works.sort((a, b) =>
@@ -398,7 +408,7 @@ export function libraryRouter(): Router {
           ? (pos.get(a.get('id') as string) || Number.MAX_SAFE_INTEGER) - (pos.get(b.get('id') as string) || Number.MAX_SAFE_INTEGER)
           : String(a.get('sortTitle') ?? '').localeCompare(String(b.get('sortTitle') ?? ''))
       )
-      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string) })
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string, access) })
     })
   authed.get('/series', people('series'))
   authed.get('/series/:id', personWorks('series'))

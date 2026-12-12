@@ -1,21 +1,58 @@
-import type { BiblionoxClient, SessionUser } from '@biblionox/api-client'
+import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 
-/** Sign-in, or on a new server with no accounts yet, the first-run screen that creates the admin. */
+/** Takes the single sign-on hand-off (?sso= or ?ssoError=) out of the address, so a reload doesn't reuse it. */
+function takeSignOnParams(): { code: string | null; error: string | null } {
+  const params = new URLSearchParams(window.location.search)
+  const code = params.get('sso')
+  const error = params.get('ssoError')
+  if (code || error) {
+    params.delete('sso')
+    params.delete('ssoError')
+    const rest = params.toString()
+    window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`)
+  }
+  return { code, error }
+}
+
+/**
+ * Sign-in: password (with a second step for two-step sign-in), single sign-on, or a trusted
+ * sign-in portal. On a new server with no accounts yet, the first-run screen that creates the admin.
+ */
 export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSignedIn: (token: string, user: SessionUser) => void }) {
   const [setup, setSetup] = useState<boolean | null>(null)
+  const [methods, setMethods] = useState<SignInMethods>({ password: true, sso: null, proxy: false })
   const [demo, setDemo] = useState<{ username: string; password: string } | null>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [ticket, setTicket] = useState<string | null>(null)
+  const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
+    const handoff = takeSignOnParams()
+    if (handoff.error) setError(t('login.ssoError', { message: handoff.error }))
+    if (handoff.code) {
+      setBusy(true)
+      client
+        .finishSignOn(handoff.code)
+        .then(({ token, user }) => onSignedIn(token, user))
+        .catch((err: Error) => setError(t('login.ssoError', { message: err.message })))
+        .finally(() => setBusy(false))
+    }
     client.setupNeeded().then(setSetup, () => setSetup(false))
     client.about().then((a) => setDemo(a.demo ?? null), () => undefined)
+    client.signInMethods().then(setMethods, () => undefined)
   }, [client])
+
+  const failed = (err: unknown, fallback: string) => {
+    if (err instanceof ApiError && err.status === 429) return t('login.tooMany')
+    if (err instanceof ApiError && err.status === 403) return err.message
+    return fallback
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -24,22 +61,116 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     setBusy(true)
     try {
       if (setup) await client.setup(username, password)
-      const { token, user } = await client.login(username, password)
+      const result = await client.login(username, password)
+      if ('twoFactor' in result) {
+        setTicket(result.ticket)
+        setCode('')
+      } else onSignedIn(result.token, result.user)
+    } catch (err) {
+      setError(setup ? (err as Error).message : failed(err, t('login.failed')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault()
+    if (!ticket) return
+    setError(null)
+    setBusy(true)
+    try {
+      const { token, user } = await client.loginTwoFactor(ticket, code)
       onSignedIn(token, user)
     } catch (err) {
-      setError(setup ? (err as Error).message : t('login.failed'))
+      // An expired ticket means starting over.
+      if (err instanceof ApiError && err.status === 401 && /again/i.test(err.message)) setTicket(null)
+      setError(failed(err, (err as Error).message))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOn() {
+    setError(null)
+    setBusy(true)
+    try {
+      window.location.assign((await client.startSignOn()).url)
+    } catch (err) {
+      setError(t('login.ssoError', { message: (err as Error).message }))
+      setBusy(false)
+    }
+  }
+
+  async function viaProxy() {
+    setError(null)
+    setBusy(true)
+    try {
+      const { token, user } = await client.proxySignIn()
+      onSignedIn(token, user)
+    } catch (err) {
+      setError((err as Error).message)
     } finally {
       setBusy(false)
     }
   }
 
   if (setup === null) return null
+
+  const alert = error && (
+    <p role="alert" className="error">
+      {error}
+    </p>
+  )
+
+  if (ticket) {
+    return (
+      <main className="login" id="main">
+        <form onSubmit={verify} aria-labelledby="login-title">
+          <p className="wordmark">{t('app.name')}</p>
+          <h1 id="login-title">{t('login.twoFactorTitle')}</h1>
+          <p>{t('login.twoFactorHelp')}</p>
+          <label>
+            {t('login.code')}
+            <input autoComplete="one-time-code" inputMode="text" autoFocus value={code} onChange={(e) => setCode(e.target.value)} required maxLength={20} />
+          </label>
+          {alert}
+          <button className="primary" disabled={busy}>
+            {t('login.verify')}
+          </button>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setTicket(null)
+              setError(null)
+            }}
+          >
+            {t('login.back')}
+          </button>
+        </form>
+      </main>
+    )
+  }
+
   return (
     <main className="login" id="main">
       <form onSubmit={submit} aria-labelledby="login-title">
         <p className="wordmark">{t('app.name')}</p>
         <h1 id="login-title">{setup ? t('setup.title') : t('login.title')}</h1>
         {setup && <p>{t('setup.intro')}</p>}
+        {!setup && methods.proxy && (
+          <button type="button" className="primary" onClick={viaProxy} disabled={busy}>
+            {t('login.proxy')}
+          </button>
+        )}
+        {!setup && methods.sso && (
+          <>
+            <button type="button" className={methods.proxy ? undefined : 'primary'} onClick={signOn} disabled={busy}>
+              {methods.sso.label}
+            </button>
+            <p className="muted login-or">{t('login.sso')}</p>
+          </>
+        )}
         {!setup && demo && (
           <p className="demo-hint">
             {t('login.demo', { username: demo.username, password: demo.password })}{' '}
@@ -69,12 +200,8 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
             <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           </label>
         )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button className="primary" disabled={busy}>
+        {alert}
+        <button className={methods.sso || methods.proxy ? undefined : 'primary'} disabled={busy}>
           {setup ? t('setup.submit') : t('login.submit')}
         </button>
       </form>

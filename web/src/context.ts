@@ -5,6 +5,8 @@ export interface AppState {
   client: BiblionoxClient
   user: SessionUser
   signOut: () => void
+  /** Replaces the signed-in person's details (after kids mode changes, say). */
+  updateUser?: (user: SessionUser) => void
 }
 
 export const AppContext = createContext<AppState | null>(null)

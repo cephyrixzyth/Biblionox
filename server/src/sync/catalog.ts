@@ -1,4 +1,5 @@
 import { Op, type Sequelize, type WhereOptions } from 'sequelize'
+import { visibleWorkSql, type Access } from '../auth/access.js'
 import { Contributor, Edition, File, Holding, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 
 /**
@@ -31,6 +32,8 @@ export const extOf = (p: string) => {
 
 export interface CatalogFilter {
   libraryIds?: string[]
+  /** The limits of the person the feed is for. */
+  access?: Access
   /** Only these file extensions (e.g. epub for a Kobo). */
   extensions?: string[]
   contributorId?: string
@@ -47,6 +50,12 @@ export class DeviceCatalog {
 
   private esc(value: string) {
     return this.sequelize.escape(value)
+  }
+
+  /** " AND <limits>" for a work aliased w, or nothing when the person has no limits. */
+  private visibleAnd(filter: CatalogFilter) {
+    const sql = filter.access ? visibleWorkSql(filter.access, `w.${this.q('id')}`, `w.${this.q('ageRating')}`) : null
+    return sql ? ` AND ${sql}` : ''
   }
 
   /** SQL that is true when the work in the outer query has a readable local file. */
@@ -84,6 +93,8 @@ export class DeviceCatalog {
     // A whole-library feed is cheaper to build from the files side.
     const narrowed = !!(filter.contributorId || filter.seriesId || filter.query?.trim())
     const parts = [this.sequelize.literal(narrowed ? this.readableSql(workRef, filter) : this.readableIn(workRef, filter))]
+    const visible = filter.access ? visibleWorkSql(filter.access, workRef, `${q('Work')}.${q('ageRating')}`) : null
+    if (visible) parts.push(this.sequelize.literal(visible))
     if (filter.contributorId) {
       parts.push(this.sequelize.literal(`EXISTS (SELECT 1 FROM ${q('work_contributors')} wc WHERE wc.${q('workId')} = ${workRef} AND wc.${q('contributorId')} = ${this.esc(filter.contributorId)})`))
     }
@@ -141,7 +152,7 @@ export class DeviceCatalog {
     const q = (s: string) => this.q(s)
     const exists = this.sequelize.literal(
       `EXISTS (SELECT 1 FROM ${q('work_contributors')} wc JOIN ${q('works')} w ON w.${q('id')} = wc.${q('workId')} ` +
-        `WHERE wc.${q('contributorId')} = ${q('Contributor')}.${q('id')} AND wc.${q('role')} IN ('author', 'writer') AND ${this.readableSql(`w.${q('id')}`, filter)})`
+        `WHERE wc.${q('contributorId')} = ${q('Contributor')}.${q('id')} AND wc.${q('role')} IN ('author', 'writer') AND ${this.readableSql(`w.${q('id')}`, filter)}${this.visibleAnd(filter)})`
     )
     const where = { [Op.and]: [exists] }
     const total = await Contributor.count({ where })
@@ -153,7 +164,7 @@ export class DeviceCatalog {
     const q = (s: string) => this.q(s)
     const exists = this.sequelize.literal(
       `EXISTS (SELECT 1 FROM ${q('work_series')} ws JOIN ${q('works')} w ON w.${q('id')} = ws.${q('workId')} ` +
-        `WHERE ws.${q('seriesId')} = ${q('Series')}.${q('id')} AND ${this.readableSql(`w.${q('id')}`, filter)})`
+        `WHERE ws.${q('seriesId')} = ${q('Series')}.${q('id')} AND ${this.readableSql(`w.${q('id')}`, filter)}${this.visibleAnd(filter)})`
     )
     const where = { [Op.and]: [exists] }
     const total = await Series.count({ where })

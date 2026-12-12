@@ -112,6 +112,8 @@ const num = (v: unknown, name: string, min: number, max: number) => {
 export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
   const r = express.Router()
   r.use('/podcasts', requireUser)
+  // Podcasts carry no age ratings, so kids mode leaves them out altogether.
+  r.use('/podcasts', (req, res, next) => (req.user!.get('kidsMode') ? void res.status(403).json({ error: 'Turn off kids mode first' }) : next()))
   const sequelize = () => Podcast.sequelize as Sequelize
 
   const queue = () => {

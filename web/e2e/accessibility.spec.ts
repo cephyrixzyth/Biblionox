@@ -31,7 +31,8 @@ const PAGES = [
   '#/health',
   '#/sources',
   '#/trackers',
-  '#/admin'
+  '#/admin',
+  '#/account'
 ]
 
 async function audit(page: Page, where: string) {

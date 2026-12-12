@@ -1,6 +1,6 @@
 import { ApiError, BiblionoxClient, type SessionUser } from '@biblionox/api-client'
 import * as SecureStore from 'expo-secure-store'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { t } from './i18n'
 import { unregisterPush } from './push'
@@ -16,7 +16,9 @@ export interface Session {
   server: string | null
   user: SessionUser | null
   client: BiblionoxClient
-  signIn(server: string, username: string, password: string): Promise<void>
+  /** Resolves to 'code' when two-step sign-in is on: then call confirmCode with the code. */
+  signIn(server: string, username: string, password: string): Promise<void | 'code'>
+  confirmCode(code: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -80,17 +82,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [client])
 
-  const signIn = useCallback(async (address: string, username: string, password: string) => {
-    const base = normaliseServer(address)
-    await checkServer(base)
-    const c = new BiblionoxClient(base)
-    let login: Awaited<ReturnType<BiblionoxClient['login']>>
-    try {
-      login = await c.login(username, password)
-    } catch (e) {
-      throw new Error(e instanceof ApiError && e.status === 401 ? t('signin.wrong') : t('signin.badServer'))
-    }
-    const { token, user: u } = login
+  // Between the password and the code of a two-step sign-in.
+  const pending = useRef<{ base: string; ticket: string } | null>(null)
+
+  const finish = useCallback(async (base: string, token: string, u: SessionUser) => {
     try {
       await SecureStore.setItemAsync(TOKEN_KEY, token)
     } catch {
@@ -103,15 +98,55 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(u)
   }, [])
 
+  const signIn = useCallback(
+    async (address: string, username: string, password: string): Promise<void | 'code'> => {
+      const base = normaliseServer(address)
+      await checkServer(base)
+      const c = new BiblionoxClient(base)
+      let login: Awaited<ReturnType<BiblionoxClient['login']>>
+      try {
+        login = await c.login(username, password, deviceName())
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 429) throw new Error(t('signin.tooMany'))
+        if (e instanceof ApiError && e.status === 403) throw new Error(e.message)
+        throw new Error(e instanceof ApiError && e.status === 401 ? t('signin.wrong') : t('signin.badServer'))
+      }
+      if ('twoFactor' in login) {
+        pending.current = { base, ticket: login.ticket }
+        return 'code'
+      }
+      await finish(base, login.token, login.user)
+    },
+    [finish]
+  )
+
+  const confirmCode = useCallback(
+    async (code: string) => {
+      const p = pending.current
+      if (!p) throw new Error(t('signin.codeExpired'))
+      try {
+        const { token, user: u } = await new BiblionoxClient(p.base).loginTwoFactor(p.ticket, code)
+        pending.current = null
+        await finish(p.base, token, u)
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 429) throw new Error(t('signin.tooMany'))
+        throw new Error(e instanceof ApiError && e.status === 401 ? t('signin.badCode') : t('signin.badServer'))
+      }
+    },
+    [finish]
+  )
+
   const signOut = useCallback(async () => {
     // The server stops pushing to this phone while the token still works.
     await unregisterPush(client)
+    // Ends the session on the server too, when it can be reached.
+    await client.logout().catch(() => undefined)
     await SecureStore.deleteItemAsync(TOKEN_KEY)
     kv.remove(USER_KEY)
     client.setToken(undefined)
     setUser(null)
   }, [client])
 
-  const value = useMemo<Session>(() => ({ ready, server, user, client, signIn, signOut }), [ready, server, user, client, signIn, signOut])
+  const value = useMemo<Session>(() => ({ ready, server, user, client, signIn, confirmCode, signOut }), [ready, server, user, client, signIn, confirmCode, signOut])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

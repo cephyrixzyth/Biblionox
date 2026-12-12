@@ -1,3 +1,4 @@
+import { canSeeWork, requestAccess } from '../auth/access.js'
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
@@ -383,7 +384,7 @@ export function readingRouter(services: V2Services): Router {
     requireUser,
     wrap(async (req, res) => {
       const workId = String(req.params.id)
-      if (!UUID.test(workId)) return void res.status(404).json({ error: 'Not found' })
+      if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
       const rows = await Narration.findAll({ where: { workId }, order: [['createdAt', 'ASC']] })
       const speech = speechConfig()
       res.json({ configured: !!speech, epubFiles: (await epubFilesOf(workId)).map((f) => ({ id: f.get('id'), name: String(f.get('path')).split(/[\\/]/).pop() })), narrations: await Promise.all(rows.map(narrationJson)) })
@@ -400,7 +401,7 @@ export function readingRouter(services: V2Services): Router {
       const speech = speechConfig()
       if (!speech) return void res.status(501).json({ error: 'Read-aloud voices are not set up on this server: set TTS_URL' })
       const workId = String(req.params.id)
-      if (!UUID.test(workId) || !(await Work.findByPk(workId))) return void res.status(404).json({ error: 'Not found' })
+      if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
       const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown }
       const files = await epubFilesOf(workId)
       const file = typeof b.textFileId === 'string' ? files.find((f) => f.get('id') === b.textFileId) : files[0]

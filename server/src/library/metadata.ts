@@ -1,3 +1,4 @@
+import { addWorkTags } from './tags.js'
 import { MetadataValue, type MetadataEntity } from '../model/index.js'
 
 export const USER_SOURCE = 'user'
@@ -43,7 +44,11 @@ export async function effective(
   return { value: fallback, source: null }
 }
 
+// Fields whose values become the work's tags, which per-person tag limits match.
+const TAG_FIELDS = new Set(['subjects', 'genres', 'tags'])
+
 async function upsert(entityType: MetadataEntity, entityId: string, source: string, field: string, value: unknown) {
+  if (entityType === 'work' && TAG_FIELDS.has(field) && Array.isArray(value)) await addWorkTags(entityId, value.map(String))
   const existing = await MetadataValue.findOne({ where: { entityType, entityId, field, source } })
   if (existing) {
     existing.set('value', value)

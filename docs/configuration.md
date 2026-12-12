@@ -11,7 +11,8 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | --- | --- | --- |
 | `PORT` | `3333` | Port the server listens on |
 | `PUBLIC_URL` | address of the request | The address other devices use to reach the server. E-reader, OPDS and email links are built from it. Set it whenever Biblionox is behind a reverse proxy |
-| `SECRETS_KEY` | a key kept in the database | Encrypts download-client, indexer and store passwords. Any long random string. Keep a copy outside the database backups. Changing it means signing in to those services again |
+| `SECRETS_KEY` | a key kept in the database | Encrypts download-client, indexer and store passwords, the single sign-on client secret and two-step sign-in keys. Any long random string. Keep a copy outside the database backups. Changing it means signing in to those services again, entering the sign-on client secret again, and everyone setting up two-step sign-in again |
+| `OIDC_ALLOW_HTTP` | off | Set to `1` to allow a single sign-on provider on plain http (for a test provider only). Providers on this machine (`localhost`) are always allowed |
 | `TZ` | `Etc/UTC` | Time zone, for loan reminders and release dates |
 | `JOB_CONCURRENCY` | `2` | How many background jobs (scans, conversions, downloads) run at once |
 | `CACHE_DIR` | a folder in the system temp folder | Converted files for e-readers and other things that can be made again |

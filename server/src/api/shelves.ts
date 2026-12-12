@@ -1,5 +1,6 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { Op } from 'sequelize'
+import { canSeeWork, requestAccess, visibleWorks, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { SHELF_KINDS, ReadingShelf, ReadingShelfItem, Work, type ShelfKind } from '../model/index.js'
@@ -34,16 +35,18 @@ function rulesOf(input: unknown): WorkRules {
 }
 
 /** A manual shelf's books, newest first; a smart shelf's books, by its rules. */
-function shelfQuery(shelf: ReadingShelf, userId: string) {
+function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) {
   const sequelize = Work.sequelize!
   const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
   if (shelf.get('kind') === 'smart') {
     const rules = (shelf.get('rules') ?? {}) as WorkRules
-    return { where: workWhere(rules, userId), order: workOrder(rules.sort, userId) }
+    return { where: workWhere(rules, userId, access), order: workOrder(rules.sort, userId) }
   }
   const id = sequelize.escape(shelf.get('id') as string)
   return {
-    where: sequelize.literal(`${c('Work')}.${c('id')} IN (SELECT s.${c('workId')} FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id})`),
+    where: {
+      [Op.and]: [sequelize.literal(`${c('Work')}.${c('id')} IN (SELECT s.${c('workId')} FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id})`), visibleWorks(access)]
+    },
     // Most recently shelved first.
     order: [
       [sequelize.literal(`(SELECT MAX(s.${c('createdAt')}) FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id} AND s.${c('workId')} = ${c('Work')}.${c('id')})`), 'DESC'],
@@ -94,7 +97,7 @@ export function shelvesRouter(): Router {
       const out = []
       for (const s of shelves) {
         const id = s.get('id') as string
-        const books = s.get('kind') === 'smart' ? await Work.count({ where: shelfQuery(s, userId).where }) : (counts.get(id) ?? 0)
+        const books = s.get('kind') === 'smart' ? await Work.count({ where: shelfQuery(s, userId, await requestAccess(req)).where }) : (counts.get(id) ?? 0)
         out.push(shelfJson(s, books, workId && s.get('kind') === 'manual' ? holding.has(id) : undefined))
       }
       res.json({ shelves: out })
@@ -115,7 +118,7 @@ export function shelvesRouter(): Router {
       })
       // A manual shelf can start with books on it, such as the book it was made from.
       const workIds = kind === 'manual' && Array.isArray(body.workIds) ? body.workIds.filter((w): w is string => typeof w === 'string' && UUID.test(w)).slice(0, 200) : []
-      const known = workIds.length ? await Work.findAll({ attributes: ['id'], where: { id: { [Op.in]: workIds } } }) : []
+      const known = workIds.length ? await Work.findAll({ attributes: ['id'], where: { [Op.and]: [{ id: { [Op.in]: workIds } }, visibleWorks(await requestAccess(req))] } }) : []
       for (const w of known) await ReadingShelfItem.create({ shelfId: shelf.get('id'), workId: w.get('id') })
       res.status(201).json(shelfJson(shelf, known.length))
     })
@@ -129,10 +132,11 @@ export function shelvesRouter(): Router {
       const userId = req.user!.get('id') as string
       const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 60) || 60))
       const offset = Math.max(0, Number(req.query.offset ?? 0) || 0)
-      const { where, order } = shelfQuery(shelf, userId)
+      const access = await requestAccess(req)
+      const { where, order } = shelfQuery(shelf, userId, access)
       const total = await Work.count({ where })
       const page = await Work.findAll({ attributes: ['id'], where, order, offset, limit })
-      const works = await worksJson(await loadForList(page.map((w) => w.get('id') as string)), userId)
+      const works = await worksJson(await loadForList(page.map((w) => w.get('id') as string)), userId, access)
       res.json({ ...shelfJson(shelf, total), total, works })
     })
   )
@@ -149,7 +153,7 @@ export function shelvesRouter(): Router {
         shelf.set('rules', rulesOf(body.rules))
       }
       await shelf.save()
-      const books = await Work.count({ where: shelfQuery(shelf, req.user!.get('id') as string).where })
+      const books = await Work.count({ where: shelfQuery(shelf, req.user!.get('id') as string, await requestAccess(req)).where })
       res.json(shelfJson(shelf, books))
     })
   )
@@ -172,7 +176,7 @@ export function shelvesRouter(): Router {
       if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
       if (shelf.get('kind') !== 'manual') throw bad('Books join a smart shelf by matching its rules')
       const workId = String(req.params.workId)
-      if (!UUID.test(workId) || !(await Work.findByPk(workId, { attributes: ['id'] }))) return void res.status(404).json({ error: 'Book not found' })
+      if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Book not found' })
       const [, created] = await ReadingShelfItem.findOrCreate({ where: { shelfId: shelf.get('id'), workId }, defaults: { shelfId: shelf.get('id'), workId } })
       res.status(created ? 201 : 200).json({ ok: true })
     })

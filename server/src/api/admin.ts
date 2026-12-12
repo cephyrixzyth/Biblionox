@@ -2,15 +2,18 @@ import { readdirSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
-import { hashPassword, requireUser } from '../auth/index.js'
+import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
+import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
+import { resetOidcCache } from '../auth/oidc.js'
+import { cleanTags, setWorkTags, workTags } from '../library/tags.js'
 import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { Edition, Holding, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, Work, type LibraryType } from '../model/index.js'
+import { ApiKey, Edition, Holding, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
-import { adminOnly, wrap } from './util.js'
+import { adminOnly, publicUrl, wrap } from './util.js'
 
 const ROLES = ['admin', 'user', 'requester', 'guest'] as const
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -25,7 +28,59 @@ const libraryJson = (l: Library) => ({
   writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata
 })
 
-const userJson = (u: User) => ({ id: u.get('id'), username: u.get('username'), role: u.get('role'), createdAt: u.get('createdAt') })
+async function userJson(u: User) {
+  const id = u.get('id') as string
+  const [grants, identities] = await Promise.all([UserLibraryGrant.findAll({ where: { userId: id }, attributes: ['libraryId'] }), UserIdentity.count({ where: { userId: id } })])
+  return {
+    id,
+    username: u.get('username'),
+    role: u.get('role'),
+    createdAt: u.get('createdAt'),
+    disabled: !!u.get('disabled'),
+    hasPassword: !!u.get('passwordHash'),
+    twoFactor: !!u.get('totpEnabledAt'),
+    linkedSignOn: identities > 0,
+    access: {
+      allLibraries: u.get('allLibraries') !== false,
+      libraryIds: grants.map((g) => g.get('libraryId') as string),
+      canDownload: u.get('canDownload') !== false,
+      maxAgeRating: u.get('maxAgeRating') ?? null,
+      includeUnrated: u.get('includeUnrated') !== false,
+      hiddenTags: (u.get('hiddenTags') as string[]) ?? [],
+      kidsMode: !!u.get('kidsMode'),
+      kidsPin: !!u.get('kidsPinHash')
+    }
+  }
+}
+
+/** Applies the access settings from the Admin page. Throws a readable message. */
+async function applyAccess(user: User, input: unknown) {
+  if (input === undefined) return
+  if (!input || typeof input !== 'object') throw new Error('access must be an object')
+  const a = input as Record<string, unknown>
+  const flag = (k: string) => {
+    if (a[k] === undefined) return
+    if (typeof a[k] !== 'boolean') throw new Error(`${k} must be true or false`)
+    user.set(k, a[k])
+  }
+  for (const k of ['allLibraries', 'canDownload', 'includeUnrated', 'kidsMode']) flag(k)
+  if (a.maxAgeRating !== undefined) {
+    const v = a.maxAgeRating === null || a.maxAgeRating === '' ? null : Number(a.maxAgeRating)
+    if (v !== null && (!Number.isInteger(v) || v < 0 || v > 21)) throw new Error('The age limit must be a whole number from 0 to 21')
+    user.set('maxAgeRating', v)
+  }
+  if (a.hiddenTags !== undefined) user.set('hiddenTags', cleanTags(a.hiddenTags))
+  if (a.clearKidsPin === true) user.set('kidsPinHash', null)
+  if (a.libraryIds !== undefined) {
+    if (!Array.isArray(a.libraryIds)) throw new Error('libraryIds must be a list')
+    const ids = [...new Set(a.libraryIds.map(String))].filter((x) => UUID.test(x))
+    const known = ids.length ? (await Library.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id'] })).map((l) => l.get('id') as string) : []
+    const userId = user.get('id') as string
+    await UserLibraryGrant.destroy({ where: { userId, ...(known.length ? { libraryId: { [Op.notIn]: known } } : {}) } })
+    const have = new Set((await UserLibraryGrant.findAll({ where: { userId }, attributes: ['libraryId'] })).map((g) => g.get('libraryId') as string))
+    for (const libraryId of known) if (!have.has(libraryId)) await UserLibraryGrant.create({ userId, libraryId, createdAt: new Date() })
+  }
+}
 
 function cleanFolders(value: unknown): string[] {
   if (!Array.isArray(value)) throw new Error('folders must be a list of folder paths')
@@ -148,20 +203,25 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     '/admin/users',
     ...guard,
     wrap(async (_req, res) => {
-      res.json({ users: (await User.findAll({ order: [['username', 'ASC']] })).map(userJson), roles: ROLES })
+      res.json({ users: await Promise.all((await User.findAll({ order: [['username', 'ASC']] })).map(userJson)), roles: ROLES })
     })
   )
   r.post(
     '/admin/users',
     ...guard,
     wrap(async (req, res) => {
-      const { username, password, role = 'user' } = (req.body ?? {}) as { username?: string; password?: string; role?: string }
+      const { username, password, role = 'user', access } = (req.body ?? {}) as { username?: string; password?: string; role?: string; access?: unknown }
       if (!username?.trim()) throw new Error('Give a username')
       if (!password || password.length < 8) throw new Error('The password needs at least 8 characters')
       if (!ROLES.includes(role as (typeof ROLES)[number])) throw new Error(`Choose a role: ${ROLES.join(', ')}`)
       if (await User.findOne({ where: { username: username.trim() } })) throw new Error('That username is taken')
-      const user = await User.create({ username: username.trim(), role, passwordHash: await hashPassword(password) })
-      res.status(201).json(userJson(user))
+      const user = await User.sequelize!.transaction(async () => {
+        const u = await User.create({ username: username.trim(), role, passwordHash: await hashPassword(password) })
+        await applyAccess(u, access)
+        await u.save()
+        return u
+      })
+      res.status(201).json(await userJson(user))
     })
   )
   r.patch(
@@ -170,7 +230,15 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const user = UUID.test(String(req.params.id)) ? await User.findByPk(String(req.params.id)) : null
       if (!user) return void res.status(404).json({ error: 'Account not found' })
-      const { password, role } = (req.body ?? {}) as { password?: string; role?: string }
+      const { password, role, access, disabled, resetTwoFactor, signOut } = (req.body ?? {}) as {
+        password?: string
+        role?: string
+        access?: unknown
+        disabled?: boolean
+        resetTwoFactor?: boolean
+        signOut?: boolean
+      }
+      const self = user.get('id') === req.user!.get('id')
       if (role !== undefined) {
         if (!ROLES.includes(role as (typeof ROLES)[number])) throw new Error(`Choose a role: ${ROLES.join(', ')}`)
         if (user.get('role') === 'admin' && role !== 'admin' && (await User.count({ where: { role: 'admin' } })) === 1) throw new Error('Keep at least one admin')
@@ -180,8 +248,22 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
         if (password.length < 8) throw new Error('The password needs at least 8 characters')
         user.set('passwordHash', await hashPassword(password))
       }
+      if (disabled !== undefined) {
+        if (self && disabled) throw new Error("You can't turn off your own account")
+        if (disabled && user.get('role') === 'admin' && (await User.count({ where: { role: 'admin', disabled: false } })) === 1) throw new Error('Keep at least one admin')
+        user.set('disabled', !!disabled)
+      }
+      // For someone who lost their phone: they sign in with their password alone and set it up again.
+      if (resetTwoFactor === true) user.set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] })
+      await applyAccess(user, access)
       await user.save()
-      res.json(userJson(user))
+      // A new password, a turned-off account or a reset ends every session and API key.
+      if (signOut === true || password !== undefined || disabled === true || resetTwoFactor === true) {
+        await signOutEverywhere(user.get('id') as string, self ? (req.authSession?.get('id') as string | undefined) : undefined)
+        if (!self || disabled) await ApiKey.update({ revokedAt: new Date() }, { where: { userId: user.get('id'), revokedAt: null } })
+        if (!self) await user.update({ tokensValidAfter: new Date() })
+      }
+      res.json(await userJson(user))
     })
   )
   r.delete(
@@ -221,6 +303,67 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       }
       const inbox = await Setting.findByPk(INBOX_SETTING)
       res.json({ inboxFolder: (inbox?.get('value') as string) || process.env.INBOX_DIR || null })
+    })
+  )
+
+  // Sign-in settings: password sign-in, single sign-on, reverse proxy, session length, kids mode age.
+  r.get(
+    '/admin/auth',
+    ...guard,
+    wrap(async (req, res) => {
+      res.json({ ...(await publicAuthConfig()), callbackUrl: `${publicUrl(req)}/api/v2/auth/oidc/callback` })
+    })
+  )
+  r.put(
+    '/admin/auth',
+    ...guard,
+    wrap(async (req, res) => {
+      await saveAuthConfig(req.body)
+      resetOidcCache()
+      res.json({ ...(await publicAuthConfig()), callbackUrl: `${publicUrl(req)}/api/v2/auth/oidc/callback` })
+    })
+  )
+
+  // Age rating and tags of a book, which the per-person limits match.
+  r.get(
+    '/admin/works/:id/access',
+    ...guard,
+    wrap(async (req, res) => {
+      const work = UUID.test(String(req.params.id)) ? await Work.findByPk(String(req.params.id), { attributes: ['id', 'ageRating'] }) : null
+      if (!work) return void res.status(404).json({ error: 'Book not found' })
+      res.json({ ageRating: work.get('ageRating') ?? null, tags: await workTags(work.get('id') as string) })
+    })
+  )
+  r.put(
+    '/admin/works/:id/access',
+    ...guard,
+    wrap(async (req, res) => {
+      const work = UUID.test(String(req.params.id)) ? await Work.findByPk(String(req.params.id)) : null
+      if (!work) return void res.status(404).json({ error: 'Book not found' })
+      const { ageRating, tags } = (req.body ?? {}) as { ageRating?: number | null; tags?: unknown }
+      if (ageRating !== undefined) {
+        const v = ageRating === null ? null : Number(ageRating)
+        if (v !== null && (!Number.isInteger(v) || v < 0 || v > 21)) throw new Error('The age rating must be a whole number from 0 to 21')
+        await work.update({ ageRating: v })
+      }
+      if (tags !== undefined) await setWorkTags(work.get('id') as string, tags as string[])
+      const saved = await workTags(work.get('id') as string)
+      res.json({ ageRating: work.get('ageRating') ?? null, tags: saved })
+    })
+  )
+
+  // Every tag in the library with how many books have it, for choosing tags to hide.
+  r.get(
+    '/admin/tags',
+    ...guard,
+    wrap(async (_req, res) => {
+      const rows = (await WorkTag.findAll({
+        attributes: ['tag', [WorkTag.sequelize!.fn('COUNT', WorkTag.sequelize!.col('id')), 'books']],
+        group: ['tag'],
+        order: [['tag', 'ASC']],
+        raw: true
+      })) as unknown as { tag: string; books: number | string }[]
+      res.json({ tags: rows.map((t) => ({ tag: t.tag, books: Number(t.books) })) })
     })
   )
 

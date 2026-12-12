@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
 import type { Sequelize } from 'sequelize'
+import { accountRouter } from './api/account.js'
 import { acquisitionRouter } from './api/acquisition.js'
+import { authRouter } from './api/auth.js'
 import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
 import { comicsRouter } from './api/comics.js'
@@ -53,6 +55,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
+  app.use('/api/v2', authRouter(), accountRouter())
   app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options))
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))

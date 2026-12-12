@@ -18,6 +18,7 @@ import {
   WorkSeries
 } from '../../model/index.js'
 import { readerAuth } from '../auth.js'
+import { cachedAccess, visibleWorkSql, type Access } from '../../auth/access.js'
 import { coverFor } from '../covers.js'
 import { kepubFor } from '../kepub.js'
 import { sendFile } from '../opds.js'
@@ -137,12 +138,16 @@ export class KoboLibrary {
   constructor(private sequelize: Sequelize) {}
 
   /** Every book this device should have: local EPUBs in the chosen libraries. */
-  async eligible(settings: Settings, holdingId?: string): Promise<Map<string, Eligible>> {
+  async eligible(settings: Settings, holdingId?: string, access?: Access): Promise<Map<string, Eligible>> {
     const qi = this.sequelize.getQueryInterface()
     const q = (s: string) => qi.quoteIdentifier(s)
     let libs = settings.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ''
     // One book's metadata or download only needs that book checked, not the whole library listed.
     if (holdingId) libs += ` AND h.${q('id')} = ${this.sequelize.escape(holdingId)}`
+    // Only what the device's owner may see.
+    if (access?.libraryIds) libs += access.libraryIds.length ? ` AND h.${q('libraryId')} IN (${access.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ' AND 1 = 0'
+    const visible = access ? visibleWorkSql(access, `w.${q('id')}`, `w.${q('ageRating')}`) : null
+    if (visible) libs += ` AND ${visible}`
     const rows = await this.sequelize.query<Record<string, unknown>>(
       `SELECT h.${q('id')} AS ${q('holdingId')}, e.${q('workId')} AS ${q('workId')}, f.${q('path')} AS ${q('path')}, ` +
         `h.${q('updatedAt')} AS ${q('hU')}, e.${q('updatedAt')} AS ${q('eU')}, w.${q('updatedAt')} AS ${q('wU')}, h.${q('createdAt')} AS ${q('hC')} ` +
@@ -368,7 +373,7 @@ export function koboRouter(sequelize: Sequelize): Router {
       // A Kobo without our token has been reset or is new: send it everything again.
       if (!incoming) await KoboSyncedBook.destroy({ where: { deviceId, archived: false } })
 
-      const eligible = await lib.eligible(settings)
+      const eligible = await lib.eligible(settings, undefined, cachedAccess(req))
       const synced = new Map((await KoboSyncedBook.findAll({ where: { deviceId } })).map((s) => [s.get('holdingId') as string, s]))
       const results: Record<string, unknown>[] = []
       const now = new Date()
@@ -447,7 +452,7 @@ export function koboRouter(sequelize: Sequelize): Router {
   const ownBook = async (req: Request) => {
     const id = String(req.params.id)
     if (!UUID.test(id)) return null
-    const eligible = await lib.eligible(settingsOf(req.device!), id)
+    const eligible = await lib.eligible(settingsOf(req.device!), id, cachedAccess(req))
     return eligible.get(id) ?? null
   }
 
@@ -570,7 +575,7 @@ export function koboRouter(sequelize: Sequelize): Router {
 
   const cover = wrap(async (req, res) => {
     const id = String(req.params.id)
-    const book = UUID.test(id) ? await lib.eligible(settingsOf(req.device!), id).then((m) => m.get(id)) : undefined
+    const book = UUID.test(id) ? await lib.eligible(settingsOf(req.device!), id, cachedAccess(req)).then((m) => m.get(id)) : undefined
     const found = book ? await coverFor(book.path) : null
     if (found) {
       res.setHeader('Cache-Control', 'private, max-age=86400')

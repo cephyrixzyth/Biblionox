@@ -1,6 +1,8 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { requireUser } from '../auth/index.js'
+import { holdingAllowed, requestAccess, visibleWorks, visibleWorkSql, type Access } from '../auth/access.js'
+import { adminOnly } from './util.js'
 import { Annotation, BookText, BookTextFile, Contributor, Edition, File, Holding, Job, ReadingShelf, Series, Setting, Work } from '../model/index.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { FULL_TEXT_SETTING, fullTextEnabled, indexSoon, SEARCH_INDEX_JOB } from '../search/indexer.js'
@@ -24,7 +26,7 @@ const esc = (v: string) => Work.sequelize!.escape(v)
 const lowerLike = (column: string, term: string) => `LOWER(${column}) LIKE ${esc(`%${term}%`)}`
 
 /** Books (not wanted-only ones) whose title, subtitle, author, series or ISBN has every word. */
-async function findWorks(terms: string[], limit: number) {
+async function findWorks(terms: string[], limit: number, access: Access) {
   const id = `${q('Work')}.${q('id')}`
   const isbn = terms.length === 1 && /^[0-9x-]{10,17}$/i.test(terms[0]) ? terms[0].replace(/-/g, '') : null
   const perTerm = terms.map((t) =>
@@ -37,6 +39,7 @@ async function findWorks(terms: string[], limit: number) {
   const where: WhereOptions = {
     [Op.and]: [
       { [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] },
+      visibleWorks(access),
       isbn ? { [Op.or]: [{ [Op.and]: perTerm }, Work.sequelize!.literal(`${id} IN (SELECT e.${q('workId')} FROM ${q('editions')} e WHERE e.${q('isbn')} = ${esc(isbn)})`)] } : { [Op.and]: perTerm }
     ]
   }
@@ -44,13 +47,16 @@ async function findWorks(terms: string[], limit: number) {
   return { total, ids: rows.map((r) => r.get('id') as string) }
 }
 
-async function findPeople(kind: 'authors' | 'series', terms: string[], limit: number) {
+async function findPeople(kind: 'authors' | 'series', terms: string[], limit: number, access: Access) {
   const model = (kind === 'series' ? Series : Contributor) as typeof Series
   const alias = kind === 'series' ? 'Series' : 'Contributor'
-  const link =
+  const base =
     kind === 'series'
       ? `FROM ${q('work_series')} l WHERE l.${q('seriesId')} = ${q(alias)}.${q('id')}`
       : `FROM ${q('work_contributors')} l WHERE l.${q('contributorId')} = ${q(alias)}.${q('id')}`
+  // Only count (and only show) people with books this person may see.
+  const visible = visibleWorkSql(access, `l.${q('workId')}`, `(SELECT w.${q('ageRating')} FROM ${q('works')} w WHERE w.${q('id')} = l.${q('workId')})`)
+  const link = visible ? `${base} AND ${visible}` : base
   const rows = await model.findAll({
     attributes: ['id', 'name', [Work.sequelize!.literal(`(SELECT COUNT(*) ${link})`), 'books']],
     where: { [Op.and]: [Work.sequelize!.literal(`EXISTS (SELECT 1 ${link})`), ...terms.map((t) => Work.sequelize!.literal(lowerLike(`${q(alias)}.${q('name')}`, t)))] },
@@ -65,14 +71,20 @@ async function placeOf(fileIds: string[]) {
   const files = await File.findAll({
     where: { id: { [Op.in]: fileIds } },
     attributes: ['id', 'holdingId'],
-    include: [{ model: Holding, as: 'holding', attributes: ['id'], include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] }]
+    include: [{ model: Holding, as: 'holding', attributes: ['id', 'libraryId'], include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] }]
   })
-  return new Map(files.map((f) => [f.get('id') as string, { holdingId: f.get('holdingId') as string, workId: ((f.get('holding') as Holding).get('edition') as Edition).get('workId') as string }]))
+  return new Map(
+    files.map((f) => {
+      const holding = f.get('holding') as Holding
+      return [f.get('id') as string, { holdingId: f.get('holdingId') as string, libraryId: holding.get('libraryId') as string | null, workId: (holding.get('edition') as Edition).get('workId') as string }]
+    })
+  )
 }
 
 /** Passages inside books with every word, a few per book. */
-async function findInside(terms: string[], options: { workId?: string; perBook: number; limit: number }) {
-  const where: WhereOptions = { [Op.and]: terms.map((t) => ({ norm: { [Op.like]: `%${t}%` } })) }
+async function findInside(terms: string[], access: Access, options: { workId?: string; perBook: number; limit: number }) {
+  const visible = visibleWorkSql(access, `${q('BookText')}.${q('workId')}`, `(SELECT w.${q('ageRating')} FROM ${q('works')} w WHERE w.${q('id')} = ${q('BookText')}.${q('workId')})`)
+  const where: WhereOptions = { [Op.and]: [...terms.map((t) => ({ norm: { [Op.like]: `%${t}%` } })), ...(visible ? [Work.sequelize!.literal(visible)] : [])] }
   if (options.workId) Object.assign(where, { workId: options.workId })
   const rows = await BookText.findAll({
     where,
@@ -89,7 +101,7 @@ async function findInside(terms: string[], options: { workId?: string; perBook: 
   for (const r of rows) {
     const fileId = textFiles.get(r.get('textFileId') as string)
     const place = fileId ? places.get(fileId) : undefined
-    if (!place) continue
+    if (!place || !holdingAllowed(access, place.libraryId)) continue
     const n = perWork.get(place.workId) ?? 0
     if (!options.workId && n >= options.perBook) continue
     if (!options.workId && !perWork.has(place.workId) && perWork.size >= options.limit) continue
@@ -110,15 +122,16 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
       const raw = typeof req.query.q === 'string' ? req.query.q.slice(0, 200) : ''
       const terms = queryTerms(raw)
       const userId = req.user!.get('id') as string
+      const access = await requestAccess(req)
       const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 12) || 12))
       const include = typeof req.query.include === 'string' ? new Set(req.query.include.split(',')) : null
       const want = (k: string) => !include || include.has(k)
       if (!terms.length) return void res.json({ q: raw, terms, works: [], totalWorks: 0, authors: [], series: [], highlights: [], shelves: [], inside: [], fullText: await fullTextEnabled() })
 
       const [works, authors, series, highlights, shelves, inside] = await Promise.all([
-        want('works') ? findWorks(terms, limit) : { total: 0, ids: [] },
-        want('authors') ? findPeople('authors', terms, 8) : [],
-        want('series') ? findPeople('series', terms, 8) : [],
+        want('works') ? findWorks(terms, limit, access) : { total: 0, ids: [] },
+        want('authors') ? findPeople('authors', terms, 8, access) : [],
+        want('series') ? findPeople('series', terms, 8, access) : [],
         want('highlights')
           ? Annotation.findAll({
               where: {
@@ -131,7 +144,7 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
             })
           : [],
         want('shelves') ? ReadingShelf.findAll({ where: { userId, [Op.and]: terms.map((t) => Work.sequelize!.literal(lowerLike(q('name'), t))) }, order: [['name', 'ASC']], limit: 8 }) : [],
-        want('inside') && (await fullTextEnabled()) ? findInside(terms, { perBook: 3, limit: 10 }) : []
+        want('inside') && (await fullTextEnabled()) ? findInside(terms, access, { perBook: 3, limit: 10 }) : []
       ])
       const insideWorks = await loadForList([...new Set(inside.map((h) => h.workId))])
       const titles = new Map(insideWorks.map((w) => [w.get('id') as string, w.get('title') as string]))
@@ -167,15 +180,15 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
       const workId = String(req.params.workId)
       if (!UUID.test(workId)) return void res.status(404).json({ error: 'Not found' })
       const terms = queryTerms(typeof req.query.q === 'string' ? req.query.q.slice(0, 200) : '')
-      res.json({ terms, hits: terms.length ? await findInside(terms, { workId, perBook: 200, limit: 200 }) : [] })
+      res.json({ terms, hits: terms.length ? await findInside(terms, await requestAccess(req), { workId, perBook: 200, limit: 200 }) : [] })
     })
   )
 
   // How far the text index has got (admins), and switching it off or on.
   r.get(
     '/search/status',
+    adminOnly,
     wrap(async (req, res) => {
-      if (req.user!.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
       const count = (status: string) => BookTextFile.count({ where: { status } })
       const [done, empty, failed, passages, running] = await Promise.all([count('done'), count('empty'), count('failed'), BookText.count(), Job.count({ where: { type: SEARCH_INDEX_JOB, status: 'running' } })])
       const problems = await BookTextFile.findAll({ where: { status: 'failed' }, order: [['indexedAt', 'DESC']], limit: 20, attributes: ['fileId', 'workId', 'error'] })
@@ -185,8 +198,8 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
 
   r.put(
     '/search/status',
+    adminOnly,
     wrap(async (req, res) => {
-      if (req.user!.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
       if (typeof req.body?.enabled !== 'boolean') return void res.status(400).json({ error: 'enabled must be true or false' })
       await Setting.upsert({ key: FULL_TEXT_SETTING, value: req.body.enabled ? 'on' : 'off' })
       // Turning it off frees the space the text took.
@@ -201,8 +214,8 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
   // Reads new and changed books now rather than at the next six-hourly run.
   r.post(
     '/search/reindex',
+    adminOnly,
     wrap(async (req, res) => {
-      if (req.user!.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
       if (!options.queue) return void res.status(503).json({ error: 'Job queue is not running' })
       if (req.body?.all === true) await BookTextFile.update({ size: -1 }, { where: {} })
       await indexSoon(options.queue)

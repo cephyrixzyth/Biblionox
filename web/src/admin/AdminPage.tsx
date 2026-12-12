@@ -3,6 +3,8 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
+import { AccessEditor, limited, type ManagedAccount } from './AccessEditor'
+import { SignInSettings } from './SignInSettings'
 
 interface AdminLibrary {
   id: string
@@ -16,11 +18,7 @@ interface LibraryTypeInfo {
   type: string
   description: string
 }
-interface Account {
-  id: string
-  username: string
-  role: string
-}
+type Account = ManagedAccount
 interface FolderListing {
   path: string
   parent: string | null
@@ -35,6 +33,7 @@ export function AdminPage() {
     <>
       <Libraries />
       <Accounts />
+      <SignInSettings />
       <ServerSettings />
       <SearchIndex />
     </>
@@ -232,6 +231,8 @@ function Libraries() {
 function Accounts() {
   const { user } = useApp()
   const { data, reload } = useLoad(() => api<{ users: Account[]; roles: string[] }>('/admin/users'))
+  const libraries = useLoad(() => api<{ libraries: { id: string; name: string }[] }>('/admin/libraries'))
+  const [editing, setEditing] = useState<string | null>(null)
   const action = useAction()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -257,13 +258,14 @@ function Accounts() {
           <tr>
             <th scope="col">{t('login.username')}</th>
             <th scope="col">{t('admin.role')}</th>
+            <th scope="col">{t('admin.badges')}</th>
             <th scope="col">
               <span className="sr-only">{t('admin.actions')}</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {data?.users.map((u) => (
+          {data?.users.map((u) => [
             <tr key={u.id}>
               <th scope="row">{u.username}</th>
               <td>
@@ -286,7 +288,21 @@ function Accounts() {
                   ))}
                 </select>
               </td>
+              <td>
+                {[
+                  u.disabled && t('admin.badgeOff'),
+                  !u.hasPassword && !u.linkedSignOn && t('admin.badgeNoPassword'),
+                  u.twoFactor && t('admin.badge2fa'),
+                  u.linkedSignOn && t('admin.badgeSso'),
+                  u.access && limited(u.access) && t('admin.badgeLimited')
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </td>
               <td className="row">
+                <button aria-expanded={editing === u.id} onClick={() => setEditing(editing === u.id ? null : u.id)}>
+                  {t('admin.access')}
+                </button>
                 <button
                   disabled={action.busy}
                   onClick={() => {
@@ -317,8 +333,15 @@ function Accounts() {
                   </button>
                 )}
               </td>
-            </tr>
-          ))}
+            </tr>,
+            editing === u.id && (
+              <tr key={`${u.id}-access`}>
+                <td colSpan={4}>
+                  <AccessEditor account={u} libraries={libraries.data?.libraries ?? []} self={u.id === user?.id} onSaved={reload} />
+                </td>
+              </tr>
+            )
+          ])}
         </tbody>
       </table>
       <Notice message={action.message} />

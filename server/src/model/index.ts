@@ -10,6 +10,7 @@ import {
   SERIES_KINDS
 } from './types.js'
 import { initAcquisitionModels } from './acquisition.js'
+import { initAuthModels } from './auth.js'
 import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
@@ -77,7 +78,22 @@ export function initModels(sequelize: Sequelize) {
       id: uuid,
       username: { type: DataTypes.STRING(100), allowNull: false, unique: true },
       passwordHash: DataTypes.STRING(255),
-      role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'user', validate: oneOf(['admin', 'user', 'requester', 'guest']) }
+      role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'user', validate: oneOf(['admin', 'user', 'requester', 'guest']) },
+      // What this person may see and do (see auth/access.ts).
+      allLibraries: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+      canDownload: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+      maxAgeRating: { type: DataTypes.INTEGER, allowNull: true, validate: { min: 0, max: 21 } },
+      includeUnrated: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+      hiddenTags: json('hiddenTags', []),
+      kidsMode: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      kidsPinHash: DataTypes.STRING(255),
+      disabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      tokensValidAfter: DataTypes.DATE(3),
+      // Two-step sign-in (see auth/totp.ts).
+      totpSecret: DataTypes.TEXT,
+      totpEnabledAt: DataTypes.DATE(3),
+      totpLastStep: DataTypes.INTEGER,
+      recoveryCodes: json('recoveryCodes', [])
     },
     opts('users')
   )
@@ -102,6 +118,7 @@ export function initModels(sequelize: Sequelize) {
       description: DataTypes.TEXT,
       language: DataTypes.STRING(35),
       externalIds: json('externalIds', {}),
+      ageRating: { type: DataTypes.INTEGER, allowNull: true, validate: { min: 0, max: 21 } },
       missingSince: DataTypes.DATE,
       missingChecks: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       ...monitoring
@@ -322,6 +339,7 @@ export function initModels(sequelize: Sequelize) {
   initStoreModels(sequelize)
   initComicModels(sequelize)
   initShelfModels(sequelize)
+  initAuthModels(sequelize)
   initPodcastModels(sequelize)
   initTrackerModels(sequelize)
   initJournalModels(sequelize)
@@ -345,6 +363,7 @@ export * from './acquisition.js'
 export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
+export * from './auth.js'
 export * from './podcasts.js'
 export * from './trackers.js'
 export * from './journal.js'

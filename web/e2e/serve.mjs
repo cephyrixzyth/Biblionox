@@ -31,6 +31,9 @@ const sequelize = createSequelize()
 initModels(sequelize)
 await migrateUp(sequelize)
 await User.create({ username: 'reader', passwordHash: await hashPassword('turn the page'), role: 'admin' })
+// Accounts of their own for the sign-in tests, so turning on two-step sign-in or kids mode doesn't touch the others.
+await User.create({ username: 'guarded', passwordHash: await hashPassword('two steps please'), role: 'user' })
+await User.create({ username: 'parent', passwordHash: await hashPassword('kids come first'), role: 'admin' })
 // Its own account for the reader-extras tests, so their saved settings don't reach other tests.
 await User.create({ username: 'lexi', passwordHash: await hashPassword('turn the page'), role: 'user' })
 const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })

@@ -130,8 +130,8 @@ export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ 
 }
 
 /** Tells the people an event is for (admins unless the message names users). Best effort: never throws. */
-export async function notify(host: PluginHost | undefined, message: Parameters<Notifier['notify']>[0] & Partial<Pick<Publish, 'event' | 'userIds' | 'link'>>) {
-  await publish({ event: message.event ?? 'server.message', title: message.title, body: message.body, level: message.level, link: message.link, userIds: message.userIds }, host)
+export async function notify(host: PluginHost | undefined, message: Parameters<Notifier['notify']>[0] & Partial<Pick<Publish, 'event' | 'userIds' | 'link' | 'workId'>>) {
+  await publish({ event: message.event ?? 'server.message', title: message.title, body: message.body, level: message.level, link: message.link, userIds: message.userIds, workId: message.workId }, host)
 }
 
 /**

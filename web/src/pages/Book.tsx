@@ -4,6 +4,7 @@ import { Cover, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
+import { api } from '../tools/api'
 import { usePlayer } from '../player/Player'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
@@ -21,7 +22,7 @@ function names(e: EditionInfo, roles: string[]) {
 }
 
 function OfflineButton({ holding }: { holding: HoldingInfo }) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   // Comics in CBR, CB7 or CBT are saved as the CBZ the reader opens.
   const files = (holding.files ?? []).map(forReading)
   const [saved, setSaved] = useState<boolean | null>(null)
@@ -32,7 +33,8 @@ function OfflineButton({ holding }: { holding: HoldingInfo }) {
     isSaved(files).then(setSaved, () => setSaved(false))
   }, [holding.id])
 
-  if (!files.length || saved === null) return null
+  // People whose downloads are off can still remove what they saved before.
+  if (!files.length || saved === null || (user.canDownload === false && !saved)) return null
   if (progress !== null) return <span className="muted">{t('work.saving', { percent: String(Math.round(progress * 100)) })}</span>
   return (
     <>
@@ -91,8 +93,58 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   )
 }
 
+/** For admins: the book's age rating and tags, which the per-person limits match. */
+function BookAccess({ workId }: { workId: string }) {
+  const [open, setOpen] = useState(false)
+  const [age, setAge] = useState('')
+  const [tags, setTags] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open) return
+    api<{ ageRating: number | null; tags: string[] }>(`/admin/works/${workId}/access`).then((a) => {
+      setAge(a.ageRating == null ? '' : String(a.ageRating))
+      setTags(a.tags.join(', '))
+    })
+  }, [open, workId])
+  return (
+    <details className="edition" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>{t('book.access')}</summary>
+      <form
+        className="admin-form"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setNote(null)
+          try {
+            await api(`/admin/works/${workId}/access`, 'PUT', {
+              ageRating: age === '' ? null : Number(age),
+              tags: tags
+                .split(',')
+                .map((x) => x.trim())
+                .filter(Boolean)
+            })
+            setNote(t('admin.saved'))
+          } catch (err) {
+            setNote((err as Error).message)
+          }
+        }}
+      >
+        <label>
+          {t('book.ageRating')}
+          <input type="number" min={0} max={21} value={age} onChange={(e) => setAge(e.target.value)} />
+        </label>
+        <label>
+          {t('book.tags')}
+          <input value={tags} onChange={(e) => setTags(e.target.value)} />
+        </label>
+        <button className="primary">{t('common.save')}</button>
+        {note && <p role="status">{note}</p>}
+      </form>
+    </details>
+  )
+}
+
 export function Book({ id }: { id: string }) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
 
@@ -144,6 +196,7 @@ export function Book({ id }: { id: string }) {
         <JournalPanel work={work} />
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />
+        {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}
       </div>
     </article>
   )

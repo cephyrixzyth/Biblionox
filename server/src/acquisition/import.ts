@@ -332,6 +332,7 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
   if (requests.length) await notify(host, { event: 'request.ready', userIds: requests.map((r) => r.get('userId') as string), title: 'Requested book ready', body: added, link })
   await notify(host, {
     event: 'library.added',
+    workId: work.get('id') as string,
     title: 'New book added',
     body: `${added}${fromPack.length ? ` ${fromPack.length} more issue${fromPack.length === 1 ? '' : 's'} from the same pack too.` : ''}`,
     link

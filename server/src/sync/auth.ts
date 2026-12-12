@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
-import { checkPassword, userFromToken } from '../auth/index.js'
+import { requestAccess } from '../auth/access.js'
+import { userFromToken } from '../auth/index.js'
+import { legacySignIn } from '../auth/legacy.js'
 import { Device, User } from '../model/index.js'
 import { deviceFromToken, sha256 } from './devices.js'
 
@@ -31,12 +33,22 @@ async function basicUser(header: string): Promise<User | null> {
   const password = decoded.slice(i + 1)
   const key = sha256(`${username}\0${password}`)
   const hit = remembered.get(key)
-  if (hit && hit.until > Date.now()) return User.findByPk(hit.userId)
-  const user = await User.findOne({ where: { username } })
-  if (!user || !(await checkPassword(user, password)) || !user.get('passwordHash')) return null
+  if (hit && hit.until > Date.now()) {
+    const u = await User.findByPk(hit.userId)
+    return u && !u.get('disabled') ? u : null
+  }
+  const user = await legacySignIn(username, password)
+  if (!user) return null
   if (remembered.size > 1000) remembered.clear()
   remembered.set(key, { userId: user.get('id') as string, until: Date.now() + REMEMBER_MS })
   return user
+}
+
+/** E-reader sync is downloading, so it needs download permission. Also works out the person's access once. */
+async function gate(req: Request, res: Response, next: NextFunction) {
+  const access = await requestAccess(req)
+  if (!access.canDownload) return void res.status(403).send('Downloads are turned off for this account')
+  next()
 }
 
 /**
@@ -50,10 +62,10 @@ export function readerAuth(kind: 'opds' | 'kobo') {
       if (token !== undefined) {
         const device = await deviceFromToken(token, kind)
         const user = device ? await User.findByPk(device.get('userId') as string) : null
-        if (!device || !user) return void res.status(401).send('Unknown device link')
+        if (!device || !user || user.get('disabled')) return void res.status(401).send('Unknown device link')
         req.device = device
         req.user = user
-        return next()
+        return gate(req, res, next)
       }
       const header = req.headers.authorization ?? ''
       let user: User | null = null
@@ -64,7 +76,7 @@ export function readerAuth(kind: 'opds' | 'kobo') {
         return void res.status(401).send('Sign in with your Biblionox user name and password')
       }
       req.user = user
-      next()
+      await gate(req, res, next)
     } catch (err) {
       next(err)
     }

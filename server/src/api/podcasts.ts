@@ -369,8 +369,23 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
         device: typeof b.device === 'string' ? b.device.slice(0, 120) : null,
         updatedAt: new Date()
       }
-      if (row) await row.update(values)
-      else await PodcastProgress.create({ userId: uid, episodeId: e.get('id'), ...values })
+      if (!row) {
+        await PodcastProgress.create({ userId: uid, episodeId: e.get('id'), ...values })
+      } else if (finished) {
+        await row.update(values)
+      } else {
+        // A playback heartbeat can arrive after the user marks this episode played.
+        // Only the explicit DELETE action resets a completed episode.
+        const id = row.get('id') as string
+        const [updated] = await PodcastProgress.update(values, { where: { id, finished: false } })
+        if (!updated) {
+          const stored = await PodcastProgress.findByPk(id)
+          if (stored) {
+            res.json({ positionSec: stored.get('positionSec'), durationSec: stored.get('durationSec'), finished: stored.get('finished') })
+            return
+          }
+        }
+      }
       // A finished episode may now be due for removal under the show's keep rules.
       if (finished) await applyRetention(e.get('podcastId') as string)
       res.json({ positionSec: values.positionSec, durationSec: values.durationSec, finished })

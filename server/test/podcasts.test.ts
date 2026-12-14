@@ -258,6 +258,8 @@ describe('podcasts API', () => {
     expect(inProgress.body.episodes[0]).toMatchObject({ podcastTitle: 'Harbor Hours', progress: { positionSec: 120 } })
     expect((await request(app).get('/api/v2/podcasts/episodes/in-progress').set(admin.auth)).body.episodes).toEqual([])
     await request(app).post(`/api/v2/podcasts/episodes/${ep.id}/progress`).set(member.auth).send({ finished: true })
+    const heartbeat = await request(app).post(`/api/v2/podcasts/episodes/${ep.id}/progress`).set(member.auth).send({ positionSec: 125, finished: false })
+    expect(heartbeat.body).toMatchObject({ positionSec: 0, finished: true })
     const list = await request(app).get('/api/v2/podcasts').set(member.auth)
     expect(list.body.podcasts.find((p: { id: string }) => p.id === harborId)).toMatchObject({ unplayed: 2, downloaded: 1 })
     const recent = await request(app).get('/api/v2/podcasts/episodes/recent').set(member.auth)

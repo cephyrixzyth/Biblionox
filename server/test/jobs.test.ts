@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { JobQueue } from '../src/jobs/queue.js'
@@ -85,10 +85,31 @@ describe('job queue', () => {
     expect((await reload(job.get('id') as string)).get('status')).toBe('done')
   })
 
+  it('does not start a stage when paused during the claim', async () => {
+    const q = new JobQueue()
+    const run = vi.fn(async () => {})
+    q.define('claim-race', { stages: [{ name: 'work', run }] })
+    const job = await q.enqueue('claim-race')
+    const id = job.get('id') as string
+    const lookup = vi.spyOn(Job, 'findByPk').mockImplementationOnce(async () => {
+      expect(await q.pause(id)).toBe(true)
+      return reload(id)
+    })
+    try {
+      await q.drain()
+      expect(run).not.toHaveBeenCalled()
+      expect((await reload(id)).get()).toMatchObject({ status: 'paused', lockedBy: null })
+    } finally {
+      lookup.mockRestore()
+    }
+  })
+
   it('pauses, resumes and cancels', async () => {
     const q = new JobQueue()
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
+    let stageReady!: () => void
+    const enteredStage = new Promise<void>((resolve) => (stageReady = resolve))
     let resumedRuns = 0
     q.define('long', {
       stages: [
@@ -99,6 +120,7 @@ describe('job queue', () => {
               await new Promise<void>((resolve) => {
                 ctx.signal.addEventListener('abort', () => resolve())
                 gate.then(resolve)
+                stageReady()
               })
             }
           }
@@ -108,7 +130,7 @@ describe('job queue', () => {
     const job = await q.enqueue('long')
     const id = job.get('id') as string
     const draining = q.drain()
-    while ((await reload(id)).get('status') !== 'running') await new Promise((r) => setTimeout(r, 5))
+    await enteredStage
     expect(await q.pause(id)).toBe(true)
     await draining
     expect((await reload(id)).get('status')).toBe('paused')

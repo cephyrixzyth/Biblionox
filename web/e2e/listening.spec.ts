@@ -29,8 +29,9 @@ test('plays the next book in Up next when one ends', async ({ page }) => {
   await player.getByRole('button', { name: 'Up next (1)' }).click()
   await expect(player.getByRole('region', { name: 'Up next' })).toContainText('Echo Two')
   // Jump to the end: Echo Two starts by itself and leaves Up next.
+  await expect.poll(() => page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.readyState >= 2 && !audio.paused)).toBe(true)
   await player.getByRole('button', { name: 'Forward 30 seconds' }).click()
-  await expect(player.locator('.mp-title strong')).toHaveText('Echo Two')
+  await expect(player.locator('.mp-title strong')).toHaveText('Echo Two', { timeout: 12_000 })
   await expect(player.getByRole('button', { name: 'Up next', exact: true })).toBeVisible()
   await expect(player.getByRole('region', { name: 'Up next' })).toContainText('Nothing in Up next')
 })

@@ -1,4 +1,4 @@
-export const LIBRARY_TYPES = ['books', 'audiobooks', 'comics', 'manga', 'podcasts', 'physical'] as const
+export const LIBRARY_TYPES = ['books', 'audiobooks', 'comics', 'manga', 'podcasts', 'physical', 'periodicals'] as const
 export type LibraryType = (typeof LIBRARY_TYPES)[number]
 
 export const FORMATS = ['ebook', 'audiobook', 'comic', 'physical'] as const
@@ -12,7 +12,7 @@ export const STORES = ['audible', 'kobo', 'kindle', 'libby', 'apple-books', 'lib
 export const CONTRIBUTOR_ROLES = ['author', 'narrator', 'translator', 'illustrator', 'editor', 'writer', 'artist', 'colorist', 'letterer'] as const
 export type ContributorRole = (typeof CONTRIBUTOR_ROLES)[number]
 
-export const SERIES_KINDS = ['series', 'arc', 'reading-list'] as const
+export const SERIES_KINDS = ['series', 'arc', 'reading-list', 'periodical'] as const
 
 export const LINK_TYPES = ['translation', 'narration', 'dramatisation', 'adaptation'] as const
 
@@ -28,5 +28,6 @@ export const LIBRARY_FORMATS: Record<LibraryType, Format[]> = {
   comics: ['comic'],
   manga: ['comic'],
   podcasts: ['audiobook'],
-  physical: ['physical']
+  physical: ['physical'],
+  periodicals: ['ebook']
 }

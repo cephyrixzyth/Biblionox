@@ -1,5 +1,5 @@
 import { ApiError, forReading, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cover, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -10,6 +10,7 @@ import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
+import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
 import { ShelfPicker } from '../shelves/Shelves'
@@ -67,7 +68,8 @@ function OfflineButton({ holding }: { holding: HoldingInfo }) {
   )
 }
 
-function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo; onChange: () => void }) {
+function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo; onChange: () => Promise<void> }) {
+  const { user } = useApp()
   const player = usePlayer()
   const p = work.progress?.[holding.id]
   const percent = p ? Math.round(p.fraction * 100) : 0
@@ -91,6 +93,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
         </a>
       )}
       <OfflineButton holding={holding} />
+      {user.role === 'admin' && holding.files.filter((f) => f.format === 'pdf').map((f) => <PdfOcrPanel key={f.id} fileId={f.id} name={f.name} />)}
       {edition.format === 'audiobook' && (
         <>
           <ListenLater workId={work.id} holdingId={holding.id} />
@@ -156,15 +159,22 @@ export function Book({ id }: { id: string }) {
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
 
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    if (!tick) setWork(null)
+  const request = useRef(0)
+  const reload = useCallback(async () => {
+    const generation = ++request.current
     setMissing(false)
-    client.work(id).then(setWork, (e) => {
-      if (e instanceof ApiError && e.status === 404) setMissing(true)
-    })
-  }, [client, id, tick])
-  const reload = () => setTick((n) => n + 1)
+    try {
+      const next = await client.work(id)
+      if (generation === request.current) setWork(next)
+    } catch (e) {
+      if (generation === request.current && e instanceof ApiError && e.status === 404) setMissing(true)
+    }
+  }, [client, id])
+  useEffect(() => {
+    setWork(null)
+    void reload()
+    return () => { request.current++ }
+  }, [reload])
 
   if (missing) return <p>{t('work.notFound')}</p>
   if (!work) return <p aria-busy="true">{t('reader.loading')}</p>

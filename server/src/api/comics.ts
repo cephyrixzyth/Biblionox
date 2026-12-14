@@ -2,8 +2,10 @@ import type { BrowsePage, SourceChapter, SourceSeries } from '@biblionox/sdk'
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
+import { requestAccess } from '../auth/access.js'
 import { arcJson, createArc, listArcs, removeArc, setArcWorks, updateArc } from '../comics/arcs.js'
 import { coverPath, fetchCover } from '../comics/covers.js'
+import { exportCbl, importCbl, previewCbl } from '../comics/cbl.js'
 import {
   chaptersOf,
   createComicFollow,
@@ -17,7 +19,7 @@ import { COMIC_CHECK_JOB, queueChapters } from '../comics/jobs.js'
 import { readChapterNumber } from '../comics/numbers.js'
 import { isoWeek, pullList } from '../comics/pull-list.js'
 import { callSource, cataloguesOf, extensionsOf, manageExtension, saveSource, sourceJson, sourceTypes, testSource } from '../comics/sources.js'
-import { ComicChapter, ComicFollow, SourceConnection, type FollowInfo } from '../model/index.js'
+import { ComicChapter, ComicFollow, ComicListSource, SourceConnection, type FollowInfo } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, memberOnly, wrap } from './util.js'
 
@@ -324,35 +326,62 @@ export function comicsRouter(services: V2Services): Router {
 
   // ---- Story arcs ----
 
+  r.post('/comics/arcs/cbl/preview', ...member, wrap(async (req, res) => {
+    res.json(await previewCbl(req.body?.xml, await requestAccess(req)))
+  }))
+
+  r.post('/comics/arcs/cbl', ...member, wrap(async (req, res) => {
+    const access = await requestAccess(req)
+    const result = await importCbl(req.body?.xml, req.body?.selections, access)
+    res.status(result.created ? 201 : 200).json(await arcJson(result.id, access))
+  }))
+
+  r.get('/comics/arcs/:id/cbl', ...read, wrap(async (req, res) => {
+    const xml = await exportCbl(String(req.params.id), await requestAccess(req))
+    if (xml === null) return void res.status(404).json({ error: 'Story arc not found' })
+    res.attachment('reading-list.cbl').type('application/xml').send(xml)
+  }))
+
+  r.get('/comics/arcs/:id/cbl/source', ...member, wrap(async (req, res) => {
+    const access = await requestAccess(req)
+    const source = access.kidsMode ? null : await ComicListSource.findOne({ where: { arcId: String(req.params.id), userId: access.userId } })
+    if (!source) return void res.status(404).json({ error: 'Source list not found' })
+    res.set('Cache-Control', 'private, no-store').attachment('original-reading-list.cbl').type('application/xml').send(source.get('xml'))
+  }))
+
   r.get(
     '/comics/arcs',
     ...read,
-    wrap(async (_req, res) => res.json({ arcs: await listArcs() }))
+    wrap(async (req, res) => res.json({ arcs: await listArcs(await requestAccess(req)) }))
   )
 
   r.post(
     '/comics/arcs',
     ...member,
     wrap(async (req, res) => {
+      const access = await requestAccess(req)
       const arc = await createArc(req.body ?? {})
-      if (Array.isArray(req.body?.workIds)) await setArcWorks(arc.sequelize, arc.get('id') as string, req.body.workIds)
-      res.status(201).json(await arcJson(arc.get('id') as string))
+      if (Array.isArray(req.body?.workIds)) await setArcWorks(arc.sequelize, arc.get('id') as string, req.body.workIds, access)
+      res.status(201).json(await arcJson(arc.get('id') as string, access))
     })
   )
 
   r.get(
     '/comics/arcs/:id',
     ...read,
-    wrap(async (req, res) => res.json(await arcJson(String(req.params.id))))
+    wrap(async (req, res) => res.json(await arcJson(String(req.params.id), await requestAccess(req))))
   )
 
   r.put(
     '/comics/arcs/:id',
     ...member,
     wrap(async (req, res) => {
-      const arc = await updateArc(String(req.params.id), req.body ?? {})
-      if (Array.isArray(req.body?.workIds)) await setArcWorks(arc.sequelize, arc.get('id') as string, req.body.workIds)
-      res.json(await arcJson(arc.get('id') as string))
+      const id = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!access.unrestricted && !(await arcJson(id, access)).canEdit) return void res.status(403).json({ error: 'Some issues in this arc are unavailable to this account' })
+      const arc = await updateArc(id, req.body ?? {})
+      if (Array.isArray(req.body?.workIds)) await setArcWorks(arc.sequelize, id, req.body.workIds, access)
+      res.json(await arcJson(id, access))
     })
   )
 
@@ -360,7 +389,10 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/arcs/:id',
     ...member,
     wrap(async (req, res) => {
-      await removeArc(SourceConnection.sequelize!, String(req.params.id))
+      const id = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!access.unrestricted && !(await arcJson(id, access)).canEdit) return void res.status(403).json({ error: 'Some issues in this arc are unavailable to this account' })
+      await removeArc(SourceConnection.sequelize!, id)
       res.json({ removed: true })
     })
   )

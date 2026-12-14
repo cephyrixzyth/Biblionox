@@ -84,14 +84,14 @@ async function shelfNames(shelfId: string | null | undefined) {
  * Adds one physical copy. A second copy of a book we already have becomes another holding on the
  * same edition; a paper copy of a book we own as an ebook joins that work as a new edition.
  */
-export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput) {
+export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput, copyId?: string) {
   const isbn = input.isbn ? parseCode(input.isbn) : null
   if (input.isbn && isbn?.kind !== 'isbn') throw new Error('That is not a valid ISBN')
   const isbn13 = isbn?.value
   const c = input.candidate
   const libraryId = await physicalLibraryId(input.libraryId)
   const place = await shelfNames(input.shelfId)
-  const holding = { kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...place }
+  const holding = { ...(copyId ? { id: copyId } : {}), kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...place }
 
   return sequelize.transaction(async (transaction) => {
     let workId = input.workId

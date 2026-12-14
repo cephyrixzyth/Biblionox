@@ -1,5 +1,17 @@
 # Metadata, trackers and imports
 
+## Import articles and references
+
+Open **Admin**, then **Articles and references**. Choose a books library with a writable folder, a format, and a local file. The preview accepts Wallabag JSON, RSS XML, RIS, and a JSON array with `title`, `authors`, `url`, `doi`, `date`, `text`, and optional `attachment` fields. Each file may contain up to 100 publications and 500 KB. Apply the selected rows after reviewing the preview.
+
+Text imports become readable EPUBs. An explicitly supplied PDF or EPUB attachment must be a relative path within the selected library's first folder. Inputs are left intact. When an already imported publication has changed, the preview reports a conflict and preserves the prior copy.
+
+For hourly RSS intake, opt in with `REFERENCE_FEEDS_FILE`. Point it at a server-side JSON file containing an array of `{"libraryId":"<books library ID>","file":"inbox/issues.rss"}` entries. Each feed is a local file relative to that library's first folder, up to 500 KB. A changed issue is reported as a conflict. Removing a configuration entry stops future imports and leaves imported issues in the library.
+
+## Physical book CSV
+
+Download the physical copy inventory from **Physical books**. Admins can preview and import selected rows. The CSV uses `copy_id,isbn,barcode,title,authors,room,shelf,condition`. Supply a stable copy ID or barcode for each copy and use `|` between author names. Use an existing room and shelf to place the copy. The same ISBN can appear in multiple rows with different copy IDs. Re-importing a known ID leaves that copy and its loans untouched. Loan and borrower records are not included in the inventory export.
+
 ## Where book details come from
 
 Biblionox asks several metadata sources about each book, then keeps every
@@ -94,6 +106,9 @@ Details you already set are kept unless you tick **Replace ratings, statuses
 and reviews I already set here**. Books that aren't in your library yet wait
 under **Waiting for these books** and are filled in when the book arrives, or
 when you press **Check again now**.
+
+To move audiobooks, tracks, chapters, and per-account listening positions from
+an existing Audiobookshelf library, see [Import from Audiobookshelf](upgrade-from-audiobookshelf.md).
 
 ## Writing your own
 

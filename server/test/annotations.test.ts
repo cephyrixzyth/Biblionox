@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js'
 import { parseKindleClippings, parseKoreaderJson } from '../src/importers/annotations.js'
 import { addWork } from '../src/library/catalog.js'
 import { annotationsChangedSince, upsertAnnotation } from '../src/library/annotations.js'
+import { Edition, Holding, Library, UserLibraryGrant } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let sequelize: Sequelize
@@ -60,6 +61,44 @@ describe('annotation parsers', () => {
 
 describe('annotations API', () => {
   let id = ''
+
+  it('exports a versioned selection for the signed-in owner only', async () => {
+    const { annotation } = await upsertAnnotation({ userId: me.id, source: 'app', kind: 'highlight', workId, text: 'Portable quote', note: 'My note', locator: 'page:12' })
+    const selectedId = annotation.get('id') as string
+    const url = `/api/v2/annotations/export/json?ids=${selectedId}`
+    try {
+      const result = await request(app).get(url).set(me.auth)
+      expect(result.status).toBe(200)
+      expect(result.body).toMatchObject({ version: 1, annotations: [{ id: selectedId, workId, editionId: null, text: 'Portable quote', note: 'My note', locator: 'page:12', locatorKind: 'page' }] })
+      expect(result.body.annotations).toHaveLength(1)
+      const denied = await request(app).get(url).set(other.auth)
+      expect(denied.body).toEqual({ version: 1, annotations: [] })
+    } finally {
+      await annotation.destroy()
+    }
+  })
+
+  it('keeps two editions distinct and omits a holding after a library grant is revoked', async () => {
+    const right = await Library.create({ name: 'Granted annotations', type: 'books', folders: [] })
+    const left = await Library.create({ name: 'Revoked annotations', type: 'books', folders: [] })
+    const limited = await userWithToken('limited-annotations', 'user')
+    await limited.user.update({ allLibraries: false })
+    const grants = await Promise.all([right, left].map((library) => UserLibraryGrant.create({ userId: limited.id, libraryId: library.get('id') })))
+    const editions = await Promise.all([right, left].map(() => Edition.create({ format: 'ebook', workId })))
+    const selection = []
+    for (const [index, library] of [right, left].entries()) {
+      const holding = await Holding.create({ kind: 'local', editionId: editions[index].get('id'), libraryId: library.get('id') })
+      const { annotation } = await upsertAnnotation({ userId: limited.id, source: 'app', kind: 'highlight', workId, holdingId: holding.get('id') as string, text: `Edition ${index}` })
+      selection.push(annotation.get('id') as string)
+    }
+    const url = `/api/v2/annotations/export/json?ids=${selection.join(',')}`
+    const both = await request(app).get(url).set(limited.auth).expect(200)
+    expect(both.body.annotations.map((row: { editionId: string }) => row.editionId)).toEqual(expect.arrayContaining(editions.map((edition) => edition.get('id'))))
+    await grants[1].destroy()
+    const one = await request(app).get(url).set(limited.auth).expect(200)
+    expect(one.body.annotations).toHaveLength(1)
+    expect(one.body.annotations[0].editionId).toBe(editions[0].get('id'))
+  })
 
   it('creates, lists, edits and deletes a reader highlight', async () => {
     const made = await request(app).post('/api/v2/annotations').set(me.auth).send({ workId, kind: 'highlight', text: 'Orchard light', locator: 'epubcfi(/6/4!/4/2)', color: 'yellow' })

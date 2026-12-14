@@ -5,6 +5,8 @@ import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
 import { AccessEditor, limited, type ManagedAccount } from './AccessEditor'
 import { SignInSettings } from './SignInSettings'
+import { AudiobookshelfMigration } from './AudiobookshelfMigration'
+import { ReferenceImports } from './ReferenceImports'
 
 interface AdminLibrary {
   id: string
@@ -32,10 +34,12 @@ export function AdminPage() {
   return (
     <>
       <Libraries />
+      <ReferenceImports />
       <Accounts />
       <SignInSettings />
       <ServerSettings />
       <SearchIndex />
+      <AudiobookshelfMigration />
     </>
   )
 }

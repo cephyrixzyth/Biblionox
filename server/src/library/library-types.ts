@@ -52,6 +52,12 @@ export const LIBRARY_RULES: Record<LibraryType, LibraryTypeRules> = {
     sidecars: [],
     grouping: 'none',
     description: 'Physical books. No folders; added by barcode, ISBN search or by hand.'
+  },
+  periodicals: {
+    formats: { ebook: ['.pdf', '.epub'] },
+    sidecars: SIDECAR,
+    grouping: 'file-per-issue',
+    description: 'Magazines and serials. Put each PDF or EPUB under its publication folder and start its name with YYYY-MM-DD.'
   }
 }
 

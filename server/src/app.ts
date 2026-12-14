@@ -7,11 +7,15 @@ import { acquisitionRouter } from './api/acquisition.js'
 import { authRouter } from './api/auth.js'
 import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
+import { referencesRouter } from './api/references.js'
 import { audioRouter } from './api/audio.js'
+import { audiobookshelfRouter } from './api/audiobookshelf.js'
 import { comicsRouter } from './api/comics.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { journalRouter } from './api/journal.js'
 import { physicalRouter } from './api/physical.js'
+import { pdfOcrRouter } from './api/pdf-ocr.js'
+import { periodicalsRouter } from './api/periodicals.js'
 import { readAlongRouter } from './api/readalong.js'
 import { storesRouter } from './api/stores.js'
 import { libraryRouter } from './api/library.js'
@@ -26,11 +30,13 @@ import { searchRouter } from './api/search.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
+import type { PdfOcrOptions } from './ocr/jobs.js'
 import { mountDeviceSync } from './sync/index.js'
 
 export interface AppOptions extends V2Services {
   /** Folder holding the built web app; served with a fallback to index.html. */
   webDir?: string
+  pdfOcr?: PdfOcrOptions
 }
 
 export function createApp(sequelize: Sequelize, options: AppOptions = {}): Express {
@@ -58,10 +64,13 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   app.use('/api/v2', authRouter(), accountRouter())
+  app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
+  app.use('/api/v2', audiobookshelfRouter(sequelize))
   app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
   mountDeviceSync(app, sequelize, options)
   app.use('/api/v2', v2Router(options))
-  app.use('/api/v2', libraryRouter())
+  app.use('/api/v2', periodicalsRouter())
+  app.use('/api/v2', referencesRouter(), libraryRouter())
   app.use(compatRouter())
 
   const { webDir } = options

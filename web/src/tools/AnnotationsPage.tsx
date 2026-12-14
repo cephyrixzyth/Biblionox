@@ -23,10 +23,12 @@ const SOURCES = ['app', 'kindle-clippings', 'kobo', 'koreader'] as const
 export function AnnotationsPage() {
   const [q, setQ] = useState('')
   const [source, setSource] = useState('')
+  const [selected, setSelected] = useState<string[]>([])
   const params = new URLSearchParams({ ...(q ? { q } : {}), ...(source ? { source } : {}) })
   const { data, error, reload } = useLoad(() => api<{ annotations: Annotation[] }>(`/annotations?${params}`), [q, source])
   const action = useAction()
   const [importSource, setImportSource] = useState<'kindle' | 'kobo' | 'koreader'>('kindle')
+  const selectionQuery = selected.length ? `?ids=${selected.join(',')}` : ''
 
   const books = new Map<string, Annotation[]>()
   for (const a of data?.annotations ?? []) {
@@ -61,6 +63,15 @@ export function AnnotationsPage() {
           <ul className="tools-list">
             {items.map((a) => (
               <li key={a.id} className="tools-annotation">
+                <label>
+                  <input type="checkbox" checked={selected.includes(a.id)}
+                    disabled={!selected.includes(a.id) && selected.length >= 100}
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setSelected((ids) => checked ? [...ids, a.id] : ids.filter((id) => id !== a.id))
+                    }} />
+                  {s('annotations.select')}
+                </label>
                 {a.text && <blockquote>{a.text}</blockquote>}
                 {a.note && <p>{s('annotations.note', { note: a.note })}</p>}
                 <p className="tools-muted">
@@ -110,9 +121,16 @@ export function AnnotationsPage() {
       </Section>
 
       <Section title={s('annotations.export')}>
+        {selected.length > 0 && (
+          <div className="tools-row">
+            <span role="status">{s('annotations.selectedCount', { count: selected.length })}</span>
+            <button onClick={() => setSelected([])}>{s('annotations.clearSelection')}</button>
+          </div>
+        )}
         <div className="tools-row">
-          <button onClick={() => action.run(() => download('/annotations/export/markdown', 'highlights.md'))}>{s('annotations.markdown')}</button>
-          <button onClick={() => action.run(() => download('/annotations/export/readwise', 'highlights-readwise.csv'))}>{s('annotations.readwise')}</button>
+          <button onClick={() => action.run(() => download(`/annotations/export/json${selectionQuery}`, 'highlights.json'))}>JSON</button>
+          <button onClick={() => action.run(() => download(`/annotations/export/markdown${selectionQuery}`, 'highlights.md'))}>{s('annotations.markdown')}</button>
+          <button onClick={() => action.run(() => download(`/annotations/export/readwise${selectionQuery}`, 'highlights-readwise.csv'))}>{s('annotations.readwise')}</button>
         </div>
       </Section>
     </RequireSignIn>

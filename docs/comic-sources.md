@@ -1,5 +1,11 @@
 # Comic and manga sources
 
+## Exchange a Comic Book List
+
+Under **Story arcs**, choose **Import Comic Book List** and open a `.cbl` file with up to 500 issues and 500 KB. Review the matches in source order. Biblionox matches the series and issue label together. If more than one edition matches, choose an issue explicitly. After import, **Download original CBL** retrieves the uploaded list from the importing account, including skipped issues, source IDs, and the original ordering.
+
+Open an arc and choose **Download reading list** to export a CBL. Visible issues need series metadata and an issue number. Re-importing the same selections preserves their order and does not create another arc.
+
 Sources are places to browse and download comics and manga chapter by chapter.
 Follow a series at a source and Biblionox checks it for new chapters, downloads
 the ones you want, packs each into a CBZ with a `ComicInfo.xml`, and files it

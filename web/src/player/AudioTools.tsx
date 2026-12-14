@@ -19,7 +19,7 @@ interface Row {
 const toRows = (chapters: { title: string; start: number }[]): Row[] => chapters.map((c) => ({ title: c.title, start: formatTime(c.start) }))
 
 /** For members, on an audiobook copy: chapter editor, merge, split and reading the files again. */
-export function AudioTools({ holdingId, files, onChanged }: { holdingId: string; files: number; onChanged: () => void }) {
+export function AudioTools({ holdingId, files, onChanged }: { holdingId: string; files: number; onChanged: () => Promise<void> }) {
   const { client, user } = useApp()
   const [data, setData] = useState<AudioChapters | null>(null)
   const [rows, setRows] = useState<Row[]>([])
@@ -56,7 +56,7 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
             setMessage(t('audio.suggested', { count: String(j.chapters.length) }))
           } else {
             setMessage(t(`audio.done.${j.type.split('.')[1]}` as StringKey))
-            onChanged()
+            void onChanged()
             void load()
           }
         },
@@ -90,8 +90,8 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
     try {
       const res = await client.saveAudioChapters(holdingId, marks)
       setRows(toRows(res.chapters))
+      await onChanged()
       setMessage(t('audio.saved'))
-      onChanged()
     } catch (e) {
       setError((e as Error).message)
     }

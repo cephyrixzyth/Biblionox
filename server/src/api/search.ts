@@ -4,6 +4,7 @@ import { requireUser } from '../auth/index.js'
 import { holdingAllowed, requestAccess, visibleWorks, visibleWorkSql, type Access } from '../auth/access.js'
 import { adminOnly } from './util.js'
 import { Annotation, BookText, BookTextFile, Contributor, Edition, File, Holding, Job, ReadingShelf, Series, Setting, Work } from '../model/index.js'
+import { artifactIsCurrent, pdfOcrDirectory, pdfOcrRecord } from '../ocr/store.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { FULL_TEXT_SETTING, fullTextEnabled, indexSoon, SEARCH_INDEX_JOB } from '../search/indexer.js'
 import { queryTerms, snippet } from '../search/text.js'
@@ -82,7 +83,7 @@ async function placeOf(fileIds: string[]) {
 }
 
 /** Passages inside books with every word, a few per book. */
-async function findInside(terms: string[], access: Access, options: { workId?: string; perBook: number; limit: number }) {
+async function findInside(terms: string[], access: Access, options: { workId?: string; perBook: number; limit: number; ocrDirectory?: string }) {
   const visible = visibleWorkSql(access, `${q('BookText')}.${q('workId')}`, `(SELECT w.${q('ageRating')} FROM ${q('works')} w WHERE w.${q('id')} = ${q('BookText')}.${q('workId')})`)
   const where: WhereOptions = { [Op.and]: [...terms.map((t) => ({ norm: { [Op.like]: `%${t}%` } })), ...(visible ? [Work.sequelize!.literal(visible)] : [])] }
   if (options.workId) Object.assign(where, { workId: options.workId })
@@ -97,22 +98,31 @@ async function findInside(terms: string[], access: Access, options: { workId?: s
   )
   const places = await placeOf([...new Set(textFiles.values())])
   const perWork = new Map<string, number>()
+  const currentPdfs = new Map<string, boolean>()
   const hits = []
   for (const r of rows) {
     const fileId = textFiles.get(r.get('textFileId') as string)
     const place = fileId ? places.get(fileId) : undefined
     if (!place || !holdingAllowed(access, place.libraryId)) continue
+    const href = r.get('href') as string | null
+    if (fileId && href && /^page:\d+$/.test(href)) {
+      if (!currentPdfs.has(fileId)) {
+        const [file, { job }] = await Promise.all([File.findByPk(fileId), pdfOcrRecord(fileId)])
+        currentPdfs.set(fileId, !!(file && job && await artifactIsCurrent(file, job, options.ocrDirectory ?? pdfOcrDirectory())))
+      }
+      if (!currentPdfs.get(fileId)) continue
+    }
     const n = perWork.get(place.workId) ?? 0
     if (!options.workId && n >= options.perBook) continue
     if (!options.workId && !perWork.has(place.workId) && perWork.size >= options.limit) continue
     perWork.set(place.workId, n + 1)
-    hits.push({ workId: place.workId, holdingId: place.holdingId, fileId, href: r.get('href'), chapter: r.get('chapter'), seq: r.get('seq'), snippet: snippet(r.get('text') as string, terms) })
+    hits.push({ workId: place.workId, holdingId: place.holdingId, fileId, href, chapter: r.get('chapter'), seq: r.get('seq'), snippet: snippet(r.get('text') as string, terms) })
   }
   return hits
 }
 
 /** /api/v2/search: one box for the whole library, and full text inside books. */
-export function searchRouter(options: { queue?: JobQueue } = {}): Router {
+export function searchRouter(options: { queue?: JobQueue; pdfOcr?: { directory: string } } = {}): Router {
   const r = express.Router()
   r.use('/search', express.json({ limit: '10kb' }), requireUser)
 
@@ -144,7 +154,7 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
             })
           : [],
         want('shelves') ? ReadingShelf.findAll({ where: { userId, [Op.and]: terms.map((t) => Work.sequelize!.literal(lowerLike(q('name'), t))) }, order: [['name', 'ASC']], limit: 8 }) : [],
-        want('inside') && (await fullTextEnabled()) ? findInside(terms, access, { perBook: 3, limit: 10 }) : []
+        want('inside') && (await fullTextEnabled()) ? findInside(terms, access, { perBook: 3, limit: 10, ocrDirectory: options.pdfOcr?.directory }) : []
       ])
       const insideWorks = await loadForList([...new Set(inside.map((h) => h.workId))])
       const titles = new Map(insideWorks.map((w) => [w.get('id') as string, w.get('title') as string]))
@@ -180,7 +190,7 @@ export function searchRouter(options: { queue?: JobQueue } = {}): Router {
       const workId = String(req.params.workId)
       if (!UUID.test(workId)) return void res.status(404).json({ error: 'Not found' })
       const terms = queryTerms(typeof req.query.q === 'string' ? req.query.q.slice(0, 200) : '')
-      res.json({ terms, hits: terms.length ? await findInside(terms, await requestAccess(req), { workId, perBook: 200, limit: 200 }) : [] })
+      res.json({ terms, hits: terms.length && await fullTextEnabled() ? await findInside(terms, await requestAccess(req), { workId, perBook: 200, limit: 200, ocrDirectory: options.pdfOcr?.directory }) : [] })
     })
   )
 

@@ -44,7 +44,6 @@ async function audit(page: Page, where: string) {
 test('sign-in page', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await audit(page, 'sign-in')
   // With the error showing.
   await page.getByLabel('Username').fill('reader')

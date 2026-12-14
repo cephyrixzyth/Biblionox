@@ -25,8 +25,9 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   root.style.colorScheme = theme === 'light' ? 'light' : 'dark'
 }
 
+/** The saved choice, or else whatever the system's light/dark setting asks for. */
 export function initialTheme(): Theme {
   const saved = localStorage.getItem('theme') as Theme | null
   if (saved && THEMES.includes(saved)) return saved
-  return 'dark'
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
 }

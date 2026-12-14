@@ -396,6 +396,26 @@ describe('source plugin from the local plugins folder', () => {
 })
 
 describe('story arcs', () => {
+  it('previews a CBL using series and issue together and keeps the source order', async () => {
+    const north = await addWork(sequelize, { title: 'North Half', series: [{ name: 'North', position: '0.5' }] })
+    const south = await addWork(sequelize, { title: 'South Half', series: [{ name: 'South', position: '0.5' }] })
+    const xml = '<ReadingList><Name>CBL crossover</Name><Books><Book Series="South" Number="0.5"><Database Name="comicvine" Issue="314"/></Book><Book Series="Missing" Number="Annual 1"/><Book Series="North" Number="0.5"/></Books></ReadingList>'
+    const preview = await request(app).post('/api/v2/comics/arcs/cbl/preview').set(member.auth).send({ xml }).expect(200)
+    expect(preview.body.name).toBe('CBL crossover')
+    expect(preview.body.entries.map((entry: { candidates: { workId: string }[] }) => entry.candidates.map((hit) => hit.workId))).toEqual([[south.get('id')], [], [north.get('id')]])
+    const selections = [south.get('id'), null, north.get('id')]
+    const imported = await request(app).post('/api/v2/comics/arcs/cbl').set(member.auth).send({ xml, selections }).expect(201)
+    expect(imported.body.works.map((work: { workId: string }) => work.workId)).toEqual([south.get('id'), north.get('id')])
+    expect(imported.body.hasCblSource).toBe(true)
+    await request(app).post('/api/v2/comics/arcs/cbl').set(member.auth).send({ xml, selections }).expect(200)
+    const exported = await request(app).get(`/api/v2/comics/arcs/${imported.body.id}/cbl`).set(member.auth).expect(200)
+    expect(exported.text.indexOf('Series="South"')).toBeLessThan(exported.text.indexOf('Series="North"'))
+    const originalRoute = `/api/v2/comics/arcs/${imported.body.id}/cbl/source`
+    const original = await request(app).get(originalRoute).set(member.auth).expect(200)
+    expect(original.text).toBe(xml)
+    await request(app).get(originalRoute).set(admin.auth).expect(404)
+    await request(app).delete(`/api/v2/comics/arcs/${imported.body.id}`).set(member.auth).expect(200)
+  })
   it('creates an arc, orders its issues and opens them', async () => {
     const issues = await Work.findAll({ where: { title: ['The Lighthouse Keeper Ch. 1', 'The Lighthouse Keeper Ch. 2'] }, order: [['title', 'ASC']] })
     // Chapter 2 came from two groups: both copies belong to one work.
@@ -413,6 +433,14 @@ describe('story arcs', () => {
     await request(app).put(`/api/v2/comics/arcs/${created.body.id}`).set(member.auth).send({ workIds: ['00000000-0000-4000-8000-000000000000'] }).expect(400)
     const list = await request(app).get('/api/v2/comics/arcs').set(guest.auth).expect(200)
     expect(list.body.arcs).toEqual([{ id: created.body.id, name: 'The Long Night', description: 'Storm chapters', count: 2 }])
+    const restricted = await userWithToken('restricted-arc-reader', 'user')
+    await restricted.user.update({ allLibraries: false })
+    const filtered = await request(app).get(`/api/v2/comics/arcs/${created.body.id}`).set(restricted.auth).expect(200)
+    expect(filtered.body.works).toEqual([])
+    expect(filtered.body.canEdit).toBe(false)
+    await request(app).put(`/api/v2/comics/arcs/${created.body.id}`).set(restricted.auth).send({ workIds: [] }).expect(403)
+    const filteredList = await request(app).get('/api/v2/comics/arcs').set(restricted.auth).expect(200)
+    expect(filteredList.body.arcs[0].count).toBe(0)
     await request(app).delete(`/api/v2/comics/arcs/${created.body.id}`).set(member.auth).expect(200)
     expect(await Work.count({ where: { id: issues.map((w) => w.get('id') as string) } })).toBe(2)
     await request(app).get(`/api/v2/comics/arcs/${created.body.id}`).set(guest.auth).expect(400)

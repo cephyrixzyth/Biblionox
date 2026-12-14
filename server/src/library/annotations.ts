@@ -58,6 +58,7 @@ export async function annotationsChangedSince(userId: string, since: Date) {
 }
 
 export interface AnnotationFilter {
+  ids?: string[]
   workId?: string
   source?: string
   q?: string
@@ -67,6 +68,7 @@ export interface AnnotationFilter {
 
 export async function listAnnotations(userId: string, filter: AnnotationFilter = {}) {
   const whereClause: Record<string | symbol, unknown> = { userId, deletedAt: null }
+  if (filter.ids) whereClause.id = { [Op.in]: filter.ids }
   if (filter.workId) whereClause.workId = filter.workId
   if (filter.source) whereClause.source = filter.source
   if (filter.q) {

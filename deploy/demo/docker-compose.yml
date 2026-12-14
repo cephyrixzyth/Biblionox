@@ -4,7 +4,7 @@
 # To start again from scratch each night, see docs/demo.md.
 services:
   biblionox:
-    image: ghcr.io/cephyrixzyth/biblionox:latest
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
     container_name: biblionox-demo
     restart: unless-stopped
     ports:

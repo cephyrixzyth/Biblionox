@@ -2,7 +2,7 @@ import type { AlignRequest, AlignResult, AlignStage } from '@biblionox/sdk'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { buildSyncMap } from './syncmap.js'
 
@@ -114,6 +114,16 @@ interface Prepared {
   tracks: { name: string; duration: number | null }[]
 }
 
+async function stageInput(source: string, target: string): Promise<void> {
+  try {
+    await symlink(path.resolve(source), target)
+  } catch (error) {
+    // Windows can deny file symlinks to regular users.
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error
+    await copyFile(source, target)
+  }
+}
+
 /**
  * Aligns one book. Each stage leaves a marker in the job folder, so after a crash or restart the
  * same request continues from the first unfinished stage.
@@ -135,11 +145,11 @@ export async function runPipeline(req: AlignRequest, opts: PipelineOptions, sign
     // Different inputs under the same id: start over.
     await rm(dir, { recursive: true, force: true })
     await mkdir(path.join(dir, 'audio'), { recursive: true })
-    await symlink(path.resolve(req.epubPath), path.join(dir, 'input.epub'))
+    await stageInput(req.epubPath, path.join(dir, 'input.epub'))
     const tracks: Prepared['tracks'] = []
     for (const [i, p] of req.audioPaths.entries()) {
       const name = `${String(i + 1).padStart(4, '0')}${path.extname(p).toLowerCase()}`
-      await symlink(path.resolve(p), path.join(dir, 'audio', name))
+      await stageInput(p, path.join(dir, 'audio', name))
       tracks.push({ name, duration: await probeDuration(opts.ffprobe ?? 'ffprobe', p, signal) })
       progress('prepare', (i + 1) / req.audioPaths.length)
     }

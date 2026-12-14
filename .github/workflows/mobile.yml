@@ -29,8 +29,8 @@ jobs:
             package-lock.json
             mobile/package-lock.json
       # The reader tests share the web app's sample books, which need the root packages.
-      - run: npm ci
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
         working-directory: mobile
       - run: npm run typecheck
         working-directory: mobile
@@ -75,10 +75,10 @@ jobs:
         with:
           # Also save the cache from pull requests; a cold release build takes about 30 minutes.
           cache-read-only: false
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Build the server and web app for the sample server
         run: npm run build
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
         working-directory: mobile
       - name: Generate the Android project
         working-directory: mobile
@@ -144,10 +144,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Build the server and web app for the sample server
         run: npm run build
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
         working-directory: mobile
       - name: Generate the iOS project
         working-directory: mobile

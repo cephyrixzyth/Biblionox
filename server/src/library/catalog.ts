@@ -27,6 +27,7 @@ export interface FileInput {
 }
 
 export interface HoldingInput {
+  id?: string
   kind: HoldingKind
   libraryId?: string
   folder?: string

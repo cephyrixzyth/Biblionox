@@ -88,7 +88,7 @@ function Biblionox:online(fn)
     fn()
 end
 
-function Biblionox:document()
+function Biblionox:documentId()
     if not self.ui.document then return nil end
     return self.ui.doc_settings:readSetting("partial_md5_checksum") or util.partialMD5(self.ui.document.file)
 end
@@ -112,7 +112,7 @@ end
 
 --- Jumps to the newest position saved by any app, including another copy of the same work.
 function Biblionox:pullPosition()
-    local document = self:document()
+    local document = self:documentId()
     local q = self:bookQuery()
     local body, err = self:request("GET", "/books/" .. document .. "?title=" .. urlencode(q.title) .. "&author=" .. urlencode(q.author))
     if not body then return show(err) end
@@ -125,7 +125,7 @@ end
 
 function Biblionox:setStatus(status)
     local q = self:bookQuery()
-    local body, err = self:request("PUT", "/books/" .. self:document() .. "/status", {
+    local body, err = self:request("PUT", "/books/" .. self:documentId() .. "/status", {
         status = status, percentage = self:lastPercent(), device = "KOReader", title = q.title, author = q.author,
     })
     if not body then return show(err) end
@@ -151,7 +151,7 @@ function Biblionox:pushAnnotations(quiet)
         })
     end
     local q = self:bookQuery()
-    local body, err = self:request("PUT", "/books/" .. self:document() .. "/annotations", {
+    local body, err = self:request("PUT", "/books/" .. self:documentId() .. "/annotations", {
         title = q.title, author = q.author, annotations = list,
     })
     if not body then

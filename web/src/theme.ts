@@ -28,5 +28,5 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
 export function initialTheme(): Theme {
   const saved = localStorage.getItem('theme') as Theme | null
   if (saved && THEMES.includes(saved)) return saved
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  return 'dark'
 }

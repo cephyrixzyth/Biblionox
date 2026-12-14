@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { href } from '../router'
 import { storedUser } from '../session'
-import { api } from '../tools/api'
+import { api, download } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
 import { c } from './strings'
 import './comics.css'
@@ -25,6 +25,65 @@ interface Arc {
   name: string
   description: string | null
   works: ArcWork[]
+  hasCblSource: boolean
+  canEdit: boolean
+}
+
+interface CblPreview {
+  name: string
+  entries: { series: string; number: string; candidates: { workId: string; title: string }[] }[]
+}
+
+function CblImport({ onImported }: { onImported: (id: string) => void }) {
+  const action = useAction()
+  const [draft, setDraft] = useState<{ xml: string; preview: CblPreview } | null>(null)
+  const [selections, setSelections] = useState<(string | null)[]>([])
+  return (
+    <Section title={c('arcs.cblImport')}>
+      <input type="file" accept=".cbl,.xml" aria-label={c('arcs.cblImport')} disabled={action.busy} onChange={(event) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        setDraft(null)
+        void action.run(async () => {
+          if (file.size > 500_000) throw new Error(c('arcs.cblSize'))
+          const xml = await file.text()
+          const preview = await api<CblPreview>('/comics/arcs/cbl/preview', 'POST', { xml })
+          setSelections(preview.entries.map((entry) => entry.candidates.length === 1 ? entry.candidates[0].workId : null))
+          setDraft({ xml, preview })
+        })
+      }} />
+      {draft && (
+        <>
+          <h3>{draft.preview.name}</h3>
+          <ol className="tools-list">
+            {draft.preview.entries.map((entry, index) => (
+              <li key={index}>
+                <label>
+                  {entry.series} #{entry.number}{' '}
+                  <select value={selections[index] ?? ''} disabled={!entry.candidates.length || action.busy}
+                    onChange={(event) => {
+                      const value = event.target.value || null
+                      setSelections((previous) => previous.map((item, i) => i === index ? value : item))
+                    }}>
+                    <option value="">{entry.candidates.length ? c('arcs.cblSkip') : c('arcs.notHere')}</option>
+                    {entry.candidates.map((candidate) => <option key={candidate.workId} value={candidate.workId}>{candidate.title}</option>)}
+                  </select>
+                </label>
+              </li>
+            ))}
+          </ol>
+          <button disabled={action.busy || !selections.some(Boolean)} onClick={() => action.run(async () => {
+            const result = await api<Arc>('/comics/arcs/cbl', 'POST', { xml: draft.xml, selections })
+            onImported(result.id)
+            setDraft(null)
+            return c('arcs.saved')
+          })}>{c('arcs.cblApply')}</button>
+        </>
+      )}
+      <Notice message={action.message} />
+    </Section>
+  )
 }
 
 function ArcEditor({ id, onRemoved }: { id: string; onRemoved: () => void }) {
@@ -33,7 +92,7 @@ function ArcEditor({ id, onRemoved }: { id: string; onRemoved: () => void }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ id: string; title: string }[]>([])
   const action = useAction()
-  const member = ['admin', 'user'].includes(storedUser()?.role ?? '')
+  const member = data?.canEdit && ['admin', 'user'].includes(storedUser()?.role ?? '')
   useEffect(() => {
     if (data) setOrder(data.works)
   }, [data])
@@ -51,6 +110,10 @@ function ArcEditor({ id, onRemoved }: { id: string; onRemoved: () => void }) {
     <div className="tools-card">
       <h3>{data.name}</h3>
       {data.description && <p>{data.description}</p>}
+      <button disabled={action.busy} onClick={() => action.run(() => download(`/comics/arcs/${id}/cbl`, 'reading-list.cbl'))}>{c('arcs.cblExport')}</button>
+      {data.hasCblSource && (
+        <button disabled={action.busy} onClick={() => action.run(() => download(`/comics/arcs/${id}/cbl/source`, 'original-reading-list.cbl'))}>{c('arcs.cblSource')}</button>
+      )}
       <ol className="comics-arc">
         {order.map((w, i) => (
           <li key={w.workId}>
@@ -159,6 +222,7 @@ export function ArcsPage() {
           </li>
         ))}
       </ul>
+      {member && <CblImport onImported={(id) => { list.reload(); setOpen(id) }} />}
       {member && (
         <Section title={c('arcs.new')}>
           <form

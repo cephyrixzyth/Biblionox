@@ -1,0 +1,16 @@
+{
+  "heading": "Migrar desde Audiobookshelf",
+  "file": "Archivo JSON de migración",
+  "preview": "Previsualizar migración",
+  "selectReady": "Seleccionar elementos listos",
+  "importSelected": "Importar selección ({count})",
+  "ready": "Listo",
+  "already-imported": "Ya importado",
+  "unmapped-library": "Biblioteca sin asignar",
+  "unavailable-file": "Pista no disponible",
+  "file-conflict": "Conflicto de pista",
+  "unsupported": "Elemento no compatible",
+  "details": "{tracks} pistas, {chapters} segmentos de capítulo, {mappedAccounts} registros de progreso",
+  "imported": "Se importaron {books} audiolibros y {progress} registros de progreso.",
+  "tooLarge": "El archivo de migración no debe superar los 4 MiB."
+}

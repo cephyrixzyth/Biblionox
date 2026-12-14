@@ -1,5 +1,9 @@
 # Reading extras
 
+## Export highlights and notes
+
+Open **Highlights** and select the entries to include. Download Markdown, Readwise CSV, or versioned JSON. With no selections, the download includes all annotations you can currently access, up to 5,000. A selection can contain up to 100 entries. JSON preserves the work, edition when available, locator, highlighted text, and note.
+
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
 ## Look up a word

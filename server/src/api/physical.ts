@@ -4,7 +4,7 @@ import { canSeeHolding, filterVisibleWorkIds, holdingAllowed, requestAccess, typ
 import { requireUser } from '../auth/index.js'
 import { lend, returnLoan } from '../library/loans.js'
 import { providerOrder } from '../library/providers.js'
-import { Edition, Holding, Loan, Room, Shelf, Work } from '../model/index.js'
+import { Contributor, Edition, Holding, Loan, Room, Shelf, Work, WorkContributor } from '../model/index.js'
 import {
   addPhysicalCopy,
   copyDetails,
@@ -16,8 +16,9 @@ import {
   shelveCopy
 } from '../physical/catalogue.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
+import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
 import type { V2Services } from './v2.js'
-import { memberOnly, publicUrl, wrap } from './util.js'
+import { adminOnly, memberOnly, publicUrl, wrap } from './util.js'
 
 const roomJson = (r: Room) => ({
   id: r.get('id'),
@@ -68,6 +69,33 @@ export function physicalRouter(services: V2Services): Router {
   const r = express.Router()
   const read = [express.json({ limit: '1mb' }), requireUser]
   const write = [...read, memberOnly]
+  const batch = [...read, adminOnly]
+
+  r.post('/physical/csv/preview', ...batch, wrap(async (req, res) => {
+    res.json({ rows: await previewPhysicalCsv(req.body?.csv) })
+  }))
+
+  r.post('/physical/csv', ...batch, wrap(async (req, res) => {
+    res.json({ rows: await importPhysicalCsv(req.body?.csv, req.body?.selection) })
+  }))
+
+  r.get('/physical/csv', ...read, wrap(async (req, res) => {
+    const copies = await copiesWhere({}, await requestAccess(req))
+    const ids = [...new Set(copies.map((copy) => copy.workId))]
+    const authors = new Map<string, string[]>()
+    if (ids.length) {
+      const credits = await WorkContributor.findAll({
+        where: { workId: { [Op.in]: ids }, role: 'author' },
+        include: [{ model: Contributor, as: 'contributor', attributes: ['name'] }],
+        order: [['position', 'ASC'], ['id', 'ASC']]
+      })
+      for (const credit of credits) {
+        const id = credit.get('workId') as string
+        authors.set(id, [...(authors.get(id) ?? []), (credit.get('contributor') as Contributor).get('name') as string])
+      }
+    }
+    res.attachment('physical-books.csv').type('text/csv').send(physicalCsv(copies.map((copy) => ({ ...copy, authors: (authors.get(copy.workId) ?? []).join('|') }))))
+  }))
 
   r.post(
     '/physical/lookup',

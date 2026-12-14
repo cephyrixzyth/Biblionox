@@ -1,0 +1,6 @@
+services:
+  biblionox:
+    image: biblionox:local
+    pull_policy: build
+    build:
+      context: ..

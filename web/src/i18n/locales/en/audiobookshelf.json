@@ -1,0 +1,16 @@
+{
+  "heading": "Migrate from Audiobookshelf",
+  "file": "Migration JSON",
+  "preview": "Preview migration",
+  "selectReady": "Select ready items",
+  "importSelected": "Import selected ({count})",
+  "ready": "Ready",
+  "already-imported": "Already imported",
+  "unmapped-library": "Library not mapped",
+  "unavailable-file": "Track unavailable",
+  "file-conflict": "Track conflict",
+  "unsupported": "Unsupported item",
+  "details": "{tracks} tracks, {chapters} chapter segments, {mappedAccounts} progress records",
+  "imported": "Imported {books} audiobooks and {progress} progress records.",
+  "tooLarge": "The migration file must be 4 MiB or smaller."
+}

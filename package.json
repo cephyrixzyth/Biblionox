@@ -36,6 +36,13 @@
     "sqlite3@6.0.1": true
   },
   "overrides": {
-    "tar": "^8.1.5"
+    "tar": "^8.1.5",
+    "uuid": "11.1.1",
+    "workbox-build": {
+      "glob": "14.0.9"
+    },
+    "vitepress": {
+      "vite": "6.4.6"
+    }
   }
 }

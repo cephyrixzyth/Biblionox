@@ -4,18 +4,19 @@ import path from 'node:path'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
+import { holdingAllowed, requestAccess, visibleWorks, type Access } from '../auth/access.js'
 import { parseKindleClippings, parseKoreaderJson, readKoboDatabase, importAnnotations, type ImportedAnnotation } from '../importers/annotations.js'
 import { toMarkdown, toReadwiseCsv } from '../library/annotation-export.js'
 import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation } from '../library/annotations.js'
-import { Annotation, ANNOTATION_KINDS, Contributor, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
+import { Annotation, ANNOTATION_KINDS, Contributor, Edition, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
 import { wrap } from './util.js'
 
-async function titlesFor(rows: Annotation[]) {
-  const ids = [...new Set(rows.map((r) => r.get('workId') as string).filter(Boolean))]
+async function titlesFor(rows: Annotation[], access?: Access, holdingWorkIds: string[] = []) {
+  const ids = [...new Set([...rows.map((r) => r.get('workId') as string).filter(Boolean), ...holdingWorkIds])]
   const out = new Map<string, { title: string; author: string }>()
   if (!ids.length) return out
   const works = await Work.findAll({
-    where: { id: { [Op.in]: ids } },
+    where: { [Op.and]: [{ id: { [Op.in]: ids } }, ...(access ? [visibleWorks(access)] : [])] },
     include: [{ model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] }]
   })
   for (const w of works) {
@@ -26,6 +27,7 @@ async function titlesFor(rows: Annotation[]) {
 }
 
 const IMPORT_SOURCES = ['kindle', 'kobo', 'koreader'] as const
+const EXPORT_UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
 
 /** Each person's highlights, notes and bookmarks, whatever made them. */
 export function annotationsRouter(): Router {
@@ -123,16 +125,56 @@ export function annotationsRouter(): Router {
     '/annotations/export/:format',
     ...json,
     wrap(async (req, res) => {
-      const rows = await listAnnotations(req.user!.get('id') as string, {
+      const selection = req.query.ids
+      const ids = typeof selection === 'string' ? selection.split(',') : undefined
+      if (selection !== undefined && (!ids || ids.length > 100 || ids.some((id) => !EXPORT_UUID.test(id)))) {
+        return void res.status(400).json({ error: 'Select up to 100 annotation IDs' })
+      }
+      const requestedRows = await listAnnotations(req.user!.get('id') as string, {
+        ids,
         workId: typeof req.query.workId === 'string' ? req.query.workId : undefined,
         limit: 5000
       })
-      const titles = await titlesFor(rows)
-      if (req.params.format === 'markdown') {
+      const access = await requestAccess(req)
+      const holdingIds = [...new Set(requestedRows.flatMap((row) => {
+        const id = row.get('holdingId') as string | null
+        return id ? [id] : []
+      }))]
+      const holdings = holdingIds.length ? await Holding.findAll({
+        where: { id: { [Op.in]: holdingIds } },
+        attributes: ['id', 'libraryId', 'editionId'],
+        include: [{ model: Edition, as: 'edition', required: true, attributes: ['workId'] }]
+      }) : []
+      const editions = new Map(holdings.filter((h) => holdingAllowed(access, h.get('libraryId') as string | null))
+        .map((h) => [h.get('id') as string, { id: h.get('editionId') as string, workId: (h.get('edition') as Edition).get('workId') as string }]))
+      const titles = await titlesFor(requestedRows, access, [...editions.values()].map((edition) => edition.workId))
+      const rows = requestedRows.filter((row) => {
+        const workId = row.get('workId') as string | null
+        const holdingId = row.get('holdingId') as string | null
+        const edition = holdingId ? editions.get(holdingId) : undefined
+        return (!workId || titles.has(workId)) && (!holdingId || (!!edition && titles.has(edition.workId) && (!workId || workId === edition.workId)))
+      })
+      if (req.params.format === 'json') {
+        res.attachment('highlights.json').json({
+          version: 1,
+          annotations: rows.map((row) => {
+            const annotation = annotationJson(row)
+            const locator = annotation.locator as string | null
+            const locatorKind = locator?.startsWith('epubcfi(') ? 'epubcfi' : /^(page|location):/.exec(locator ?? '')?.[1] ?? (locator ? 'opaque' : null)
+            return {
+              ...annotation,
+              bookTitle: titles.get(annotation.workId as string)?.title ?? annotation.bookTitle,
+              bookAuthor: titles.get(annotation.workId as string)?.author ?? annotation.bookAuthor,
+              editionId: editions.get(annotation.holdingId as string)?.id ?? null,
+              locatorKind
+            }
+          })
+        })
+      } else if (req.params.format === 'markdown') {
         res.type('text/markdown').attachment('highlights.md').send(toMarkdown(rows, titles))
       } else if (req.params.format === 'readwise') {
         res.type('text/csv').attachment('highlights-readwise.csv').send(toReadwiseCsv(rows, titles))
-      } else res.status(400).json({ error: 'Export as markdown or readwise' })
+      } else res.status(400).json({ error: 'Export as json, markdown or readwise' })
     })
   )
 

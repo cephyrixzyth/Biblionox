@@ -3,7 +3,7 @@
 # It matches audiobooks to their text; see docs/read-along.md. It needs a few GB of memory while it works.
 services:
   aligner:
-    image: ghcr.io/cephyrixzyth/biblionox-aligner:latest
+    image: ${BIBLIONOX_ALIGNER_IMAGE:-ghcr.io/cephyrixzyth/biblionox-aligner:latest}
     container_name: biblionox-aligner
     restart: unless-stopped
     environment:

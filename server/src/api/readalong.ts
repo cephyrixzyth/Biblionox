@@ -1,5 +1,5 @@
 import express, { type Request, type Router } from 'express'
-import { canSeeWork, requestAccess, requireDownload } from '../auth/access.js'
+import { canSeeFile, canSeeWork, requestAccess, requireDownload } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { File, Job, ReadAlong, Work } from '../model/index.js'
 import type { AlignerClient } from '../readalong/client.js'
@@ -173,6 +173,11 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
       const ids = row.get('audioFileIds') as string[]
       const audio = await Promise.all(ids.map((id) => File.findByPk(id)))
       if (!text || audio.some((a) => !a)) return void res.status(409).json({ error: 'A file of this read-along is no longer in the library' })
+      const access = await requestAccess(req)
+      if (!(await Promise.all([text.get('id') as string, ...ids].map((id) => canSeeFile(access, id)))).every(Boolean)) {
+        return void res.status(404).json({ error: 'Not found' })
+      }
+      if ((await currentInputKey(row)) !== row.get('inputKey')) return void res.status(409).json({ error: 'The input files changed. Run alignment again before exporting.' })
       const plan = planOverlayEpub(
         await readEpub(text.get('path') as string),
         payload,

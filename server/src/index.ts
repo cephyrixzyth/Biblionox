@@ -25,7 +25,9 @@ import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
 import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
 import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
+import { configuredPdfOcr, definePdfOcrJobs } from './ocr/jobs.js'
 import { defineTrackerJobs, scheduleTrackerSync } from './trackers/jobs.js'
+import { scheduleReferenceFeeds } from './importers/reference-schedule.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -57,6 +59,8 @@ definePodcastJobs(queue, sequelize, plugins)
 defineNarrationJobs(queue, sequelize)
 defineNotifyJobs(queue)
 defineSearchJobs(queue, sequelize)
+const pdfOcr = configuredPdfOcr()
+definePdfOcrJobs(queue, sequelize, pdfOcr)
 configureNotifications({ queue, host: plugins })
 watchFailedJobs(queue)
 defineTrackerJobs(queue, plugins)
@@ -70,10 +74,11 @@ await schedulePodcastChecks(queue)
 await scheduleSearchIndex(queue)
 await scheduleTrackerSync(queue)
 const stopWatching = watchDownloads(queue)
+const stopReferenceFeeds = scheduleReferenceFeeds()
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
-createApp(sequelize, { webDir, queue, plugins, aligner }).listen(port, () => {
+createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr }).listen(port, () => {
   console.log(`Biblionox listening on port ${port} (${sequelize.getDialect()})`)
 })
 
@@ -81,6 +86,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     // Running jobs go back to the queue and continue from their last finished stage next start.
     stopWatching()
+    await stopReferenceFeeds()
     await queue.stop()
     await plugins.close()
     await sequelize.close()

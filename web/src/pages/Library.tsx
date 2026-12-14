@@ -5,6 +5,7 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
 import { RuleFields } from '../shelves/Shelves'
+import { Periodicals } from './Periodicals'
 
 const PAGE = 60
 
@@ -21,12 +22,14 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
   const filtered = Object.values(filters).some((v) => v !== undefined && v !== 'title')
+  const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
 
   useEffect(() => {
     client.libraries().then((r) => setLibraries(r.libraries), () => setLibraries([]))
   }, [client])
 
   useEffect(() => {
+    if (periodicalLibrary) return
     let live = true
     const timer = setTimeout(() => {
       client.works({ ...rules, limit: PAGE }).then(
@@ -43,7 +46,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
       live = false
       clearTimeout(timer)
     }
-  }, [client, libraryId, q, JSON.stringify(filters)])
+  }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters)])
 
   async function more() {
     try {
@@ -65,12 +68,13 @@ export function Library({ libraryId }: { libraryId?: string }) {
     }
   }
 
+  if (periodicalLibrary) return <Periodicals key={periodicalLibrary.id} libraryId={periodicalLibrary.id} name={periodicalLibrary.name} />
   return (
     <>
       <h1>{t('nav.library')}</h1>
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {libraries.length > 1 && (
+        {(libraries.length > 1 || libraries.some((library) => library.type === 'periodicals')) && (
           <select aria-label={t('nav.library')} value={libraryId ?? ''} onChange={(e) => navigate(href.library(e.target.value || undefined))}>
             <option value="">{t('library.all')}</option>
             {libraries.map((l) => (

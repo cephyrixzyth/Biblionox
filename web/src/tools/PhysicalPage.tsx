@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, openHtml } from './api'
+import { storedUser } from '../session'
+import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -115,6 +116,64 @@ function CopyCard({ id, rooms, onChange }: { id: string; rooms: Room[]; onChange
   )
 }
 
+interface PhysicalCsvRow {
+  row: number
+  id: string
+  title: string
+  status: 'ready' | 'existing' | 'added' | 'error'
+  problem?: string
+}
+
+function PhysicalCsv({ onApplied }: { onApplied: () => void }) {
+  const action = useAction()
+  const [draft, setDraft] = useState<{ csv: string; rows: PhysicalCsvRow[] } | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const admin = storedUser()?.role === 'admin'
+  return (
+    <Section title={s('physical.csvTitle')}>
+      <button disabled={action.busy} onClick={() => action.run(() => download('/physical/csv', 'physical-books.csv'))}>{s('physical.csvExport')}</button>
+      {admin && <input type="file" accept=".csv,text/csv" aria-label={s('physical.csvImport')} disabled={action.busy} onChange={(event) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        setDraft(null)
+        void action.run(async () => {
+          if (file.size > 500_000) throw new Error(s('physical.csvSize'))
+          const csv = await file.text()
+          const { rows } = await api<{ rows: PhysicalCsvRow[] }>('/physical/csv/preview', 'POST', { csv })
+          setDraft({ csv, rows })
+          setSelected(rows.filter((row) => row.status === 'ready').map((row) => row.row))
+        })
+      }} />}
+      {draft && (
+        <>
+          <ol className="tools-list">
+            {draft.rows.map((row) => (
+              <li key={row.row}>
+                <label>
+                  <input type="checkbox" disabled={row.status !== 'ready' || action.busy} checked={selected.includes(row.row)} onChange={(event) => {
+                    const checked = event.target.checked
+                    setSelected((prior) => checked ? [...prior, row.row] : prior.filter((n) => n !== row.row))
+                  }} />
+                  {row.title || row.id} · {row.problem || s(`physical.csvStatus.${row.status}`)}
+                </label>
+              </li>
+            ))}
+          </ol>
+          <button disabled={action.busy || !selected.length} onClick={() => action.run(async () => {
+            const { rows } = await api<{ rows: PhysicalCsvRow[] }>('/physical/csv', 'POST', { csv: draft.csv, selection: selected })
+            const results = new Map(rows.map((row) => [row.row, row]))
+            setDraft({ ...draft, rows: draft.rows.map((row) => ({ ...row, ...results.get(row.row) })) })
+            setSelected([])
+            onApplied()
+          })}>{s('physical.csvApply')}</button>
+        </>
+      )}
+      <Notice message={action.message} />
+    </Section>
+  )
+}
+
 export function PhysicalPage() {
   const rooms = useLoad(() => api<{ rooms: Room[]; counts: Record<string, number> }>('/physical/rooms'))
   const loans = useLoad(() => api<{ loans: (Loan & { holdingId: string })[] }>('/physical/loans?status=open'))
@@ -162,6 +221,7 @@ export function PhysicalPage() {
     <RequireSignIn>
       <Scanner onCode={scanned} busy={action.busy} />
       <Notice message={action.message} />
+      <PhysicalCsv onApplied={refresh} />
 
       {lookup && (
         <article className="tools-card">

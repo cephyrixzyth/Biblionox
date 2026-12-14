@@ -3,7 +3,7 @@
 # Docs: docs/install.md
 services:
   biblionox:
-    image: ghcr.io/cephyrixzyth/biblionox:latest
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
     container_name: biblionox
     restart: unless-stopped
     ports:

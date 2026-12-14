@@ -4,7 +4,7 @@ import type { Sequelize } from 'sequelize'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
-import { Library, Loan } from '../src/model/index.js'
+import { Holding, Library, Loan } from '../src/model/index.js'
 import { isbn10to13, isbn13to10, parseCode } from '../src/physical/isbn.js'
 import { defineLoanJobs, LOAN_REMINDER_JOB } from '../src/physical/jobs.js'
 import { labelSheet } from '../src/physical/labels.js'
@@ -118,5 +118,42 @@ describe('physical library', () => {
     expect(sheet.text).toContain('The Lantern Orchard')
     expect(sheet.text).toContain('<svg')
     expect(await labelSheet('https://example.com', [{ id: 'x', title: '<b>' }])).toContain('&lt;b&gt;')
+  })
+
+  it('previews, selectively imports, and round-trips distinct physical copies', async () => {
+    const csv = [
+      'copy_id,isbn,barcode,title,authors,room,shelf,condition',
+      'import-A,9780140328721,,"A title, with a comma","Vale, Mira;Jo Doe",Study,Top,',
+      'import-B,0140328726,,A title,,,,"good"',
+      'import-B,0140328726,,Duplicate,,,,',
+      'bad,invalid,,Bad,,,,',
+      ',,personal-barcode,Barcode title,,,,'
+    ].join('\r\n')
+    const path = '/api/v2/physical/csv'
+    expect((await request(app).post(path + '/preview').set(guest.auth).send({ csv })).status).toBe(403)
+    const preview = await request(app).post(path + '/preview').set(admin.auth).send({ csv })
+    expect(preview.status).toBe(200)
+    expect(preview.body.rows.map((row: { status: string }) => row.status)).toEqual(['ready', 'ready', 'error', 'error', 'ready'])
+    const body = { csv, selection: [2, 3, 6] }
+    const imported = await request(app).post(path).set(admin.auth).send(body)
+    expect(imported.status).toBe(200)
+    expect(imported.body.rows.map((row: { status: string }) => row.status)).toEqual(['added', 'added', 'added'])
+    const ids = imported.body.rows.map((row: { id: string }) => row.id)
+    const holdings = await Promise.all(ids.map((id: string) => Holding.findByPk(id)))
+    expect(holdings[0]?.get('editionId')).toBe(holdings[1]?.get('editionId'))
+    expect(holdings[0]?.get('shelfId')).toBe(shelfA)
+    expect(holdings[1]?.get('condition')).toBe('good')
+    expect((await request(app).post(`/api/v2/physical/copies/${ids[0]}/lend`).set(admin.auth).send({ borrower: 'Separate borrower' })).status).toBe(201)
+    expect((await request(app).get(`/api/v2/physical/copies/${ids[1]}`).set(admin.auth)).body.loan).toBeNull()
+    const replay = await request(app).post(path).set(admin.auth).send(body)
+    expect(replay.body.rows.map((row: { status: string }) => row.status)).toEqual(['existing', 'existing', 'existing'])
+    const exported = await request(app).get('/api/v2/physical/csv').set(admin.auth)
+    expect(exported.status).toBe(200)
+    expect(exported.text).toContain('"A title, with a comma"')
+    expect(exported.text).toContain('"Vale, Mira|Jo Doe"')
+    expect(exported.text).not.toContain('Separate borrower')
+    for (const id of ids) expect(exported.text).toContain(id)
+    const roundTrip = await request(app).post(path + '/preview').set(admin.auth).send({ csv: exported.text })
+    expect(roundTrip.body.rows.every((row: { status: string }) => row.status === 'existing')).toBe(true)
   })
 })

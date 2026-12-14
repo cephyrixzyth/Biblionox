@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { Op } from 'sequelize'
+import { Op, type Transaction } from 'sequelize'
 import { Job } from '../model/index.js'
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -51,7 +51,7 @@ export class JobQueue extends EventEmitter {
     this.definitions.set(type, def as unknown as JobDefinition)
   }
 
-  async enqueue(type: string, payload: Record<string, unknown> = {}, options: { runAfter?: Date } = {}) {
+  async enqueue(type: string, payload: Record<string, unknown> = {}, options: { runAfter?: Date; transaction?: Transaction } = {}) {
     if (!this.definitions.has(type)) throw new Error(`Unknown job type: ${type}`)
     const def = this.definitions.get(type)!
     const job = await Job.create({
@@ -61,8 +61,9 @@ export class JobQueue extends EventEmitter {
       status: 'queued',
       runAfter: options.runAfter ?? new Date(),
       maxAttempts: def.maxAttempts ?? 3
-    })
-    this.kick()
+    }, { transaction: options.transaction })
+    if (options.transaction) options.transaction.afterCommit(() => this.kick())
+    else this.kick()
     return job
   }
 
@@ -186,7 +187,11 @@ export class JobQueue extends EventEmitter {
     let stage = job.get('stage') as number
     const state = { ...(job.get('state') as Record<string, unknown>) }
     const attempts = (job.get('attempts') as number) + 1
-    await Job.update({ attempts }, { where: { id } })
+    const [started] = await Job.update({ attempts }, { where: { id, status: 'running', lockedBy: this.workerId } })
+    if (!started) {
+      await Job.update({ lockedBy: null }, { where: { id, status: { [Op.in]: ['paused', 'cancelled'] }, lockedBy: this.workerId } })
+      return
+    }
     this.emit('started', id)
     try {
       while (stage < stages.length) {

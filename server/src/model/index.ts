@@ -22,6 +22,7 @@ import { Read, ReadingSession, WorkUserState, initJournalModels } from './journa
 import { initReadingModels } from './reading.js'
 import { initNotifyModels } from './notify.js'
 import { initSearchModels } from './search.js'
+import { initPeriodicalIssue } from './periodicals.js'
 import { initHousekeepingModels } from './housekeeping.js'
 import { initReadAlongModel } from './readalong.js'
 import { initSyncModels } from './sync.js'
@@ -55,6 +56,7 @@ export class Library extends Model<any, any> {}
 export class Work extends Model<any, any> {}
 export class Contributor extends Model<any, any> {}
 export class Series extends Model<any, any> {}
+export class ComicListSource extends Model {}
 export class WorkContributor extends Model<any, any> {}
 export class WorkSeries extends Model<any, any> {}
 export class Edition extends Model<any, any> {}
@@ -352,6 +354,12 @@ export function initModels(sequelize: Sequelize) {
   initReadingModels(sequelize)
   initNotifyModels(sequelize)
   initSearchModels(sequelize)
+  initPeriodicalIssue(sequelize, Work, Series)
+  ComicListSource.init({
+    arcId: { type: DataTypes.UUID, primaryKey: true },
+    userId: { type: DataTypes.UUID, primaryKey: true },
+    xml: { type: DataTypes.TEXT('long'), allowNull: false }
+  }, { sequelize, tableName: 'comic_list_sources', timestamps: false })
 
   return { User, Library, Work, Contributor, Series, WorkContributor, WorkSeries, Edition, EditionContributor, Holding, File, ProgressEvent, Loan, MetadataValue, ImportMap, Setting, Job, PluginRecord, PluginScope }
 }

@@ -44,9 +44,8 @@ test('the bell shows unread notifications, and settings choose what arrives', as
   await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible()
   await page.getByRole('button', { name: /^Requested book ready/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Notifications', exact: true }).first()).toBeVisible()
-
   await page.goto('/#/notifications')
+  await expect(page.getByRole('button', { name: /^Requested book ready/ })).not.toContainText('(unread)')
   await page.getByRole('tab', { name: 'Settings' }).click()
   const added = page.getByLabel('A new book was added: On your phone')
   await expect(added).not.toBeChecked()
@@ -54,8 +53,10 @@ test('the bell shows unread notifications, and settings choose what arrives', as
   await expect(added).toBeChecked()
   await page.getByRole('button', { name: 'Send a test' }).click()
   await expect(page.getByText('Test sent to the app, your phones and your channels.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Notifications, 1 unread' })).toBeVisible()
+  await expect(bell).toBeVisible()
   // Admins can add outside services; the form asks for what each one needs.
   await page.getByRole('combobox', { name: 'Kind' }).selectOption({ label: 'ntfy' })
   await expect(page.getByLabel(/^Topic/)).toBeVisible()
+  await page.getByRole('tab', { name: 'All notifications' }).click()
+  await expect(page.getByRole('button', { name: /^Test notification.*Unread/i })).toBeVisible()
 })

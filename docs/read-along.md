@@ -1,5 +1,7 @@
 # Read-along
 
+EPUB Media Overlays export accepts MP3 and MP4-container audio, including M4A and M4B. You can still align other audio formats for the built-in reader. To export those, keep the original, convert its audio to a supported format, and align the converted copy. If an alignment is stale or missing sentence anchors, run alignment again before exporting.
+
 Read-along highlights each sentence of an ebook while its audiobook plays, turns
 the page with the narration, and lets you tap a sentence to hear it. It needs an
 EPUB and an audiobook of the same book, and a one-off alignment that works out

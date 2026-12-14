@@ -10,6 +10,8 @@ import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
+import { api } from '../tools/api'
+import { pdfOcrPath } from './PdfOcrPanel'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -19,7 +21,7 @@ export function pageFromLocator(locator: string | null): number | null {
   return m ? Number(m[1]) : null
 }
 
-export default function PdfReader({ work, holding, file, start }: ReaderProps) {
+export default function PdfReader({ work, holding, file, start, find }: ReaderProps) {
   const { client } = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -27,7 +29,7 @@ export default function PdfReader({ work, holding, file, start }: ReaderProps) {
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(1)
   const [error, setError] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(find?.words ?? '')
   const [hits, setHits] = useState<number[] | null>(null)
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
 
@@ -35,13 +37,16 @@ export default function PdfReader({ work, holding, file, start }: ReaderProps) {
     let cancelled = false
     let task: PDFDocumentLoadingTask | null = null
     ;(async () => {
-      const data = new Uint8Array(await (await loadFile(client, file)).arrayBuffer())
+      const ocr = navigator.onLine === false ? null : await api<{ readUrl: string | null }>(pdfOcrPath(file.id)).catch(() => null)
+      if (cancelled) return
+      const book = ocr?.readUrl ? await loadFile(client, { ...file, url: ocr.readUrl }).catch(() => loadFile(client, file)) : await loadFile(client, file)
+      const data = new Uint8Array(await book.arrayBuffer())
       if (cancelled) return
       task = getDocument({ data })
       const loaded = await task.promise
       if (cancelled) return
       setDoc(loaded)
-      const p = pageFromLocator(start.locator) ?? Math.max(1, Math.round(start.fraction * loaded.numPages))
+      const p = pageFromLocator(find?.at ?? start.locator) ?? Math.max(1, Math.round(start.fraction * loaded.numPages))
       setPage(Math.min(loaded.numPages, p))
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {

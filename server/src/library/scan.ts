@@ -7,8 +7,10 @@ import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
 import { File, Holding, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
-import { addWork } from './catalog.js'
+import { addWork, type WorkInput } from './catalog.js'
+import { classifyFile } from './library-types.js'
 import { pathHash } from './paths.js'
+import { addPeriodicalIssue, readPeriodical } from './periodicals.js'
 
 export const LIBRARY_SCAN_JOB = 'library.scan'
 
@@ -40,7 +42,9 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
       continue
     }
-    const groups = mediaGroups(root).filter((g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)))
+    const groups = mediaGroups(root).filter(
+      (g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media')
+    )
     for (const [i, g] of groups.entries()) {
       if (await File.findOne({ attributes: ['id'], where: { pathHash: pathHash(g.files[0]) } })) {
         report.known++
@@ -49,22 +53,26 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       try {
         const d = detectGroup(g, root)
         const ownFolder = g.path !== d.files[0].path
-        await addWork(sequelize, {
+        const issue = type === 'periodicals' ? readPeriodical(root, g.path) : null
+        const input: WorkInput = {
           title: d.title,
           description: d.description,
           language: d.language,
-          contributors: d.authors.filter(Boolean).map((name) => ({ name, role: type === 'comics' || type === 'manga' ? ('writer' as const) : ('author' as const) })),
+          contributors: (issue && d.from !== 'sidecar' ? [] : d.authors).filter(Boolean).map((name) => ({ name, role: type === 'comics' || type === 'manga' ? ('writer' as const) : ('author' as const) })),
           series: d.series ? [{ name: d.series, position: d.position }] : [],
           editions: [
             {
               format: g.format,
+              releaseDate: issue?.issueDate,
               isbn: d.isbn,
               publisher: d.publisher,
               contributors: d.narrator ? [{ name: d.narrator, role: 'narrator' as const }] : [],
               holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex })) }]
             }
           ]
-        })
+        }
+        if (issue) await addPeriodicalIssue(sequelize, input, issue)
+        else await addWork(sequelize, input)
         report.added++
       } catch (err) {
         report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)

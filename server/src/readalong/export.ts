@@ -10,14 +10,7 @@ const AUDIO_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   m4b: 'audio/mp4',
-  mp4: 'audio/mp4',
-  aac: 'audio/mp4',
-  ogg: 'audio/ogg',
-  oga: 'audio/ogg',
-  opus: 'audio/ogg',
-  flac: 'audio/flac',
-  wav: 'audio/wav',
-  webm: 'audio/webm'
+  mp4: 'audio/mp4'
 }
 
 const ACTIVE_CLASS = '-epub-media-overlay-active'
@@ -64,6 +57,9 @@ export interface OverlayPlan {
  * chapters, one SMIL document per chapter, and the library's audio files stored inside.
  */
 export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload, audio: ExportAudio[]): OverlayPlan {
+  if (audio.some((a) => !Object.hasOwn(AUDIO_TYPES, a.name.split('.').pop()!.toLowerCase()))) {
+    throw new Error('EPUB read-along export requires MP3 or MP4 audio (including M4A and M4B). Convert other tracks and align the converted files.')
+  }
   const files = unzipSync(original)
   const map: SyncMap = payload.map
   const text = new Map<string, string>()
@@ -77,6 +73,7 @@ export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload,
   const opfDir = path.dirname(opfPath) === '.' ? '' : path.dirname(opfPath)
   const inOpf = (p: string) => (opfDir ? `${opfDir}/${p}` : p)
   const rel = (from: string, to: string) => path.relative(path.dirname(from) === '.' ? '' : path.dirname(from), to)
+    .split('/').map(encodeURIComponent).join('/')
 
   // One overlay per chapter that has sentences, named after the chapter.
   const byHref = new Map<string, SyncMap['sentences']>()
@@ -85,13 +82,18 @@ export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload,
   const overlays: { id: string; href: string; smilPath: string; duration: number }[] = []
   let n = 0
   for (const [href, sentences] of byHref) {
+    const doc = text.get(href) ?? (files[href] ? strFromU8(files[href]) : null)
+    const anchors = new Set(Array.from(doc?.matchAll(/\sid\s*=\s*(?:"([^"]+)"|'([^']+)')/g) ?? [], (match) => match[1] ?? match[2]))
+    if (!doc || sentences.some((sentence) => !anchors.has(sentence.id) || !audioEntry[sentence.track])) {
+      throw new Error('The read-along is missing sentence anchors or audio tracks. Run alignment again before exporting.')
+    }
     n++
     const id = `bnx-overlay-${n}`
     const smilPath = inOpf(`MediaOverlays/${path.basename(href).replace(/\.[^.]+$/, '')}-${n}.smil`)
     const pars = sentences
       .map(
         (s, i) =>
-          `<par id="p${i + 1}"><text src="${esc(rel(smilPath, href))}#${esc(s.id)}"/><audio src="${esc(rel(smilPath, audioEntry[s.track]))}" clipBegin="${clock(s.start)}" clipEnd="${clock(s.end)}"/></par>`
+          `<par id="p${i + 1}"><text src="${esc(rel(smilPath, href))}#${encodeURIComponent(s.id)}"/><audio src="${esc(rel(smilPath, audioEntry[s.track]))}" clipBegin="${clock(s.start)}" clipEnd="${clock(s.end)}"/></par>`
       )
       .join('')
     text.set(
@@ -101,8 +103,7 @@ export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload,
     overlays.push({ id, href, smilPath, duration: sentences.reduce((t, s) => t + Math.max(0, s.end - s.start), 0) })
 
     // A style for the sentence being read, for reading apps that don't bring their own.
-    const doc = text.get(href) ?? (files[href] ? strFromU8(files[href]) : null)
-    if (doc && !doc.includes('read-along.css')) text.set(href, doc.replace(/<\/head>/i, `<link rel="stylesheet" type="text/css" href="${esc(rel(href, inOpf('Styles/read-along.css')))}"/></head>`))
+    if (!doc.includes('read-along.css')) text.set(href, doc.replace(/<\/head>/i, `<link rel="stylesheet" type="text/css" href="${esc(rel(href, inOpf('Styles/read-along.css')))}"/></head>`))
   }
   text.set(inOpf('Styles/read-along.css'), `.${ACTIVE_CLASS} { background-color: rgba(245, 197, 66, 0.45); border-radius: 0.15em; }\n`)
 
@@ -116,7 +117,7 @@ export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload,
   })
   const items = [
     ...overlays.map((o) => `<item id="${o.id}" href="${esc(rel(opfPath, o.smilPath))}" media-type="application/smil+xml"/>`),
-    ...audio.map((a, i) => `<item id="bnx-audio-${i + 1}" href="${esc(rel(opfPath, audioEntry[i]))}" media-type="${AUDIO_TYPES[a.name.split('.').pop()!.toLowerCase()] ?? 'audio/mpeg'}"/>`),
+    ...audio.map((a, i) => `<item id="bnx-audio-${i + 1}" href="${esc(rel(opfPath, audioEntry[i]))}" media-type="${AUDIO_TYPES[a.name.split('.').pop()!.toLowerCase()]}"/>`),
     `<item id="bnx-read-along-css" href="${esc(rel(opfPath, inOpf('Styles/read-along.css')))}" media-type="text/css"/>`
   ]
   opf = opf.replace(/<\/(\w+:)?manifest>/, (m) => `${items.join('')}${m}`)

@@ -7,7 +7,7 @@
 // In Docker mode the folders are mounted at the paths the docs use (/books, /audiobooks,
 // /listening-room). Locally the server sees the temporary folders under their own paths.
 import { spawn, execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import bcrypt from 'bcryptjs'
@@ -17,8 +17,10 @@ import { epub, wav } from '../web/e2e/fixtures.mjs'
 const args = process.argv.slice(2)
 const local = args.includes('--local')
 const image = args[args.indexOf('--image') + 1]
-if (!local && (!image || image.startsWith('--'))) {
-  console.error('Usage: install-check.mjs --image <docker image> | --local')
+const rollbackIndex = args.indexOf('--rollback-image')
+const rollbackImage = rollbackIndex < 0 ? undefined : args[rollbackIndex + 1]
+if ((!local && (!image || image.startsWith('--'))) || (rollbackIndex >= 0 && (local || !rollbackImage || rollbackImage.startsWith('--')))) {
+  console.error('Usage: install-check.mjs --image <docker image> [--rollback-image <prior image>] | --local')
   process.exit(2)
 }
 const root = mkdtempSync(path.join(tmpdir(), 'install-check-'))
@@ -34,7 +36,7 @@ function dir(...parts) {
 }
 
 /** Starts a server with the given environment and mounts ({ host, at, readOnly }). Returns its address and a stop function. */
-async function start(name, env, mounts) {
+async function start(name, env, mounts, selectedImage = image) {
   const p = port++
   const seen = (m) => (local ? m.host : m.at)
   let stop
@@ -53,12 +55,16 @@ async function start(name, env, mounts) {
       await new Promise((r) => child.once('exit', r))
     }
   } else {
-    const run = ['run', '-d', '--name', name, '-p', `${p}:3333`]
+    name = `bnx-${path.basename(root)}-${name}`.toLowerCase()
+    const run = ['run', '-d', '--pull', 'never', '--name', name, '-p', `127.0.0.1:${p}:3333`]
     for (const [k, v] of Object.entries(env)) run.push('-e', `${k}=${v}`)
     for (const m of mounts) run.push('-v', `${m.host}:${m.at}${m.readOnly ? ':ro' : ''}`)
-    execFileSync('docker', [...run, image], { stdio: 'inherit' })
+    execFileSync('docker', [...run, selectedImage], { stdio: 'inherit' })
     logs = () => execFileSync('docker', ['logs', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-    stop = async () => execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' })
+    stop = async () => {
+      execFileSync('docker', ['stop', name], { stdio: 'ignore' })
+      execFileSync('docker', ['rm', '-v', name], { stdio: 'ignore' })
+    }
   }
   const base = `http://127.0.0.1:${p}`
   for (let i = 0; ; i++) {
@@ -67,7 +73,11 @@ async function start(name, env, mounts) {
     } catch {
       // Not up yet.
     }
-    if (i > 60) throw new Error(`${name} didn't start:\n${logs()}`)
+    if (i > 60) {
+      const error = new Error(`${name} didn't start:\n${logs()}`)
+      await stop()
+      throw error
+    }
     await new Promise((r) => setTimeout(r, 1000))
   }
   return { base, seen, stop, logs }
@@ -75,17 +85,18 @@ async function start(name, env, mounts) {
 
 function client(base) {
   let token
+  const send = (method, url, body, headers = {}) => fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined
+  })
   const call = async (method, url, body) => {
-    const res = await fetch(base + url, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined
-    })
+    const res = await send(method, url, body)
     const text = await res.text()
     if (!res.ok) throw new Error(`${method} ${url} answered ${res.status}: ${text}`)
     return text ? JSON.parse(text) : null
   }
-  return { call, setToken: (t) => (token = t) }
+  return { call, send, setToken: (t) => (token = t) }
 }
 
 function check(ok, what) {
@@ -224,10 +235,88 @@ async function upgrade() {
   }
 }
 
+async function rollback(priorImage) {
+  console.log('Restore and roll back a SQLite installation')
+  const oldData = dir('rollback', 'original')
+  const snapshot = dir('rollback', 'snapshot')
+  const candidateData = dir('rollback', 'candidate')
+  const restored = dir('rollback', 'restored')
+  const books = dir('rollback', 'books')
+  const privateBooks = dir('rollback', 'private-books')
+  writeFileSync(path.join(books, 'The Lantern.epub'), epub())
+  writeFileSync(path.join(privateBooks, 'Restricted.wav'), wav(4))
+  const mounts = (data) => [{ host: data, at: '/data' }, { host: books, at: '/books', readOnly: true }, { host: privateBooks, at: '/restricted', readOnly: true }]
+  const env = { PUBLIC_URL: 'http://books.local:3333', SECRETS_KEY: 'rollback-fixture-secret-key' }
+  const owner = { username: 'rollback-owner', password: 'owner-fixture-password' }
+  const reader = { username: 'rollback-reader', password: 'reader-fixture-password' }
+  let workId
+  const login = async (server, credentials) => {
+    const api = client(server.base)
+    api.setToken((await api.call('POST', '/api/v2/login', credentials)).token)
+    return api
+  }
+  const verify = async (server) => {
+    const admin = await login(server, owner)
+    check((await admin.call('GET', '/api/v2/admin/libraries')).libraries.length === 2, 'admin can access both restored libraries')
+    const member = await login(server, reader)
+    const visible = await member.call('GET', '/api/v2/works')
+    check(visible.total === 1 && visible.works[0].id === workId, 'member grants still exclude the private library')
+    const continued = await member.call('GET', '/api/v2/continue')
+    check(continued.works.some((w) => w.id === workId), 'reading progress is retained')
+    const work = await member.call('GET', `/api/v2/works/${workId}`)
+    const file = work.editions?.flatMap((edition) => edition.holdings).flatMap((holding) => holding.files)[0]
+    check(Boolean(file?.url), 'media link still resolves to a holding')
+    const media = await member.send('GET', file.url, undefined, { Range: 'bytes=0-3' })
+    check(media.status === 206 && (await media.arrayBuffer()).byteLength === 4, 'restored media can be read from its original mount')
+  }
+
+  const original = await start('rollback-prior', env, mounts(oldData), priorImage)
+  try {
+    const admin = client(original.base)
+    admin.setToken((await admin.call('POST', '/api/v2/setup', owner)).token)
+    await admin.call('POST', '/api/v2/admin/libraries', { name: 'Books', type: 'books', folders: ['/books'] })
+    await admin.call('POST', '/api/v2/admin/libraries', { name: 'Private', type: 'audiobooks', folders: ['/restricted'] })
+    const libraries = (await admin.call('GET', '/api/v2/admin/libraries')).libraries
+    const allowed = libraries.find((library) => library.name === 'Books')
+    await admin.call('POST', '/api/v2/admin/users', { ...reader, role: 'user', access: { allLibraries: false, libraryIds: [allowed.id] } })
+    const works = await until('both fixture libraries to be scanned', async () => {
+      const list = await admin.call('GET', '/api/v2/works')
+      return list.total === 2 && list.works
+    })
+    workId = works.find((work) => work.title === 'The Lantern').id
+    const member = await login(original, reader)
+    const detail = await member.call('GET', `/api/v2/works/${workId}`)
+    await member.call('POST', '/api/v2/progress', { holdingId: detail.editions[0].holdings[0].id, fraction: 0.3, locator: 'epubcfi(/6/2)' })
+  } finally {
+    await original.stop()
+  }
+  cpSync(oldData, snapshot, { recursive: true })
+  cpSync(snapshot, candidateData, { recursive: true })
+  const candidate = await start('rollback-candidate', env, mounts(candidateData))
+  try {
+    await verify(candidate)
+    const admin = await login(candidate, owner)
+    await admin.call('POST', '/api/v2/admin/users', { username: 'candidate-only', password: 'candidate-fixture-password', role: 'guest' })
+  } finally {
+    await candidate.stop()
+  }
+  cpSync(snapshot, restored, { recursive: true })
+  const previous = await start('rollback-restored', env, mounts(restored), priorImage)
+  try {
+    await verify(previous)
+    const admin = await login(previous, owner)
+    const { users } = await admin.call('GET', '/api/v2/admin/users')
+    check(users.every((user) => user.username !== 'candidate-only'), 'rollback restored the untouched pre-upgrade snapshot')
+  } finally {
+    await previous.stop()
+  }
+}
+
 if (local && !existsSync('server/dist/index.js')) {
   console.error('Build the server first: npm run build')
   process.exit(2)
 }
 await freshInstall()
 await upgrade()
+if (rollbackImage) await rollback(rollbackImage)
 console.log('Fresh install and upgrade both work as the docs describe.')

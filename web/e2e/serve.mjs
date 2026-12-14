@@ -4,11 +4,11 @@ import { mkdtempSync } from 'node:fs'
 import process from 'node:process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL, URL } from 'node:url'
 import { keeperAlignment, writeFixtures, writeStarDict } from './fixtures.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const server = path.resolve(here, '../../server/dist')
+const server = pathToFileURL(path.resolve(here, '../../server/dist') + path.sep)
 const dir = mkdtempSync(path.join(tmpdir(), 'bnx-e2e-'))
 process.env.DB_DIALECT = 'sqlite'
 process.env.DB_STORAGE = path.join(dir, 'e2e.sqlite')
@@ -19,12 +19,12 @@ process.env.CACHE_DIR = path.join(dir, 'cache')
 process.env.DICT_DIR = path.join(dir, 'dicts')
 writeStarDict(process.env.DICT_DIR)
 
-const { createSequelize } = await import(path.join(server, 'db/index.js'))
-const { migrateUp } = await import(path.join(server, 'db/migrate.js'))
-const { initModels, File, Library, Podcast, PodcastEpisode, ReadAlong, User } = await import(path.join(server, 'model/index.js'))
-const { encodePayload, inputKeyFor, audioFilesOf } = await import(path.join(server, 'readalong/store.js'))
-const { addWork } = await import(path.join(server, 'library/catalog.js'))
-const { hashPassword } = await import(path.join(server, 'auth/index.js'))
+const { createSequelize } = await import(new URL('db/index.js', server))
+const { migrateUp } = await import(new URL('db/migrate.js', server))
+const { initModels, File, Library, Podcast, PodcastEpisode, ReadAlong, User } = await import(new URL('model/index.js', server))
+const { encodePayload, inputKeyFor, audioFilesOf } = await import(new URL('readalong/store.js', server))
+const { addWork } = await import(new URL('library/catalog.js', server))
+const { hashPassword } = await import(new URL('auth/index.js', server))
 
 const files = writeFixtures(dir)
 const sequelize = createSequelize()
@@ -98,15 +98,15 @@ const episode = (n, title, extra = {}) =>
   PodcastEpisode.create({ podcastId: show.get('id'), guid: `e2e-${n}`, guidHash: `e2e-${n}`.padEnd(64, '0'), title, publishedAt: new Date(Date.UTC(2026, 11, n)), enclosureUrl: `https://podcasts.invalid/${n}.mp3`, ...extra })
 await episode(1, 'First light', { status: 'downloaded', filePath: files.track1, durationSec: 6, description: '<p>Notes for the first one.</p>' })
 await episode(2, 'Second tide', { durationSec: 1800 })
-const { PodcastSubscription } = await import(path.join(server, 'model/index.js'))
+const { PodcastSubscription } = await import(new URL('model/index.js', server))
 const reader = await User.findOne({ where: { username: 'reader' } })
 await PodcastSubscription.create({ userId: reader.get('id'), podcastId: show.get('id') })
 // Read the books' text now, so search inside books works without waiting for the indexing job.
-const { filesToIndex, indexFile } = await import(path.join(server, 'search/indexer.js'))
+const { filesToIndex, indexFile } = await import(new URL('search/indexer.js', server))
 for (const f of await filesToIndex(100)) await indexFile(sequelize, f)
 // One unread notification for the bell.
-const { publish } = await import(path.join(server, 'notify/index.js'))
+const { publish } = await import(new URL('notify/index.js', server))
 await publish({ event: 'request.ready', title: 'Requested book ready', body: 'The Lantern is now in Books.', userIds: [reader.get('id')], link: '#/library' })
 await sequelize.close()
 
-await import(path.join(server, 'index.js'))
+await import(new URL('index.js', server))

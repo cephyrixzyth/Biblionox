@@ -42,6 +42,14 @@ The same file is in the repository as `deploy/docker-compose.yml`, with variants
 PostgreSQL (`deploy/docker-compose.postgres.yml`) and for the read-along service
 (`deploy/docker-compose.read-along.yml`).
 
+The repository's Compose files accept `BIBLIONOX_IMAGE` and
+`BIBLIONOX_ALIGNER_IMAGE` from the shell or the Compose environment file. Set
+these to a published tag or digest to pin an installation, or to the image
+reference for a registry mirror. For images already built or loaded locally,
+set the corresponding references and run Compose with `up -d --pull never`.
+
+Before upgrading, follow [Backup and rollback](./backup.md).
+
 ::: tip The data folder
 The container runs as user 1000. If Docker creates `./data` for you as root, the server can't
 write to it. Create it first with `mkdir data plugins`, or `chown 1000:1000 data plugins`.
@@ -55,6 +63,16 @@ docker compose logs -f biblionox
 ```
 
 When the log says the server is listening, open `http://<your server>:3333` in a browser.
+
+### Build from source
+
+If the registry image is unavailable, use the source checkout. Set the media paths,
+`PUBLIC_URL` and `SECRETS_KEY` in `deploy/docker-compose.yml` as described above,
+then run this from the repository root:
+
+```sh
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
+```
 
 ## 3. Create the first admin
 

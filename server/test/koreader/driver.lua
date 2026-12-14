@@ -31,7 +31,8 @@ require("document/canvascontext"):init(Device)
 Device.input.dummy = true
 
 local json = require("json")
-local steps = json.decode(assert(os.getenv("KO_STEPS"), "KO_STEPS is not set"))
+local payload = assert(os.getenv("KO_STEPS"), "KO_STEPS is not set")
+local steps = json.decode(payload)
 local profile = steps.profile or {}
 
 -- One device per KO_HOME: a fixed id and name, so pulls from the other device aren't ignored.

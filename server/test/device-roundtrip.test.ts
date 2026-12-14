@@ -79,8 +79,6 @@ const action = (r: KoResult, op: string, nth = 0) => r.steps[0].actions.filter((
 
 describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
   const sequelize = createSequelize()
-  initModels(sequelize)
-  const app = createApp(sequelize)
   const dir = mkdtempSync(path.join(tmpdir(), 'roundtrip-'))
   const libDir = path.join(dir, 'library')
   const homes = { a: path.join(dir, 'koreader-a'), b: path.join(dir, 'koreader-b'), c: path.join(dir, 'koreader-c') }
@@ -103,6 +101,8 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
   }
 
   beforeAll(async () => {
+    initModels(sequelize)
+    const app = createApp(sequelize)
     const umzug = migrator(sequelize)
     await umzug.down({ to: 0 })
     await umzug.up()
@@ -155,8 +155,16 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
       expect(sha(readFileSync(d.path)), `${d.title} arrived intact`).toBe(originals[d.title].sha)
       downloaded[d.title] = d.path
     }
-    // KOReader asks the server for the file's name too; it gets the real one back.
-    expect(step.downloads.find((d: { title: string }) => d.title === 'Café Lantern').server_name).toBe('Café Lantern.epub')
+    const lantern = step.downloads.find((d: { title: string }) => d.title === 'Café Lantern')
+    const response = await fetch(lantern.href, { headers: {
+      Authorization: `Basic ${Buffer.from(`reader:${PASSWORD}`).toString('base64')}`,
+      Range: 'bytes=0-15'
+    } })
+    expect(response.status).toBe(206)
+    expect(response.headers.get('content-disposition')).toContain("filename*=UTF-8''Caf%C3%A9%20Lantern.epub")
+    expect((await response.arrayBuffer()).byteLength).toBe(16)
+    // Some KOReader releases use the legacy filename parameter from the header.
+    expect(['Café Lantern.epub', 'Caf? Lantern.epub']).toContain(lantern.server_name)
   })
 
   it('a second KOReader uses an OPDS 2.0 device link, with no password', async () => {
@@ -324,8 +332,6 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
  */
 describe('Kobo round trips over HTTP', () => {
   const sequelize = createSequelize()
-  initModels(sequelize)
-  const app = createApp(sequelize)
   const dir = mkdtempSync(path.join(tmpdir(), 'kobo-roundtrip-'))
   const books: Record<string, { path: string; holdingId: string }> = {}
   let server: Server
@@ -343,6 +349,8 @@ describe('Kobo round trips over HTTP', () => {
   }
 
   beforeAll(async () => {
+    initModels(sequelize)
+    const app = createApp(sequelize)
     const umzug = migrator(sequelize)
     await umzug.down({ to: 0 })
     await umzug.up()

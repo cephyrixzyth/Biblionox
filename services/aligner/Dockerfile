@@ -10,7 +10,8 @@ COPY packages/ui/package.json packages/ui/
 COPY services/aligner/package.json services/aligner/
 COPY server/package.json server/
 COPY web/package.json web/
-RUN npm ci --no-audit --no-fund --ignore-scripts
+RUN npm install --global npm@11.20.0 --no-audit --no-fund \
+    && npm ci --no-audit --no-fund --ignore-scripts
 COPY tsconfig.base.json ./
 COPY packages/sdk packages/sdk
 COPY services/aligner services/aligner
@@ -19,10 +20,11 @@ RUN npm run build -w @biblionox/sdk -w @biblionox/aligner && npm prune --omit=de
 FROM node:24-trixie-slim
 # The alignment program and its speech models run on the CPU here. For a GPU, run an inference
 # server on the GPU machine and set ALIGNER_CTC_SERVER_URL (see docs/read-along.md).
-COPY services/aligner/install-align.sh /tmp/install-align.sh
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
-  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /var/lib/apt/lists/*
+COPY services/aligner/install-align.sh /tmp/install-align.sh
+RUN sed -i 's/\r$//' /tmp/install-align.sh \
   && sh /tmp/install-align.sh /opt/align \
   && npm cache clean --force
 ENV NODE_ENV=production \

@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Audio tools for acquisition import tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run lint
@@ -73,7 +73,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - run: npm run build
       - name: Install ${{ matrix.browser }}
         run: npx -w @biblionox/web playwright install --with-deps ${{ matrix.browser }}
@@ -92,7 +92,7 @@ jobs:
           cache: npm
       - name: Speech synthesis and audio tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Install the alignment program
         run: sh services/aligner/install-align.sh "$RUNNER_TEMP/align"
       - name: Cache speech models
@@ -132,7 +132,7 @@ jobs:
             -e WEB_UI_ENABLED=false -e JAVA_TOOL_OPTIONS=-Xmx768m \
             -v "$RUNNER_TEMP/host-data:$EXTENSION_HOST_DATA" \
             "$EXTENSION_HOST_IMAGE"
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
       - name: Wait for the extension host
         run: |
@@ -160,7 +160,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
       - name: Fetch the latest KOReader release
         env:
@@ -175,6 +175,7 @@ jobs:
           chmod +x koreader.AppImage
           ./koreader.AppImage --appimage-extract > /dev/null
           dir="$RUNNER_TEMP/squashfs-root"
+          if [ -x "$dir/usr/lib/koreader/luajit" ]; then dir="$dir/usr/lib/koreader"; fi
           test -x "$dir/luajit" || { ls -la "$dir"; exit 1; }
           cat "$dir/git-rev" 2>/dev/null || true
           echo "KOREADER_DIR=$dir" >> "$GITHUB_ENV"
@@ -220,7 +221,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Start database
         if: matrix.dialect != 'sqlite'
         run: |
@@ -253,7 +254,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
       - name: Build the docs site (fails on broken links)
         run: npm run docs:build
       - uses: docker/setup-buildx-action@v3

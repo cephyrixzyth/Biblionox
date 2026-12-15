@@ -5,7 +5,9 @@ import path from 'node:path'
 import { unzipSync, zipSync, type Zippable } from 'fflate'
 import { buildComicInfo, parseComicInfo, type ComicInfo } from '../comics/comicinfo.js'
 import { probe, tool } from '../acquisition/media.js'
+import { sniffImage } from '../comics/download.js'
 import { Edition, File, Holding } from '../model/index.js'
+import { epubCover } from '../sync/covers.js'
 import { effectiveBook, type BookMeta } from './book-metadata.js'
 import { loadWork } from './work-query.js'
 
@@ -22,6 +24,80 @@ const ext = (p: string) => path.extname(p).slice(1).toLowerCase()
 const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'ogg', 'opus', 'flac'])
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/* ------------------------------------------------------------------ covers */
+
+export interface CoverImage {
+  data: Uint8Array
+  ext: 'jpg' | 'png'
+}
+
+const MAX_COVER = 10 * 1024 * 1024
+
+/** Fetches a provider's cover. Null when it can't be had or isn't a JPEG or PNG, which every reader shows. */
+export async function fetchCoverImage(url: string | undefined): Promise<CoverImage | null> {
+  if (!url || !/^https?:\/\//i.test(url)) return null
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    if (!res.ok || !res.body || Number(res.headers.get('content-length') ?? 0) > MAX_COVER) return null
+    const parts: Uint8Array[] = []
+    let size = 0
+    for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+      size += part.length
+      if (size > MAX_COVER) return null
+      parts.push(part)
+    }
+    const data = new Uint8Array(Buffer.concat(parts))
+    const ext = sniffImage(data)
+    return ext === 'jpg' || ext === 'png' ? { data, ext } : null
+  } catch {
+    return null
+  }
+}
+
+/** Adds a cover to an EPUB that has none. Null when it already has one, or has no place for it. */
+export function addEpubCover(bytes: Uint8Array, cover: CoverImage): Uint8Array | null {
+  if (epubCover(bytes)) return null
+  const entries = unzipSync(bytes)
+  const container = entries['META-INF/container.xml'] ? Buffer.from(entries['META-INF/container.xml']).toString('utf8') : ''
+  const opfPath = /full-path\s*=\s*"([^"]+)"/.exec(container)?.[1]
+  if (!opfPath || !entries[opfPath]) return null
+  let opf = Buffer.from(entries[opfPath]).toString('utf8')
+  const manifest = /<((?:\w+:)?)manifest\b[^>]*?(\/?)>/i.exec(opf)
+  if (!manifest || manifest[2] || !/<(?:\w+:)?metadata\b[^>]*(?<!\/)>/i.test(opf)) return null
+  const dir = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : ''
+  const href = `bnx-cover.${cover.ext}`
+  if (entries[dir + href]) return null
+  const epub3 = /<(?:\w+:)?package\b[^>]*\bversion\s*=\s*["']3/i.test(opf)
+  const item = `\n    <${manifest[1]}item id="bnx-cover" href="${href}" media-type="image/${cover.ext === 'jpg' ? 'jpeg' : 'png'}"${epub3 ? ' properties="cover-image"' : ''}/>`
+  const at = manifest.index + manifest[0].length
+  opf = opf.slice(0, at) + item + opf.slice(at)
+  // The older way of naming the cover; many readers, Kindle's converter among them, still look for it.
+  opf = opf.replace(/<(?:\w+:)?meta\b[^>]*\bname\s*=\s*["']cover["'][^>]*?(?:\/>|>\s*<\/(?:\w+:)?meta\s*>)/gi, '')
+  // First in the metadata, where a later rewrite leaves it, so that rewrite finds nothing to change.
+  const metaStart = /<((?:\w+:)?)metadata\b[^>]*>/i.exec(opf)!
+  const from = metaStart.index + metaStart[0].length
+  opf = `${opf.slice(0, from)}\n    <${metaStart[1]}meta name="cover" content="bnx-cover"/>${opf.slice(from)}`
+  entries[opfPath] = Buffer.from(opf, 'utf8')
+  entries[dir + href] = new Uint8Array(cover.data)
+  return zipEpub(entries)
+}
+
+/** Audio files that can carry a picture ffmpeg knows how to write. */
+const COVER_AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'flac'])
+
+/** True when an audio file has a picture, or when that can't be told. */
+async function hasPicture(file: string): Promise<boolean> {
+  const ffprobe = tool('ffprobe')
+  if (!ffprobe) return true
+  return new Promise((resolve) => {
+    const child = spawn(ffprobe, ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=index', '-of', 'csv=p=0', file], { stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.on('error', () => resolve(true))
+    child.on('close', (code) => resolve(code !== 0 || !!out.trim()))
+  })
+}
 
 /* ------------------------------------------------------------------ EPUB */
 
@@ -200,23 +276,28 @@ export function audioTags(m: BookMeta, track?: { index: number; count: number })
   return t
 }
 
-/** Rewrites the tags of an audio file without re-encoding. The streams, cover and chapters stay. */
-export async function writeAudio(file: string, tags: Record<string, string>): Promise<void> {
+/** Rewrites the tags of an audio file without re-encoding. The streams, cover and chapters stay; `cover` is added when given. */
+export async function writeAudio(file: string, tags: Record<string, string>, cover?: CoverImage): Promise<void> {
   const ffmpeg = tool('ffmpeg')
   if (!ffmpeg) throw new Error('ffmpeg is not installed')
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.bnx-tags${path.extname(file)}`)
-  const args = ['-v', 'error', '-nostdin', '-y', '-i', file, '-map', '0', '-c', 'copy', '-map_metadata', '0', '-map_chapters', '0']
+  const picture = cover ? path.join(path.dirname(file), `.${path.basename(file)}.bnx-cover.${cover.ext}`) : null
+  const args = ['-v', 'error', '-nostdin', '-y', '-i', file]
+  if (picture) args.push('-i', picture)
+  args.push('-map', '0', ...(picture ? ['-map', '1:v', '-disposition:v:0', 'attached_pic'] : []), '-c', 'copy', '-map_metadata', '0', '-map_chapters', '0')
   for (const [k, v] of Object.entries(tags)) args.push('-metadata', `${k}=${v}`)
   const e = ext(file)
   if (e === 'mp3') args.push('-id3v2_version', '3', '-write_id3v1', '1')
   if (['m4b', 'm4a', 'mp4'].includes(e)) args.push('-movflags', '+faststart+use_metadata_tags', '-f', 'mp4')
   args.push(tmp)
   try {
+    if (picture) writeFileSync(picture, cover!.data)
     const out = await run(ffmpeg, args)
     if (out.code !== 0 || !existsSync(tmp) || statSync(tmp).size === 0) throw new Error(out.stderr.trim().split('\n')[0] || 'ffmpeg failed')
     renameSync(tmp, file)
   } finally {
     rmSync(tmp, { force: true })
+    if (picture) rmSync(picture, { force: true })
   }
 }
 
@@ -249,12 +330,16 @@ async function afterWrite(f: File) {
 
 /**
  * Writes a book's details into its own files: the OPF inside EPUBs, ComicInfo.xml inside CBZs and
- * the tags of audio files. Other formats (PDF, CBR, MOBI) are left alone and reported as skipped.
+ * the tags of audio files. A book without a cover gets the provider's; one it came with is never
+ * replaced. Other formats (PDF, CBR, MOBI) are left alone and reported as skipped.
  */
 export async function writeWorkFiles(workId: string, providerOrder: string[]): Promise<FileWriteResult[]> {
   const meta = await effectiveBook(workId, providerOrder)
   const work = await loadWork(workId)
   const results: FileWriteResult[] = []
+  // Fetched once, and only when a file turns out to need it.
+  let fetched: Promise<CoverImage | null> | undefined
+  const cover = () => (fetched ??= fetchCoverImage(meta.coverUrl))
   for (const edition of (work.get('editions') as Edition[]) ?? []) {
     const holdings = ((edition.get('holdings') as Holding[]) ?? []).filter((h) => h.get('kind') === 'local')
     for (const h of holdings) {
@@ -272,7 +357,10 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
           }
           const e = ext(p)
           if (e === 'epub' || e === 'kepub') {
-            const out = writeEpub(readFileSync(p), meta)
+            const before = new Uint8Array(readFileSync(p))
+            let out = writeEpub(before, meta)
+            const image = meta.coverUrl && !epubCover(out ?? before) ? await cover() : null
+            if (image) out = addEpubCover(out ?? before, image) ?? out
             if (!out) r.outcome = 'unchanged'
             else {
               replaceFile(p, out)
@@ -291,12 +379,13 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
             const index = audio.indexOf(f) + 1
             const tags = audioTags(meta, { index, count: audio.length })
             const now = (await probe(p))?.tags ?? {}
+            const image = meta.coverUrl && COVER_AUDIO.has(e) && !(await hasPicture(p)) ? await cover() : null
             // Containers rename some tags (MP4 keeps "date" as a year); compare what can be compared.
-            if (Object.entries(tags).every(([k, v]) => now[k] === undefined ? false : now[k] === v || (k === 'date' && now[k].startsWith(v)))) {
+            if (!image && Object.entries(tags).every(([k, v]) => now[k] === undefined ? false : now[k] === v || (k === 'date' && now[k].startsWith(v)))) {
               r.outcome = 'unchanged'
               continue
             }
-            await writeAudio(p, tags)
+            await writeAudio(p, tags, image ?? undefined)
             await afterWrite(f)
             r.outcome = 'written'
           } else r.reason = `${e.toUpperCase() || 'This format'} files can't hold these details`

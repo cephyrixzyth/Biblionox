@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import request from 'supertest'
@@ -11,7 +13,9 @@ import { defineMetadataJobs, WRITE_FILES_JOB } from '../src/jobs/metadata.js'
 import { addWork } from '../src/library/catalog.js'
 import { editBook, effectiveBook } from '../src/library/book-metadata.js'
 import { kindOf, loadWork, queryFor } from '../src/library/work-query.js'
-import { rewriteOpf, writeCbz, writeEpub, type FileWriteResult } from '../src/library/write-files.js'
+import { addEpubCover, fetchCoverImage, rewriteOpf, writeCbz, writeEpub, writeWorkFiles, type FileWriteResult } from '../src/library/write-files.js'
+import { recordProvider } from '../src/library/metadata.js'
+import { epubCover } from '../src/sync/covers.js'
 import { parseOpf } from '../src/importers/opf.js'
 import { parseComicInfo } from '../src/comics/comicinfo.js'
 import { Edition, Job, Library, Series, Work, WorkSeries } from '../src/model/index.js'
@@ -373,10 +377,106 @@ describe('writing details into files', () => {
     const pdf = path.join(dir, 'doc.pdf')
     writeFileSync(pdf, '%PDF-1.4')
     const work = (await addWork(sequelize, { title: 'Doc', editions: [{ format: 'ebook', holdings: [{ kind: 'local', files: [{ path: pdf }, { path: path.join(dir, 'gone.epub') }] }] }] })).get('id') as string
-    const { writeWorkFiles } = await import('../src/library/write-files.js')
     const results = await writeWorkFiles(work, [])
     expect(results.map((r) => r.outcome)).toEqual(['skipped', 'failed'])
     expect(existsSync(pdf) && readFileSync(pdf, 'utf8')).toBe('%PDF-1.4')
+  })
+
+  describe('covers', () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    let asked: string[] = []
+    const server = createServer((req, res) => {
+      asked.push(req.url!)
+      if (req.url === '/cover.png') res.writeHead(200, { 'Content-Type': 'image/png' }).end(PNG)
+      else if (req.url === '/page') res.writeHead(200, { 'Content-Type': 'image/png' }).end('<html>not a picture</html>')
+      else if (req.url === '/huge') res.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.concat([PNG, Buffer.alloc(11 * 1024 * 1024)]))
+      else res.writeHead(404).end()
+    })
+    let url = ''
+    beforeAll(async () => {
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    })
+    afterAll(() => new Promise((resolve) => server.close(resolve)))
+
+    const bookWith = async (title: string, format: 'ebook' | 'audiobook', files: string[], cover = `${url}/cover.png`) => {
+      const id = (await addWork(sequelize, { title, editions: [{ format, holdings: [{ kind: 'local', files: files.map((p, i) => ({ path: p, trackIndex: i + 1 })) }] }] })).get('id') as string
+      await recordProvider('work', id, 'test.books', 'coverUrl', cover)
+      return id
+    }
+
+    it('takes only real JPEG and PNG pictures of a sensible size', async () => {
+      expect(await fetchCoverImage(`${url}/cover.png`)).toMatchObject({ ext: 'png' })
+      expect(await fetchCoverImage(`${url}/page`)).toBeNull()
+      expect(await fetchCoverImage(`${url}/huge`)).toBeNull()
+      expect(await fetchCoverImage(`${url}/gone`)).toBeNull()
+      expect(await fetchCoverImage('file:///etc/passwd')).toBeNull()
+      expect(await fetchCoverImage(undefined)).toBeNull()
+    })
+
+    it('gives an EPUB without a cover the one from its source, once', async () => {
+      const file = path.join(dir, 'bare.epub')
+      writeFileSync(file, makeEpub('Bare', undefined, false))
+      const id = await bookWith('Bare', 'ebook', [file])
+      expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.outcome)).toEqual(['written'])
+      const cover = epubCover(new Uint8Array(readFileSync(file)))!
+      expect(cover.type).toBe('image/png')
+      expect(Buffer.from(cover.data).equals(PNG)).toBe(true)
+      const files = unzipSync(new Uint8Array(readFileSync(file)))
+      expect(Object.keys(files)[0]).toBe('mimetype')
+      expect(Buffer.from(files['OEBPS/content.opf']).toString('utf8')).toContain('<meta name="cover" content="bnx-cover"/>')
+      asked = []
+      expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.outcome)).toEqual(['unchanged'])
+      expect(asked).toEqual([])
+    })
+
+    it('never replaces a cover the book came with, and writes the rest when the picture is gone', async () => {
+      const own = path.join(dir, 'own.epub')
+      writeFileSync(own, makeEpub('Own'))
+      asked = []
+      await writeWorkFiles(await bookWith('Own', 'ebook', [own]), ['test.books'])
+      expect(asked).toEqual([])
+      expect(Object.keys(unzipSync(new Uint8Array(readFileSync(own))))).not.toContain('OEBPS/bnx-cover.png')
+      const gone = path.join(dir, 'gone-cover.epub')
+      writeFileSync(gone, makeEpub('Gone', undefined, false))
+      expect((await writeWorkFiles(await bookWith('Gone', 'ebook', [gone], `${url}/gone`), ['test.books'])).map((r) => r.outcome)).toEqual(['written'])
+      expect(epubCover(new Uint8Array(readFileSync(gone)))).toBeNull()
+    })
+
+    it('handles an EPUB 2 package with prefixed elements and a dead cover entry', () => {
+      const opf = '<opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="2.0"><opf:metadata><opf:meta name="cover" content="missing"/></opf:metadata><opf:manifest><opf:item id="a" href="a.html" media-type="text/html"/></opf:manifest></opf:package>'
+      const epub = zipSync({ mimetype: strToU8('application/epub+zip'), 'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'), 'book.opf': strToU8(opf) })
+      const out = addEpubCover(epub, { data: new Uint8Array(PNG), ext: 'png' })!
+      const after = Buffer.from(unzipSync(out)['book.opf']).toString('utf8')
+      expect(after).toContain('<opf:item id="bnx-cover" href="bnx-cover.png" media-type="image/png"/>')
+      expect(after).toContain('<opf:meta name="cover" content="bnx-cover"/>')
+      expect(after).not.toContain('missing')
+      expect(epubCover(out)?.type).toBe('image/png')
+    })
+
+    it.skipIf(!tool('ffmpeg'))('gives audio files without a picture the cover, keeping the sound and chapters', async () => {
+      const folder = path.join(dir, 'audio-covers')
+      mkdirSync(folder, { recursive: true })
+      const files = ['a.mp3', 'b.m4b', 'c.flac'].map((n) => path.join(folder, n))
+      const notes = path.join(folder, 'chapters.txt')
+      writeFileSync(notes, ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n')
+      for (const f of files) expect(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-i', notes, '-map', '0:a', '-map_metadata', '1', '-map_chapters', '1', f]).status).toBe(0)
+      const id = await bookWith('Tone With Cover', 'audiobook', files)
+      const look = (f: string) => JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_chapters', '-of', 'json', f]).stdout.toString()) as { streams: { codec_type: string; disposition: { attached_pic: number } }[]; chapters: unknown[] }
+      const chapters = files.map((f) => look(f).chapters.length)
+      expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.reason ?? r.outcome)).toEqual(['written', 'written', 'written'])
+      files.forEach((f, i) => {
+        const p = look(f)
+        expect(p.streams.filter((x) => x.codec_type === 'video' && x.disposition.attached_pic === 1)).toHaveLength(1)
+        expect(p.streams.filter((x) => x.codec_type === 'audio')).toHaveLength(1)
+        expect(p.chapters).toHaveLength(chapters[i])
+      })
+      expect(chapters[1]).toBe(2)
+      expect(readdirSync(folder).filter((n) => n.startsWith('.'))).toEqual([])
+      asked = []
+      await writeWorkFiles(id, ['test.books'])
+      expect(asked).toEqual([])
+    })
   })
 })
 

@@ -227,6 +227,7 @@ function Biblionox:addToMainMenu(menu_items)
     local in_book = self.ui.document ~= nil
     menu_items.biblionox = {
         text = _("Biblionox"),
+        sorting_hint = "tools",
         sub_item_table = {
             { text = _("Server and sign-in"), keep_menu_open = true, callback = function() self:setup() end },
             { text = _("Add library to OPDS catalogue"), enabled_func = function() return self:configured() end,

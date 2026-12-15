@@ -23,7 +23,9 @@ To undo it, put back the original `api_endpoint` line, which is `https://storeap
 
 ## KOReader
 
-KOReader keeps its reading position in step with Biblionox and your other devices.
+KOReader sends its reading position to Biblionox, and several KOReader devices stay in step with each
+other. To also continue in KOReader from where you stopped on the web, the phone or a Kobo, add the
+[Biblionox plugin](https://github.com/cephyrixzyth/Biblionox/tree/main/clients/koreader).
 
 1. Under **E-readers and apps**, choose **KOReader**.
 2. In KOReader, open **Tools**, **Progress sync**, **Custom sync server**, and enter the server

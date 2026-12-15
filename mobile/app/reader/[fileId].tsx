@@ -1,5 +1,6 @@
 import type { Annotation, FileInfo, HoldingInfo, ProgressInfo } from '@biblionox/api-client'
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from 'react-native'
@@ -7,10 +8,12 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { fileForReading, savedWork } from '../../src/downloads'
 import { t } from '../../src/i18n'
+import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
 import { readerFormat, type FromReader, type TocEntry, type ToReader } from '../../src/reader/protocol'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
+import { loadSpeech, phoneSpeaker, RATES, saveSpeech, voicesFor, type SpeechSettings } from '../../src/reader/speech'
 import { useSession } from '../../src/session'
 import { space, typeScale, usePalette } from '../../src/theme'
 import { Button, Notice } from '../../src/ui'
@@ -29,15 +32,54 @@ export default function Reader() {
   const [chrome, setChrome] = useState(true)
   const [where, setWhere] = useState<{ label: string | null; page: number | null; pages: number | null; fraction: number; locator: string } | null>(null)
   const [toc, setToc] = useState<TocEntry[]>([])
-  const [panel, setPanel] = useState<null | 'toc' | 'look'>(null)
+  const [panel, setPanel] = useState<null | 'toc' | 'look' | 'voice'>(null)
   const [selection, setSelection] = useState<string | null>(null)
   const [look, setLook] = useState<LookSettings>(loadLook)
   const [highlights, setHighlights] = useState<Annotation[]>([])
+  const [aloud, setAloud] = useState<{ state: 'stopped' | 'playing' | 'paused'; text: string | null; error?: string } | null>(null)
+  const [speech, setSpeech] = useState<SpeechSettings>(loadSpeech)
+  const speechRef = useRef(speech)
+  const [voices, setVoices] = useState<Awaited<ReturnType<typeof voicesFor>>>([])
+  const bookLang = useRef<string | null>(null)
   const saver = useMemo(() => progressSaver(client, holdingId), [client, holdingId])
   const readyRef = useRef(false)
   const sentRef = useRef(false)
 
   const post = (msg: ToReader) => web.current?.injectJavaScript(`window.reader.receive(${JSON.stringify(msg)});true;`)
+
+  const speaker = useMemo(() => phoneSpeaker(() => speechRef.current, (id, error) => post({ type: 'said', id, error })), [])
+  // Leaving the book stops the voice.
+  useEffect(() => () => speaker.hush(), [speaker])
+  const reading = aloud?.state === 'playing'
+  // The phone would otherwise lock in the middle of a page and cut the voice off.
+  useEffect(() => {
+    if (!reading) return
+    void activateKeepAwakeAsync('read-aloud').catch(() => undefined)
+    return () => void deactivateKeepAwake('read-aloud').catch(() => undefined)
+  }, [reading])
+
+  const changeSpeech = (patch: Partial<SpeechSettings>) => {
+    const next = { ...speechRef.current, ...patch }
+    speechRef.current = next
+    setSpeech(next)
+    saveSpeech(next)
+    // Pausing and going on says the sentence again in the new voice or speed.
+    if (reading) {
+      post({ type: 'aloud', do: 'toggle' })
+      post({ type: 'aloud', do: 'toggle' })
+    }
+  }
+  const startAloud = () => {
+    // An audiobook playing underneath would talk over the voice.
+    if (playerState().playing) void togglePlay()
+    setAloud({ state: 'stopped', text: null })
+    setChrome(false)
+    post({ type: 'aloud', do: 'toggle' })
+  }
+  const stopAloud = () => {
+    post({ type: 'aloud', do: 'stop' })
+    setAloud(null)
+  }
 
   // Find the file: from the server, or from the copy saved on this device.
   useEffect(() => {
@@ -101,6 +143,8 @@ export default function Reader() {
         // A reloaded page needs the book again.
         sentRef.current = false
         setOpened(false)
+        speaker.hush()
+        setAloud(null)
         sendBook().catch((err: Error) => setError(err.message))
         break
       case 'opened':
@@ -121,6 +165,16 @@ export default function Reader() {
           .addAnnotation({ workId, holdingId, locator: msg.locator, kind: 'highlight', text: msg.text })
           .then((a) => setHighlights((h) => [...h, a]))
           .catch(() => undefined)
+        break
+      case 'say':
+        bookLang.current = msg.lang
+        speaker.say(msg.id, msg.text, msg.lang)
+        break
+      case 'hush':
+        speaker.hush()
+        break
+      case 'aloud':
+        setAloud((a) => a && { state: msg.state, text: msg.text, error: msg.error })
         break
       case 'tap':
         setChrome((c) => !c)
@@ -177,6 +231,7 @@ export default function Reader() {
                 {where?.label ?? ''}
               </Text>
               {toc.length ? icon('list', t('reader.contents'), () => setPanel('toc'), 'reader-toc') : null}
+              {format !== 'pdf' && format !== 'comic' && !aloud ? icon('volume-high-outline', t('readaloud.toggle'), startAloud, 'reader-aloud') : null}
               {icon('text', t('reader.settings'), () => setPanel('look'), 'reader-look')}
               {icon('bookmark-outline', t('reader.bookmark'), bookmark, 'reader-bookmark')}
             </View>
@@ -192,7 +247,32 @@ export default function Reader() {
           </SafeAreaView>
         </>
       ) : null}
-      {selection && format !== 'pdf' && format !== 'comic' ? (
+      {aloud ? (
+        <SafeAreaView edges={['bottom']} testID="aloud-bar" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: p.surface, paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }}>
+          <Text testID="aloud-text" numberOfLines={2} style={{ color: aloud.error ? p.text : p.muted, fontSize: typeScale.sm }}>
+            {aloud.error ? t('readaloud.failed') : (aloud.text ?? t('readaloud.hint'))}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: space[3] }}>
+            {icon('play-skip-back', t('readaloud.prev'), () => post({ type: 'aloud', do: 'prev' }), 'aloud-prev')}
+            {icon(reading ? 'pause' : 'play', reading ? t('player.pause') : t('player.play'), () => post({ type: 'aloud', do: 'toggle' }), 'aloud-toggle')}
+            {icon('play-skip-forward', t('readaloud.next'), () => post({ type: 'aloud', do: 'next' }), 'aloud-next')}
+            <Pressable testID="aloud-rate" accessibilityRole="button" accessibilityLabel={t('player.speed', { speed: speech.rate })} hitSlop={10} onPress={() => changeSpeech({ rate: RATES[(RATES.indexOf(speech.rate) + 1) % RATES.length] })}>
+              <Text style={{ color: p.accent, fontSize: typeScale.md, fontWeight: '600' }}>{speech.rate}×</Text>
+            </Pressable>
+            {icon(
+              'person-circle-outline',
+              t('readaloud.voice'),
+              () => {
+                void voicesFor(bookLang.current).then(setVoices, () => setVoices([]))
+                setPanel('voice')
+              },
+              'aloud-voice'
+            )}
+            {icon('close', t('readaloud.stop'), stopAloud, 'aloud-stop')}
+          </View>
+        </SafeAreaView>
+      ) : null}
+      {selection && !aloud && format !== 'pdf' && format !== 'comic' ? (
         <SafeAreaView edges={['bottom']} style={{ position: 'absolute', bottom: space[6], alignSelf: 'center' }}>
           <Button testID="reader-highlight" label={t('reader.highlight')} onPress={() => post({ type: 'highlightSelection' })} />
         </SafeAreaView>
@@ -217,6 +297,27 @@ export default function Reader() {
                   <Text style={{ color: p.text, fontSize: typeScale.md }}>{item.label}</Text>
                 </Pressable>
               )}
+            />
+          ) : panel === 'voice' ? (
+            <FlatList
+              data={[null, ...voices]}
+              keyExtractor={(v) => v?.identifier ?? ''}
+              renderItem={({ item }) => {
+                const chosen = (item?.identifier ?? null) === speech.voice
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: chosen }}
+                    onPress={() => {
+                      changeSpeech({ voice: item?.identifier ?? null })
+                      setPanel(null)
+                    }}
+                    style={{ paddingVertical: space[3] }}
+                  >
+                    <Text style={{ color: chosen ? p.accent : p.text, fontSize: typeScale.md, fontWeight: chosen ? '700' : '400' }}>{item ? `${item.name} (${item.language})` : t('readaloud.defaultVoice')}</Text>
+                  </Pressable>
+                )
+              }}
             />
           ) : (
             <View style={{ gap: space[3] }}>

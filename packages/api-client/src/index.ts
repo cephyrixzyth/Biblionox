@@ -759,14 +759,17 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/auth/methods')
   }
 
-  /** The sign-on provider's address to go to. returnTo is for the phone app's own address. */
-  startSignOn(options: { link?: boolean; returnTo?: string } = {}): Promise<{ url: string }> {
+  /**
+   * The sign-on provider's address to go to. returnTo is for the phone app's own address; the answer
+   * then carries a proof, which finishSignOn needs back.
+   */
+  startSignOn(options: { link?: boolean; returnTo?: string } = {}): Promise<{ url: string; proof?: string }> {
     return this.request('POST', '/api/v2/auth/oidc/start', options)
   }
 
   /** Swaps the one-time code the sign-on hands back for a session. */
-  finishSignOn(code: string, client?: string): Promise<{ token: string; user: SessionUser }> {
-    return this.request('POST', '/api/v2/auth/oidc/finish', { code, client })
+  finishSignOn(code: string, client?: string, proof?: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/oidc/finish', { code, client, proof })
   }
 
   /** Behind a sign-in portal: turns what it knows into a session. */
@@ -1130,6 +1133,10 @@ export class BiblionoxClient {
 
   episodesInProgress(): Promise<{ episodes: PodcastEpisode[] }> {
     return this.request('GET', '/api/v2/podcasts/episodes/in-progress')
+  }
+
+  podcastEpisode(id: string): Promise<PodcastEpisode> {
+    return this.request('GET', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}`)
   }
 
   downloadEpisode(id: string): Promise<{ status: EpisodeStatus }> {

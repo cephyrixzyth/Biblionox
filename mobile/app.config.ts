@@ -36,6 +36,8 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-secure-store',
+    // Single sign-on opens in the system browser.
+    'expo-web-browser',
     'expo-image',
     ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: '#12111A', resizeMode: 'contain' }],
     ['expo-camera', { cameraPermission: 'Biblionox uses the camera to scan the barcodes of your printed books.', microphonePermission: false, recordAudioAndroid: false }],

@@ -353,11 +353,28 @@ export function opdsRouter(sequelize: Sequelize): Router {
   return r
 }
 
+/**
+ * A Content-Disposition header that keeps a non-ASCII name intact for every reader.
+ * Browsers use filename*, which RFC 6266 says wins. KOReader only reads filename="...",
+ * so that part carries the name's raw UTF-8 bytes rather than an ASCII stand-in.
+ */
+export function downloadDisposition(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const safe = name.replace(/[\x00-\x1f\x7f"\\]/g, '_')
+  const utf8Bytes = Buffer.from(safe, 'utf8').toString('latin1')
+  const encoded = encodeURIComponent(safe).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${utf8Bytes}"; filename*=UTF-8''${encoded}`
+}
+
 /** Sends a file as a download, with range support for readers that resume. */
 export function sendFile(res: Response, filePath: string, mime: string, downloadName?: string) {
   const name = downloadName ?? filePath.split(/[\\/]/).pop()!
   return new Promise<void>((resolve, reject) => {
-    res.download(filePath, name, { headers: { 'Content-Type': mime }, dotfiles: 'allow' }, (err) => (err && !res.headersSent ? reject(err) : resolve()))
+    res.sendFile(
+      filePath,
+      { headers: { 'Content-Type': mime, 'Content-Disposition': downloadDisposition(name) }, dotfiles: 'allow' },
+      (err) => (err && !res.headersSent ? reject(err) : resolve())
+    )
   })
 }
 

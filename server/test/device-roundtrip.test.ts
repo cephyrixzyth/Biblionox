@@ -163,8 +163,8 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
     expect(response.status).toBe(206)
     expect(response.headers.get('content-disposition')).toContain("filename*=UTF-8''Caf%C3%A9%20Lantern.epub")
     expect((await response.arrayBuffer()).byteLength).toBe(16)
-    // Some KOReader releases use the legacy filename parameter from the header.
-    expect(['Café Lantern.epub', 'Caf? Lantern.epub']).toContain(lantern.server_name)
+    // KOReader reads only the legacy filename parameter; it gets the real name from it.
+    expect(lantern.server_name).toBe('Café Lantern.epub')
   })
 
   it('a second KOReader uses an OPDS 2.0 device link, with no password', async () => {

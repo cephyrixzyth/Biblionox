@@ -1,15 +1,15 @@
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
 import { recordProgress } from '../src/library/progress.js'
-import { Annotation, Edition, HistoryPending, Holding, Library, Read, ReadingShelf, Series, TrackerAccount, TrackerLink, Work, WorkUserState } from '../src/model/index.js'
+import { Annotation, Edition, HistoryPending, Holding, Job, Library, Read, ReadingShelf, Series, TrackerAccount, TrackerLink, Work, WorkUserState } from '../src/model/index.js'
 import { BUILTIN_PLUGINS } from '../src/plugins/builtin/index.js'
 import { PluginHost } from '../src/plugins/host.js'
 import { setTrackerEndpoints } from '../src/trackers/accounts.js'
 import { csvDate, parseCsv, readHistoryCsv } from '../src/trackers/history.js'
-import { defineTrackerJobs } from '../src/trackers/jobs.js'
+import { defineTrackerJobs, syncSoon, TRACKER_SYNC_JOB } from '../src/trackers/jobs.js'
 import { sameState } from '../src/trackers/sync.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 import { standIn, type StandInRequest } from './helpers/standin.js'
@@ -286,6 +286,7 @@ describe('manga scrobbling', () => {
         return { body: { status: 'success', context: { session_token: 'mu-session', uid: 1 } } }
       }
       expect(req.headers.authorization).toBe('Bearer mu-session')
+      if (req.path === '/v1/lists') return { body: [] }
       if (req.path === '/v1/lists/series/77') return { status: 404, body: {} }
       if (req.path.startsWith('/v1/lists/series')) {
         posts.push({ path: req.path, body: req.json() })
@@ -294,12 +295,88 @@ describe('manga scrobbling', () => {
     })
     setTrackerEndpoints('builtin.mangaupdates-sync', { api: `${svc.url}/v1` })
     const res = await request(app).post('/api/v2/trackers/accounts').set(me.auth).send({ pluginId: 'builtin.mangaupdates-sync', settings: { username: 'mu', password: 'pw' } })
-    expect(res.body.account.options).toMatchObject({ push: true, pull: false })
+    expect(res.body.account.options).toMatchObject({ push: true, pull: true })
     const account = await sync(res.body.account.id)
     expect(account.get('lastError')).toBeNull()
     expect(posts).toEqual([{ path: '/v1/lists/series', body: [{ series: { id: 77 }, list_id: 0, status: { chapter: 3 } }] }])
     setTrackerEndpoints('builtin.mangaupdates-sync', null)
     await svc.close()
+  })
+
+  it('MangaUpdates: reads every list back, page by page, and never takes chapters away', async () => {
+    const posts: { path: string; body: unknown }[] = []
+    const searches: string[] = []
+    let remote = { list_id: 102, type: 'complete', chapter: 40 }
+    const svc = await standIn((req) => {
+      if (req.path === '/v1/account/login') return { body: { status: 'success', context: { session_token: 'mu-session', uid: 1 } } }
+      if (req.path === '/v1/lists') return { body: [{ list_id: 0, type: 'read' }, { list_id: 102, type: 'complete', custom: true }, { list_id: 9, type: 'something-new' }] }
+      const search = /^\/v1\/lists\/(\d+)\/search$/.exec(req.path)
+      if (search) {
+        const { page } = req.json() as { page: number }
+        searches.push(`${search[1]}:${page}`)
+        // The first list has two pages; the series is on whichever list it is on now.
+        const other = { record: { series: { id: 500 + page, title: `Not here ${page}` }, status: { chapter: 1 } } }
+        const mine = { record: { series: { id: 77, title: 'Tide Runner', url: 'https://example.org/77' }, status: { chapter: remote.chapter } }, metadata: { user_rating: 8 } }
+        const here = Number(search[1]) === remote.list_id ? [mine] : []
+        return { body: search[1] === '0' ? { total_hits: 2, per_page: 1, results: page === 1 ? [other] : here.length ? here : [other] } : { total_hits: here.length, per_page: 100, results: here } }
+      }
+      if (req.path === '/v1/lists/series/77') return { body: { series: { id: 77 }, list_id: remote.list_id, list_type: remote.type } }
+      if (req.path.startsWith('/v1/lists/series')) {
+        posts.push({ path: req.path, body: req.json() })
+        return { body: { status: 'success' } }
+      }
+    })
+    setTrackerEndpoints('builtin.mangaupdates-sync', { api: `${svc.url}/v1` })
+    const res = await request(app).post('/api/v2/trackers/accounts').set(me.auth).send({ pluginId: 'builtin.mangaupdates-sync', settings: { username: 'mu2', password: 'pw' } })
+    const id = res.body.account.id
+    const account = await sync(id)
+    expect(account.get('lastError')).toBeNull()
+    expect(searches).toEqual(['0:1', '0:2', '102:1'])
+    const link = async () => (await TrackerLink.findOne({ where: { accountId: id, subjectId: seriesId } }))!
+    expect((await link()).get('lastSent')).toMatchObject({ status: 'finished', chapters: 40, rating: 4 })
+    // Three chapters read here: the finished series with 40 stays as it is.
+    expect(posts).toEqual([])
+
+    // Read further on the service: that becomes the new starting point.
+    remote = { list_id: 0, type: 'read', chapter: 41 }
+    await sync(id, true)
+    expect((await link()).get('lastSent')).toMatchObject({ status: 'reading', chapters: 41 })
+    expect(posts).toEqual([])
+
+    // Read further here: sent, and the series stays on the list someone made for it.
+    remote = { list_id: 102, type: 'read', chapter: 2 }
+    await (await link()).update({ lastSent: { status: 'reading', chapters: 2 } })
+    await sync(id, true)
+    expect(posts).toEqual([{ path: '/v1/lists/series/update', body: [{ series: { id: 77 }, list_id: 102, status: { chapter: 3 } }] }])
+    await TrackerAccount.destroy({ where: { id } })
+    setTrackerEndpoints('builtin.mangaupdates-sync', null)
+    await svc.close()
+  })
+})
+
+describe('syncing soon after reading', () => {
+  it('queues one sync per sending account, some minutes after the first page', async () => {
+    const reader = await userWithToken('soon-reader', 'user')
+    const account = (over: object) => TrackerAccount.create({ userId: reader.id, pluginId: 'builtin.hardcover', status: 'linked', options: {}, ...over })
+    const sending = await account({})
+    const mine = [sending, await account({ pluginId: 'builtin.readwise', options: { push: false } }), await account({ pluginId: 'builtin.anilist-sync', status: 'sign-in' })].map((a) => a.get('id'))
+    const { holdingId } = await bookWith('Soon Book', 'Ada Example')
+    const jobs = async () => (await Job.findAll({ where: { type: TRACKER_SYNC_JOB, status: 'queued' } })).filter((j) => mine.includes((j.get('payload') as { accountId?: string }).accountId))
+    const before = Date.now()
+    await recordProgress({ userId: reader.id, holdingId, fraction: 0.1 }, undefined, { journal: false })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await jobs()).toHaveLength(0)
+    for (const fraction of [0.2, 0.3, 0.4]) await recordProgress({ userId: reader.id, holdingId, fraction })
+    await vi.waitFor(async () => expect(await jobs()).toHaveLength(1))
+    const [job] = await jobs()
+    expect(job.get('payload')).toEqual({ accountId: sending.get('id') })
+    expect((job.get('runAfter') as Date).getTime()).toBeGreaterThanOrEqual(before + 9 * 60_000)
+    // After a restart the waiting job is found, not doubled.
+    await syncSoon(queue, reader.id, 60_000)
+    expect(await jobs()).toHaveLength(1)
+    await syncSoon(queue, reader.id, 0)
+    expect(await jobs()).toHaveLength(1)
+    await Job.destroy({ where: { id: job.get('id') } })
   })
 })
 

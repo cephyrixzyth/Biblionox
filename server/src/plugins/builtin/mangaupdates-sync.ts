@@ -1,16 +1,16 @@
-import { fromStars, type Plugin, type PluginManifest, type Tracker, type TrackerContext, type TrackerCredentials, type TrackerState, type TrackerStatus } from '@biblionox/sdk'
+import { fromStars, toStars, type Plugin, type PluginManifest, type Tracker, type TrackerContext, type TrackerCredentials, type TrackerEntry, type TrackerState, type TrackerStatus } from '@biblionox/sdk'
 import { USER_AGENT, score } from './meta-util.js'
 import { done, notSupported, statusOf } from './tracker-util.js'
 
 export const manifest: PluginManifest = {
   id: 'builtin.mangaupdates-sync',
   name: 'MangaUpdates tracking',
-  version: '1.0.0',
+  version: '1.1.0',
   sdk: 1,
-  description: 'Sends the chapters you read to your MangaUpdates lists (scrobbling), with list and rating.',
+  description: 'Sends the chapters you read to your MangaUpdates lists (scrobbling), with list and rating, and reads your lists back.',
   provides: ['tracker'],
   permissions: ['network', 'secrets'],
-  tracker: { kinds: ['manga'], push: true, ratings: true, idKey: 'mangaupdates' },
+  tracker: { kinds: ['manga'], pull: true, push: true, ratings: true, idKey: 'mangaupdates' },
   connectionSettings: {
     type: 'object',
     properties: {
@@ -26,6 +26,30 @@ const API = 'https://api.mangaupdates.com/v1'
 
 /** MangaUpdates' standard list ids. */
 export const LISTS: Record<TrackerStatus, number> = { reading: 0, want: 1, finished: 2, dnf: 3, paused: 4 }
+
+/** What each kind of list means. A list someone made has one of these kinds too. */
+const FROM_TYPE: Record<string, TrackerStatus> = { read: 'reading', wish: 'want', complete: 'finished', unfinished: 'dnf', hold: 'paused' }
+
+const PER_PAGE = 100
+
+interface ListRow {
+  record?: { series?: { id?: number; title?: string; url?: string }; status?: { chapter?: number | null } }
+  metadata?: { user_rating?: number | null }
+}
+
+export function entryOf(row: ListRow, type: string): TrackerEntry | null {
+  const s = row.record?.series
+  if (!s?.id) return null
+  return {
+    remoteId: String(s.id),
+    title: s.title ?? '',
+    kind: 'manga',
+    url: s.url,
+    status: FROM_TYPE[type],
+    chapters: row.record?.status?.chapter ?? undefined,
+    rating: row.metadata?.user_rating ? toStars(row.metadata.user_rating, 10) : undefined
+  }
+}
 
 const base = (ctx: TrackerContext) => ctx.endpoints?.api ?? API
 
@@ -89,7 +113,29 @@ export const tracker: Tracker = {
       confidence: Math.max(score({ title: query.series ?? query.title }, record.title, undefined), score({ title: query.series ?? query.title }, hit_title, undefined))
     }))
   },
-  library: notSupported('reading your lists back'),
+  async library(ctx, cursor) {
+    // The cursor holds the lists still to read, so they are only asked for once.
+    let fresh: TrackerCredentials | undefined
+    const ask = async (path: string, init?: RequestInit) => {
+      const r = await call(fresh ? { ...ctx, credentials: fresh } : ctx, path, init)
+      fresh = r.fresh ?? fresh
+      if (!r.res.ok) throw new Error(`MangaUpdates answered ${r.res.status}`)
+      return r.res.json()
+    }
+    let at: { lists: { id: number; type: string }[]; page: number }
+    if (cursor) at = JSON.parse(cursor)
+    else {
+      const lists = (await ask('/lists')) as { list_id: number; type?: string }[]
+      at = { lists: lists.filter((l) => FROM_TYPE[l.type ?? '']).map((l) => ({ id: l.list_id, type: l.type! })), page: 1 }
+    }
+    const [list, ...rest] = at.lists
+    if (!list) return { entries: [], credentials: fresh }
+    const body = (await ask(`/lists/${list.id}/search`, { method: 'POST', body: JSON.stringify({ page: at.page, perpage: PER_PAGE }) })) as { total_hits?: number; per_page?: number; results?: ListRow[] }
+    const rows = body.results ?? []
+    const more = rows.length > 0 && at.page * (body.per_page || PER_PAGE) < (body.total_hits ?? 0)
+    const next = more ? { lists: at.lists, page: at.page + 1 } : rest.length ? { lists: rest, page: 1 } : null
+    return { entries: rows.map((r) => entryOf(r, list.type)).filter((e): e is TrackerEntry => !!e), cursor: next ? JSON.stringify(next) : undefined, credentials: fresh }
+  },
   async update(ctx, remoteId, state: TrackerState) {
     const status = statusOf(state) ?? 'reading'
     const item = { series: { id: Number(remoteId) }, list_id: LISTS[status], status: state.chapters !== undefined ? { chapter: Math.floor(state.chapters) } : undefined }
@@ -97,6 +143,11 @@ export const tracker: Tracker = {
     let fresh = current.fresh
     const path = current.res.status === 404 ? '/lists/series' : '/lists/series/update'
     if (current.res.status !== 404 && !current.res.ok) throw new Error(`MangaUpdates answered ${current.res.status}`)
+    if (current.res.ok) {
+      // A series on a list the person made stays there while that list means the same thing.
+      const now = (await current.res.json().catch(() => ({}))) as { list_id?: number; list_type?: string }
+      if (now.list_id !== undefined && FROM_TYPE[now.list_type ?? ''] === status) item.list_id = now.list_id
+    }
     const ctx2 = fresh ? { ...ctx, credentials: fresh } : ctx
     const r = await call(ctx2, path, { method: 'POST', body: JSON.stringify([item]) })
     fresh = r.fresh ?? fresh

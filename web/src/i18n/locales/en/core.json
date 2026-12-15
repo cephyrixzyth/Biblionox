@@ -914,5 +914,19 @@
   "admin.searchAll": "Read every book again",
   "admin.searchStarted": "Started. Search fills in as books are read.",
   "search.bookCount_one": "{count} book",
-  "search.seriesCount_one": "series, {count} book"
+  "search.seriesCount_one": "series, {count} book",
+  "navgroup.browse": "Browse",
+  "navgroup.you": "Your reading",
+  "navgroup.settings": "Settings",
+  "nav.libraries": "Libraries",
+  "nav.more": "Menu",
+  "nav.accountMenu": "Your profile",
+  "library.allBooks": "All books",
+  "library.view": "View",
+  "library.viewGrid": "Covers",
+  "library.viewList": "List",
+  "home.greeting": "Welcome back, {name}",
+  "home.libraries": "Your libraries",
+  "work.finished": "Finished",
+  "work.seriesPosition": "{name} #{n}"
 }

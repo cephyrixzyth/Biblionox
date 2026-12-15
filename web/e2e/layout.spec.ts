@@ -58,7 +58,9 @@ test('a session ended elsewhere returns to the sign-in screen', async ({ page })
   const token = await page.evaluate(() => localStorage.getItem('biblionox.token'))
   // Signed out from another device.
   expect((await page.request.post('/api/v2/logout', { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(204)
-  await page.getByRole('link', { name: 'Library' }).click()
+  // The next thing the app asks for (a cover still loading, or the next page) is refused, and the
+  // sign-in screen comes back. Moving on by address, since the menu may already be gone.
+  await page.evaluate(() => (window.location.hash = '#/library'))
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 

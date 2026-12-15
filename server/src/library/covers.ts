@@ -1,0 +1,279 @@
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { unzipSync } from 'fflate'
+import { tool } from '../acquisition/media.js'
+import { Edition, File, Holding, MetadataValue, Work } from '../model/index.js'
+import { epubCover } from '../sync/covers.js'
+import { cacheDir } from '../sync/kepub.js'
+import { USER_SOURCE } from './metadata.js'
+import { fetchCoverImage } from './write-files.js'
+
+/**
+ * Cover art for a work, found once and kept in the cache until the work's files or chosen cover
+ * change. Looked for in this order:
+ *  1. a cover the person chose (their own metadata value),
+ *  2. a picture beside the files: cover.jpg, folder.jpg and the like, or one named like the file,
+ *  3. the picture inside a file: EPUB cover, audio cover art, the first page of a CBZ,
+ *  4. the cover a metadata provider gave when the book was matched.
+ */
+
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp']
+const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
+/** Names people and other apps give the cover picture in a book's folder, best first. */
+const COVER_NAMES = ['cover', 'folder', 'front', 'poster', 'book', 'thumb', 'thumbnail']
+const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'flac', 'ogg', 'opus'])
+const MAX_ARCHIVE = 400 * 1024 * 1024
+const MAX_PICTURE = 15 * 1024 * 1024
+/** Widths the apps ask for; anything else is served at full size. */
+export const COVER_WIDTHS = [240, 480, 960]
+
+export interface CoverFile {
+  path: string
+  type: string
+}
+
+const coverDir = () => path.join(cacheDir(), 'covers', 'works')
+const extOf = (p: string) => path.extname(p).slice(1).toLowerCase()
+
+async function exists(p: string) {
+  try {
+    return (await stat(p)).isFile()
+  } catch {
+    return false
+  }
+}
+
+async function filesOf(workId: string) {
+  const rows = await File.findAll({
+    attributes: ['path', 'size', 'trackIndex'],
+    include: [{ model: Holding, as: 'holding', required: true, attributes: [], include: [{ model: Edition, as: 'edition', required: true, attributes: [], where: { workId } }] }],
+    order: [
+      ['trackIndex', 'ASC'],
+      ['path', 'ASC']
+    ]
+  })
+  return rows.map((r) => r.get('path') as string)
+}
+
+async function chosenUrls(workId: string) {
+  const rows = await MetadataValue.findAll({ where: { entityType: 'work', entityId: workId, field: 'coverUrl' }, order: [['updatedAt', 'DESC']] })
+  const urls = rows.map((r) => ({ source: r.get('source') as string, url: r.get('value') })).filter((r): r is { source: string; url: string } => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
+  return { user: urls.find((u) => u.source === USER_SOURCE)?.url, provider: urls.find((u) => u.source !== USER_SOURCE)?.url }
+}
+
+/** A picture beside the files: a cover by name, one named like a file, or the only picture in a folder that holds just this book. */
+export async function sidecarCover(files: string[]): Promise<string | null> {
+  const dirs = [...new Set(files.map((f) => path.dirname(f)))]
+  const mine = new Set(files.map((f) => path.resolve(f)))
+  for (const dir of dirs) {
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch {
+      continue
+    }
+    const images = names.filter((n) => IMAGE_EXT.includes(extOf(n)) && !n.startsWith('.'))
+    if (!images.length) continue
+    const byStem = new Map(images.map((n) => [path.basename(n, path.extname(n)).toLowerCase(), n]))
+    // Named like one of this book's files, as periodicals and comics are kept.
+    for (const f of files.filter((f) => path.dirname(f) === dir)) {
+      const hit = byStem.get(path.basename(f, path.extname(f)).toLowerCase())
+      if (hit && (await exists(path.join(dir, hit)))) return path.join(dir, hit)
+    }
+    // A folder that holds only this book's files: its cover by name, or its only picture.
+    const others = names.filter((n) => !IMAGE_EXT.includes(extOf(n)) && !mine.has(path.resolve(dir, n)) && /\.(epub|kepub|pdf|mobi|azw3|fb2|cbz|cbr|cb7|cbt|mp3|m4b|m4a|aac|flac|ogg|opus|wav)$/i.test(n))
+    if (others.length) continue
+    for (const name of COVER_NAMES) {
+      const hit = byStem.get(name)
+      if (hit && (await exists(path.join(dir, hit)))) return path.join(dir, hit)
+    }
+    if (images.length === 1 && (await exists(path.join(dir, images[0])))) return path.join(dir, images[0])
+  }
+  return null
+}
+
+const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/** The first page of a CBZ, in reading order. */
+function cbzFirstPage(bytes: Uint8Array): { data: Uint8Array; ext: string } | null {
+  const names: string[] = []
+  unzipSync(bytes, {
+    filter: (f) => {
+      if (IMAGE_EXT.includes(extOf(f.name)) && !f.name.split('/').some((p) => p.startsWith('.') || p === '__MACOSX')) names.push(f.name)
+      return false
+    }
+  })
+  if (!names.length) return null
+  const first = names.sort(natural.compare)[0]
+  const data = unzipSync(bytes, { filter: (f) => f.name === first })[first]
+  return data ? { data, ext: extOf(first) === 'jpeg' ? 'jpg' : extOf(first) } : null
+}
+
+function ffmpeg(args: string[], timeoutMs = 30_000): Promise<boolean> {
+  const bin = tool('ffmpeg')
+  if (!bin) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const child = spawn(bin, ['-v', 'error', '-y', ...args], { stdio: 'ignore' })
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+    child.on('error', () => resolve(false))
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve(code === 0)
+    })
+  })
+}
+
+/** Writes the cover from inside a file to `out` (without extension); returns the full path written. */
+async function embeddedCover(file: string, out: string): Promise<string | null> {
+  const e = extOf(file)
+  try {
+    if (e === 'epub' || e === 'kepub') {
+      const info = await stat(file)
+      if (info.size > MAX_ARCHIVE) return null
+      const c = epubCover(new Uint8Array(await readFile(file)))
+      if (!c || c.data.length > MAX_PICTURE) return null
+      const ext = Object.entries(TYPES).find(([, t]) => t === c.type)?.[0] ?? 'jpg'
+      await writeFile(`${out}.${ext}`, c.data)
+      return `${out}.${ext}`
+    }
+    if (e === 'cbz') {
+      const info = await stat(file)
+      if (info.size > MAX_ARCHIVE) return null
+      const page = cbzFirstPage(new Uint8Array(await readFile(file)))
+      if (!page) return null
+      await writeFile(`${out}.${page.ext}`, page.data)
+      return `${out}.${page.ext}`
+    }
+    if (AUDIO.has(e)) {
+      // The attached picture, as a JPEG no wider than the largest size the apps ask for.
+      const target = `${out}.jpg`
+      const ok = await ffmpeg(['-i', file, '-map', '0:v:0', '-frames:v', '1', '-vf', `scale='min(iw,${COVER_WIDTHS.at(-1)})':-2`, '-q:v', '3', target])
+      return ok && (await exists(target)) ? target : null
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+async function download(url: string, out: string): Promise<string | null> {
+  const img = await fetchCoverImage(url)
+  if (!img) return null
+  await writeFile(`${out}.${img.ext}`, img.data)
+  return `${out}.${img.ext}`
+}
+
+/** What the cover depends on: the files (and their change times) and the chosen cover addresses. */
+async function keyFor(workId: string, files: string[], urls: { user?: string; provider?: string }) {
+  const h = createHash('sha256').update(`v1\0${workId}\0${urls.user ?? ''}\0${urls.provider ?? ''}`)
+  for (const f of files.slice(0, 50)) {
+    let m = 0
+    try {
+      m = (await stat(f)).mtimeMs
+    } catch {
+      // A missing file still counts; when it comes back the key changes.
+    }
+    h.update(`\0${f}\0${m}`)
+  }
+  // A picture added beside the files changes the folder's time.
+  for (const d of [...new Set(files.map((f) => path.dirname(f)))].slice(0, 5)) {
+    try {
+      h.update(`\0${d}\0${(await stat(d)).mtimeMs}`)
+    } catch {
+      // Folder gone.
+    }
+  }
+  return h.digest('hex').slice(0, 32)
+}
+
+async function cached(dir: string, key: string): Promise<CoverFile | null | undefined> {
+  for (const ext of Object.keys(TYPES)) {
+    const p = path.join(dir, `${key}.${ext}`)
+    if (await exists(p)) return { path: p, type: TYPES[ext] }
+  }
+  if (await exists(path.join(dir, `${key}.none`))) return null
+  return undefined
+}
+
+async function find(workId: string): Promise<CoverFile | null> {
+  if (!(await Work.findByPk(workId, { attributes: ['id'] }))) return null
+  const [files, urls] = await Promise.all([filesOf(workId), chosenUrls(workId)])
+  const dir = coverDir()
+  await mkdir(dir, { recursive: true })
+  const key = await keyFor(workId, files, urls)
+  const hit = await cached(dir, key)
+  if (hit !== undefined) return hit
+
+  const tmp = path.join(dir, `.${key}.${process.pid}.${Date.now()}`)
+  let made: string | null = null
+  let source: string | null = null
+  if (urls.user) made = await download(urls.user, tmp)
+  if (!made) source = await sidecarCover(files)
+  if (!made && !source) {
+    // Ebooks and comics first: their covers are usually the better picture.
+    const ordered = [...files].sort((a, b) => Number(AUDIO.has(extOf(a))) - Number(AUDIO.has(extOf(b))))
+    for (const f of ordered.slice(0, 5)) {
+      made = await embeddedCover(f, tmp)
+      if (made) break
+    }
+  }
+  if (!made && !source && urls.provider) made = await download(urls.provider, tmp)
+
+  if (source) {
+    const info = await stat(source).catch(() => null)
+    if (!info || info.size > MAX_PICTURE) source = null
+  }
+  if (source) {
+    const ext = extOf(source) === 'jpeg' ? 'jpg' : extOf(source)
+    const final = path.join(dir, `${key}.${ext}`)
+    await writeFile(final, await readFile(source))
+    return { path: final, type: TYPES[ext] }
+  }
+  if (made) {
+    const ext = extOf(made)
+    const final = path.join(dir, `${key}.${ext}`)
+    await rename(made, final)
+    return { path: final, type: TYPES[ext] ?? 'image/jpeg' }
+  }
+  await writeFile(path.join(dir, `${key}.none`), '')
+  return null
+}
+
+// One look per work at a time, and only a few at once, so a page of new books doesn't start dozens of ffmpeg runs.
+const inFlight = new Map<string, Promise<CoverFile | null>>()
+let running = 0
+const waiting: (() => void)[] = []
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= 4) await new Promise<void>((r) => waiting.push(r))
+  running++
+  try {
+    return await fn()
+  } finally {
+    running--
+    waiting.shift()?.()
+  }
+}
+
+/** The work's cover, or null when it has none anywhere. */
+export function workCover(workId: string): Promise<CoverFile | null> {
+  let p = inFlight.get(workId)
+  if (!p) {
+    p = slot(() => find(workId)).finally(() => inFlight.delete(workId))
+    inFlight.set(workId, p)
+  }
+  return p
+}
+
+/** The cover at a smaller width, made with ffmpeg when it's installed; the full picture otherwise. */
+export async function sizedCover(cover: CoverFile, width: number): Promise<CoverFile> {
+  if (!COVER_WIDTHS.includes(width) || !tool('ffmpeg')) return cover
+  const out = cover.path.replace(/\.[a-z]+$/, `-w${width}.jpg`)
+  if (await exists(out)) return { path: out, type: 'image/jpeg' }
+  const tmp = `${out}.${process.pid}.tmp.jpg`
+  const ok = await slot(() => ffmpeg(['-i', cover.path, '-frames:v', '1', '-vf', `scale='min(iw,${width})':-2`, '-q:v', '4', tmp]))
+  if (!ok || !(await exists(tmp))) return cover
+  await rename(tmp, out)
+  return { path: out, type: 'image/jpeg' }
+}

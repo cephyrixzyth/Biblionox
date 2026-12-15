@@ -1,6 +1,8 @@
 import type { LibrarySummary, WorkRules, WorkSummary } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
-import { WorkCard } from '../components/WorkCard'
+import { LayoutGrid, List } from 'lucide-react'
+import { libraryIcon } from '../components/Sidebar'
+import { WorkCard, WorkRow } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
@@ -20,6 +22,8 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const [shelfName, setShelfName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('biblionox.libraryView') === 'list' ? 'list' : 'grid'))
+  useEffect(() => localStorage.setItem('biblionox.libraryView', view), [view])
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
   const filtered = Object.values(filters).some((v) => v !== undefined && v !== 'title')
   const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
@@ -69,22 +73,51 @@ export function Library({ libraryId }: { libraryId?: string }) {
   }
 
   if (periodicalLibrary) return <Periodicals key={periodicalLibrary.id} libraryId={periodicalLibrary.id} name={periodicalLibrary.name} />
+  const here = libraries.find((l) => l.id === libraryId)
+  const Icon = here ? libraryIcon(here.type) : null
   return (
     <>
-      <h1>{t('nav.library')}</h1>
+      <header className="page-head">
+        <div>
+          {here && (
+            <p className="crumbs">
+              <a href={href.library()}>{t('nav.library')}</a>
+            </p>
+          )}
+          <h1>
+            {Icon && <Icon className="h-icon" size={26} aria-hidden="true" />}
+            {here?.name ?? t('nav.library')}
+          </h1>
+          {total !== null && <p className="muted page-sub">{t('library.count', { count: total })}</p>}
+        </div>
+      </header>
+      {libraries.length > 1 && (
+        <nav className="pills" aria-label={t('nav.libraries')}>
+          <a href={href.library()} aria-current={!libraryId ? 'page' : undefined}>
+            {t('library.allBooks')}
+          </a>
+          {libraries.map((l) => {
+            const LIcon = libraryIcon(l.type)
+            return (
+              <a key={l.id} href={href.library(l.id)} aria-current={l.id === libraryId ? 'page' : undefined}>
+                <LIcon size={15} aria-hidden="true" /> {l.name}
+              </a>
+            )
+          })}
+        </nav>
+      )}
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {(libraries.length > 1 || libraries.some((library) => library.type === 'periodicals')) && (
-          <select aria-label={t('nav.library')} value={libraryId ?? ''} onChange={(e) => navigate(href.library(e.target.value || undefined))}>
-            <option value="">{t('library.all')}</option>
-            {libraries.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {total !== null && <span className="muted">{t('library.count', { count: total })}</span>}
+        <div className="segmented" role="group" aria-label={t('library.view')}>
+          <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
+            <LayoutGrid size={16} aria-hidden="true" />
+            <span className="sr">{t('library.viewGrid')}</span>
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} title={t('library.viewList')}>
+            <List size={16} aria-hidden="true" />
+            <span className="sr">{t('library.viewList')}</span>
+          </button>
+        </div>
       </div>
       <details className="library-filters" open={filtered || undefined}>
         <summary>{t('shelves.filters')}</summary>
@@ -119,11 +152,19 @@ export function Library({ libraryId }: { libraryId?: string }) {
         </p>
       )}
       {total === 0 && <p>{t('library.empty')}</p>}
-      <ul className="grid">
-        {works.map((w) => (
-          <WorkCard key={w.id} work={w} />
-        ))}
-      </ul>
+      {view === 'grid' ? (
+        <ul className="grid">
+          {works.map((w) => (
+            <WorkCard key={w.id} work={w} />
+          ))}
+        </ul>
+      ) : (
+        <ul className="work-rows">
+          {works.map((w) => (
+            <WorkRow key={w.id} work={w} />
+          ))}
+        </ul>
+      )}
       {total !== null && works.length < total && (
         <button className="more" onClick={more}>
           {t('library.loadMore')}

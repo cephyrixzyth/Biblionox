@@ -71,6 +71,7 @@ for (const theme of ['light', 'dark', 'black']) {
     await page.getByLabel('Password').fill('check every page')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+    await page.getByRole('button', { name: 'Your profile' }).click()
     await page.getByLabel('Theme').selectOption(theme)
     for (const hash of PAGES) {
       await page.goto(`/${hash}`)

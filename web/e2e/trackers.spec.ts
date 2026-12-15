@@ -17,6 +17,8 @@ const GOODREADS = [
 ].join('\n')
 
 test('imports a Goodreads export and lists what is waiting for a book', async ({ page }) => {
+  // Settings are folded away in the menu until opened.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('link', { name: 'Trackers and imports' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Trackers and imports' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Service' })).toContainText('Hardcover')

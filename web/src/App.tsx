@@ -1,7 +1,9 @@
-import type { About, BiblionoxClient, SessionUser } from '@biblionox/api-client'
+import type { About, BiblionoxClient, LibrarySummary, SessionUser } from '@biblionox/api-client'
 import type { Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { AccountMenu } from './components/AccountMenu'
 import { CommandPalette, type Command } from './components/CommandPalette'
+import { ALL_ITEMS, Sidebar, showItem } from './components/Sidebar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
@@ -30,76 +32,7 @@ import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
-
-type NavItem = { id: string; label: StringKey; adminOnly?: boolean; inKidsMode?: boolean }
-// The menu in groups, reader words first; the tidying and server pages are for admins only.
-const NAV_GROUPS: { label: StringKey; items: NavItem[] }[] = [
-  {
-    label: 'navgroup.read',
-    items: [
-      { id: 'home', label: 'nav.home', inKidsMode: true },
-      { id: 'search', label: 'nav.search', inKidsMode: true },
-      { id: 'library', label: 'nav.library', inKidsMode: true },
-      { id: 'series', label: 'nav.series', inKidsMode: true },
-      { id: 'authors', label: 'nav.authors', inKidsMode: true },
-      { id: 'shelves', label: 'nav.shelves', inKidsMode: true },
-      { id: 'playlists', label: 'nav.playlists' },
-      { id: 'podcasts', label: 'nav.podcasts' },
-      { id: 'stats', label: 'nav.stats' },
-      { id: 'physical', label: 'nav.physical' },
-      { id: 'annotations', label: 'nav.annotations' },
-      { id: 'vocabulary', label: 'nav.vocabulary' },
-      { id: 'devices', label: 'nav.devices' },
-      { id: 'notifications', label: 'nav.notifications' },
-      { id: 'preferences', label: 'nav.preferences' },
-      { id: 'trackers', label: 'nav.trackers' }
-    ]
-  },
-  {
-    label: 'navgroup.get',
-    items: [
-      { id: 'wanted', label: 'nav.wanted' },
-      { id: 'requests', label: 'nav.requests' },
-      { id: 'downloads', label: 'nav.downloads' },
-      { id: 'stores', label: 'nav.stores' }
-    ]
-  },
-  {
-    label: 'navgroup.comics',
-    items: [
-      { id: 'browse', label: 'nav.browse' },
-      { id: 'following', label: 'nav.following' },
-      { id: 'pull-list', label: 'nav.pullList' },
-      { id: 'arcs', label: 'nav.arcs' }
-    ]
-  },
-  {
-    label: 'navgroup.manage',
-    items: [
-      { id: 'inbox', label: 'nav.inbox', adminOnly: true },
-      { id: 'health', label: 'nav.health', adminOnly: true },
-      { id: 'sources', label: 'nav.sources', adminOnly: true },
-      { id: 'admin', label: 'nav.admin', adminOnly: true },
-      { id: 'account', label: 'nav.account' }
-    ]
-  }
-]
-const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items)
-
-/** Whether a menu item shows for this person. Kids mode keeps only the reading pages. */
-const showItem = (n: NavItem, user: SessionUser | null) => (!n.adminOnly || user?.role === 'admin') && (!user?.kidsMode || !!n.inKidsMode)
-
-function navId(route: Route) {
-  if (route.name === 'page') return route.page
-  if (route.name === 'work' || route.name === 'read') return 'library'
-  if (route.name === 'person') return route.kind
-  if (route.name === 'shelf') return 'shelves'
-  if (route.name === 'playlist') return 'playlists'
-  if (route.name === 'podcast') return 'podcasts'
-  if (route.name === 'year') return 'stats'
-  if (route.name === 'search') return 'search'
-  return route.name
-}
+import { Menu } from 'lucide-react'
 
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
@@ -110,7 +43,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [palette, setPalette] = useState(false)
   // Each person can hide podcasts from their menu.
   const [podcastsOn, setPodcastsOn] = useState(true)
+  const [libraries, setLibraries] = useState<LibrarySummary[]>([])
+  // On phones the full menu opens as a sheet over the page.
+  const [menuOpen, setMenuOpen] = useState(false)
   const route = useRoute()
+
+  useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
 
   // Pages scroll inside <main>. A new page starts at the top; going back returns to where it was.
   useEffect(() => {
@@ -192,6 +130,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }, [client, user?.id])
 
   useEffect(() => {
+    if (user) client.libraries().then((r) => setLibraries(r.libraries), () => setLibraries([]))
+  }, [client, user?.id])
+
+  useEffect(() => {
     if (user) client.podcastPreferences().then((p) => setPodcastsOn(p.enabled), () => undefined)
   }, [client, user?.id])
 
@@ -252,11 +194,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
 
   const commands = useMemo<Command[]>(
     () => [
-      ...NAV.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : href.page(n.id)) })),
+      ...ALL_ITEMS.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : n.id === 'search' ? href.search() : href.page(n.id)) })),
+      ...libraries.map((l) => ({ id: `library:${l.id}`, label: l.name, group: 'pages' as const, run: () => navigate(href.library(l.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
-    [user?.role, user?.kidsMode]
+    [user?.role, user?.kidsMode, libraries]
   )
 
   if (!user) {
@@ -271,7 +214,6 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     )
   }
 
-  const current = navId(route)
   const reading = route.name === 'read'
 
   return (
@@ -283,7 +225,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           </a>
           {!reading && (
             <header className="appbar">
-              <span className="wordmark">{t('app.name')}</span>
+              <button type="button" className="icon-button menu-open" aria-label={t('nav.more')} aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+                <Menu size={20} aria-hidden="true" />
+              </button>
+              <span className="wordmark appbar-mark">{t('app.name')}</span>
               {user.kidsMode && (
                 <span className="kids-badge" role="status">
                   {t('kids.banner')}
@@ -299,52 +244,36 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                 }}
               >
                 <input id="appbar-search" name="q" type="search" aria-label={t('search.label')} placeholder={t('search.short')} aria-keyshortcuts="/" key={route.name === 'search' ? route.q : 'q'} defaultValue={route.name === 'search' ? route.q : ''} />
+                <kbd className="search-hint" aria-hidden="true">
+                  /
+                </kbd>
               </form>
               <div className="appbar-tools">
-                <NotificationBell />
                 <button className="palette-open" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
-                  {t('nav.palette')}
+                  <span className="sr">{t('nav.palette')}</span>
+                  <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
-                <label className="theme">
-                  {t('theme.label')}
-                  <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
-                    {THEMES.map((th) => (
-                      <option key={th} value={th}>
-                        {t(`theme.${th}` as StringKey)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <NotificationBell />
                 {user.kidsMode ? (
                   <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
                 ) : (
-                  <button onClick={signOut}>{t('login.signOut')}</button>
+                  <AccountMenu user={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
                 )}
               </div>
             </header>
           )}
           {!reading && (
-            <nav className="rail" aria-label={t('nav.main')}>
-              {NAV_GROUPS.map((g) => {
-                const items = g.items.filter((n) => showItem(n, user) && (n.id !== 'podcasts' || podcastsOn || current === 'podcasts'))
-                if (!items.length) return null
-                return (
-                  <div key={g.label} className="rail-group">
-                    <h2 className="rail-heading">{t(g.label)}</h2>
-                    <ul>
-                      {items.map((n) => (
-                        <li key={n.id}>
-                          <a className="navlink" href={n.id === 'home' ? href.home() : href.page(n.id)} aria-current={n.id === current ? 'page' : undefined}>
-                            {t(n.label)}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )
-              })}
-            </nav>
+            <Sidebar
+              user={user}
+              route={route}
+              libraries={libraries}
+              hidden={new Set(podcastsOn ? [] : ['podcasts'])}
+              open={menuOpen}
+              onOpen={() => setMenuOpen(true)}
+              onClose={() => setMenuOpen(false)}
+            />
           )}
+          {!reading && menuOpen && <div className="rail-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
           <main id="main" tabIndex={-1}>
             <ErrorBoundary resetKey={window.location.hash}>
               <Page route={route} onPodcastsChange={setPodcastsOn} />
@@ -406,7 +335,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'year':
       return <YearPage year={route.year} />
     case 'page': {
-      const nav = NAV.find((n) => n.id === route.page)
+      const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
       if (route.page === 'shelves') return <ShelvesPage />
       if (route.page === 'playlists') return <PlaylistsPage />

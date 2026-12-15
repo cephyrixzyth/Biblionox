@@ -4,6 +4,7 @@ import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Device, DEVICE_KINDS, Library, type DeviceKind } from '../model/index.js'
 import { createDevice, deviceJson, md5, newSyncPassword, newToken, sha256 } from './devices.js'
+import { HASH_FILES_JOB, hashSoon } from './jobs.js'
 import { SEND_FORMATS } from './send.js'
 
 const wrap =
@@ -92,6 +93,8 @@ export function devicesRouter(services: DevicesServices): Router {
       if (!kind || !(DEVICE_KINDS as readonly string[]).includes(kind)) throw new Error(`kind must be one of ${DEVICE_KINDS.join(', ')}`)
       const label = typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : kind === 'kosync' ? 'KOReader' : kind
       const created = await createDevice(req.user!.get('id') as string, kind, label, await cleanSettings(kind, settings))
+      // KOReader's ids for the books, ready for its first position.
+      if (kind === 'kosync' && services.queue) await hashSoon(services.queue)
       res.status(201).json({ ...deviceJson(created.device), setup: setup(req, kind, created.token, created.password, req.user!.get('username') as string) })
     })
   )
@@ -167,7 +170,7 @@ export function devicesRouter(services: DevicesServices): Router {
     requireAdmin,
     wrap(async (_req, res) => {
       if (!services.queue) throw new Error('Job queue is not running')
-      const job = await services.queue.enqueue('device.hash-files', {})
+      const job = await services.queue.enqueue(HASH_FILES_JOB, {})
       res.status(202).json({ jobId: job.get('id') })
     })
   )

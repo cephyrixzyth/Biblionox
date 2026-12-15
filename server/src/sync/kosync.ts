@@ -1,7 +1,9 @@
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
 import { Device, KosyncProgress, User } from '../model/index.js'
 import { recordProgress } from '../library/progress.js'
+import type { JobQueue } from '../jobs/queue.js'
 import { holdingForDocument } from './document-hash.js'
+import { hashForUnknown } from './jobs.js'
 import { safeEqual, sha256, touch } from './devices.js'
 
 /**
@@ -74,7 +76,7 @@ function progressJson(row: KosyncProgress) {
   return out
 }
 
-export function kosyncRouter(): Router {
+export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
   const r = express.Router()
 
   // The client sends JSON, sometimes without a Content-Type, so every body is read as JSON.
@@ -143,6 +145,8 @@ export function kosyncRouter(): Router {
           finished: percentage >= 1,
           device: String(device).slice(0, 120)
         }).catch((err) => console.error('kosync: could not record shared progress', err))
+      } else if (services.queue) {
+        await hashForUnknown(services.queue, !row).catch((err) => console.error('kosync: could not look for the book', err))
       }
       res.json({ document, timestamp })
     })

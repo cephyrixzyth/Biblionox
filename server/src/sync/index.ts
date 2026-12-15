@@ -11,7 +11,7 @@ import { opdsRouter } from './opds.js'
 export function mountDeviceSync(app: Express, sequelize: Sequelize, services: { queue?: JobQueue }) {
   app.use('/api/v2/koreader', koreaderApiRouter())
   app.use('/api/v2', devicesRouter(services))
-  app.use('/kosync', kosyncRouter())
+  app.use('/kosync', kosyncRouter(services))
   const opds = opdsRouter(sequelize)
   app.use('/opds/t/:deviceToken', opds)
   app.use('/opds', opds)

@@ -1,8 +1,8 @@
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Router } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { holdingAllowed, requestAccess, visibleWorks, visibleWorkSql, type Access } from '../auth/access.js'
-import { adminOnly } from './util.js'
+import { adminOnly, wrap } from './util.js'
 import { Annotation, BookText, BookTextFile, Contributor, Edition, File, Holding, Job, ReadingShelf, Series, Setting, Work } from '../model/index.js'
 import { artifactIsCurrent, pdfOcrDirectory, pdfOcrRecord } from '../ocr/store.js'
 import type { JobQueue } from '../jobs/queue.js'
@@ -12,14 +12,6 @@ import { loadForList, worksJson } from './library.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      console.error(err)
-      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
-    })
-  }
 
 const q = (n: string) => Work.sequelize!.getQueryInterface().quoteIdentifier(n)
 const esc = (v: string) => Work.sequelize!.escape(v)

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 
 /**
- * What to answer for a thrown error. A plain Error is something the person can fix (a missing
+ * What to answer for a thrown error, for every API route. A plain Error is something the person can fix (a missing
  * field, a wrong value) and its message is shown as a 400, or as the status the error carries.
  * A database error, a file system error or a programming mistake is the server's fault: it is
  * logged in full, and the answer says only that something went wrong, so table names, queries
@@ -9,6 +9,9 @@ import type { NextFunction, Request, Response } from 'express'
  */
 export function errorAnswer(err: unknown): { status: number; message: string; internal: boolean } {
   if (!(err instanceof Error)) return { status: 400, message: String(err), internal: false }
+  // Errors that say what kind they are, wherever in the server they were thrown.
+  const named = { BadInput: 400, Forbidden: 403, NotFound: 404 }[err.name]
+  if (named) return { status: named, message: err.message, internal: false }
   const status = (err as { status?: unknown }).status
   if (typeof status === 'number' && status >= 400 && status < 600) return { status, message: err.message, internal: status >= 500 }
   // What was sent broke a rule of the data (a duplicate name, a value out of range).

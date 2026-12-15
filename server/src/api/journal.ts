@@ -1,23 +1,14 @@
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeWork, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
 import { Edition, GOAL_METRICS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
+import { wrap } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (err instanceof Error && err.name === 'BadInput') return void res.status(400).json({ error: err.message })
-      if (err instanceof Error && err.name === 'SequelizeValidationError') return void res.status(400).json({ error: err.message.replace(/^Validation error: /, '') })
-      console.error(err)
-      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
-    })
-  }
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 const me = (req: Request) => req.user!.get('id') as string
 

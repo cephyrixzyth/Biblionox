@@ -11,7 +11,7 @@ import { defineMetadataJobs } from './jobs/metadata.js'
 import { providerOrder } from './library/providers.js'
 import { defineLoanJobs, scheduleLoanReminders } from './physical/jobs.js'
 import { JobQueue } from './jobs/queue.js'
-import { defineLibraryJobs } from './library/scan.js'
+import { defineLibraryJobs, scheduleLibraryScans } from './library/scan.js'
 import { initModels } from './model/index.js'
 import { BUILTIN_PLUGINS } from './plugins/builtin/index.js'
 import { PluginHost } from './plugins/host.js'
@@ -67,6 +67,7 @@ defineTrackerJobs(queue, plugins)
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)
+await scheduleLibraryScans(queue)
 await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)

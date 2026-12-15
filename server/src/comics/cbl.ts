@@ -96,6 +96,7 @@ export async function exportCbl(arcId: string, access: Access): Promise<string |
     where: { seriesId: arcId },
     include: [{ model: Work, as: 'work', required: true, where: visibleWorks(access, 'work') }]
   })
+  if (!rows.length && !access.unrestricted && (await WorkSeries.count({ where: { seriesId: arcId } }))) return null
   rows.sort((a, b) => Number(a.get('position')) - Number(b.get('position')))
   const ids = rows.map((row) => row.get('workId') as string)
   const links = ids.length ? await WorkSeries.findAll({

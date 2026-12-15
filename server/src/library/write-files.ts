@@ -9,6 +9,7 @@ import { sniffImage } from '../comics/download.js'
 import { Edition, File, Holding } from '../model/index.js'
 import { epubCover } from '../sync/covers.js'
 import { effectiveBook, type BookMeta } from './book-metadata.js'
+import { copyMp4WithTags } from './mp4-tags.js'
 import { loadWork } from './work-query.js'
 
 export type WriteOutcome = 'written' | 'unchanged' | 'skipped' | 'failed'
@@ -276,27 +277,51 @@ export function audioTags(m: BookMeta, track?: { index: number; count: number })
   return t
 }
 
+/** What ffprobe lists with the tags but belongs to the container. */
+const NOT_TAGS = new Set(['major_brand', 'minor_version', 'compatible_brands', 'encoder', 'creation_time'])
+
+/** Tags the file had or should get that ffmpeg has no MP4 atom for, under the names they had. */
+async function tagsLeftOut(before: string, after: string, tags: Record<string, string>): Promise<Record<string, string>> {
+  const was = await probe(before)
+  const now = await probe(after)
+  if (!was || !now) throw new Error('ffprobe is not installed')
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries({ ...was.tags, ...tags })) {
+    if (!v || NOT_TAGS.has(k) || now.tags[k] !== undefined) continue
+    // Names in capitals are what other audiobook tools write for the ones added here.
+    out[was.names?.find((n) => n.toLowerCase() === k) ?? k.toUpperCase()] = v
+  }
+  return out
+}
+
 /** Rewrites the tags of an audio file without re-encoding. The streams, cover and chapters stay; `cover` is added when given. */
 export async function writeAudio(file: string, tags: Record<string, string>, cover?: CoverImage): Promise<void> {
   const ffmpeg = tool('ffmpeg')
   if (!ffmpeg) throw new Error('ffmpeg is not installed')
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.bnx-tags${path.extname(file)}`)
+  const done = `${tmp}.mp4`
   const picture = cover ? path.join(path.dirname(file), `.${path.basename(file)}.bnx-cover.${cover.ext}`) : null
+  const e = ext(file)
+  const mp4 = ['m4b', 'm4a', 'mp4'].includes(e)
   const args = ['-v', 'error', '-nostdin', '-y', '-i', file]
   if (picture) args.push('-i', picture)
-  args.push('-map', '0', ...(picture ? ['-map', '1:v', '-disposition:v:0', 'attached_pic'] : []), '-c', 'copy', '-map_metadata', '0', '-map_chapters', '0')
+  // The data streams of an MP4 are its chapter titles, which -map_chapters writes again.
+  args.push('-map', '0', ...(mp4 ? ['-map', '-0:d'] : []), ...(picture ? ['-map', '1:v', '-disposition:v:0', 'attached_pic'] : []), '-c', 'copy', '-map_metadata', '0', '-map_chapters', '0')
   for (const [k, v] of Object.entries(tags)) args.push('-metadata', `${k}=${v}`)
-  const e = ext(file)
   if (e === 'mp3') args.push('-id3v2_version', '3', '-write_id3v1', '1')
-  if (['m4b', 'm4a', 'mp4'].includes(e)) args.push('-movflags', '+faststart+use_metadata_tags', '-f', 'mp4')
+  if (mp4) args.push('-f', 'mp4')
   args.push(tmp)
   try {
     if (picture) writeFileSync(picture, cover!.data)
     const out = await run(ffmpeg, args)
     if (out.code !== 0 || !existsSync(tmp) || statSync(tmp).size === 0) throw new Error(out.stderr.trim().split('\n')[0] || 'ffmpeg failed')
-    renameSync(tmp, file)
+    if (mp4) {
+      await copyMp4WithTags(tmp, done, await tagsLeftOut(file, tmp, tags))
+      renameSync(done, file)
+    } else renameSync(tmp, file)
   } finally {
     rmSync(tmp, { force: true })
+    rmSync(done, { force: true })
     if (picture) rmSync(picture, { force: true })
   }
 }
@@ -381,7 +406,7 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
             const now = (await probe(p))?.tags ?? {}
             const image = meta.coverUrl && COVER_AUDIO.has(e) && !(await hasPicture(p)) ? await cover() : null
             // Containers rename some tags (MP4 keeps "date" as a year); compare what can be compared.
-            if (!image && Object.entries(tags).every(([k, v]) => now[k] === undefined ? false : now[k] === v || (k === 'date' && now[k].startsWith(v)))) {
+            if (!image && Object.entries(tags).every(([k, v]) => (now[k] ?? '') === v || (k === 'date' && !!now[k]?.startsWith(v)))) {
               r.outcome = 'unchanged'
               continue
             }

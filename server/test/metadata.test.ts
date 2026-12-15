@@ -6,7 +6,7 @@ import path from 'node:path'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { probe, tool } from '../src/acquisition/media.js'
+import { decodeEdges, probe, tool } from '../src/acquisition/media.js'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { defineMetadataJobs, WRITE_FILES_JOB } from '../src/jobs/metadata.js'
@@ -462,6 +462,7 @@ describe('writing details into files', () => {
       writeFileSync(notes, ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n')
       for (const f of files) expect(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-i', notes, '-map', '0:a', '-map_metadata', '1', '-map_chapters', '1', f]).status).toBe(0)
       const id = await bookWith('Tone With Cover', 'audiobook', files)
+      await recordProvider('work', id, 'test.books', 'isbn', '9780000000002')
       const look = (f: string) => JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_chapters', '-of', 'json', f]).stdout.toString()) as { streams: { codec_type: string; disposition: { attached_pic: number } }[]; chapters: unknown[] }
       const chapters = files.map((f) => look(f).chapters.length)
       expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.reason ?? r.outcome)).toEqual(['written', 'written', 'written'])
@@ -472,10 +473,22 @@ describe('writing details into files', () => {
         expect(p.chapters).toHaveLength(chapters[i])
       })
       expect(chapters[1]).toBe(2)
+      // Tags MP4 has no atom for are kept too, and the sound still decodes to the end.
+      expect((await probe(files[1]))!.tags).toMatchObject({ album: 'Tone With Cover', isbn: '9780000000002' })
+      expect(await decodeEdges(files[1])).toBeNull()
       expect(readdirSync(folder).filter((n) => n.startsWith('.'))).toEqual([])
       asked = []
-      await writeWorkFiles(id, ['test.books'])
+      expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.outcome)).toEqual(['unchanged', 'unchanged', 'unchanged'])
       expect(asked).toEqual([])
+
+      // Writing new details into a file that has a cover keeps the cover, and doesn't pile up streams.
+      const streams = look(files[1]).streams.length
+      await recordProvider('work', id, 'test.books', 'title', 'Tone Again')
+      expect((await writeWorkFiles(id, ['test.books'])).map((r) => r.reason ?? r.outcome)).toEqual(['written', 'written', 'written'])
+      expect(asked).toEqual([])
+      for (const f of files) expect(look(f).streams.filter((x) => x.disposition.attached_pic === 1)).toHaveLength(1)
+      expect(look(files[1]).streams).toHaveLength(streams)
+      expect(look(files[1]).chapters).toHaveLength(2)
     })
   })
 })

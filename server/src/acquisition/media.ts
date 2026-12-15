@@ -34,7 +34,10 @@ function run(cmd: string, args: string[], timeoutMs = 120_000): Promise<{ code: 
 
 export interface Probe {
   durationSec?: number
+  /** Tags by name in lower case. */
   tags: Record<string, string>
+  /** The names as the file spells them. */
+  names?: string[]
 }
 
 export async function probe(file: string): Promise<Probe | null> {
@@ -45,7 +48,7 @@ export async function probe(file: string): Promise<Probe | null> {
   const f = (JSON.parse(out.stdout || '{}') as { format?: { duration?: string; tags?: Record<string, string> } }).format ?? {}
   const tags: Record<string, string> = {}
   for (const [k, v] of Object.entries(f.tags ?? {})) tags[k.toLowerCase()] = v
-  return { durationSec: f.duration ? Number(f.duration) : undefined, tags }
+  return { durationSec: f.duration ? Number(f.duration) : undefined, tags, names: Object.keys(f.tags ?? {}) }
 }
 
 /** Decodes the first and last few seconds; returns what went wrong, or null when both decode cleanly. */

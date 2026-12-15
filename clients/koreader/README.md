@@ -22,6 +22,6 @@ the server address, your user name and the same sync password.
 
 - Highlights are sent as the full set for the book, so deleting one in
   KOReader deletes it in Biblionox on the next send.
-- Books are matched by KOReader's document id. Ask an admin to run "Match
-  KOReader books" (POST `/api/v2/devices/document-hashes`) after adding books;
-  books that still don't match are found by title and author.
+- Books are matched by KOReader's document id, which the server works out by
+  itself when you connect KOReader, after scans and when a new book's position
+  comes in. Books that still don't match are found by title and author.

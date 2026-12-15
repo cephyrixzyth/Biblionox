@@ -9,6 +9,9 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: "Keeping watch.*"
     timeout: 20000
+- scrollUntilVisible:
+    element: "Play Keeping watch"
+    centerElement: true
 - tapOn: "Play Keeping watch"
 - extendedWaitUntil:
     visible:
@@ -34,4 +37,7 @@ appId: com.biblionox.app
       id: chapter
       text: "The lighthouse.*"
     timeout: 10000
+- runFlow: go-back.yaml
+# Out of the show and the list of shows as well.
+- runFlow: go-back.yaml
 - runFlow: go-back.yaml

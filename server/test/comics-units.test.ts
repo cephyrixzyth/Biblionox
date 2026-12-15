@@ -54,11 +54,14 @@ describe('ComicInfo.xml', () => {
       PageCount: 3,
       LanguageISO: 'en',
       Manga: 'YesAndRightToLeft',
+      ScanInformation: 'Group B',
       StoryArc: 'Tides',
       StoryArcNumber: '1',
       Pages: [{ Image: 0, Type: 'FrontCover' }, { Image: 1 }, { Image: 2 }]
     })
     expect(xml).toContain('<Title>The Storm &amp; the &lt;Sea&gt;</Title>')
+    // The schema fixes the order, and strict readers refuse a file that breaks it.
+    expect([...xml.matchAll(/^ {2}<(\w+)/gm)].map((m) => m[1])).toEqual(['Title', 'Series', 'Number', 'Volume', 'Writer', 'Translator', 'PageCount', 'LanguageISO', 'Manga', 'ScanInformation', 'StoryArc', 'StoryArcNumber', 'Pages'])
     const back = parseComicInfo(xml)
     expect(back).toMatchObject({ Title: 'The Storm & the <Sea>', Series: 'Lighthouse', Number: '14.5', Volume: 2, PageCount: 3, Manga: 'YesAndRightToLeft', StoryArc: 'Tides' })
     expect(back?.Pages).toEqual([{ Image: 0, Type: 'FrontCover' }, { Image: 1 }, { Image: 2 }])

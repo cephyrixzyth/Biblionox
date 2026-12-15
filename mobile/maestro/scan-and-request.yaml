@@ -1,4 +1,5 @@
 # Adds a printed book by ISBN (typed, as an emulator camera can't see a barcode) and asks for a book.
+# The ISBN is valid but belongs to no book, so the title has to be typed.
 appId: com.biblionox.app
 ---
 - tapOn:
@@ -7,7 +8,7 @@ appId: com.biblionox.app
     id: open-scan
 - tapOn:
     id: isbn
-- inputText: "9780306406157"
+- inputText: "9791285719367"
 - hideKeyboard
 - tapOn:
     id: look-up
@@ -35,3 +36,4 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: "Requested The Sea Road."
     timeout: 20000
+- runFlow: go-back.yaml

@@ -734,11 +734,11 @@ export class BiblionoxClient {
     this.token = token
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    const res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    const res = await this.fetchImpl(new URL(path, this.baseUrl), { ...init, method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
     if (!res.ok) {
       let message = `${method} ${path} failed with ${res.status}`
       try {
@@ -874,7 +874,8 @@ export class BiblionoxClient {
   }
 
   saveProgress(update: ProgressUpdate): Promise<{ at: string; fraction: number } | { saved: false }> {
-    return this.request('POST', '/api/v2/progress', update)
+    // Kept alive so a place saved while leaving the page still arrives.
+    return this.request('POST', '/api/v2/progress', update, { keepalive: true })
   }
 
   /** Your status, rating, review, favourite and read-throughs for a book, with other people's reviews. */

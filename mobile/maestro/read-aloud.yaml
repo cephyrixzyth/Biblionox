@@ -28,6 +28,9 @@ appId: com.biblionox.app
     id: aloud-stop
 - assertNotVisible:
     id: aloud-bar
+# Reading aloud hid the toolbars; a tap in the middle brings them back.
+- tapOn:
+    point: 50%,50%
 - tapOn:
     id: reader-close
 - runFlow: go-back.yaml

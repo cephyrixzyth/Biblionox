@@ -1,0 +1,37 @@
+# Plays a podcast episode, reads its transcript and jumps to a chapter.
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-more
+- tapOn:
+    id: open-podcasts
+- tapOn: "Beacon Talk.*"
+- extendedWaitUntil:
+    visible: "Keeping watch.*"
+    timeout: 20000
+- tapOn: "Play Keeping watch"
+- extendedWaitUntil:
+    visible:
+      id: transcript
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: chapter
+      text: ".*of 2"
+    timeout: 20000
+- tapOn:
+    id: transcript
+- extendedWaitUntil:
+    visible: ".*The light is still on.*"
+    timeout: 20000
+- tapOn: Close
+- tapOn:
+    id: chapters
+- tapOn:
+    id: chapter-1
+- extendedWaitUntil:
+    visible:
+      id: chapter
+      text: "The lighthouse.*"
+    timeout: 10000
+- runFlow: go-back.yaml

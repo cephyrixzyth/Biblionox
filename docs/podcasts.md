@@ -51,6 +51,20 @@ can still be played from the show's server, and are not downloaded again by them
 Episodes in a show's folder are never added to the library as books, even when the library is
 scanned.
 
+## Chapters and transcripts
+
+When a show publishes chapters, the player (on the web and on the phone) lists them and can jump
+between them, and the sleep timer can stop at the end of one. A downloaded episode that has chapters
+inside its file uses those when the show publishes none (needs `ffprobe`, which the Docker image
+includes).
+
+When a show publishes a transcript, the player has a **Transcript** button. The line being spoken
+is marked, and choosing a line's time plays from there. Transcripts without times are shown as
+plain text.
+
+The server fetches both from the show's site when someone plays the episode or opens the
+transcript, and keeps a copy in its cache folder for a day.
+
 ## Search directory
 
 Admins choose where search looks with `PUT /api/v2/podcasts/settings`:
@@ -81,6 +95,7 @@ All under `/api/v2/podcasts`, for any signed-in account unless noted.
 | `GET`/`POST /podcasts/opml` | Export your subscriptions; import a list (members; body is the OPML text or `{ opml }`) |
 | `GET /podcasts/episodes/recent`, `/in-progress` | New episodes across your shows; episodes you are partway through |
 | `GET /podcasts/episodes/:id/audio` | The download, or a redirect to the show's own file |
+| `GET /podcasts/episodes/:id/chapters`, `/transcript` | `{ chapters: [{ title, start, end, url? }] }`; `{ cues: [{ start, end, speaker?, text }] }`, times in seconds |
 | `POST`/`DELETE /podcasts/episodes/:id/download` | Members: download, or remove the download |
 | `POST /podcasts/episodes/:id/ignore` `{ ignored }` | Members |
 | `POST`/`DELETE /podcasts/episodes/:id/progress` | Save your place `{ positionSec, durationSec, finished }`, or start over |

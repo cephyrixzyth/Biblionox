@@ -36,7 +36,7 @@ const effective = { speed: 1, volumeBoost: 1, skipSilence: true, smartRewind: tr
 
 /** A server stand-in that records what it was sent; `down` makes saves fail. */
 function server() {
-  const state = { down: false, episodes: [episode('1', { progress: { positionSec: 120, durationSec: 600, finished: false, updatedAt: '2026-02-04T00:00:00.000Z' } }), episode('2')] }
+  const state = { down: false, chapters: null as null | { title: string; start: number; end: number | null }[], episodes: [episode('1', { progress: { positionSec: 120, durationSec: 600, finished: false, updatedAt: '2026-02-04T00:00:00.000Z' } }), episode('2')] }
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = []
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
     const { pathname: path } = new URL(String(url))
@@ -50,6 +50,8 @@ function server() {
     if (path === '/api/v2/podcasts/episodes/in-progress') return json({ episodes: [state.episodes[0]] })
     if (path === '/api/v2/podcasts/episodes/recent') return json({ episodes: state.episodes })
     if (path.endsWith('/progress')) return json({ positionSec: 0, durationSec: null, finished: false, ...body })
+    if (path.endsWith('/chapters')) return state.chapters ? json({ chapters: state.chapters }) : json({ error: 'Not found' }, 404)
+    if (path.endsWith('/transcript')) return json({ cues: [{ start: 0, end: 4, speaker: 'Ada', text: 'Good evening.' }, { start: 4, end: 9, speaker: 'Ada', text: 'The tide is in.' }] })
     const one = /^\/api\/v2\/podcasts\/episodes\/(\w+)$/.exec(path)
     if (one) {
       const e = state.episodes.find((x) => x.id === one[1])
@@ -92,6 +94,29 @@ describe('playing an episode', () => {
     expect(calls.find((c) => c.path.endsWith('/3/progress'))?.body).toMatchObject({ positionSec: 95, durationSec: 1000, finished: false })
     // Nothing about an episode is sent to the endpoints for books.
     expect(calls.map((c) => c.path).filter((p) => p.includes('/progress') && !p.includes('podcasts'))).toEqual([])
+  })
+
+  it('shows the chapters of the show, and keeps them when the length is corrected', async () => {
+    const { client, state } = server()
+    state.chapters = [
+      { title: 'Hello', start: 5, end: 60 },
+      { title: 'Tides', start: 60, end: null },
+      { title: 'Cut later', start: 5000, end: null }
+    ]
+    await playBook(client, episodeBook(episode('3', { durationSec: 600 })), 0)
+    await settle()
+    const marks = () => playerState().book?.timeline.chapters
+    expect(marks()).toEqual([
+      { title: 'Hello', start: 0, end: 60 },
+      { title: 'Tides', start: 60, end: 600 }
+    ])
+    progressEvent(70, 900)
+    expect(marks()?.[1]).toEqual({ title: 'Tides', start: 60, end: 900 })
+    // A server without chapters: one piece, as before.
+    state.chapters = null
+    await playBook(client, episodeBook(episode('2')), 0)
+    await settle()
+    expect(marks()).toHaveLength(1)
   })
 
   it('does not end early when the feed says it is shorter than it is', async () => {
@@ -181,4 +206,16 @@ describe('podcast screens', () => {
     await screen.findByTestId('follow')
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/v2/podcasts/p1/subscription')).toBe(true)
   })
+})
+
+it('shows the transcript and plays from the line touched', async () => {
+  const { client } = server()
+  mockClient = client
+  await playBook(client, episodeBook(episode('3', { transcriptUrl: 'https://x.test/t.vtt' })), 0)
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  await renderRouter({ player: require('../app/player').default }, { initialUrl: '/player' })
+  await fireEvent.press(await screen.findByTestId('transcript'))
+  expect(await screen.findByText(/Good evening/)).toBeTruthy()
+  await fireEvent.press(screen.getByTestId('cue-1'))
+  await waitFor(() => expect(TrackPlayer.seek).toHaveBeenLastCalledWith(4))
 })

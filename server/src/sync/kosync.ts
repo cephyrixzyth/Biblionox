@@ -41,7 +41,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   const key = req.header('x-auth-key')
   if (!validKeyField(username) || !key) return fail(res, 'unauthorized')
   const user = await User.findOne({ where: { username } })
-  if (!user) return fail(res, 'unauthorized')
+  if (!user || user.get('disabled')) return fail(res, 'unauthorized')
   const hash = sha256(key)
   const devices = await Device.findAll({ where: { userId: user.get('id'), kind: 'kosync' } })
   const device = devices.find((d) => safeEqual((d.get('secretHash') as string) ?? '', hash))

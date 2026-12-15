@@ -7,7 +7,7 @@ import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { statesFor } from '../journal/service.js'
-import { recordProgress } from '../library/progress.js'
+import { latestEvents, recordProgress } from '../library/progress.js'
 import {
   Contributor,
   Edition,
@@ -15,7 +15,6 @@ import {
   File,
   Holding,
   Library,
-  ProgressEvent,
   Series,
   Work,
   WorkContributor,
@@ -122,7 +121,7 @@ export function reachedAt(raw: unknown, now = new Date()): Date {
 
 async function progressFor(userId: string, holdingIds: string[]): Promise<ProgressMap> {
   if (!holdingIds.length) return {}
-  const events = await ProgressEvent.findAll({ where: { userId, holdingId: { [Op.in]: holdingIds } }, order: [['at', 'DESC']] })
+  const events = await latestEvents(userId, { holdingIds })
   const latest: ProgressMap = {}
   for (const e of events) {
     const h = e.get('holdingId') as string
@@ -289,6 +288,9 @@ export function libraryRouter(): Router {
       }
       const type = (file.get('mime') as string) ?? MIME[ext(p)]
       if (type) res.type(type)
+      // A web page or drawing kept in a library folder could carry script. Opened straight from
+      // this address it would run as the app itself, so it is locked down and never run.
+      if (/html|svg|xml|javascript/i.test(String(res.getHeader('Content-Type') ?? ''))) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
       // Only paths stored in the library are served; range requests are handled by sendFile.
       res.sendFile(p, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, max-age=3600' } })
     })
@@ -341,7 +343,7 @@ export function libraryRouter(): Router {
     '/continue',
     wrap(async (req, res) => {
       // Works with recent, unfinished progress, newest first.
-      const events = await ProgressEvent.findAll({ where: { userId: req.user!.get('id') }, order: [['at', 'DESC']], limit: 300 })
+      const events = await latestEvents(req.user!.get('id') as string, { limit: 300 })
       const seen = new Set<string>()
       const holdingIds: string[] = []
       for (const e of events) {

@@ -723,6 +723,16 @@ const query = (params: object) => {
   return qs.size ? `?${qs}` : ''
 }
 
+/**
+ * Whether something that failed to send is worth sending again later. No answer at all (offline),
+ * a busy or broken server and an ended session are; a request the server looked at and refused
+ * (the book is gone, the value is wrong) will be refused every time, so it is dropped.
+ */
+export function worthRetrying(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true
+  return err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500
+}
+
 export class BiblionoxClient {
   constructor(
     private readonly baseUrl: string,
@@ -734,12 +744,19 @@ export class BiblionoxClient {
     this.token = token
   }
 
+  /**
+   * Called when the server says the session this client holds is no longer valid (it expired, or
+   * was ended from another device). Not called for a wrong password or code.
+   */
+  onSignedOut?: () => void
+
   private async request<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const res = await this.fetchImpl(new URL(path, this.baseUrl), { ...init, method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
     if (!res.ok) {
+      if (res.status === 401 && this.token && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) this.onSignedOut?.()
       let message = `${method} ${path} failed with ${res.status}`
       try {
         const data = (await res.json()) as { error?: string }

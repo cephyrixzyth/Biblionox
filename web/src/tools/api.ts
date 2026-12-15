@@ -17,7 +17,11 @@ function headers(extra: Record<string, string> = {}) {
   return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra }
 }
 
+/** Sent when the server says the saved session is no longer valid; the app then shows the sign-in screen. */
+export const SIGNED_OUT_EVENT = 'biblionox:signed-out'
+
 async function fail(res: Response): Promise<never> {
+  if (res.status === 401 && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
   let message = `Request failed (${res.status})`
   try {
     const body = (await res.json()) as { error?: string }

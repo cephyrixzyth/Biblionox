@@ -57,6 +57,7 @@
   "health.kind.missing-metadata": "Faltan datos",
   "health.kind.small-cover": "Portadas pequeñas",
   "health.kind.broken-audio": "Audio dañado",
+  "health.kind.missing-file": "Archivos que faltan",
   "health.kind.duplicate": "Duplicados",
   "health.kind.series-gap": "Huecos en series",
   "health.clean": "Aquí no hay nada que arreglar.",

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
@@ -8,6 +8,7 @@ import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
+import { wrap } from './util.js'
 import {
   Contributor,
   Edition,
@@ -23,14 +24,6 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      console.error(err)
-      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
-    })
-  }
 
 const MIME: Record<string, string> = {
   epub: 'application/epub+zip',

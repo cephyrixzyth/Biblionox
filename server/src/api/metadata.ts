@@ -9,22 +9,21 @@ import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
-import { errorAnswer } from './util.js'
+import { wrap as answer } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KINDS = ['book', 'audiobook', 'comic', 'manga'] as const
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (res.headersSent) return
-      if (err?.message === 'Work not found') return void res.status(404).json({ error: err.message })
-      const answer = errorAnswer(err)
-      if (answer.internal) console.error(`${req.method} ${req.path} failed`, err)
-      res.status(answer.status).json({ error: answer.message })
-    })
-  }
+/** A book that isn't there is a 404 here, whichever helper noticed. */
+const wrap = (fn: Parameters<typeof answer>[0]) =>
+  answer(async (req, res) => {
+    try {
+      await fn(req, res)
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Work not found') throw Object.assign(err, { status: 404 })
+      throw err
+    }
+  })
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })

@@ -6,14 +6,8 @@ import { Device, DEVICE_KINDS, Library, type DeviceKind } from '../model/index.j
 import { createDevice, deviceJson, md5, newSyncPassword, newToken, sha256 } from './devices.js'
 import { HASH_FILES_JOB, hashSoon } from './jobs.js'
 import { SEND_FORMATS } from './send.js'
+import { wrap } from '../api/util.js'
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (!res.headersSent) res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
-    })
-  }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })

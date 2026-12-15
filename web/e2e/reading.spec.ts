@@ -15,7 +15,16 @@ async function openBook(page: Page, title: string) {
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
 }
 
-test.beforeEach(async ({ page }) => signIn(page))
+// Everything the readers and the player do must fit the app's content policy.
+let refused: string[] = []
+test.beforeEach(async ({ page }) => {
+  refused = []
+  page.on('console', (m) => {
+    if (/Content Security Policy/i.test(m.text())) refused.push(m.text().slice(0, 300))
+  })
+  await signIn(page)
+})
+test.afterEach(() => expect(refused).toEqual([]))
 
 test('library shows format chips and the shelf location', async ({ page }) => {
   await openBook(page, 'The Lantern')

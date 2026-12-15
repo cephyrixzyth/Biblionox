@@ -1,5 +1,5 @@
 import { canSeeWork, requestAccess } from '../auth/access.js'
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import type { TrackerMatch, TrackerQuery } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
@@ -9,23 +9,14 @@ import { accountJson, beginLink, callTracker, finishLink, trackerManifest, track
 import { applyPending, importHistory } from '../trackers/history.js'
 import { TRACKER_SYNC_JOB } from '../trackers/jobs.js'
 import type { V2Services } from './v2.js'
-import { errorAnswer } from './util.js'
+import { wrap } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-class NotFound extends Error {}
+class NotFound extends Error {
+  name = 'NotFound'
+}
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (res.headersSent) return
-      if (err instanceof NotFound) return void res.status(404).json({ error: err.message })
-      const answer = errorAnswer(err)
-      if (answer.internal) console.error(`${req.method} ${req.path} failed`, err)
-      res.status(answer.status).json({ error: answer.message })
-    })
-  }
 
 const linkJson = (l: TrackerLink) => ({
   id: l.get('id'),

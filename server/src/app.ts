@@ -93,6 +93,16 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
 
   const { webDir } = options
   if (webDir && existsSync(path.join(webDir, 'index.html'))) {
+    // The web app only runs its own scripts and only talks to this server. Covers and audio may
+    // come from other hosts (podcasts, comic sources); books are shown from blob: addresses and
+    // inherit this policy, so a script inside a book never runs.
+    const policy = contentSecurityPolicy(process.env)
+    if (policy) {
+      app.use((req, res, next) => {
+        if (!req.path.startsWith('/api/')) res.setHeader('Content-Security-Policy', policy)
+        next()
+      })
+    }
     app.use(express.static(webDir, { index: false, maxAge: '1h' }))
     app.get(/^(?!\/api\/|\/healthz$).*/, (_req, res) => {
       res.sendFile(path.join(webDir, 'index.html'))
@@ -112,4 +122,30 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   return app
+}
+
+/**
+ * The Content-Security-Policy sent with the web app. `CONTENT_SECURITY_POLICY=off` sends none
+ * (for a proxy that sets its own); any other value is sent as written.
+ */
+export function contentSecurityPolicy(env: NodeJS.ProcessEnv = process.env): string | null {
+  const own = env.CONTENT_SECURITY_POLICY?.trim()
+  if (own && /^(off|none|false|0)$/i.test(own)) return null
+  if (own) return own
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline' blob:",
+    "img-src 'self' data: blob: https: http:",
+    "media-src 'self' blob: https: http:",
+    "font-src 'self' data: blob:",
+    "connect-src 'self' blob: data:",
+    "frame-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    ...(env.ALLOW_FRAMING === 'on' ? [] : ["frame-ancestors 'self'"]),
+  ].join('; ')
 }

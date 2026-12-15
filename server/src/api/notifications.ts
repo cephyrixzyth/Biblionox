@@ -1,4 +1,4 @@
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { CHANNEL_KINDS, Notification, NotificationChannel, NotificationPrefs, PushDevice, Setting, type ChannelKind } from '../model/index.js'
@@ -7,19 +7,11 @@ import { cleanPrefs, eventsFor, isNotifyEvent, NOTIFY_EVENTS, wants } from '../n
 import { deliverToChannel, prefsOf, publish } from '../notify/index.js'
 import { isPushToken, pushMode } from '../notify/push.js'
 import { sendingEnabled } from '../sync/send.js'
+import { wrap } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const USER_CHANNELS = 'notifications.userChannels'
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (err instanceof Error && err.name === 'BadInput') return void res.status(400).json({ error: err.message })
-      console.error(err)
-      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
-    })
-  }
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 
 const noteJson = (n: Notification) => ({

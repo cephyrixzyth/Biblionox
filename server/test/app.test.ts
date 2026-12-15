@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import request from 'supertest'
 import { afterAll, describe, expect, it } from 'vitest'
-import { createApp } from '../src/app.js'
+import { contentSecurityPolicy, createApp } from '../src/app.js'
 import { errorAnswer } from '../src/api/util.js'
 import { createSequelize } from '../src/db/index.js'
 
@@ -30,6 +30,12 @@ describe('server', () => {
     const res = await request(web).get('/library/shelves')
     expect(res.status).toBe(200)
     expect(res.text).toContain('Biblionox')
+    // The page may only run the app's own scripts; API answers carry no page policy.
+    expect(res.headers['content-security-policy']).toContain("script-src 'self'")
+    expect((await request(web).get('/api/v2/about')).headers['content-security-policy']).toBeUndefined()
+    expect(contentSecurityPolicy({ CONTENT_SECURITY_POLICY: 'off' })).toBeNull()
+    expect(contentSecurityPolicy({ CONTENT_SECURITY_POLICY: "default-src 'none'" })).toBe("default-src 'none'")
+    expect(contentSecurityPolicy({ ALLOW_FRAMING: 'on' })).not.toContain('frame-ancestors')
     // Unknown API paths never fall through to the web app.
     expect([401, 404]).toContain((await request(web).get('/api/v2/nope')).status)
   })

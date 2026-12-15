@@ -1,23 +1,18 @@
-import { worthRetrying, type BiblionoxClient, type PodcastEpisode, type ProgressInfo, type ProgressUpdate } from '@biblionox/api-client'
+import { createProgressQueue, type BiblionoxClient, type PodcastEpisode, type ProgressInfo, type ProgressSaver } from '@biblionox/api-client'
 import { episodeKey } from './player/book'
 import { deviceName } from './session'
 import { kv } from './storage'
 
-const QUEUE_KEY = 'progress.queue'
 const LOCAL_KEY = 'progress.local.'
 
-type Pending = ProgressUpdate & { queuedAt: string }
+// The queue itself is shared with the web app; this is where the phone keeps it.
+const queue = createProgressQueue({ store: kv, queueKey: 'progress.queue', localPrefix: LOCAL_KEY, deviceName })
 
-const readQueue = () => kv.get<Pending[]>(QUEUE_KEY, [])
-const writeQueue = (q: Pending[]) => kv.set(QUEUE_KEY, q.slice(-200))
+export const { localPosition, progressSaver } = queue
+export type { ProgressSaver }
 
 export function pendingCount(): number {
-  return new Set(readQueue().map((p) => p.holdingId)).size + Object.keys(readEpisodes()).length
-}
-
-/** The last position this device saw for a holding, for when the server can't be reached. */
-export function localPosition(holdingId: string): (ProgressUpdate & { at?: string }) | null {
-  return kv.get<(ProgressUpdate & { at?: string }) | null>(LOCAL_KEY + holdingId, null)
+  return queue.pendingHoldings() + Object.keys(readEpisodes()).length
 }
 
 /** Whichever is newer: the server's position or the one saved on this device. */
@@ -28,26 +23,10 @@ export function bestPosition(holdingId: string, server: ProgressInfo | undefined
   return { fraction: 0, positionSec: null, locator: null }
 }
 
-/** Sends positions saved while offline. Only the newest entry per holding is kept. */
+/** Sends places saved while offline, for episodes and for books. */
 export async function flushQueue(client: BiblionoxClient): Promise<void> {
   await flushEpisodes(client)
-  const q = readQueue()
-  if (!q.length) return
-  const latest = new Map<string, Pending>()
-  // Earlier versions could queue a place without a fraction, which the server never takes.
-  for (const p of q) if (Number.isFinite(p.fraction)) latest.set(p.holdingId, p)
-  const left: Pending[] = []
-  for (const p of latest.values()) {
-    try {
-      await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device, at: p.at ?? p.queuedAt })
-    } catch (err) {
-      // A place the server refuses (the book was removed, say) would be refused forever.
-      if (worthRetrying(err)) left.push(p)
-    }
-  }
-  // Places queued while these were being sent stay in the queue.
-  const sent = new Set(q.map((p) => `${p.holdingId}|${p.queuedAt}`))
-  writeQueue([...left, ...readQueue().filter((p) => !sent.has(`${p.holdingId}|${p.queuedAt}`))])
+  await queue.flushQueue(client)
 }
 
 const EPISODE_KEY = 'progress.episodes'
@@ -128,49 +107,4 @@ export function forgetEpisode(episodeId: string) {
   const left = readEpisodes()
   delete left[episodeId]
   kv.set(EPISODE_KEY, left)
-}
-
-export interface ProgressSaver {
-  update(u: Omit<ProgressUpdate, 'holdingId' | 'device'>): void
-  flush(): Promise<void>
-}
-
-/**
- * Saves a reading or listening position at most every `intervalMs`, and at once on flush().
- * Failed saves wait in a local queue and go out with the next successful save.
- */
-export function progressSaver(client: BiblionoxClient, holdingId: string, intervalMs = 5000): ProgressSaver {
-  let pending: ProgressUpdate | null = null
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let last = 0
-
-  async function send() {
-    timer = null
-    if (!pending) return
-    const update = pending
-    pending = null
-    last = Date.now()
-    try {
-      await client.saveProgress(update)
-      await flushQueue(client)
-    } catch (err) {
-      if (worthRetrying(err)) writeQueue([...readQueue(), { ...update, queuedAt: new Date().toISOString() }])
-    }
-  }
-
-  return {
-    update(u) {
-      // A reader can report a place before its page has a size. The server refuses it, and it
-      // would take the turn of the real place that follows.
-      if (!Number.isFinite(u.fraction)) return
-      pending = { ...u, holdingId, device: deviceName(), at: new Date().toISOString() }
-      kv.set(LOCAL_KEY + holdingId, pending)
-      if (timer) return
-      timer = setTimeout(send, Math.max(0, intervalMs - (Date.now() - last)))
-    },
-    flush() {
-      if (timer) clearTimeout(timer)
-      return send()
-    }
-  }
 }

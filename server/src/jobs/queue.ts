@@ -153,10 +153,14 @@ export class JobQueue extends EventEmitter {
       started++
       const controller = new AbortController()
       this.running.set(job.get('id') as string, controller)
-      void this.execute(job, controller).finally(() => {
-        this.running.delete(job.get('id') as string)
-        this.kick()
-      })
+      // execute() only throws when it can't save the job's outcome (the database is away). The
+      // row stays "running" under this worker's lock and is put back by recover() on the next start.
+      void this.execute(job, controller)
+        .catch((err) => this.emit('error', err))
+        .finally(() => {
+          this.running.delete(job.get('id') as string)
+          this.kick()
+        })
     }
     return started
   }

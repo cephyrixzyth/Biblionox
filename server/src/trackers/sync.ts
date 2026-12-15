@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { MetadataKind, PluginManifest, TrackerEntry, TrackerHighlight, TrackerMatch, TrackerPage, TrackerQuery, TrackerState, TrackerUpdate } from '@biblionox/sdk'
 import { Op } from 'sequelize'
+import { latestEvents } from '../library/progress.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
 import {
   Annotation,
@@ -122,14 +123,14 @@ async function candidates(userId: string, since: Date | null, kinds: Set<string>
   const workIds = new Set<string>()
   for (const r of await WorkUserState.findAll({ attributes: ['workId'], where: { userId, ...(changed ? { updatedAt: changed } : {}) } })) workIds.add(r.get('workId') as string)
   for (const r of await Read.findAll({ attributes: ['workId'], where: { userId, ...(changed ? { updatedAt: changed } : {}) } })) workIds.add(r.get('workId') as string)
-  const events = await ProgressEvent.findAll({
-    attributes: ['holdingId'],
-    where: { userId, ...(changed ? { at: changed } : {}) },
-    include: [{ model: Holding, as: 'holding', attributes: ['id'], include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] }]
-  })
-  for (const e of events) {
-    const w = ((e.get('holding') as Holding | null)?.get('edition') as Edition | undefined)?.get('workId') as string | undefined
-    if (w) workIds.add(w)
+  // One row per copy read, not every saved position.
+  const read = (await latestEvents(userId, since ? { since } : {})).map((e) => e.get('holdingId') as string)
+  for (let i = 0; i < read.length; i += 500) {
+    const holdings = await Holding.findAll({ attributes: ['id'], where: { id: { [Op.in]: read.slice(i, i + 500) } }, include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] })
+    for (const h of holdings) {
+      const w = (h.get('edition') as Edition | undefined)?.get('workId') as string | undefined
+      if (w) workIds.add(w)
+    }
   }
   const out: Subject[] = []
   const seenSeries = new Set<string>()

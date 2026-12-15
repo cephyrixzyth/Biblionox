@@ -97,8 +97,9 @@ export function annotationsRouter(): Router {
   // Upload the file as the request body: My Clippings.txt, KoboReader.sqlite or a KOReader JSON export.
   r.post(
     '/annotations/import/:source',
-    express.raw({ type: () => true, limit: '300mb' }),
+    // Sign-in first: the body is held in memory, and nobody without an account gets to send 300 MB.
     requireUser,
+    express.raw({ type: () => true, limit: '300mb' }),
     wrap(async (req, res) => {
       const source = String(req.params.source) as (typeof IMPORT_SOURCES)[number]
       if (!IMPORT_SOURCES.includes(source)) throw new Error(`Import from ${IMPORT_SOURCES.join(', ')}`)

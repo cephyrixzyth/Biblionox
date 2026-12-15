@@ -4,14 +4,13 @@ import { stat } from 'node:fs/promises'
 import express, { type Request, type Response, type Router } from 'express'
 import { Op, QueryTypes, type Sequelize } from 'sequelize'
 import { addMeasuredTime } from '../../journal/track.js'
-import { recordProgress } from '../../library/progress.js'
+import { latestEvents, recordProgress } from '../../library/progress.js'
 import {
   Contributor,
   Device,
   Edition,
   KoboReadingState,
   KoboSyncedBook,
-  ProgressEvent,
   Series,
   Work,
   WorkContributor,
@@ -277,7 +276,7 @@ const isKoboLocator = (locator: unknown) => typeof locator === 'string' && locat
  */
 async function adoptOtherProgress(userId: string, holdingIds: Set<string>, since: Date) {
   if (!holdingIds.size) return
-  const events = await ProgressEvent.findAll({ where: { userId, at: { [Op.gt]: since } }, order: [['at', 'DESC']] })
+  const events = await latestEvents(userId, { since })
   const seen = new Set<string>()
   for (const e of events) {
     const holdingId = e.get('holdingId') as string

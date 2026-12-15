@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { JobQueue } from '../src/jobs/queue.js'
-import { initModels, Job } from '../src/model/index.js'
+import { tidyOldRows } from '../src/housekeeping/jobs.js'
+import { AuthSession, initModels, Job, User } from '../src/model/index.js'
 
 const sequelize = createSequelize()
 initModels(sequelize)
@@ -143,5 +144,58 @@ describe('job queue', () => {
     const other = await q.enqueue('long', {}, { runAfter: new Date(Date.now() + 60_000) })
     expect(await q.cancel(other.get('id') as string)).toBe(true)
     expect((await reload(other.get('id') as string)).get('status')).toBe('cancelled')
+  })
+  it('clears old finished jobs and dead sessions, and keeps what is still needed', async () => {
+    const day = 86_400_000
+    const ago = (days: number) => new Date(Date.now() - days * day)
+    const job = (type: string, status: string, finishedAt: Date | null) => Job.create({ type, payload: {}, state: {}, status, runAfter: ago(100), finishedAt })
+    const kept = [
+      await job('podcasts.check', 'done', ago(3)),
+      await job('library.scan', 'failed', ago(30)),
+      await job('library.scan', 'queued', null),
+      // A searchable PDF is found through its job.
+      await job('pdf.ocr', 'done', ago(400))
+    ]
+    await job('podcasts.check', 'done', ago(15))
+    await job('trackers.sync', 'cancelled', ago(20))
+    await job('library.scan', 'failed', ago(61))
+    const user = await User.create({ username: 'tidy', role: 'user' })
+    const session = (expiresAt: Date, revokedAt: Date | null = null) =>
+      AuthSession.create({ userId: user.get('id'), method: 'password', createdAt: ago(200), lastSeenAt: ago(200), expiresAt, revokedAt })
+    const live = await session(new Date(Date.now() + day))
+    const justExpired = await session(ago(2))
+    await session(ago(31))
+    await session(new Date(Date.now() + day), ago(40))
+
+    expect(await tidyOldRows()).toEqual({ jobs: 3, sessions: 2 })
+    expect((await Job.findAll()).map((j) => j.get('id')).sort()).toEqual(kept.map((j) => j.get('id')).sort())
+    expect((await AuthSession.findAll({ where: { userId: user.get('id') } })).map((r) => r.get('id')).sort()).toEqual([live.get('id'), justExpired.get('id')].sort())
+  })
+
+  it('reports a job whose outcome could not be saved instead of crashing', async () => {
+    const q = new JobQueue()
+    const errors: unknown[] = []
+    q.on('error', (e) => errors.push(e))
+    q.define('doomed', { maxAttempts: 1, stages: [{ name: 'a', run: async () => { throw new Error('stage failed') } }] })
+    await q.enqueue('doomed')
+    // The database goes away between the stage failing and its failure being written down.
+    const real = Job.update.bind(Job)
+    let calls = 0
+    const update = vi.spyOn(Job, 'update').mockImplementation(async (...args: Parameters<typeof Job.update>) => {
+      if (++calls > 2) throw new Error('database is away')
+      return real(...args) as never
+    })
+    const unhandled: unknown[] = []
+    const onUnhandled = (e: unknown) => unhandled.push(e)
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      await q.drain().catch(() => undefined)
+      await new Promise((r) => setTimeout(r, 30))
+    } finally {
+      update.mockRestore()
+      process.off('unhandledRejection', onUnhandled)
+    }
+    expect(errors.map((e) => (e as Error).message)).toContain('database is away')
+    expect(unhandled).toEqual([])
   })
 })

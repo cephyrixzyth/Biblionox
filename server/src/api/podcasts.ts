@@ -5,6 +5,7 @@ import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Library, Podcast, PodcastEpisode, PodcastPreference, PodcastProgress, PodcastSubscription } from '../model/index.js'
 import { episodeMime } from '../podcasts/download.js'
+import { episodeChapters, episodeTranscript } from '../podcasts/extras.js'
 import { cleanFeedUrl, feedKey } from '../podcasts/feed.js'
 import { PODCAST_REFRESH_JOB, queueEpisodes } from '../podcasts/jobs.js'
 import { buildOpml, parseOpml } from '../podcasts/opml.js'
@@ -301,6 +302,28 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
       const url = e.get('enclosureUrl') as string | null
       if (!url) return void res.status(404).json({ error: 'The feed gives no audio file for this episode' })
       res.redirect(302, url)
+    })
+  )
+
+  // Fetched from the show's site when asked for, and kept for a day.
+  r.get(
+    '/podcasts/episodes/:id/chapters',
+    wrap(async (req, res) => {
+      const e = await episodeOf(req)
+      if (!e) return void res.status(404).json({ error: 'Episode not found' })
+      res.json({ chapters: await episodeChapters(e) })
+    })
+  )
+  r.get(
+    '/podcasts/episodes/:id/transcript',
+    wrap(async (req, res) => {
+      const e = await episodeOf(req)
+      if (!e) return void res.status(404).json({ error: 'Episode not found' })
+      try {
+        res.json({ cues: await episodeTranscript(e) })
+      } catch (err) {
+        res.status(502).json({ error: (err as Error).message })
+      }
     })
   )
 

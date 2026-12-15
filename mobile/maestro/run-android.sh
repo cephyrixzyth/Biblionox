@@ -29,5 +29,7 @@ echo "$session" | grep -q "state=PLAYING(3)\|state=3" || { echo "media session i
 maestro test --output "$out/listen-finish.xml" --format junit "$here/listen-finish.yaml"
 node "$here/check-server.mjs" http://localhost:4319 150
 maestro test --output "$out/read.xml" --format junit "$here/read.yaml"
+maestro test --output "$out/read-aloud.xml" --format junit "$here/read-aloud.yaml"
+maestro test --output "$out/podcasts.xml" --format junit "$here/podcasts.yaml"
 maestro test --output "$out/scan-and-request.xml" --format junit "$here/scan-and-request.yaml"
 maestro test --output "$out/offline.xml" --format junit "$here/offline.yaml"

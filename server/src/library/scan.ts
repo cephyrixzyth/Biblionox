@@ -7,6 +7,7 @@ import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
 import { File, Holding, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
+import { hashSoonForReaders } from '../sync/jobs.js'
 import { addWork, type WorkInput } from './catalog.js'
 import { classifyFile } from './library-types.js'
 import { pathHash } from './paths.js'
@@ -107,6 +108,7 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
           for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.
           if (ctx.state.report.added) await indexSoon(queue).catch(() => undefined)
+          if (ctx.state.report.added) await hashSoonForReaders(queue).catch(() => undefined)
         }
       }
     ]

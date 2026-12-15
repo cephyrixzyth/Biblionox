@@ -13,14 +13,18 @@ import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
 import { latestProgress } from '../src/library/progress.js'
-import { File, initModels, Library, User } from '../src/model/index.js'
+import { JobQueue } from '../src/jobs/queue.js'
+import { File, initModels, Job, KosyncProgress, Library, User } from '../src/model/index.js'
 import { md5 } from '../src/sync/devices.js'
 import { hashAllFiles, partialMd5 } from '../src/sync/document-hash.js'
+import { defineDeviceJobs, HASH_FILES_JOB } from '../src/sync/jobs.js'
 import { makeEpub } from './helpers/epub.js'
 
 const sequelize = createSequelize()
 initModels(sequelize)
-const app = createApp(sequelize)
+const queue = new JobQueue()
+defineDeviceJobs(queue)
+const app = createApp(sequelize, { queue })
 const dir = mkdtempSync(path.join(tmpdir(), 'kosync-'))
 let auth = { 'x-auth-user': 'reader', 'x-auth-key': '' }
 let readerId = ''
@@ -143,6 +147,34 @@ describe('KOReader sync', () => {
     const byName = md5('Harbor Signal.epub')
     await request(app).put('/kosync/syncs/progress').set(auth).send({ document: byName, progress: '3', percentage: 0.5, device: 'Clara' }).expect(200)
     expect((await latestProgress(readerId, holdingId))?.get('fraction')).toBe(0.5)
+  })
+
+  it('finds the book for a position that came first, with nobody asking for it', async () => {
+    await queue.drain()
+    const late = path.join(dir, 'Late Arrival.epub')
+    writeFileSync(late, makeEpub('Late Arrival'))
+    await addWork(sequelize, { title: 'Late Arrival', editions: [{ format: 'ebook', holdings: [{ kind: 'local', files: [{ path: late }] }] }] })
+    const holding = (await File.findOne({ where: { path: late } }))!.get('holdingId') as string
+    const runs = () => Job.count({ where: { type: HASH_FILES_JOB } })
+    const before = await runs()
+    const push = (document: string, percentage: number) => request(app).put('/kosync/syncs/progress').set(auth).send({ document, progress: '/body/DocFragment[3].0', percentage, device: 'Clara' }).expect(200)
+    const document = await partialMd5(late)
+    await push(document, 0.4)
+    expect(await latestProgress(readerId, holding)).toBeNull()
+    const sent = Number((await KosyncProgress.findOne({ where: { document } }))!.get('timestamp'))
+    await queue.drain()
+    const found = await latestProgress(readerId, holding)
+    expect(found?.get('fraction')).toBe(0.4)
+    expect(new Date(found!.get('at') as Date).getTime()).toBe(sent * 1000)
+    expect(await runs()).toBe(before + 1)
+    // From now on it is known straight away.
+    await push(document, 0.5)
+    expect((await latestProgress(readerId, holding))?.get('fraction')).toBe(0.5)
+    // A document that isn't in the library doesn't start a run with every page.
+    await push('f'.repeat(32), 0.1)
+    await queue.drain()
+    for (const p of [0.2, 0.3]) await push('f'.repeat(32), p)
+    expect(await runs()).toBe(before + 2)
   })
 
   it('passes the kosync conformance verifier', async () => {

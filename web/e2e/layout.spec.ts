@@ -1,0 +1,63 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function signIn(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('reader')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+}
+
+const PAGES = ['', 'library', 'stats', 'preferences', 'admin', 'account', 'notifications', 'podcasts', 'physical', 'trackers']
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+for (const [name, viewport] of [
+  ['a desktop', { width: 1280, height: 800 }],
+  ['a phone', { width: 390, height: 844 }]
+] as const) {
+  test(`no page is wider than the screen on ${name}, and the menu stays in view`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await signIn(page)
+    for (const p of PAGES) {
+      await page.goto(`/#/${p}`)
+      await expect(page.locator('main h1').first()).toBeVisible()
+      expect(await sideways(page), `#/${p}`).toBe(0)
+      // The page scrolls inside itself, so the menu (and the player, when playing) never leave the screen.
+      await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport()
+    }
+  })
+}
+
+test('a new page starts at the top, and Back returns to the place', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await signIn(page)
+  await page.goto('/#/library')
+  const main = page.locator('main')
+  await expect(page.locator('.card-title').first()).toBeVisible()
+  // Far enough down that the last book is on screen.
+  await page.locator('.card-title').last().scrollIntoViewIfNeeded()
+  const place = await main.evaluate((el) => el.scrollTop)
+  expect(place).toBeGreaterThan(100)
+  await page.locator('.card-title').last().click()
+  await expect(page).toHaveURL(/#\/work\//)
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBe(0)
+  await page.goBack()
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBe(place)
+})
+
+test('an address that leads nowhere says so', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/nowhere-at-all')
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  await page.getByRole('link', { name: 'Go to Home' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+})
+
+test('a session ended elsewhere returns to the sign-in screen', async ({ page }) => {
+  await signIn(page)
+  const token = await page.evaluate(() => localStorage.getItem('biblionox.token'))
+  // Signed out from another device.
+  expect((await page.request.post('/api/v2/logout', { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(204)
+  await page.getByRole('link', { name: 'Library' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})

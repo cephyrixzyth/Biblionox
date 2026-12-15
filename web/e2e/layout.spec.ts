@@ -61,3 +61,13 @@ test('a session ended elsewhere returns to the sign-in screen', async ({ page })
   await page.getByRole('link', { name: 'Library' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
+
+test('the search box in the top bar is there on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  const box = page.locator('#appbar-search')
+  await expect(box).toBeVisible()
+  await box.fill('echo')
+  await box.press('Enter')
+  await expect(page).toHaveURL(/#\/search\/echo/)
+})

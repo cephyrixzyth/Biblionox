@@ -1,22 +1,14 @@
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeHolding, canSeeWork, filterVisibleWorkIds, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { advanceQueue, audioHoldingOf, bad, enqueue, queueOf, renumber, replaceQueue, saveSettings, settingsFor, worksExist } from '../library/listening.js'
 import { Playlist, PlaylistItem, PlayQueueItem } from '../model/index.js'
 import { loadForList, worksJson } from './library.js'
+import { wrap } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      if (err instanceof Error && err.name === 'BadInput') return void res.status(400).json({ error: err.message })
-      console.error(err)
-      if (!res.headersSent) res.status(500).json({ error: 'Server error' })
-    })
-  }
 
 const uuidList = (v: unknown, max = 500): string[] => {
   if (!Array.isArray(v)) throw bad('Give a list of ids')

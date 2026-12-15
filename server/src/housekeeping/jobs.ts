@@ -1,7 +1,7 @@
 import { refreshPlannerStats } from '../db/stats.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
-import { AuthSession, Job } from '../model/index.js'
+import { AuthSession, Job, ProgressEvent } from '../model/index.js'
 import { importCalibreLibrary, type CalibreImportReport } from '../importers/calibre.js'
 import { Work } from '../model/index.js'
 import { applyMoves, planRename } from './rename.js'
@@ -28,6 +28,48 @@ export async function tidyOldRows(now = Date.now()): Promise<{ jobs: number; ses
     (await Job.destroy({ where: { type, status: 'failed', finishedAt: { [Op.lt]: before(60) } } }))
   const sessions = await AuthSession.destroy({ where: { [Op.or]: [{ expiresAt: { [Op.lt]: before(30) } }, { revokedAt: { [Op.lt]: before(30) } }] } })
   return { jobs, sessions }
+}
+
+/** Days of reading history kept in full, from PROGRESS_HISTORY_DAYS. 0 keeps everything. */
+export function fullHistoryDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.PROGRESS_HISTORY_DAYS
+  if (raw === undefined || raw.trim() === '') return 30
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
+}
+
+/**
+ * Thins the log of saved places. A place is saved every few seconds of reading or listening,
+ * which is useful for a few weeks (undoing a slip of the finger, seeing where a device was) and
+ * dead weight after. Past the full-history days, each book keeps one place per day, the last
+ * of that day, plus the very first place it was opened at (trackers date a read from it). The
+ * newest place of a book is always the last of its day, so it is never touched. Time read and
+ * sittings live in the journal's own tables and are not affected.
+ */
+export async function thinProgressHistory(now = Date.now(), days = fullHistoryDays(), maxBooks = 500): Promise<number> {
+  if (!days) return 0
+  const cutoff = new Date(now - days * DAY)
+  const db = ProgressEvent.sequelize!
+  const pairs = (await ProgressEvent.findAll({
+    attributes: ['userId', 'holdingId', [db.fn('COUNT', db.col('id')), 'n']],
+    where: { at: { [Op.lt]: cutoff } },
+    group: ['userId', 'holdingId'],
+    raw: true
+  })) as unknown as { userId: string; holdingId: string; n: number | string }[]
+  let removed = 0
+  // The busiest books first; what doesn't fit in one night waits for the next.
+  const busiest = pairs.filter((p) => Number(p.n) > 2).sort((a, b) => Number(b.n) - Number(a.n)).slice(0, maxBooks)
+  for (const { userId, holdingId } of busiest) {
+    const rows = (await ProgressEvent.findAll({ attributes: ['id', 'at'], where: { userId, holdingId, at: { [Op.lt]: cutoff } }, order: [['at', 'ASC']], raw: true })) as unknown as { id: string; at: Date | string }[]
+    const drop: string[] = []
+    for (let i = 1; i < rows.length; i++) {
+      const day = new Date(rows[i].at).toISOString().slice(0, 10)
+      const next = rows[i + 1] ? new Date(rows[i + 1].at).toISOString().slice(0, 10) : null
+      if (day === next) drop.push(rows[i].id)
+    }
+    for (let i = 0; i < drop.length; i += 500) removed += await ProgressEvent.destroy({ where: { id: { [Op.in]: drop.slice(i, i + 500) } } })
+  }
+  return removed
 }
 
 export function defineHousekeepingJobs(queue: JobQueue) {
@@ -67,6 +109,7 @@ export function defineHousekeepingJobs(queue: JobQueue) {
         name: 'analyze',
         async run(ctx) {
           await tidyOldRows()
+          await thinProgressHistory()
           await refreshPlannerStats(Work.sequelize!)
           if (ctx.payload.repeat !== false) await queue.enqueue(DB_STATS_JOB, {}, { runAfter: new Date(Date.now() + DAY) })
         }

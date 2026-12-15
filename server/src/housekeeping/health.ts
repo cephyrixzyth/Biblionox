@@ -15,7 +15,7 @@ import {
 } from '../model/index.js'
 import { imageSize } from './image-size.js'
 
-export const HEALTH_KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'duplicate', 'series-gap'] as const
+export const HEALTH_KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'missing-file', 'duplicate', 'series-gap'] as const
 export type HealthKind = (typeof HEALTH_KINDS)[number]
 export type HealthFix = 'match' | 'remove-missing' | 'remove-duplicate' | 'monitor-series' | 'ignore'
 
@@ -152,6 +152,32 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
     }
   }
 
+  if (want.has('missing-file')) {
+    // Books and comics whose file is gone from disk (audio is covered by "broken audio").
+    const gone = new Map<string, string[]>()
+    for (const f of files) {
+      const p = f.get('path') as string
+      const mime = (f.get('mime') as string) ?? ''
+      if (mime.startsWith('audio/') || AUDIO.test(p) || existsSync(p)) continue
+      const w = workOf(f.get('holdingId') as string)
+      if (!w) continue
+      gone.set(w.workId, [...(gone.get(w.workId) ?? []), f.get('id') as string])
+    }
+    const names = await titles(gone.keys())
+    for (const [workId, fileIds] of gone) {
+      issues.push({
+        id: `missing-file:${workId}`,
+        kind: 'missing-file',
+        severity: 'error',
+        title: names.get(workId) ?? 'Unknown',
+        detail: `${fileIds.length} file${fileIds.length === 1 ? ' is' : 's are'} no longer in the library folder. If the drive is not connected, connect it and scan again`,
+        workIds: [workId],
+        fileIds,
+        fixes: ['remove-missing', 'ignore']
+      })
+    }
+  }
+
   if (want.has('duplicate')) {
     const byHash = new Map<string, File[]>()
     for (const f of files) {
@@ -230,7 +256,12 @@ export async function applyHealthFix(issue: HealthIssue, fix: HealthFix, queue?:
     case 'remove-missing': {
       const ids = (issue.fileIds ?? []).filter((id) => id)
       const gone = (await File.findAll({ where: { id: { [Op.in]: ids } } })).filter((f) => !existsSync(f.get('path') as string))
-      for (const f of gone) await f.destroy()
+      for (const f of gone) {
+        const holdingId = f.get('holdingId') as string
+        await f.destroy()
+        // A copy left with no files is an empty shell; take it out too.
+        if ((await File.count({ where: { holdingId } })) === 0) await Holding.destroy({ where: { id: holdingId } })
+      }
       return { message: `Removed ${gone.length} missing file${gone.length === 1 ? '' : 's'} from the library` }
     }
     case 'remove-duplicate': {

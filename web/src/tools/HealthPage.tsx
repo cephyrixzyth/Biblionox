@@ -12,7 +12,7 @@ interface Issue {
   fixes: string[]
 }
 
-const KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'duplicate', 'series-gap'] as const
+const KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'missing-file', 'duplicate', 'series-gap'] as const
 
 export function HealthPage() {
   const [kind, setKind] = useState<string | null>(null)

@@ -37,6 +37,7 @@ function rss(show: string, base: string) {
       ${e.duration ? `<itunes:duration>${e.duration}</itunes:duration>` : ''}
       <itunes:episodeType>full</itunes:episodeType>
       <itunes:season>1</itunes:season>
+      <podcast:chapters url="${base}/c/${e.guid}.json" type="application/json+chapters"/>
       <podcast:transcript url="${base}/t/${e.guid}.vtt" type="text/vtt"/>
     </item>`
     )
@@ -72,6 +73,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': AUDIO.length })
     return void res.end(AUDIO)
   }
+  if (url.pathname.startsWith('/c/')) return void res.end(JSON.stringify({ version: '1.2.0', chapters: [{ startTime: 0, title: 'Opening' }, { startTime: 30, title: 'The bell' }] }))
+  if (url.pathname === '/t/h2.vtt') return void (res.writeHead(404), res.end())
+  if (url.pathname.startsWith('/t/')) return void res.end('WEBVTT\n\n00:00.000 --> 00:02.000\n<v Sam>Good morning.\n')
   if (url.pathname === '/directory') {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     return void res.end(
@@ -97,6 +101,7 @@ let member: Awaited<ReturnType<typeof userWithToken>>
 let guest: Awaited<ReturnType<typeof userWithToken>>
 const queue = new JobQueue()
 const podcastDir = tempDir('podcasts')
+process.env.CACHE_DIR = tempDir('podcasts-cache')
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, n, 9)).toUTCString()
 
@@ -247,6 +252,20 @@ describe('podcasts API', () => {
     const lib = await Library.findOne({ where: { type: 'podcasts' } })
     await scanLibrary(sequelize, lib!.get('id') as string)
     expect(await Work.count()).toBe(0)
+  })
+
+  it('gives the chapters and transcript a show publishes', async () => {
+    const { episodes } = (await request(app).get(`/api/v2/podcasts/${harborId}`).set(guest.auth)).body as { episodes: { id: string; title: string; transcriptUrl: string | null }[] }
+    const at = (title: string, what: string) => request(app).get(`/api/v2/podcasts/episodes/${episodes.find((e) => e.title === title)!.id}/${what}`)
+    const chapters = await at('First light', 'chapters').set(guest.auth)
+    expect(chapters.body).toEqual({ chapters: [{ title: 'Opening', start: 0, end: 30 }, { title: 'The bell', start: 30, end: null }] })
+    const transcript = await at('First light', 'transcript').set(guest.auth)
+    expect(transcript.body).toEqual({ cues: [{ start: 0, end: 2, speaker: 'Sam', text: 'Good morning.' }] })
+    const missing = await at('Second tide', 'transcript').set(guest.auth)
+    expect(missing.status).toBe(502)
+    expect(missing.body.error).toContain('404')
+    expect((await at('First light', 'transcript')).status).toBe(401)
+    expect((await request(app).get('/api/v2/podcasts/episodes/00000000-0000-4000-8000-000000000000/chapters').set(guest.auth)).status).toBe(404)
   })
 
   it('saves each person their own place in an episode', async () => {

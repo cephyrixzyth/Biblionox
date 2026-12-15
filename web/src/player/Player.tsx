@@ -1,22 +1,26 @@
 import {
   DEFAULT_LISTENING,
   audioLocator,
+  cueAt,
+  episodeMarks,
   locatorSeconds,
   pauseSkip,
   sleepDue,
   sleepRemaining,
   smartRewindSeconds,
   type Annotation,
+  type EpisodeChapter,
   type FileInfo,
   type PodcastEpisode,
   type ListeningSettings,
   type Pause,
   type QueueItem,
   type SleepTimer,
+  type TranscriptCue,
   type WorkDetail,
   type WorkSummary
 } from '@biblionox/api-client'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { mediaUrl } from '../lib/offline'
@@ -95,7 +99,8 @@ function playable(work: WorkDetail, holdingId?: string | null) {
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { client } = useApp()
   const audio = useRef<HTMLAudioElement>(null)
-  const [session, setSession] = useState<Session | null>(null)
+  const [base, setSession] = useState<Session | null>(null)
+  const [chapters, setChapters] = useState<{ id: string; list: EpisodeChapter[] } | null>(null)
   const [track, setTrack] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(0)
@@ -113,9 +118,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // the old track's time, which would put the position in the wrong place.
   const switching = useRef(false)
   const saver = useMemo(() => {
-    if (session?.episode) return episodeSaver(client, session.episode.id, 10000)
-    return session?.holdingId ? progressSaver(client, session.holdingId, 10000) : null
-  }, [client, session])
+    if (base?.episode) return episodeSaver(client, base.episode.id, 10000)
+    return base?.holdingId ? progressSaver(client, base.holdingId, 10000) : null
+  }, [client, base])
+  // An episode's chapters arrive after it starts, and its length from the audio itself.
+  const session = useMemo<Session | null>(() => {
+    if (!base?.episode || chapters?.id !== base.episode.id) return base
+    return { ...base, timeline: { ...base.timeline, chapters: episodeMarks(chapters.list, mediaDuration || base.timeline.duration) } }
+  }, [base, chapters, mediaDuration])
+  const episodeId = base?.episode?.id
+  useEffect(() => {
+    if (!episodeId) return
+    let live = true
+    client.podcastChapters(episodeId).then(
+      (r) => live && setChapters({ id: episodeId, list: r.chapters }),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [client, episodeId])
 
   const loadTrack = useCallback(
     (s: Session, index: number, offset: number, play: boolean) => {
@@ -256,8 +278,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!session || !audio.current) return
       const p = Math.max(0, duration ? Math.min(pos, duration) : pos)
       const { index, offset } = locate(session.timeline, p)
-      if (index === track) audio.current.currentTime = offset
-      else loadTrack(session, index, offset, !audio.current.paused)
+      if (index === track) {
+        // Safari forgets a position set before it knows the file, so it is set again then.
+        if (audio.current.readyState === 0) pendingOffset.current = offset
+        audio.current.currentTime = offset
+      } else loadTrack(session, index, offset, !audio.current.paused)
       setPosition(p)
     },
     [session, track, loadTrack, duration]
@@ -422,7 +447,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 }
 
-type Panel = null | 'queue' | 'bookmarks' | 'sleep' | 'settings'
+type Panel = null | 'queue' | 'bookmarks' | 'transcript' | 'sleep' | 'settings'
 
 export function MiniPlayer() {
   const p = usePlayer()
@@ -444,7 +469,7 @@ export function MiniPlayer() {
     <section className="miniplayer" aria-label={t('player.title')}>
       <a className="mp-title" href={p.session.link}>
         <strong>{p.session.title}</strong>
-        <span>{p.session.episode ? p.session.subtitle : timeline.chapters[ch]?.title}</span>
+        <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>
       </a>
       <div className="mp-controls">
         <button onClick={() => p.skip(-p.settings.skipBack)} aria-label={t('player.back', { seconds: String(p.settings.skipBack) })}>
@@ -502,6 +527,11 @@ export function MiniPlayer() {
             {t('player.bookmarks')}
           </button>
         )}
+        {p.session.episode?.transcriptUrl && (
+          <button aria-expanded={panel === 'transcript'} onClick={() => toggle('transcript')}>
+            {t('player.transcript')}
+          </button>
+        )}
         <button aria-expanded={panel === 'sleep'} onClick={() => toggle('sleep')}>
           {sleepLeft ? t('player.sleepLeft', { time: sleepLeft }) : t('player.sleep')}
         </button>
@@ -516,11 +546,74 @@ export function MiniPlayer() {
         <div className="mp-panel" role="region" aria-label={t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
           {panel === 'queue' && <QueuePanel />}
           {panel === 'bookmarks' && p.session.work && <BookmarksPanel />}
+          {panel === 'transcript' && p.session.episode && <TranscriptPanel key={p.session.episode.id} episodeId={p.session.episode.id} />}
           {panel === 'sleep' && <SleepPanel onDone={() => setPanel(null)} />}
           {panel === 'settings' && <SettingsPanel />}
         </div>
       )}
     </section>
+  )
+}
+
+const TranscriptLines = memo(function TranscriptLines({ cues, current, seek }: { cues: TranscriptCue[]; current: number; seek: (at: number) => void }) {
+  return (
+    <ol className="plain transcript">
+      {cues.map((c, i) => (
+        <li key={i} aria-current={i === current ? 'true' : undefined}>
+          {c.start !== null && (
+            <button className="time" onClick={() => seek(c.start!)} aria-label={t('transcript.playFrom', { time: formatTime(c.start) })}>
+              {formatTime(c.start)}
+            </button>
+          )}
+          <span>
+            {c.speaker && c.speaker !== cues[i - 1]?.speaker && <strong>{c.speaker}: </strong>}
+            {c.text}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+})
+
+/** What is being said, following along; the time beside a line plays from there. */
+function TranscriptPanel({ episodeId }: { episodeId: string }) {
+  const { client } = useApp()
+  const p = usePlayer()
+  const [cues, setCues] = useState<TranscriptCue[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let live = true
+    client.podcastTranscript(episodeId).then(
+      (r) => live && setCues(r.cues),
+      (e) => live && setError((e as Error).message)
+    )
+    return () => {
+      live = false
+    }
+  }, [client, episodeId])
+  const current = cues ? cueAt(cues, p.position) : -1
+  useEffect(() => {
+    const el = box.current
+    const line = el?.querySelector<HTMLElement>('[aria-current]')
+    const panel = el?.closest<HTMLElement>('.mp-panel')
+    // Hold still while someone is reading or choosing a line.
+    if (!line || !panel || panel.matches(':hover') || panel.contains(document.activeElement)) return
+    panel.scrollTop += line.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 3
+  }, [current])
+  const seekRef = useRef(p.seek)
+  seekRef.current = p.seek
+  const seek = useCallback((at: number) => seekRef.current(at), [])
+  return (
+    <div ref={box}>
+      {error && (
+        <p className="error" role="alert">
+          {t('transcript.failed', { message: error })}
+        </p>
+      )}
+      {cues && !cues.length && <p className="muted">{t('transcript.empty')}</p>}
+      {cues && <TranscriptLines cues={cues} current={current} seek={seek} />}
+    </div>
   )
 }
 

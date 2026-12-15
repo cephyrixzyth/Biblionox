@@ -1,0 +1,33 @@
+# Reads an ebook aloud with the phone's own voice, pauses it, and stops.
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-library
+- tapOn: "The Lantern.*"
+- tapOn:
+    id: "read-.*"
+- extendedWaitUntil:
+    notVisible: "Opening the book…"
+    timeout: 30000
+- tapOn:
+    point: 50%,50%
+- tapOn:
+    id: reader-aloud
+- extendedWaitUntil:
+    visible: Pause
+    timeout: 20000
+- tapOn:
+    id: aloud-next
+- assertNotVisible: "The phone's voice stopped.*"
+- tapOn:
+    id: aloud-toggle
+- extendedWaitUntil:
+    visible: Play
+    timeout: 10000
+- tapOn:
+    id: aloud-stop
+- assertNotVisible:
+    id: aloud-bar
+- tapOn:
+    id: reader-close
+- runFlow: go-back.yaml

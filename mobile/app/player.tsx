@@ -6,7 +6,7 @@ import { CastButton } from 'react-native-nitro-player'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
 import { seekBook, setSleep, setSpeed, skip, togglePlay, usePlayer } from '../src/player/controller'
-import { BookmarksPanel, QueuePanel, SettingsPanel } from '../src/player/panels'
+import { BookmarksPanel, QueuePanel, SettingsPanel, TranscriptPanel } from '../src/player/panels'
 import { space, typeScale, usePalette } from '../src/theme'
 import { Body, Button, Cover, Title } from '../src/ui'
 
@@ -42,7 +42,7 @@ function Scrubber({ value, max, onSeek }: { value: number; max: number; onSeek: 
 export default function Player() {
   const { book, position, playing, speed, sleep, settings } = usePlayer()
   const p = usePalette()
-  const [panel, setPanel] = useState<null | 'chapters' | 'sleep' | 'queue' | 'bookmarks' | 'settings'>(null)
+  const [panel, setPanel] = useState<null | 'chapters' | 'sleep' | 'queue' | 'bookmarks' | 'transcript' | 'settings'>(null)
   const back = settings.skipBack
   const forward = settings.skipForward
   if (!book) return <Body muted>{t('player.nothing')}</Body>
@@ -88,6 +88,7 @@ export default function Player() {
         <Button kind="secondary" label={sleepLabel} onPress={() => setPanel('sleep')} testID="sleep" />
         <Button kind="secondary" label={t('player.upNext')} onPress={() => setPanel('queue')} testID="up-next" />
         {book.episode ? null : <Button kind="secondary" label={t('player.bookmarks')} onPress={() => setPanel('bookmarks')} testID="bookmarks" />}
+        {book.episode?.transcript ? <Button kind="secondary" label={t('player.transcript')} onPress={() => setPanel('transcript')} testID="transcript" /> : null}
         <Button kind="secondary" label={t('player.settings')} onPress={() => setPanel('settings')} testID="player-settings" />
         <CastButton size={28} color={p.accent} activeColor={p.accent} accessibilityLabel={t('player.cast')} />
       </View>
@@ -127,6 +128,8 @@ export default function Player() {
             <ScrollView>
               <BookmarksPanel onJump={() => setPanel(null)} />
             </ScrollView>
+          ) : panel === 'transcript' && book.episode ? (
+            <TranscriptPanel episodeId={book.episode.id} />
           ) : panel === 'settings' ? (
             <ScrollView>
               <SettingsPanel />

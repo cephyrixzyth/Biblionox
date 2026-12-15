@@ -36,6 +36,27 @@ test('a followed show plays a downloaded episode and remembers it was played', a
   await expect(page.locator('.episode', { hasText: 'First light' }).getByRole('button', { name: 'Mark played' })).toBeVisible()
 })
 
+test('an episode shows its chapters and transcript, and plays from either', async ({ page }) => {
+  await page.goto('/#/podcasts')
+  await page.locator('.card-title', { hasText: 'Beacon Talk' }).click()
+  await page.getByRole('button', { name: 'Play Keeping watch' }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  const chapter = player.getByRole('combobox', { name: 'Chapter' })
+  await expect(chapter.locator('option')).toHaveText(['Opening', 'The lighthouse'])
+  await player.getByRole('button', { name: 'Pause' }).click()
+  await chapter.selectOption({ label: 'The lighthouse' })
+  await expect(player.getByRole('slider', { name: 'Position' })).toHaveValue('3')
+  await expect(player.locator('.mp-title')).toContainText('The lighthouse')
+
+  await player.getByRole('button', { name: 'Transcript' }).click()
+  const lines = player.locator('.transcript li')
+  await expect(lines).toHaveCount(2)
+  await expect(lines.nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(lines.first()).toContainText('Sam: Good morning, harbor.')
+  await lines.first().getByRole('button', { name: 'Play from 0:00' }).click()
+  await expect(lines.first()).toHaveAttribute('aria-current', 'true')
+})
+
 test('each person can take podcasts out of their menu and put them back', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Podcasts', exact: true }).click()
   await page.getByLabel('Show podcasts in my menu').uncheck()

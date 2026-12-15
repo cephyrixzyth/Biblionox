@@ -1,6 +1,7 @@
 // Starts a throwaway Biblionox server with sample books for the browser tests.
 // Needs the server and web app built first (npm run build).
 import { mkdtempSync } from 'node:fs'
+import { createServer } from 'node:http'
 import process from 'node:process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -94,13 +95,26 @@ const show = await Podcast.create({
   lastCheckedAt: new Date(),
   nextCheckAt: new Date(Date.now() + 365 * 24 * 3600_000)
 })
-const episode = (n, title, extra = {}) =>
-  PodcastEpisode.create({ podcastId: show.get('id'), guid: `e2e-${n}`, guidHash: `e2e-${n}`.padEnd(64, '0'), title, publishedAt: new Date(Date.UTC(2026, 11, n)), enclosureUrl: `https://podcasts.invalid/${n}.mp3`, ...extra })
+const episode = (n, title, extra = {}, of = show) =>
+  PodcastEpisode.create({ podcastId: of.get('id'), guid: `e2e-${n}`, guidHash: `e2e-${n}`.padEnd(64, '0'), title, publishedAt: new Date(Date.UTC(2026, 11, n)), enclosureUrl: `https://podcasts.invalid/${n}.mp3`, ...extra })
+// A second show, whose own site has chapters and a transcript for its first episode.
+const site = createServer((req, res) =>
+  res.end(
+    req.url === '/chapters.json'
+      ? JSON.stringify({ version: '1.2.0', chapters: [{ startTime: 0, title: 'Opening' }, { startTime: 3, title: 'The lighthouse' }] })
+      : 'WEBVTT\n\n00:00.000 --> 00:03.000\n<v Sam>Good morning, harbor.\n\n00:03.000 --> 00:06.000\nThe light is still on.\n'
+  )
+)
+await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+const siteUrl = `http://127.0.0.1:${site.address().port}`
 await episode(1, 'First light', { status: 'downloaded', filePath: files.track1, durationSec: 6, description: '<p>Notes for the first one.</p>' })
 await episode(2, 'Second tide', { durationSec: 1800 })
+const beacon = await Podcast.create({ feedUrl: 'https://podcasts.invalid/beacon.xml', feedHash: 'e2f'.padEnd(64, '0'), title: 'Beacon Talk', lastCheckedAt: new Date(), nextCheckAt: new Date(Date.now() + 365 * 24 * 3600_000) })
+await episode(3, 'Keeping watch', { chaptersUrl: `${siteUrl}/chapters.json`, transcriptUrl: `${siteUrl}/transcript.vtt`, status: 'downloaded', filePath: files.track2, durationSec: 6 }, beacon)
+for (const n of [4, 5, 6]) await episode(n, `Fog report ${n - 3}`, { durationSec: 600 }, beacon)
 const { PodcastSubscription } = await import(new URL('model/index.js', server))
 const reader = await User.findOne({ where: { username: 'reader' } })
-await PodcastSubscription.create({ userId: reader.get('id'), podcastId: show.get('id') })
+for (const s of [show, beacon]) await PodcastSubscription.create({ userId: reader.get('id'), podcastId: s.get('id') })
 // Read the books' text now, so search inside books works without waiting for the indexing job.
 const { filesToIndex, indexFile } = await import(new URL('search/indexer.js', server))
 for (const f of await filesToIndex(100)) await indexFile(sequelize, f)

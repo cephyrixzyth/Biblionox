@@ -682,6 +682,22 @@ export interface PodcastEpisode {
   progress: { positionSec: number; durationSec: number | null; finished: boolean; updatedAt: string } | null
 }
 
+/** A chapter of a podcast episode, from the show or from inside a downloaded file. */
+export interface EpisodeChapter {
+  title: string
+  start: number
+  end: number | null
+  url?: string
+}
+
+/** A piece of an episode's transcript. `start` is null when the transcript has no times. */
+export interface TranscriptCue {
+  start: number | null
+  end: number | null
+  speaker?: string
+  text: string
+}
+
 export interface PodcastSearchResult {
   title: string
   author: string | null
@@ -1137,6 +1153,14 @@ export class BiblionoxClient {
 
   podcastEpisode(id: string): Promise<PodcastEpisode> {
     return this.request('GET', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}`)
+  }
+
+  podcastChapters(id: string): Promise<{ chapters: EpisodeChapter[] }> {
+    return this.request('GET', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/chapters`)
+  }
+
+  podcastTranscript(id: string): Promise<{ cues: TranscriptCue[] }> {
+    return this.request('GET', `/api/v2/podcasts/episodes/${encodeURIComponent(id)}/transcript`)
   }
 
   downloadEpisode(id: string): Promise<{ status: EpisodeStatus }> {

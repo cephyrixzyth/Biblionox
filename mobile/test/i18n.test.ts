@@ -22,3 +22,25 @@ test('follows the device language and picks plural forms', () => {
   expect(t('library.count', { count: 3 })).toBe('3 libros')
   expect(t('tabs.home')).toBe('Inicio')
 })
+
+// Hermes, the engine in the Android app, has no Intl.PluralRules; a call to it while the first
+// screen loads closes the app.
+test('loads and counts without Intl.PluralRules, as on Android', () => {
+  const intl = Intl as { PluralRules?: unknown }
+  const rules = intl.PluralRules
+  intl.PluralRules = undefined
+  try {
+    jest.isolateModules(() => {
+      const i18n = require('../src/i18n') as typeof import('../src/i18n')
+      const files = require('../src/i18n/en.json') as Record<string, string>
+      const key = Object.keys(files).find((k) => k.endsWith('_one'))!
+      const base = key.replace(/_one$/, '') as Parameters<typeof i18n.t>[0]
+      for (const tag of ['en', 'es']) {
+        i18n.setLocale(tag)
+        expect(i18n.t(base, { count: 1 })).not.toBe(i18n.t(base, { count: 2 }).replace('2', '1'))
+      }
+    })
+  } finally {
+    intl.PluralRules = rules
+  }
+})

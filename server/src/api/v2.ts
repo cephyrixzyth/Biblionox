@@ -1,8 +1,8 @@
-import express, { type Request, type Response, type Router } from 'express'
+import express, { type Router } from 'express'
 import { PERMISSIONS, type Permission } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import { hashPassword, issueToken, requireUser } from '../auth/index.js'
-import { adminOnly as adminGuard, errorAnswer } from './util.js'
+import { adminOnly as adminGuard, wrap } from './util.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Job, PluginRecord, Setting, User } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -18,15 +18,6 @@ export interface V2Services {
   dictionaries?: DictionaryShelf
 }
 
-const wrap =
-  (fn: (req: Request, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response) => {
-    fn(req, res).catch((err) => {
-      const answer = errorAnswer(err)
-      if (answer.internal) console.error(`${req.method} ${req.path} failed`, err)
-      if (!res.headersSent) res.status(answer.status).json({ error: answer.message })
-    })
-  }
 
 
 const jobJson = (j: Job) => ({

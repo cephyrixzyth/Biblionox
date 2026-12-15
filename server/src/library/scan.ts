@@ -6,7 +6,7 @@ import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
-import { File, Holding, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
+import { File, Holding, Job, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { hashSoonForReaders } from '../sync/jobs.js'
 import { addWork, type WorkInput } from './catalog.js'
 import { classifyFile } from './library-types.js'
@@ -18,6 +18,10 @@ export const LIBRARY_SCAN_JOB = 'library.scan'
 export interface ScanReport {
   added: number
   known: number
+  /** Files added to books the library already had (a new track in an audiobook's folder). */
+  filesAdded: number
+  /** Files the library lists that are no longer on disk. They are kept and shown on the Health page. */
+  missing: number
   /** Folders that could not be read, with the reason. */
   problems: string[]
 }
@@ -32,7 +36,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   if (!library) throw new Error('Library not found')
   const type = library.get('type') as LibraryType
   const formats = LIBRARY_FORMATS[type]
-  const report: ScanReport = { added: 0, known: 0, problems: [] }
+  const report: ScanReport = { added: 0, known: 0, filesAdded: 0, missing: 0, problems: [] }
   const folders = (library.get('folders') as string[] | null) ?? []
   // Episodes of subscribed shows are kept by the podcast feature, not as books.
   const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
@@ -47,8 +51,19 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       (g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media')
     )
     for (const [i, g] of groups.entries()) {
-      if (await File.findOne({ attributes: ['id'], where: { pathHash: pathHash(g.files[0]) } })) {
+      // Any file of the group being known makes it a known book: its first file may be the new one.
+      const hashes = g.files.map((f) => pathHash(f))
+      const have: File[] = []
+      for (let at = 0; at < hashes.length; at += 500) have.push(...(await File.findAll({ attributes: ['id', 'holdingId', 'pathHash'], where: { pathHash: { [Op.in]: hashes.slice(at, at + 500) } } })))
+      if (have.length) {
         report.known++
+        if (have.length < g.files.length) {
+          try {
+            report.filesAdded += await addNewFiles(g, root, have)
+          } catch (err) {
+            report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        }
         continue
       }
       try {
@@ -81,8 +96,43 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       if (onProgress && i % 50 === 0) await onProgress(i, groups.length)
     }
   }
+  report.missing = await countMissing(libraryId, folders)
   if (report.added) await refreshPlannerStats(sequelize)
   return report
+}
+
+/** Adds the files of a known book that the library doesn't list yet, to the copy the rest belong to. */
+async function addNewFiles(g: { files: string[] } & Parameters<typeof detectGroup>[0], root: string, have: File[]): Promise<number> {
+  const known = new Set(have.map((f) => f.get('pathHash') as string))
+  // Tracks of one audiobook live in one copy; go with the copy most of them are in.
+  const counts = new Map<string, number>()
+  for (const f of have) counts.set(f.get('holdingId') as string, (counts.get(f.get('holdingId') as string) ?? 0) + 1)
+  const holdingId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+  let added = 0
+  for (const f of detectGroup(g, root).files) {
+    const hash = pathHash(f.path)
+    if (known.has(hash)) continue
+    await File.create({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, holdingId, pathHash: hash })
+    added++
+  }
+  return added
+}
+
+/**
+ * How many of a library's files are gone from disk. Nothing is removed here: a folder that is
+ * empty or not there is far more often a drive that isn't mounted than a library that was
+ * deleted, and removing the books would take their progress and highlights with them.
+ */
+async function countMissing(libraryId: string, folders: string[]): Promise<number> {
+  const mounted = folders.map((f) => path.resolve(f)).filter((f) => existsSync(f))
+  if (!mounted.length) return 0
+  const files = await File.findAll({ attributes: ['path'], include: [{ model: Holding, as: 'holding', attributes: [], where: { libraryId } }], raw: true })
+  let missing = 0
+  for (const f of files) {
+    const p = path.resolve((f as unknown as { path: string }).path)
+    if (mounted.some((m) => p.startsWith(m + path.sep)) && !existsSync(p)) missing++
+  }
+  return missing
 }
 
 /** Audiobook copies in a library with audio files whose length isn't known yet. */
@@ -107,10 +157,55 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
           // Audiobooks need their lengths and chapters before the players can find their way around.
           for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.
-          if (ctx.state.report.added) await indexSoon(queue).catch(() => undefined)
-          if (ctx.state.report.added) await hashSoonForReaders(queue).catch(() => undefined)
+          const changed = ctx.state.report.added + ctx.state.report.filesAdded
+          if (changed) await indexSoon(queue).catch(() => undefined)
+          if (changed) await hashSoonForReaders(queue).catch(() => undefined)
         }
       }
     ]
   })
+
+  queue.define<Record<string, never>, { libraries?: number }>(LIBRARY_SCAN_ALL_JOB, {
+    maxAttempts: 1,
+    stages: [
+      {
+        name: 'queue scans',
+        async run(ctx) {
+          try {
+            const busy = new Set(
+              (await Job.findAll({ attributes: ['payload'], where: { type: LIBRARY_SCAN_JOB, status: { [Op.in]: ['queued', 'running', 'paused'] } } })).map((j) => (j.get('payload') as { libraryId?: string }).libraryId)
+            )
+            const libraries = (await Library.findAll({ attributes: ['id', 'type', 'folders'] })).filter((l) => l.get('type') !== 'physical' && ((l.get('folders') as string[] | null) ?? []).length)
+            ctx.state.libraries = 0
+            for (const l of libraries) {
+              if (busy.has(l.get('id') as string)) continue
+              await queue.enqueue(LIBRARY_SCAN_JOB, { libraryId: l.get('id') })
+              ctx.state.libraries++
+            }
+          } finally {
+            // One bad round doesn't end the schedule.
+            const minutes = scanEveryMinutes()
+            if (minutes) await queue.enqueue(LIBRARY_SCAN_ALL_JOB, {}, { runAfter: new Date(Date.now() + minutes * 60_000) })
+          }
+        }
+      }
+    ]
+  })
+}
+
+export const LIBRARY_SCAN_ALL_JOB = 'library.scan-all'
+
+/** How often every library is looked over for new books, from LIBRARY_SCAN_MINUTES. 0 turns it off. */
+export function scanEveryMinutes(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.LIBRARY_SCAN_MINUTES
+  if (raw === undefined || raw.trim() === '') return 60
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? Math.max(5, Math.round(n)) : 0
+}
+
+/** Looks for new books shortly after startup and then on the schedule, so files copied in appear by themselves. */
+export async function scheduleLibraryScans(queue: JobQueue) {
+  if (!scanEveryMinutes()) return
+  const waiting = await Job.count({ where: { type: LIBRARY_SCAN_ALL_JOB, status: { [Op.in]: ['queued', 'paused'] } } })
+  if (!waiting) await queue.enqueue(LIBRARY_SCAN_ALL_JOB, {}, { runAfter: new Date(Date.now() + 2 * 60_000) })
 }

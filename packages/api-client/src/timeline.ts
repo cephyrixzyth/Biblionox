@@ -1,4 +1,4 @@
-import type { FileInfo } from './index.js'
+import type { EpisodeChapter, FileInfo, TranscriptCue } from './index.js'
 
 export interface Chapter {
   title: string
@@ -39,6 +39,27 @@ export function locate(tl: Timeline, position: number): { index: number; offset:
 export function chapterAt(tl: Timeline, position: number): number {
   for (let i = tl.chapters.length - 1; i >= 0; i--) if (position >= tl.chapters[i].start) return i
   return 0
+}
+
+/**
+ * An episode's chapters as the player uses them: end to end, from the start to `duration` (0 when
+ * not known yet). Chapters past the end are dropped: shows sometimes cut an episode afterwards.
+ */
+export function episodeMarks(chapters: EpisodeChapter[], duration: number): Chapter[] {
+  const list = chapters.filter((c) => !duration || c.start < duration)
+  return list.map((c, i) => ({ title: c.title, start: i ? c.start : 0, end: list[i + 1]?.start ?? Math.max(duration, c.end ?? 0, c.start) }))
+}
+
+/** The transcript piece being spoken at a position, or -1. */
+export function cueAt(cues: TranscriptCue[], position: number): number {
+  let found = -1
+  for (let i = 0; i < cues.length; i++) {
+    const start = cues[i].start
+    if (start === null) continue
+    if (start > position + 0.05) break
+    found = i
+  }
+  return found
 }
 
 export function formatTime(sec: number): string {

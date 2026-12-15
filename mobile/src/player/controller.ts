@@ -150,7 +150,25 @@ export async function playBook(c: BiblionoxClient, book: AudioBook, from?: numbe
   await TrackPlayer.play()
   void applyBoost(cached.volumeBoost)
   void loadSettings(c, book)
-  if (book.episode) void dropOldEpisodes(book.holdingId)
+  if (book.episode) {
+    void dropOldEpisodes(book.holdingId)
+    void loadChapters(c, book)
+  }
+}
+
+/** Fetches an episode's chapters once it plays, and puts them on the player. */
+async function loadChapters(c: BiblionoxClient, played: AudioBook) {
+  if (!played.episode || played.episode.chapters) return
+  try {
+    const { chapters } = await c.podcastChapters(played.episode.id)
+    const book = state.book
+    if (!chapters?.length || !book?.episode || book.holdingId !== played.holdingId) return
+    const next = { ...book, episode: { ...book.episode, chapters }, timeline: episodeTimeline(book.timeline.tracks[0].file, book.timeline.duration, chapters) }
+    known.set(next.holdingId, next)
+    set({ book: next })
+  } catch {
+    // Offline, or an older server: the episode plays as one piece.
+  }
 }
 
 /** Fetches this book's settings from the server and applies them. Offline, the phone's copy stands. */
@@ -346,7 +364,7 @@ function onProgress(offset: number, length = 0) {
   if (!book) return
   // Feeds often give an episode's length wrong or not at all; the audio itself knows.
   if (book.episode && length > 0 && Math.abs(length - book.timeline.duration) > 1) {
-    book = { ...book, timeline: episodeTimeline(book.timeline.tracks[0].file, length) }
+    book = { ...book, timeline: episodeTimeline(book.timeline.tracks[0].file, length, book.episode.chapters) }
     known.set(book.holdingId, book)
     set({ book })
   }

@@ -1,6 +1,6 @@
-import { audioLocator, formatTime, locatorSeconds, type Annotation, type PlaylistSummary, type QueueItem } from '@biblionox/api-client'
+import { audioLocator, cueAt, formatTime, locatorSeconds, type Annotation, type PlaylistSummary, type QueueItem, type TranscriptCue } from '@biblionox/api-client'
 import { useState } from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { FlatList, Pressable, Switch, Text, View } from 'react-native'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { space, usePalette } from '../theme'
@@ -96,6 +96,43 @@ export function BookmarksPanel({ onJump }: { onJump: () => void }) {
           </View>
         )
       })}
+    </View>
+  )
+}
+
+/** What is said in an episode. Touching a line plays from there; the line being spoken stands out. */
+export function TranscriptPanel({ episodeId }: { episodeId: string }) {
+  const { client } = useSession()
+  const { position } = usePlayer()
+  const p = usePalette()
+  const { data, error } = useAsync(() => client.podcastTranscript(episodeId), [client, episodeId])
+  const cues: TranscriptCue[] = data?.cues ?? []
+  const current = cueAt(cues, position)
+  return (
+    <View style={{ flex: 1, gap: space[2] }}>
+      <Notice kind="error" message={error ? t('transcript.failed', { message: error }) : null} />
+      {data && !cues.length ? <Body muted>{t('transcript.empty')}</Body> : null}
+      <FlatList
+        data={cues}
+        extraData={current}
+        keyExtractor={(_, i) => String(i)}
+        renderItem={({ item, index }) => {
+          const words = (
+            <Text style={{ flex: 1, color: p.text, fontWeight: index === current ? '700' : '400' }}>
+              {item.speaker && item.speaker !== cues[index - 1]?.speaker ? <Text style={{ color: p.muted }}>{item.speaker}: </Text> : null}
+              {item.text}
+            </Text>
+          )
+          const row = { flexDirection: 'row' as const, gap: space[3], paddingVertical: space[2] }
+          if (item.start === null) return <View style={row}>{words}</View>
+          return (
+            <Pressable testID={`cue-${index}`} accessibilityRole="button" accessibilityHint={t('transcript.playFrom', { time: formatTime(item.start) })} accessibilityState={{ selected: index === current }} onPress={() => void seekBook(item.start!)} style={row}>
+              <Text style={{ color: p.accent, fontVariant: ['tabular-nums'] }}>{formatTime(item.start)}</Text>
+              {words}
+            </Pressable>
+          )
+        }}
+      />
     </View>
   )
 }

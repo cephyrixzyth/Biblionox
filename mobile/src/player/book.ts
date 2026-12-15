@@ -1,9 +1,9 @@
-import { buildTimeline, locate, type FileInfo, type HoldingInfo, type PodcastEpisode, type Timeline, type WorkDetail } from '@biblionox/api-client'
+import { buildTimeline, episodeMarks, locate, type EpisodeChapter, type FileInfo, type HoldingInfo, type PodcastEpisode, type Timeline, type WorkDetail } from '@biblionox/api-client'
 
 /** Everything the player needs to know about one audiobook, or one podcast episode. */
 export interface AudioBook {
   /** Set for a podcast episode. Its workId and holdingId are then keys of the app's own, unknown to the server. */
-  episode?: { id: string; podcastId: string }
+  episode?: { id: string; podcastId: string; transcript?: boolean; chapters?: EpisodeChapter[] }
   workId: string
   holdingId: string
   title: string
@@ -33,9 +33,10 @@ export function audioBook(work: WorkDetail, holding: HoldingInfo): AudioBook {
 
 export const episodeKey = (episodeId: string) => `episode:${episodeId}`
 
-/** One track and one chapter, as long as the feed says. The player corrects the length once the audio opens. */
-export function episodeTimeline(file: FileInfo, duration: number): Timeline {
-  return { tracks: [{ file: { ...file, durationSec: duration }, start: 0, duration }], duration, chapters: [{ title: file.name, start: 0, end: duration }] }
+/** One track, as long as the feed says, and the show's chapters or else one. The player corrects the length once the audio opens. */
+export function episodeTimeline(file: FileInfo, duration: number, chapters: EpisodeChapter[] = []): Timeline {
+  const marks = episodeMarks(chapters, duration)
+  return { tracks: [{ file: { ...file, durationSec: duration }, start: 0, duration }], duration, chapters: marks.length ? marks : [{ title: file.name, start: 0, end: duration }] }
 }
 
 /** A podcast episode as the player sees it. Settings are kept per show. */
@@ -47,7 +48,7 @@ export function episodeBook(e: PodcastEpisode, show?: { title: string }): AudioB
     title: e.title,
     author: e.podcastTitle ?? show?.title ?? '',
     timeline: episodeTimeline(file, e.durationSec ?? 0),
-    episode: { id: e.id, podcastId: e.podcastId }
+    episode: { id: e.id, podcastId: e.podcastId, transcript: !!e.transcriptUrl }
   }
 }
 

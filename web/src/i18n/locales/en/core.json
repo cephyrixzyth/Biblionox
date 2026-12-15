@@ -928,5 +928,12 @@
   "home.greeting": "Welcome back, {name}",
   "home.libraries": "Your libraries",
   "work.finished": "Finished",
-  "work.seriesPosition": "{name} #{n}"
+  "work.seriesPosition": "{name} #{n}",
+  "cover.change": "Change cover",
+  "cover.upload": "Upload a picture",
+  "cover.hint": "JPEG, PNG or WebP, up to 15 MB.",
+  "cover.url": "Picture address",
+  "cover.useUrl": "Use this address",
+  "cover.reset": "Use the cover found in the book’s files",
+  "cover.saved": "Cover changed."
 }

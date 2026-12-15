@@ -96,6 +96,9 @@ describe('shelves', () => {
     expect(shelf.total).toBe(2)
     // Most recently shelved first.
     expect(shelf.works.map((w: { title: string }) => w.title)).toEqual(['Orbit Notes', 'Quiet Fields'])
+    // The shelves list carries the first books, for their covers.
+    const listed = (await get('/api/v2/shelves')).body.shelves.find((s: { id: string }) => s.id === manual)
+    expect(listed.covers).toEqual([ids['Orbit Notes'], ids['Quiet Fields']])
   })
 
   it('makes a smart shelf that follows its rules', async () => {

@@ -87,10 +87,14 @@ export function shelvesRouter(): Router {
         if (workId) for (const item of await ReadingShelfItem.findAll({ where: { shelfId: { [Op.in]: manualIds }, workId } })) holding.add(item.get('shelfId') as string)
       }
       const out = []
+      const access = await requestAccess(req)
       for (const s of shelves) {
         const id = s.get('id') as string
-        const books = s.get('kind') === 'smart' ? await Work.count({ where: shelfQuery(s, userId, await requestAccess(req)).where }) : (counts.get(id) ?? 0)
-        out.push(shelfJson(s, books, workId && s.get('kind') === 'manual' ? holding.has(id) : undefined))
+        const query = shelfQuery(s, userId, access)
+        const books = s.get('kind') === 'smart' ? await Work.count({ where: query.where }) : (counts.get(id) ?? 0)
+        // The first few books, for the covers on the shelves page; not needed when listing for one book.
+        const covers = workId || !books ? [] : (await Work.findAll({ attributes: ['id'], where: query.where, order: query.order, limit: 3 })).map((w) => w.get('id') as string)
+        out.push({ ...shelfJson(s, books, workId && s.get('kind') === 'manual' ? holding.has(id) : undefined), ...(workId ? {} : { covers }) })
       }
       res.json({ shelves: out })
     })

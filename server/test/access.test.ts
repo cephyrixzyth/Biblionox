@@ -83,6 +83,9 @@ describe('per-person access', () => {
     // Series and author pages count and list only what they can see.
     const series = (await request(app).get('/api/v2/series').set(as('kid'))).body.series
     expect(series).toEqual([expect.objectContaining({ name: 'Shared Series', books: 2 })])
+    // The covers shown with a series are only of books they can see.
+    expect(series[0].covers).toHaveLength(2)
+    for (const id of series[0].covers) expect(['Picture Book', 'Unrated Tale'].map((t) => ids[t])).toContain(id)
     expect((await request(app).get(`/api/v2/series/${series[0].id}`).set(as('kid'))).body.works).toHaveLength(2)
     // So do smart shelves, and the legacy app API.
     const shelf = await request(app).post('/api/v2/shelves').set(as('kid')).send({ name: 'All', kind: 'smart', rules: {} })

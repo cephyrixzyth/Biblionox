@@ -360,4 +360,8 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .notify-body { white-space: pre-line; }
 .notify-events th[scope='row'] { text-align: left; font-weight: normal; padding-right: 16px; }
 .notify-events td { text-align: center; padding: 2px 12px; }
-@media (max-width: 720px) { .appbar-search { display: none; } }
+/* On a phone the search box takes its own row under the name and buttons. */
+@media (max-width: 720px) {
+  .appbar { flex-wrap: wrap; }
+  .appbar-search { order: 5; flex: 1 0 100%; max-width: none; margin: 0; }
+}

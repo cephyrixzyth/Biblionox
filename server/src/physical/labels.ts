@@ -49,7 +49,6 @@ export async function labelSheet(baseUrl: string, copies: LabelCopy[], title = '
 <main class="sheet">
 ${cells.join('\n')}
 </main>
-<script>window.addEventListener('load', () => window.print())</script>
 </body>
 </html>
 `

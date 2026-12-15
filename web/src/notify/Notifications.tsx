@@ -1,4 +1,5 @@
 import type { AppNotification, ChannelKind, NotifyChannel, NotifyEvent, NotifySettings } from '@biblionox/api-client'
+import { Bell } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -51,7 +52,7 @@ export function NotificationBell() {
   const label = unread ? t('notify.bellUnread', { count: unread }) : t('notify.bell')
   return (
     <a className="bell" href={href.page('notifications')} aria-label={label} title={label}>
-      <span aria-hidden="true">🔔</span>
+      <Bell size={20} strokeWidth={1.8} aria-hidden="true" />
       {unread > 0 && (
         <span className="bell-count" aria-hidden="true">
           {unread > 99 ? '99+' : unread}

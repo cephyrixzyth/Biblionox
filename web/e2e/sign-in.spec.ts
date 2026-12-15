@@ -24,6 +24,8 @@ async function signIn(page: Page, username: string, password: string) {
 test('two-step sign-in: set up on the Account page, then sign in with a recovery code', async ({ page }) => {
   await signIn(page, 'guarded', 'two steps please')
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  // The person's own menu in the top bar leads to their account.
+  await page.getByRole('button', { name: 'Your profile' }).click()
   await page.getByRole('link', { name: 'Account' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible()
   const twoStep = page.getByRole('region', { name: 'Two-step sign-in' })
@@ -37,7 +39,8 @@ test('two-step sign-in: set up on the Account page, then sign in with a recovery
 
   // This browser shows as signed in, and signing out ends that session.
   await expect(page.getByText('This browser')).toBeVisible()
-  await page.getByRole('button', { name: 'Sign out', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Your profile' }).click()
+  await page.getByRole('group', { name: 'Your profile' }).getByRole('button', { name: 'Sign out' }).click()
 
   await signIn(page, 'guarded', 'two steps please')
   await expect(page.getByRole('heading', { level: 1, name: 'Two-step sign-in' })).toBeVisible()
@@ -73,6 +76,7 @@ test('kids mode hides unrated books and the other menus, and its PIN locks it on
   await kids.getByLabel('PIN (4 to 8 digits, optional)').fill('2468')
   await kids.getByRole('button', { name: 'Turn on kids mode' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Kids mode is on' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Library' }).click()
   // None of the sample books has an age rating, so none shows.
@@ -89,7 +93,7 @@ test('kids mode hides unrated books and the other menus, and its PIN locks it on
   await expect.poll(() => seen.length).toBe(2)
   expect(seen).toEqual(['prompt', 'alert'])
   await page.getByRole('button', { name: 'Leave kids mode' }).click()
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Your profile' })).toBeVisible()
   await page.getByRole('link', { name: 'Home' }).click()
   await page.getByRole('link', { name: 'Library' }).click()
   await expect(page.locator('.card-title').first()).toBeVisible()

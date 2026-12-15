@@ -1,6 +1,8 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
+import { accessFor, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
 import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisition/engine.js'
@@ -35,6 +37,20 @@ import { adminOnly, memberOnly, publicUrl, wrap } from './util.js'
 
 const isFormat = (f: unknown): f is AcquireFormat => typeof f === 'string' && (ACQUIRE_FORMATS as readonly string[]).includes(f)
 const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+
+/** The row a request names, when this person may see it. */
+async function wantedRow(req: Request) {
+  const row = await WantedItem.findByPk(String(req.params.id))
+  return row && (await visibleWanted(await requestAccess(req), [row]))[0]
+}
+async function downloadRow(req: Request) {
+  const row = await Download.findByPk(String(req.params.id))
+  return row && (await visibleDownloads(await requestAccess(req), [row]))[0]
+}
+async function followRow(req: Request) {
+  const row = await Follow.findByPk(String(req.params.id))
+  return row && (await visibleFollows(await requestAccess(req), [row]))[0]
+}
 
 /** Interactive search results, kept briefly so a grab sends exactly what was shown. */
 const recentSearches = new Map<string, { at: number; releases: Map<string, { release: FoundRelease; score: number }> }>()
@@ -254,11 +270,12 @@ export function acquisitionRouter(services: V2Services): Router {
   )
 
   // Follows.
-  r.get('/acquisition/follows', ...read, wrap(async (_req, res) => res.json({ follows: await Promise.all((await Follow.findAll({ order: [['name', 'ASC']] })).map(followJson)) })))
+  r.get('/acquisition/follows', ...read, wrap(async (req, res) => res.json({ follows: await Promise.all((await visibleFollows(await requestAccess(req), await Follow.findAll({ order: [['name', 'ASC']] }))).map(followJson)) })))
   r.post(
     '/acquisition/follows',
     ...member,
     wrap(async (req, res) => {
+      needLibrary(await requestAccess(req), req.body?.libraryId)
       const follow = await createFollow({ ...(req.body ?? {}), createdBy: uid(req) })
       const job = services.queue ? await services.queue.enqueue(FOLLOWS_JOB, { followId: follow.get('id') }) : null
       res.status(201).json({ ...(await followJson(follow)), jobId: job?.get('id') ?? null })
@@ -268,7 +285,7 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/follows/:id/refresh',
     ...member,
     wrap(async (req, res) => {
-      if (!(await Follow.findByPk(String(req.params.id)))) return void res.status(404).json({ error: 'Follow not found' })
+      if (!(await followRow(req))) return void res.status(404).json({ error: 'Follow not found' })
       const job = await queue().enqueue(FOLLOWS_JOB, { followId: String(req.params.id) })
       res.status(202).json({ jobId: job.get('id') })
     })
@@ -278,6 +295,7 @@ export function acquisitionRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       const id = String(req.params.id)
+      if ((await Follow.findByPk(id)) && !(await followRow(req))) return void res.status(404).json({ error: 'Follow not found' })
       await Follow.destroy({ where: { id } })
       // Books wanted only because of this follow stop being searched for.
       await WantedItem.update({ status: 'ignored' }, { where: { followId: id, requestId: null, status: { [Op.in]: ['wanted', 'upcoming'] } } })
@@ -292,7 +310,7 @@ export function acquisitionRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const status = typeof req.query.status === 'string' ? req.query.status.split(',').filter((s) => (WANTED_STATUSES as readonly string[]).includes(s)) : ['wanted', 'upcoming', 'grabbed']
       const rows = await WantedItem.findAll({ where: { status: { [Op.in]: status } }, order: [['releaseDate', 'DESC'], ['createdAt', 'DESC']], limit: 1000 })
-      res.json({ wanted: await Promise.all(rows.map(wantedJson)) })
+      res.json({ wanted: await Promise.all((await visibleWanted(await requestAccess(req), rows)).map(wantedJson)) })
     })
   )
   r.post(
@@ -301,6 +319,9 @@ export function acquisitionRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const { workId, format, libraryId, profileId, releaseDate, search } = (req.body ?? {}) as Record<string, unknown>
       if (typeof workId !== 'string' || !isFormat(format)) throw new Error('A book and a format are needed')
+      const access = await requestAccess(req)
+      needLibrary(access, libraryId)
+      if (!(await listedVisible(access, [{ workId, libraryId: (libraryId as string) ?? null }]))[0]) throw new Error('Book not found')
       const row = await want({ workId, format, libraryId: (libraryId as string) ?? null, profileId: (profileId as string) ?? null, releaseDate: isDate(releaseDate) ? releaseDate : null })
       if (search !== false && row.get('status') === 'wanted' && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId: row.get('id') })
       res.status(201).json(await wantedJson(row))
@@ -310,7 +331,7 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/wanted/:id',
     ...member,
     wrap(async (req, res) => {
-      const row = await WantedItem.findByPk(String(req.params.id))
+      const row = await wantedRow(req)
       if (!row) return void res.status(404).json({ error: 'Not on the wanted list' })
       const b = (req.body ?? {}) as Record<string, unknown>
       if (b.status !== undefined) {
@@ -319,6 +340,7 @@ export function acquisitionRouter(services: V2Services): Router {
         row.set('status', b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted')
       }
       if (b.profileId !== undefined) row.set('profileId', b.profileId || null)
+      needLibrary(await requestAccess(req), b.libraryId)
       if (b.libraryId !== undefined) row.set('libraryId', b.libraryId || null)
       if (b.releaseDate !== undefined) row.set('releaseDate', isDate(b.releaseDate) ? b.releaseDate : null)
       await row.save()
@@ -329,6 +351,7 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/wanted/:id/search',
     ...member,
     wrap(async (req, res) => {
+      if (!(await wantedRow(req))) return void res.status(404).json({ error: 'Not on the wanted list' })
       const job = await queue().enqueue(SEARCH_JOB, { wantedId: String(req.params.id) })
       res.status(202).json({ jobId: job.get('id') })
     })
@@ -338,6 +361,7 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/wanted/:id/releases',
     ...member,
     wrap(async (req, res) => {
+      if (!(await wantedRow(req))) return void res.status(404).json({ error: 'Not on the wanted list' })
       const outcome = await searchWanted(host(), String(req.params.id), { interactive: true })
       remember(String(req.params.id), outcome)
       res.json({
@@ -366,7 +390,7 @@ export function acquisitionRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const row = await WantedItem.findByPk(id)
+      const row = await wantedRow(req)
       if (!row) return void res.status(404).json({ error: 'Not on the wanted list' })
       const hit = recentSearches.get(id)?.releases.get(String(req.body?.key ?? ''))
       if (!hit) throw new Error('Search again; that result is no longer known')
@@ -382,14 +406,14 @@ export function acquisitionRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const status = typeof req.query.status === 'string' ? req.query.status.split(',') : undefined
       const rows = await Download.findAll({ where: status ? { status: { [Op.in]: status } } : {}, order: [['createdAt', 'DESC']], limit: 300 })
-      res.json({ downloads: rows.map(downloadJson) })
+      res.json({ downloads: (await visibleDownloads(await requestAccess(req), rows)).map(downloadJson) })
     })
   )
   r.post(
     '/acquisition/downloads/:id/import',
     ...member,
     wrap(async (req, res) => {
-      const d = await Download.findByPk(String(req.params.id))
+      const d = await downloadRow(req)
       if (!d) return void res.status(404).json({ error: 'Download not found' })
       if (!['completed', 'failed'].includes(d.get('status') as string) || !d.get('outputPath')) throw new Error('Only a finished download can be imported again')
       d.set({ status: 'completed', error: null })
@@ -402,7 +426,7 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/downloads/:id',
     ...member,
     wrap(async (req, res) => {
-      const d = await Download.findByPk(String(req.params.id))
+      const d = await downloadRow(req)
       if (!d) return void res.status(404).json({ error: 'Download not found' })
       const blocklist = req.query.blocklist === '1'
       const client = await ClientConnection.findByPk(d.get('clientId') as string)
@@ -428,7 +452,7 @@ export function acquisitionRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const from = isDate(req.query.from) ? req.query.from : today()
       const to = isDate(req.query.to) ? req.query.to : `${Number(from.slice(0, 4)) + 1}${from.slice(4)}`
-      res.json({ entries: await calendarEntries(from, to) })
+      res.json({ entries: await calendarEntries(await requestAccess(req), from, to) })
     })
   )
   r.post(
@@ -443,10 +467,11 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/calendar.ics',
     wrap(async (req, res) => {
       const userId = await userForCalendarToken(String(req.query.token ?? ''))
-      if (!userId || !(await User.findByPk(userId))) return void res.status(404).json({ error: 'Unknown calendar' })
+      const user = userId ? await User.findByPk(userId) : null
+      if (!user || user.get('disabled')) return void res.status(404).json({ error: 'Unknown calendar' })
       const from = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
       const to = new Date(Date.now() + 2 * 365 * 86_400_000).toISOString().slice(0, 10)
-      res.type('text/calendar; charset=utf-8').send(toIcs(await calendarEntries(from, to), APP_NAME))
+      res.type('text/calendar; charset=utf-8').send(toIcs(await calendarEntries(await accessFor(user), from, to), APP_NAME))
     })
   )
 

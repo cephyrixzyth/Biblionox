@@ -3,6 +3,7 @@ import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { requestAccess } from '../auth/access.js'
+import { needLibrary, ratedOnly, visibleComicFollows } from '../auth/listed.js'
 import { arcJson, createArc, listArcs, removeArc, setArcWorks, updateArc } from '../comics/arcs.js'
 import { coverPath, fetchCover } from '../comics/covers.js'
 import { exportCbl, importCbl, previewCbl } from '../comics/cbl.js'
@@ -41,10 +42,14 @@ export function comicsRouter(services: V2Services): Router {
     if (!c) throw new Error('Source not found')
     return c
   }
-  const follow = async (id: string) => {
-    const f = await ComicFollow.findByPk(id)
-    if (!f) throw new Error('Followed series not found')
+  const follow = async (req: Request) => {
+    const f = await ComicFollow.findByPk(String(req.params.id))
+    if (!f || !(await visibleComicFollows(await requestAccess(req), [f])).length) throw new Error('Followed series not found')
     return f
+  }
+  // Nothing at a source carries an age rating, so accounts that only see rated books can't look there.
+  const sourcesAllowed = async (req: Request) => {
+    if (ratedOnly(await requestAccess(req))) throw new Error("Comic sources have no age ratings, so this account can't browse them")
   }
   const withCover = <T extends { coverUrl?: string | null }>(connectionId: string, s: T) => ({ ...s, coverUrl: coverPath(connectionId, s.coverUrl) })
   const followOut = async (f: ComicFollow) => {
@@ -55,6 +60,14 @@ export function comicsRouter(services: V2Services): Router {
     const list = req.body?.ids
     if (!Array.isArray(list) || !list.length || list.some((x) => typeof x !== 'string')) throw new Error('Send the chapter ids as a list')
     return list as string[]
+  }
+  /** The chapters asked for, without those of series this person can't see. */
+  const chapterIds = async (req: Request) => {
+    const asked = ids(req)
+    const access = await requestAccess(req)
+    if (access.unrestricted) return asked
+    const follows = await visibleComicFollows(access, await ComicFollow.findAll())
+    return (await ComicChapter.findAll({ where: { id: { [Op.in]: asked }, followId: { [Op.in]: follows.map((f) => f.get('id') as string) } }, attributes: ['id'] })).map((c) => c.get('id') as string)
   }
 
   // ---- Sources ----
@@ -138,6 +151,7 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/sources/:id/browse',
     ...read,
     wrap(async (req, res) => {
+      await sourcesAllowed(req)
       const c = await source(String(req.params.id))
       const catalogue = String(req.query.catalogue ?? '')
       if (!catalogue) throw new Error('Pick a catalogue')
@@ -150,7 +164,7 @@ export function comicsRouter(services: V2Services): Router {
       if (!allowed.some((cat) => cat.id === catalogue)) throw new Error('That catalogue is not available')
       const result = await callSource<BrowsePage>(host(), c, 'browse', { catalogue, mode, query: q || undefined, page })
       const followed = new Map(
-        (await ComicFollow.findAll({ where: { connectionId: c.get('id'), catalogueId: catalogue }, attributes: ['id', 'seriesKey'] })).map((f) => [f.get('seriesKey') as string, f.get('id') as string])
+        (await visibleComicFollows(await requestAccess(req), await ComicFollow.findAll({ where: { connectionId: c.get('id'), catalogueId: catalogue } }))).map((f) => [f.get('seriesKey') as string, f.get('id') as string])
       )
       res.json({
         items: (result?.items ?? []).filter((s) => s?.key && s.title).map((s) => ({ ...withCover(c.get('id') as string, s), followId: followed.get(s.key) ?? null })),
@@ -165,6 +179,7 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/sources/:id/series',
     ...read,
     wrap(async (req, res) => {
+      await sourcesAllowed(req)
       const c = await source(String(req.params.id))
       const catalogue = String(req.query.catalogue ?? '')
       const key = String(req.query.key ?? '')
@@ -173,7 +188,7 @@ export function comicsRouter(services: V2Services): Router {
         callSource<SourceSeries>(host(), c, 'series', catalogue, key),
         callSource<SourceChapter[]>(host(), c, 'chapters', catalogue, key)
       ])
-      const f = await ComicFollow.findOne({ where: { connectionId: c.get('id'), catalogueId: catalogue, seriesKey: key }, attributes: ['id'] })
+      const [f] = await visibleComicFollows(await requestAccess(req), await ComicFollow.findAll({ where: { connectionId: c.get('id'), catalogueId: catalogue, seriesKey: key } }))
       res.json({
         series: withCover(c.get('id') as string, details),
         chapters: (chapters ?? [])
@@ -203,8 +218,8 @@ export function comicsRouter(services: V2Services): Router {
   r.get(
     '/comics/follows',
     ...read,
-    wrap(async (_req, res) => {
-      const list = await ComicFollow.findAll({ order: [['title', 'ASC']] })
+    wrap(async (req, res) => {
+      const list = await visibleComicFollows(await requestAccess(req), await ComicFollow.findAll({ order: [['title', 'ASC']] }))
       res.json({ follows: await Promise.all(list.map(followOut)) })
     })
   )
@@ -214,6 +229,9 @@ export function comicsRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       const b = req.body ?? {}
+      const access = await requestAccess(req)
+      await sourcesAllowed(req)
+      needLibrary(access, b.libraryId)
       const f = await createComicFollow(host(), {
         connectionId: String(b.connectionId ?? ''),
         catalogueId: String(b.catalogueId ?? ''),
@@ -224,6 +242,7 @@ export function comicsRouter(services: V2Services): Router {
         smartChecks: b.smartChecks,
         createdBy: req.user!.get('id') as string
       })
+      if (!(await visibleComicFollows(access, [f])).length) return void res.status(403).json({ error: "This account's limits hide that series" })
       const job = services.queue ? await queue().enqueue(COMIC_CHECK_JOB, { followId: f.get('id') }) : null
       res.status(201).json({ follow: await followOut(f), jobId: job })
     })
@@ -233,8 +252,8 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/follows/:id',
     ...read,
     wrap(async (req, res) => {
-      const f = await follow(String(req.params.id))
-      res.json({ follow: await followOut(f), chapters: await chaptersOf(f.get('id') as string) })
+      const f = await follow(req)
+      res.json({ follow: await followOut(f), chapters: await chaptersOf(f.get('id') as string, await requestAccess(req)) })
     })
   )
 
@@ -243,6 +262,8 @@ export function comicsRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       const b = req.body ?? {}
+      await follow(req)
+      needLibrary(await requestAccess(req), b.libraryId)
       const f = await updateComicFollow(String(req.params.id), { libraryId: b.libraryId, monitor: b.monitor, groups: b.groups, smartChecks: b.smartChecks })
       res.json({ follow: await followOut(f) })
     })
@@ -252,7 +273,7 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/follows/:id',
     ...member,
     wrap(async (req, res) => {
-      const f = await follow(String(req.params.id))
+      const f = await follow(req)
       await removeComicFollow(f.sequelize, f.get('id') as string)
       res.json({ removed: true })
     })
@@ -262,7 +283,7 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/follows/:id/check',
     ...member,
     wrap(async (req, res) => {
-      const f = await follow(String(req.params.id))
+      const f = await follow(req)
       res.status(202).json({ jobId: await queue().enqueue(COMIC_CHECK_JOB, { followId: f.get('id') }) })
     })
   )
@@ -270,14 +291,14 @@ export function comicsRouter(services: V2Services): Router {
   r.post(
     '/comics/chapters/download',
     ...member,
-    wrap(async (req, res) => res.json({ queued: await queueChapters(queue(), ids(req)) }))
+    wrap(async (req, res) => res.json({ queued: await queueChapters(queue(), await chapterIds(req)) }))
   )
 
   r.post(
     '/comics/chapters/ignore',
     ...member,
     wrap(async (req, res) => {
-      const [n] = await ComicChapter.update({ status: 'ignored', reason: null }, { where: { id: { [Op.in]: ids(req) }, status: { [Op.notIn]: ['queued', 'downloading', 'downloaded'] } } })
+      const [n] = await ComicChapter.update({ status: 'ignored', reason: null }, { where: { id: { [Op.in]: await chapterIds(req) }, status: { [Op.notIn]: ['queued', 'downloading', 'downloaded'] } } })
       res.json({ ignored: n })
     })
   )
@@ -286,7 +307,7 @@ export function comicsRouter(services: V2Services): Router {
     '/comics/chapters/unignore',
     ...member,
     wrap(async (req, res) => {
-      const [n] = await ComicChapter.update({ status: 'new', reason: null }, { where: { id: { [Op.in]: ids(req) }, status: 'ignored' } })
+      const [n] = await ComicChapter.update({ status: 'new', reason: null }, { where: { id: { [Op.in]: await chapterIds(req) }, status: 'ignored' } })
       res.json({ restored: n })
     })
   )
@@ -312,7 +333,7 @@ export function comicsRouter(services: V2Services): Router {
     ...read,
     wrap(async (req, res) => {
       const week = typeof req.query.week === 'string' && req.query.week ? req.query.week : isoWeek(new Date())
-      const list = await pullList(week)
+      const list = await pullList(await requestAccess(req), week)
       const covers = new Map((await ComicFollow.findAll({ attributes: ['id', 'connectionId', 'info'] })).map((f) => [f.get('id') as string, f]))
       res.json({
         ...list,

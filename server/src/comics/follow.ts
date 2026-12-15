@@ -15,6 +15,8 @@ import {
   type MonitorMode
 } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import type { Access } from '../auth/access.js'
+import { visibleChapters } from '../auth/listed.js'
 import { chooseReleases, mergePrefs, type ChapterRow } from './groups.js'
 import { readChapterNumber } from './numbers.js'
 import { nextCheckAt, radarFor, type Radar } from './radar.js'
@@ -293,8 +295,8 @@ export function chapterJson(r: ComicChapter) {
 }
 
 /** Chapters of a series, newest number first. */
-export async function chaptersOf(followId: string) {
-  const rows = await ComicChapter.findAll({ where: { followId } })
+export async function chaptersOf(followId: string, access: Access) {
+  const rows = await visibleChapters(access, await ComicChapter.findAll({ where: { followId } }))
   return rows
     .map(chapterJson)
     .sort((a, b) => (b.number ?? -1) - (a.number ?? -1) || new Date(b.foundAt).getTime() - new Date(a.foundAt).getTime() || a.key.localeCompare(b.key))

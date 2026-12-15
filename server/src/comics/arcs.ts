@@ -15,7 +15,9 @@ const position = (p: string | null) => {
 export async function listArcs(access: Access) {
   const arcs = await Series.findAll({ where: { kind: 'arc' }, order: [['name', 'ASC']] })
   const counts = new Map<string, number>()
+  const filled = new Set<string>()
   if (arcs.length) {
+    if (!access.unrestricted) for (const l of await WorkSeries.findAll({ where: { seriesId: { [Op.in]: arcs.map((a) => a.get('id') as string) } }, attributes: ['seriesId'] })) filled.add(l.get('seriesId') as string)
     for (const l of await WorkSeries.findAll({
       where: { seriesId: { [Op.in]: arcs.map((a) => a.get('id') as string) } },
       attributes: ['seriesId'],
@@ -23,7 +25,8 @@ export async function listArcs(access: Access) {
     }))
       counts.set(l.get('seriesId') as string, (counts.get(l.get('seriesId') as string) ?? 0) + 1)
   }
-  return arcs.map((a) => ({ id: a.get('id') as string, name: a.get('name') as string, description: (a.get('description') as string | null) ?? null, count: counts.get(a.get('id') as string) ?? 0 }))
+  // An arc made up only of issues this person may not see isn't named to them either.
+  return arcs.filter((a) => counts.has(a.get('id') as string) || !filled.has(a.get('id') as string)).map((a) => ({ id: a.get('id') as string, name: a.get('name') as string, description: (a.get('description') as string | null) ?? null, count: counts.get(a.get('id') as string) ?? 0 }))
 }
 
 async function arcRecord(id: string) {
@@ -85,6 +88,7 @@ export async function arcJson(id: string, access: Access) {
       .find((h) => h.get('kind') === 'local' && holdingAllowed(access, h.get('libraryId') as string | null))
     works.push({ workId: work.get('id') as string, title: work.get('title') as string, position: (l.get('position') as string | null) ?? null, holdingId: (holding?.get('id') as string | undefined) ?? null })
   }
+  if (links.length && !works.length && !access.unrestricted) throw new Error('Story arc not found')
   const hasCblSource = !access.kidsMode && (await ComicListSource.count({ where: { arcId: id, userId: access.userId } })) > 0
   return {
     id: arc.get('id') as string, name: arc.get('name') as string, description: (arc.get('description') as string | null) ?? null,

@@ -1,5 +1,7 @@
 import { Op } from 'sequelize'
 import { wantedJson } from '../acquisition/wanted.js'
+import type { Access } from '../auth/access.js'
+import { visibleChapters, visibleComicFollows, visibleWanted } from '../auth/listed.js'
 import { ComicChapter, ComicFollow, WantedItem } from '../model/index.js'
 import { chapterJson, radarOf } from './follow.js'
 
@@ -34,9 +36,10 @@ export const shiftWeek = (week: string, by: number) => isoWeek(new Date(weekBoun
  * The week's pull list: chapters of followed series that came out (or were first seen) that
  * week, series whose next chapter is expected that week, and wanted comic issues whose release
  * date falls in it. Chapters found in a batch of more than three at once without a date (the
- * first look at a series, usually) are left out so they don't swamp the week.
+ * first look at a series, usually) are left out so they don't swamp the week. Only what the
+ * person may see is listed.
  */
-export async function pullList(week: string, now = new Date()) {
+export async function pullList(access: Access, week: string, now = new Date()) {
   const { start, end } = weekBounds(week)
   const rows = await ComicChapter.findAll({
     where: { [Op.or]: [{ uploadedAt: { [Op.gte]: start, [Op.lt]: end } }, { uploadedAt: null, foundAt: { [Op.gte]: start, [Op.lt]: end } }] },
@@ -48,9 +51,8 @@ export async function pullList(week: string, now = new Date()) {
     batch.set(k, (batch.get(k) ?? 0) + 1)
   }
   const kept = rows.filter((r) => r.get('uploadedAt') || (batch.get(`${r.get('followId')}|${(r.get('foundAt') as Date).getTime()}`) ?? 0) <= 3)
-  const follows = new Map((await ComicFollow.findAll()).map((f) => [f.get('id') as string, f]))
-  const chapters = kept
-    .filter((r) => follows.has(r.get('followId') as string))
+  const follows = new Map((await visibleComicFollows(access, await ComicFollow.findAll())).map((f) => [f.get('id') as string, f]))
+  const chapters = (await visibleChapters(access, kept.filter((r) => follows.has(r.get('followId') as string))))
     .map((r) => {
       const f = follows.get(r.get('followId') as string)!
       const c = chapterJson(r)
@@ -71,6 +73,6 @@ export async function pullList(week: string, now = new Date()) {
 
   const day = (d: Date) => d.toISOString().slice(0, 10)
   const wanted = await WantedItem.findAll({ where: { format: 'comic', releaseDate: { [Op.gte]: day(start), [Op.lt]: day(end) } }, order: [['releaseDate', 'ASC']] })
-  const issues = await Promise.all(wanted.map(wantedJson))
+  const issues = await Promise.all((await visibleWanted(access, wanted)).map(wantedJson))
   return { week, start: start.toISOString(), end: end.toISOString(), previous: shiftWeek(week, -1), next: shiftWeek(week, 1), chapters, expected, issues }
 }

@@ -1,5 +1,6 @@
 * { box-sizing: border-box; }
 :root { background: var(--bg, #12111a); color-scheme: dark; }
+@media (prefers-color-scheme: light) { :root { background: var(--bg, #f7f4ee); color-scheme: light; } }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font-family: var(--font-ui); line-height: 1.5; }
 a { color: var(--accent); }

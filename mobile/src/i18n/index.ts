@@ -10,6 +10,15 @@ type Table = Record<string, string>
 
 const CATALOGUES: Record<string, Table> = { en, es }
 
+/**
+ * Which plural form each language uses. Written out because the app's JavaScript engine on Android
+ * has no Intl.PluralRules. Every catalogue needs a line here.
+ */
+const PLURALS: Record<string, (n: number) => string> = {
+  en: (n) => (n === 1 ? 'one' : 'other'),
+  es: (n) => (n === 1 ? 'one' : 'other')
+}
+
 export function deviceLocale(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().locale || 'en'
@@ -24,12 +33,10 @@ export function pickLocale(tag: string): string {
 }
 
 let locale = pickLocale(deviceLocale())
-let plurals = new Intl.PluralRules(locale)
 
 /** For tests, and for a language chosen on the server. */
 export function setLocale(tag: string) {
   locale = pickLocale(tag)
-  plurals = new Intl.PluralRules(locale)
 }
 
 export const currentLocale = () => locale
@@ -37,7 +44,7 @@ export const currentLocale = () => locale
 function lookup(table: Table | undefined, key: string, vars: Record<string, string | number>) {
   if (!table) return undefined
   if (typeof vars.count === 'number') {
-    const form = table[`${key}_${plurals.select(vars.count)}`]
+    const form = table[`${key}_${PLURALS[locale](vars.count)}`]
     if (form !== undefined) return form
   }
   return table[key]

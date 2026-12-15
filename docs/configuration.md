@@ -21,6 +21,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `LIBRARY_SCAN_MINUTES` | `60` | How often every library's folders are scanned for new, changed and missing files. `0` turns scheduled scans off (scan from the Libraries page instead); the shortest gap is 5 minutes |
 | `PROGRESS_HISTORY_DAYS` | `30` | Reading and listening places are saved every few seconds. After this many days only the first place and the last place of each day are kept for each book, which is all the statistics and journal need. `0` keeps everything |
 | `CACHE_DIR` | a folder in the system temp folder | Converted files for e-readers and other things that can be made again |
+| `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |
 | `BIBLIONOX_SOURCE_URL` | none | Link to the source code you run. The AGPL asks you to offer it when others use a modified server over a network |

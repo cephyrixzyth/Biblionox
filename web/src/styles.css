@@ -482,3 +482,41 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .notify-body { white-space: pre-line; }
 .notify-events th[scope='row'] { text-align: left; font-weight: normal; padding-right: 16px; }
 .notify-events td { text-align: center; padding: 2px 12px; }
+
+/* Changing a book's cover. */
+.cover-editor { margin-top: 12px; display: grid; gap: 8px; width: 240px; }
+.cover-editor > .link { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.cover-editor-body { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.cover-editor-body input[type=url] { width: 100%; min-width: 0; }
+.cover-editor-body .inline-form { display: grid; gap: 8px; }
+.cover-editor-body .file-pick { display: block; }
+.cover-editor-body > * { min-width: 0; }
+.file-pick { position: relative; overflow: hidden; text-align: center; }
+.file-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 720px) { .cover-editor { width: min(240px, 100%); justify-self: center; } }
+
+/* Series and authors as cards, each with a small stack of its covers. */
+.people-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 24px 18px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.people-grid a { display: grid; gap: 3px; color: var(--text); text-decoration: none; }
+.stack { position: relative; display: block; height: 170px; margin-bottom: 10px; }
+.stack .cover { position: absolute; bottom: 0; width: 100px; box-shadow: var(--shadow-sm); transition: transform var(--motion-normal) var(--easing); }
+.stack .cover-text { display: flex; }
+.stack .cover-title { font-size: 12px; }
+.stack .cover:nth-child(1) { left: 0; z-index: 3; }
+.stack .cover:nth-child(2) { left: 34px; z-index: 2; transform: scale(0.94); transform-origin: bottom left; filter: brightness(0.85); }
+.stack .cover:nth-child(3) { left: 64px; z-index: 1; transform: scale(0.88); transform-origin: bottom left; filter: brightness(0.7); }
+.stack-1 .cover:nth-child(1) { left: 0; }
+.people-grid a:hover .stack .cover:nth-child(1) { transform: translateY(-3px); }
+@media (max-width: 720px) {
+  .people-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .stack { height: 140px; }
+  .stack .cover { width: 84px; }
+}
+.inline-icon { vertical-align: -2px; margin-right: 5px; color: var(--accent); }
+.pal-label { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.palette .cover-sm { width: 26px; flex: none; }
+.palette li { align-items: center; }
+.hit-book { display: inline-flex; gap: 10px; align-items: center; color: var(--text); text-decoration: none; margin-bottom: 4px; }
+.hit-book .cover-sm { width: 32px; }
+.sort-field { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+.sort-field select { color: var(--text); }

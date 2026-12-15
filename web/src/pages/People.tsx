@@ -1,6 +1,6 @@
 import type { PersonDetail, PersonSummary } from '@biblionox/api-client'
 import { useEffect, useState } from 'react'
-import { WorkCard } from '../components/WorkCard'
+import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href } from '../router'
@@ -49,10 +49,18 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
         </p>
       )}
       {total === 0 && <p>{q ? t('library.empty') : t(kind === 'series' ? 'people.noSeries' : 'people.noAuthors')}</p>}
-      <ul className="people">
+      <ul className="people-grid">
         {rows.map((r) => (
           <li key={r.id}>
-            <a href={href.person(kind, r.id)}>{r.name}</a> <span className="muted">{t('library.count', { count: r.books })}</span>
+            <a href={href.person(kind, r.id)}>
+              <span className={`stack stack-${Math.max(1, r.covers?.length ?? 0)}`} aria-hidden="true">
+                {(r.covers?.length ? r.covers : [r.id]).map((id) => (
+                  <Cover key={id} work={{ id, title: r.name }} size="sm" />
+                ))}
+              </span>
+              <span className="card-title">{r.name}</span>
+              <span className="card-by">{t('library.count', { count: r.books })}</span>
+            </a>
           </li>
         ))}
       </ul>

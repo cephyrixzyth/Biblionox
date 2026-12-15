@@ -401,7 +401,24 @@ export function libraryRouter(): Router {
         offset,
         limit
       })
-      res.json({ total, [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')) })) })
+      // A few of each one's books, for the covers shown with it: a series in reading order.
+      const ids = rows.map((row) => row.get('id') as string)
+      const links = !ids.length
+        ? []
+        : kind === 'series'
+          ? (await WorkSeries.findAll({ attributes: ['seriesId', 'workId', 'position'], where: { seriesId: { [Op.in]: ids } } })).map((l) => ({ owner: l.get('seriesId') as string, workId: l.get('workId') as string, position: l.get('position') as string | null }))
+          : (await WorkContributor.findAll({ attributes: ['contributorId', 'workId'], where: { contributorId: { [Op.in]: ids }, role: { [Op.in]: ['author', 'writer'] } } })).map((l) => ({ owner: l.get('contributorId') as string, workId: l.get('workId') as string, position: null }))
+      const access = await requestAccess(req)
+      const seen = new Set(await filterVisibleWorkIds(access, [...new Set(links.map((l) => l.workId))]))
+      const byOwner = new Map<string, typeof links>()
+      for (const l of links) if (seen.has(l.workId)) (byOwner.get(l.owner) ?? byOwner.set(l.owner, []).get(l.owner)!).push(l)
+      const num = (p: string | null) => (p && Number.isFinite(parseFloat(p)) ? parseFloat(p) : Infinity)
+      const coversOf = (id: string) =>
+        (byOwner.get(id) ?? [])
+          .sort((a, b) => num(a.position) - num(b.position) || a.workId.localeCompare(b.workId))
+          .slice(0, 3)
+          .map((l) => l.workId)
+      res.json({ total, [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')), covers: coversOf(row.get('id') as string) })) })
     })
   const personWorks = (kind: 'series' | 'authors') =>
     wrap(async (req, res) => {

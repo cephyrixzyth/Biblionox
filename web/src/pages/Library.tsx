@@ -6,7 +6,7 @@ import { WorkCard, WorkRow } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
-import { RuleFields } from '../shelves/Shelves'
+import { RuleFields, SortField } from '../shelves/Shelves'
 import { Periodicals } from './Periodicals'
 
 const PAGE = 60
@@ -25,7 +25,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('biblionox.libraryView') === 'list' ? 'list' : 'grid'))
   useEffect(() => localStorage.setItem('biblionox.libraryView', view), [view])
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
-  const filtered = Object.values(filters).some((v) => v !== undefined && v !== 'title')
+  const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v !== undefined)
   const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
 
   useEffect(() => {
@@ -108,6 +108,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
       )}
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
         <div className="segmented" role="group" aria-label={t('library.view')}>
           <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
             <LayoutGrid size={16} aria-hidden="true" />
@@ -122,7 +123,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
       <details className="library-filters" open={filtered || undefined}>
         <summary>{t('shelves.filters')}</summary>
         <div className="filters">
-          <RuleFields rules={filters} onChange={setFilters} libraries={[]} withSearch={false} />
+          <RuleFields rules={filters} onChange={setFilters} libraries={[]} withSearch={false} withSort={false} />
         </div>
         {(filtered || q) &&
           (saving ? (

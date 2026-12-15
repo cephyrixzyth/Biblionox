@@ -35,3 +35,10 @@ Keep that material in `.local/` (gitignored). Your own plugins go in
 
 `main` is always releasable. Work happens on a branch with a draft pull
 request; merges are squashed.
+
+## Installing
+
+`npm ci` works with the npm that comes with Node 22 (npm 10) and with npm 11, at the root and in
+`mobile/`. After a change to dependencies made with npm 11, also run
+`npm install --package-lock-only` once with npm 10, so the lockfile holds the few extra entries
+npm 10 looks for. CI installs with npm 11.

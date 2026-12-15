@@ -2,8 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { JobQueue } from '../src/jobs/queue.js'
-import { tidyOldRows } from '../src/housekeeping/jobs.js'
-import { AuthSession, initModels, Job, User } from '../src/model/index.js'
+import { thinProgressHistory, tidyOldRows } from '../src/housekeeping/jobs.js'
+import { addWork } from '../src/library/catalog.js'
+import { latestEvents } from '../src/library/progress.js'
+import { AuthSession, Edition, Holding, initModels, Job, Library, ProgressEvent, User } from '../src/model/index.js'
 
 const sequelize = createSequelize()
 initModels(sequelize)
@@ -197,5 +199,31 @@ describe('job queue', () => {
     }
     expect(errors.map((e) => (e as Error).message)).toContain('database is away')
     expect(unhandled).toEqual([])
+  })
+  it('thins old reading history to one place a day, keeping the first, the newest and recent ones', async () => {
+    const day = 86_400_000
+    const now = Date.UTC(2026, 5, 20, 12)
+    const user = await User.create({ username: 'thin', role: 'user' })
+    const lib = await Library.create({ name: 'Thin', type: 'books', folders: [] })
+    const work = await addWork(sequelize, { title: 'Long Listen', editions: [{ format: 'audiobook', holdings: [{ kind: 'local', libraryId: lib.get('id') as string, files: [] }] }] })
+    const holdingId = ((await Holding.findOne({ include: [{ model: Edition, as: 'edition', where: { workId: work.get('id') } }] }))!).get('id') as string
+    const userId = user.get('id') as string
+    const at = (daysAgo: number, second: number) => new Date(now - daysAgo * day + second * 1000)
+    const rows = [
+      // Two old days of listening, 100 places each.
+      ...Array.from({ length: 100 }, (_, i) => ({ userId, holdingId, fraction: 0.1 + i / 1000, at: at(60, i) })),
+      ...Array.from({ length: 100 }, (_, i) => ({ userId, holdingId, fraction: 0.3 + i / 1000, at: at(45, i) })),
+      // Last week, kept in full.
+      ...Array.from({ length: 50 }, (_, i) => ({ userId, holdingId, fraction: 0.5 + i / 1000, at: at(5, i) }))
+    ]
+    await ProgressEvent.bulkCreate(rows)
+    expect(await thinProgressHistory(now, 0)).toBe(0)
+    expect(await thinProgressHistory(now, 30)).toBe(197)
+    const left = (await ProgressEvent.findAll({ where: { userId }, order: [['at', 'ASC']] })).map((e) => e.get('fraction') as number)
+    expect(left).toHaveLength(53)
+    // The first place ever, the last of each old day, then all of last week.
+    expect(left.slice(0, 4).map((f) => Number(f.toFixed(3)))).toEqual([0.1, 0.199, 0.399, 0.5])
+    expect(await thinProgressHistory(now, 30)).toBe(0)
+    expect((await latestEvents(userId))[0].get('fraction')).toBeCloseTo(0.549)
   })
 })

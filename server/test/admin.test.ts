@@ -79,6 +79,7 @@ describe('admin', () => {
       ['Ivo Hale', 1],
       ['Mira Vale', 2]
     ])
+    expect(authors.body.authors[1].covers).toHaveLength(2)
     const mira = await request(app).get(`/api/v2/authors/${authors.body.authors[1].id}`).set(admin.auth)
     expect(mira.body.works.map((w: { title: string }) => w.title)).toEqual(['Salt Roads', 'Second Tide'])
 

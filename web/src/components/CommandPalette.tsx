@@ -1,6 +1,7 @@
 import type { WorkSummary } from '@biblionox/api-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
+import { Cover } from './WorkCard'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
 
@@ -9,6 +10,8 @@ export interface Command {
   label: string
   group: 'books' | 'pages' | 'actions' | 'search'
   run: () => void
+  /** For a book: shown with its cover. */
+  work?: WorkSummary
 }
 
 /** Case-insensitive match on every word of the query, in any order. */
@@ -48,7 +51,7 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
 
   const items = useMemo<Command[]>(
     () => [
-      ...books.map((b) => ({ id: `book:${b.id}`, label: b.title, group: 'books' as const, run: () => navigate(href.work(b.id)) })),
+      ...books.map((b) => ({ id: `book:${b.id}`, label: b.title, group: 'books' as const, run: () => navigate(href.work(b.id)), work: b })),
       ...commands.filter((c) => matches(c.label, q)),
       // Last, so Enter still runs a matching command: searches titles, people, highlights and the words inside books.
       ...(q.trim().length >= 2 ? [{ id: 'search', label: t('palette.searchAll', { q: q.trim() }), group: 'search' as const, run: () => navigate(href.search(q.trim())) }] : [])
@@ -95,7 +98,10 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
           {items.length === 0 && <li className="muted">{t('palette.empty')}</li>}
           {items.map((c, i) => (
             <li key={c.id} id={`pal-${i}`} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => run(c)}>
-              <span>{c.label}</span>
+              <span className="pal-label">
+                {c.work && <Cover work={{ id: c.work.id, title: '', coverUrl: c.work.coverUrl }} size="sm" />}
+                <span>{c.label}</span>
+              </span>
               <span className="muted">{t(`palette.${c.group}`)}</span>
             </li>
           ))}

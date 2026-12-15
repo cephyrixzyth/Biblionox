@@ -239,6 +239,8 @@ export interface WorkSummary {
   series: { id: string; name: string; position: string | null }[]
   formats: string[]
   progress?: Record<string, ProgressInfo>
+  /** Where the cover picture is; it answers 404 when the book has none. Add `&w=240|480|960` for a smaller one. */
+  coverUrl?: string
   addedAt: string
   /** Your status, stars and favourite. */
   mine?: MyTake

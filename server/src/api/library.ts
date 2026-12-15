@@ -8,6 +8,7 @@ import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
+import { sizedCover, workCover } from '../library/covers.js'
 import { wrap } from './util.js'
 import {
   Contributor,
@@ -206,6 +207,9 @@ export async function workJson(work: Work, userId?: string, full = false, preloa
     editions: full ? editions : undefined,
     progress: preloaded ? Object.fromEntries(holdingIds.filter((h) => preloaded[h]).map((h) => [h, preloaded[h]])) : userId ? await progressFor(userId, holdingIds) : undefined,
     ageRating: work.get('ageRating') ?? null,
+    // Always given: the address answers 404 when no cover is found, and the apps then draw one.
+    // The version changes when the work does, so a new cover isn't hidden by the browser's cache.
+    coverUrl: `/api/v2/works/${work.get('id')}/cover?v=${new Date((work.get('updatedAt') as Date | undefined) ?? 0).getTime().toString(36)}`,
     addedAt: work.get('createdAt')
   }
 }
@@ -263,6 +267,20 @@ export function libraryRouter(): Router {
       const userId = req.user!.get('id') as string
       const states = await statesFor(userId, [id])
       res.json({ ...(await workJson(work, userId, true, undefined, access)), mine: mineJson(states.get(id)) })
+    })
+  )
+
+  authed.get(
+    '/works/:id/cover',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if (!UUID.test(id) || !(await canSeeWork(await requestAccess(req), id))) return void res.status(404).json({ error: 'Not found' })
+      const found = await workCover(id)
+      if (!found) return void res.status(404).set('Cache-Control', 'private, max-age=600').json({ error: 'No cover' })
+      const cover = await sizedCover(found, Number(req.query.w) || 0)
+      res.type(cover.type)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.sendFile(cover.path, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=86400' } })
     })
   )
 

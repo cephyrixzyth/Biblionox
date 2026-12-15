@@ -149,6 +149,7 @@ test('reads aloud a sentence at a time from the page on screen', async ({ page }
 })
 
 test('rebinds a key, switches to e-ink and shows the language choice', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('link', { name: 'Preferences' }).click()
   const nextRow = page.locator('tr', { hasText: 'Next page' })
   await nextRow.getByRole('button', { name: 'Add key' }).click()

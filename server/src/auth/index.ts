@@ -8,19 +8,29 @@ import { getAuthConfig, resetAuthConfigCache } from './config.js'
 import { proxyUser } from './proxy.js'
 import { clientIp, resetRateLimits } from './rate-limit.js'
 
-let secret: Uint8Array | null = null
+let secret: Promise<Uint8Array> | null = null
 
-/** The token signing key, created on first use and kept in the database. */
-async function signingKey(): Promise<Uint8Array> {
-  if (secret) return secret
+/**
+ * The token signing key, created on first use and kept in the database. Requests that arrive
+ * together wait for the same key: if each made one, all but the last would sign people in with
+ * a key that was already replaced.
+ */
+function signingKey(): Promise<Uint8Array> {
+  secret ??= loadSigningKey().catch((err: unknown) => {
+    secret = null
+    throw err
+  })
+  return secret
+}
+
+async function loadSigningKey(): Promise<Uint8Array> {
   const row = await Setting.findByPk('tokenSecret')
   let value = row?.get('value') as string | undefined
   if (!value) {
     value = randomBytes(48).toString('base64')
     await Setting.upsert({ key: 'tokenSecret', value })
   }
-  secret = new TextEncoder().encode(value)
-  return secret
+  return new TextEncoder().encode(value)
 }
 
 /** Forgets cached keys and settings (tests use a fresh database each time). */

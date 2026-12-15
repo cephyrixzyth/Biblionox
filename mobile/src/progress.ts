@@ -34,7 +34,8 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
   const q = readQueue()
   if (!q.length) return
   const latest = new Map<string, Pending>()
-  for (const p of q) latest.set(p.holdingId, p)
+  // Earlier versions could queue a place without a fraction, which the server never takes.
+  for (const p of q) if (Number.isFinite(p.fraction)) latest.set(p.holdingId, p)
   const left: Pending[] = []
   for (const p of latest.values()) {
     try {
@@ -156,6 +157,9 @@ export function progressSaver(client: BiblionoxClient, holdingId: string, interv
 
   return {
     update(u) {
+      // A reader can report a place before its page has a size. The server refuses it, and it
+      // would take the turn of the real place that follows.
+      if (!Number.isFinite(u.fraction)) return
       pending = { ...u, holdingId, device: deviceName(), at: new Date().toISOString() }
       kv.set(LOCAL_KEY + holdingId, pending)
       if (timer) return

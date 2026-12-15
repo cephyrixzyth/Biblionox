@@ -234,6 +234,9 @@ async function push(host: PluginHost, account: TrackerAccount, manifest: PluginM
       title = (link.get('title') as string) ?? title
       const previous = link.get('lastSent') as TrackerState | null
       if (sameState(previous, state)) continue
+      // A series knows only "reading" and a chapter count. With no new chapter there is nothing to
+      // say, and the service may have it as finished or paused.
+      if (subject.type === 'series' && previous?.chapters !== undefined && previous.status !== 'want' && (state.chapters ?? 0) <= previous.chapters) continue
       // Chapters read never go backwards on the service: reading an old chapter again isn't a regression.
       if (previous?.chapters !== undefined && state.chapters !== undefined && state.chapters < previous.chapters) state.chapters = previous.chapters
       const out = await callTracker<TrackerUpdate>(host, account, 'update', [link.get('remoteId'), state, previous ?? undefined])
@@ -341,8 +344,11 @@ async function pull(host: PluginHost, account: TrackerAccount, manifest: PluginM
         }
         if (link.get('subjectType') !== 'work') {
           // A series' chapter count stays as the service has it; it is only the starting point for pushes.
-          if (!link.get('lastSent')) {
-            link.set({ lastSent: { status: entry.status, chapters: entry.chapters, rating: entry.rating }, lastSentAt: new Date() })
+          // Chapters read elsewhere move that point on, so a push never takes them back.
+          const before = link.get('lastSent') as TrackerState | null
+          const chapters = Math.max(before?.chapters ?? 0, entry.chapters ?? 0)
+          if (!before || before.status !== entry.status || (before.chapters ?? 0) !== chapters) {
+            link.set({ lastSent: { ...(before ?? { rating: entry.rating }), status: entry.status, chapters }, lastSentAt: new Date() })
             await link.save()
           }
           continue

@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
-import { Annotation, BookText, BookTextFile, File, Library, ReadingShelf, Work } from '../src/model/index.js'
+import { Annotation, BookText, BookTextFile, File, Job, Library, ReadingShelf, Work } from '../src/model/index.js'
 import { defineSearchJobs, filesToIndex, SEARCH_INDEX_JOB } from '../src/search/indexer.js'
 import { epubSections, htmlToText, normalise, queryTerms, snippet, toPassages } from '../src/search/text.js'
 import { makeEpub } from './helpers/epub.js'
@@ -185,5 +185,58 @@ describe('index settings', () => {
     await request(app).put('/api/v2/search/status').set(admin.auth).send({ enabled: true }).expect(200)
     await queue.drain()
     expect((await search('lighthouse')).body.inside.length).toBeGreaterThan(0)
+  })
+})
+
+describe('awkward files', () => {
+  const textOf = async (title: string) => (await BookText.findAll({ where: { workId: ids[title] }, order: [['seq', 'ASC']] })).map((t) => t.get('text')).join('\n')
+  it('reads UTF-16 text, as Windows Notepad used to save it', async () => {
+    const le = Buffer.from('\ufeffA platypus walked in. Élodie laughed.', 'utf16le')
+    writeFileSync(path.join(dir, 'utf16le.txt'), le)
+    writeFileSync(path.join(dir, 'utf16be.txt'), Buffer.from(le).swap16())
+    await book('Little Endian', path.join(dir, 'utf16le.txt'))
+    await book('Big Endian', path.join(dir, 'utf16be.txt'))
+    await indexAll()
+    expect(await textOf('Little Endian')).toBe('A platypus walked in. Élodie laughed.')
+    expect(await textOf('Big Endian')).toBe('A platypus walked in. Élodie laughed.')
+  })
+  it('leaves out characters a database cannot store', async () => {
+    writeFileSync(path.join(dir, 'nul.txt'), 'before\0 and\x01 after\nnext\tline')
+    await book('Nul Bytes', path.join(dir, 'nul.txt'))
+    await indexAll()
+    expect(await textOf('Nul Bytes')).toBe('before and after\nnext\tline')
+    expect(toPassages([{ href: 'a\0b', chapter: 'One\0', text: 'x\ud800y' }])).toEqual([{ href: 'ab', chapter: 'One', text: 'xy', seq: 0 }])
+  })
+  it('records a file it cannot store and carries on with the rest', async () => {
+    for (const n of ['Stuck One', 'Stuck Two']) {
+      writeFileSync(path.join(dir, `${n}.txt`), `${n} has words.`)
+      await book(n, path.join(dir, `${n}.txt`))
+    }
+    const spy = vi.spyOn(BookText, 'bulkCreate').mockRejectedValueOnce(new Error('unrecognized token'))
+    try {
+      await indexAll()
+    } finally {
+      spy.mockRestore()
+    }
+    const rows = await BookTextFile.findAll({ where: { workId: [ids['Stuck One'], ids['Stuck Two']] } })
+    expect(rows.map((r) => r.get('status')).sort()).toEqual(['done', 'failed'])
+    expect(rows.find((r) => r.get('status') === 'failed')!.get('error')).toContain('unrecognized token')
+    expect((await filesToIndex(10)).length).toBe(0)
+  })
+  it('waits before trying again when a whole run fails', async () => {
+    const q = new JobQueue({ concurrency: 1 })
+    defineSearchJobs(q, sequelize)
+    const spy = vi.spyOn(File, 'findAll').mockRejectedValueOnce(new Error('database is locked'))
+    try {
+      await q.enqueue(SEARCH_INDEX_JOB, {})
+      await q.drain()
+    } finally {
+      spy.mockRestore()
+    }
+    const next = await Job.findOne({ where: { type: SEARCH_INDEX_JOB, status: 'queued' } })
+    const wait = new Date(next!.get('runAfter') as Date).getTime() - Date.now()
+    await next!.destroy()
+    expect(wait).toBeGreaterThan(60_000)
+    expect(wait).toBeLessThan(3_600_000)
   })
 })

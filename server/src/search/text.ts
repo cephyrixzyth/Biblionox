@@ -111,12 +111,21 @@ export const extOf = (p: string) => {
   return name.split('.').pop() ?? ''
 }
 
+/** A text file's contents: UTF-16 when its first bytes say so (old Windows editors), otherwise UTF-8. */
+function decodeText(data: Uint8Array): string {
+  const encoding = data[0] === 0xff && data[1] === 0xfe ? 'utf-16le' : data[0] === 0xfe && data[1] === 0xff ? 'utf-16be' : 'utf-8'
+  return new TextDecoder(encoding).decode(data)
+}
+
+/** Text without the characters a database may refuse: NUL and other control characters, and halves of surrogate pairs. */
+const storable = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]|\p{Surrogate}/gu, '') // eslint-disable-line no-control-regex
+
 /** Reads a book file's text, section by section. */
 export async function readSections(file: string): Promise<Section[]> {
   const ext = extOf(file)
   const data = await readFile(file)
   if (ext === 'epub' || ext === 'kepub') return epubSections(data)
-  const source = data.toString('utf8')
+  const source = decodeText(data)
   if (ext === 'fb2') return fb2Sections(source)
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') {
     const { text, heading } = htmlToText(source)
@@ -132,7 +141,9 @@ const PASSAGE = 1200
 export function toPassages(sections: Section[], size = PASSAGE): Passage[] {
   const out: Passage[] = []
   for (const s of sections) {
-    let rest = s.text.trim()
+    const href = s.href && storable(s.href)
+    const chapter = s.chapter && storable(s.chapter)
+    let rest = storable(s.text).trim()
     while (rest) {
       let cut = rest.length
       if (rest.length > size * 1.3) {
@@ -141,7 +152,7 @@ export function toPassages(sections: Section[], size = PASSAGE): Passage[] {
         const sentence = Math.max(window.lastIndexOf('. ', size * 1.3), window.lastIndexOf('! '), window.lastIndexOf('? '))
         cut = para > size * 0.5 ? para + 1 : sentence > size * 0.5 ? sentence + 2 : window.lastIndexOf(' ') > size * 0.5 ? window.lastIndexOf(' ') + 1 : size
       }
-      out.push({ href: s.href, chapter: s.chapter, text: rest.slice(0, cut).trim(), seq: out.length })
+      out.push({ href, chapter, text: rest.slice(0, cut).trim(), seq: out.length })
       rest = rest.slice(cut).trim()
     }
   }

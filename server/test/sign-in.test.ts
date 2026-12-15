@@ -55,7 +55,13 @@ describe('sessions', () => {
 
     const other = list.find((s: { current: boolean }) => !s.current).id
     expect((await request(app).delete(`/api/v2/account/sessions/${other}`).set(bearer(a))).status).toBe(204)
-    expect((await request(app).get('/api/v2/me').set(bearer(b))).status).toBe(401)
+    const ended = await request(app).get('/api/v2/me').set(bearer(b))
+    expect(ended.status).toBe(401)
+    // Marked as an ended session, so the apps can tell it from a wrong password and show sign-in.
+    expect(ended.headers['www-authenticate']).toBe('Bearer')
+    const missing = await request(app).get('/api/v2/nope').set(bearer(a))
+    expect(missing.status).toBe(404)
+    expect(missing.body).toEqual({ error: 'Not found' })
 
     const c = (await login('ada', 'correct horse')).body.token
     const out = await request(app).post('/api/v2/account/sessions/sign-out-everywhere').set(bearer(a)).send({})
@@ -139,6 +145,23 @@ describe('two-step sign-in', () => {
     expect((await request(app).post('/api/v2/login/two-factor').send({ ticket: again.body.ticket, code: recovery[0] })).status).toBe(401)
     const sessions = (await request(app).get('/api/v2/account/sessions').set(bearer(byRecovery.body.token))).body.sessions
     expect(sessions.find((s: { current: boolean }) => s.current).method).toBe('two-factor')
+  })
+
+  it('counts wrong codes on their own, so signing in again does not reset them', async () => {
+    const { resetRateLimits } = await import('../src/auth/rate-limit.js')
+    resetRateLimits()
+    // Someone who knows the password guesses at the code, signing in again between guesses.
+    let status = 0
+    for (let i = 0; i < 12 && status !== 429; i++) {
+      const step = await login('ada', 'correct horse')
+      expect(step.status).toBe(200)
+      status = (await request(app).post('/api/v2/login/two-factor').send({ ticket: step.body.ticket, code: '000000' })).status
+    }
+    expect(status).toBe(429)
+    // A right code is refused too until the wait is over.
+    const step = await login('ada', 'correct horse')
+    expect((await request(app).post('/api/v2/login/two-factor').send({ ticket: step.body.ticket, code: recovery[1] })).status).toBe(429)
+    resetRateLimits()
   })
 
   it('keeps password-only apps out unless they use an API key', async () => {

@@ -9,6 +9,7 @@ import { accountJson, beginLink, callTracker, finishLink, trackerManifest, track
 import { applyPending, importHistory } from '../trackers/history.js'
 import { TRACKER_SYNC_JOB } from '../trackers/jobs.js'
 import type { V2Services } from './v2.js'
+import { errorAnswer } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -20,7 +21,9 @@ const wrap =
     fn(req, res).catch((err) => {
       if (res.headersSent) return
       if (err instanceof NotFound) return void res.status(404).json({ error: err.message })
-      res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+      const answer = errorAnswer(err)
+      if (answer.internal) console.error(`${req.method} ${req.path} failed`, err)
+      res.status(answer.status).json({ error: answer.message })
     })
   }
 
@@ -45,7 +48,7 @@ export function trackersRouter(services: V2Services): Router {
   const r = express.Router()
   r.use('/trackers', express.json({ limit: '1mb' }))
   // Exports run to a few MB for big libraries.
-  r.use('/history', express.json({ limit: '30mb' }), express.text({ type: ['text/csv', 'text/plain'], limit: '30mb' }))
+  r.use('/history', requireUser, express.json({ limit: '30mb' }), express.text({ type: ['text/csv', 'text/plain'], limit: '30mb' }))
   const host = () => {
     if (!services.plugins) throw new Error('Plugins are not available')
     return services.plugins

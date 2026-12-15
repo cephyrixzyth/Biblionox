@@ -257,6 +257,7 @@ function Accounts() {
   return (
     <Section title={t('admin.accounts')}>
       <p className="muted">{t('admin.rolesHelp')}</p>
+      <div className="table-scroll">
       <table className="admin-table">
         <thead>
           <tr>
@@ -348,6 +349,7 @@ function Accounts() {
           ])}
         </tbody>
       </table>
+      </div>
       <Notice message={action.message} />
       <form className="admin-form" onSubmit={add} aria-labelledby="add-account">
         <h3 id="add-account">{t('admin.addAccount')}</h3>

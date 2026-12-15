@@ -99,13 +99,20 @@ export async function hashPassword(password: string) {
   return bcrypt.hash(password, 10)
 }
 
+// A real hash of nothing in particular, checked when there is no account or no password to check.
+const NO_ACCOUNT_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+
 /**
  * Checks a password. Accounts without one (made by single sign-on or a proxy, or imported
- * without a password) never match: an admin sets them a password first.
+ * without a password) never match: an admin sets them a password first. A name with no account
+ * takes as long to refuse as a wrong password, so the wait doesn't tell which names exist.
  */
-export async function checkPassword(user: User, password: string): Promise<boolean> {
-  const hash = user.get('passwordHash') as string | null
-  if (!hash) return false
+export async function checkPassword(user: User | null, password: string): Promise<boolean> {
+  const hash = (user?.get('passwordHash') as string | null | undefined) || null
+  if (!hash) {
+    await bcrypt.compare(password, NO_ACCOUNT_HASH)
+    return false
+  }
   return bcrypt.compare(password, hash)
 }
 
@@ -222,6 +229,8 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
     return next(err)
   }
   if (!who) {
+    // Marks this 401 as "no valid session", so apps can tell it from a wrong password and sign out.
+    res.setHeader('WWW-Authenticate', 'Bearer')
     res.status(401).send('Unauthorized')
     return
   }

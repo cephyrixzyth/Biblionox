@@ -177,6 +177,15 @@ describe('KOReader sync', () => {
     expect(await runs()).toBe(before + 2)
   })
 
+  it('refuses a disabled account', async () => {
+    const other = (await User.findOne({ where: { username: 'other' } }))!
+    const headers = { 'x-auth-user': 'other', 'x-auth-key': md5(await linkKoreader('other', other.get('id') as string)) }
+    expect((await request(app).get('/kosync/users/auth').set(headers)).status).toBe(200)
+    await other.update({ disabled: true })
+    expect((await request(app).get('/kosync/users/auth').set(headers)).status).toBe(401)
+    await other.update({ disabled: false })
+  })
+
   it('passes the kosync conformance verifier', async () => {
     const server = app.listen(0)
     try {

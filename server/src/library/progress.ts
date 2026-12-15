@@ -40,6 +40,43 @@ export async function recordProgress(input: ProgressInput, transaction?: Transac
   return event
 }
 
+/**
+ * The newest position on each copy this person has opened, newest first: one row per copy, picked
+ * by the database. The log grows by a row every few seconds of reading or listening, so reading
+ * all of it to find the newest (or only its last few hundred rows, which one long sitting fills)
+ * gets slow and then wrong.
+ */
+export async function latestEvents(userId: string, opts: { holdingIds?: string[]; since?: Date; limit?: number } = {}): Promise<ProgressEvent[]> {
+  if (opts.holdingIds && !opts.holdingIds.length) return []
+  const db = ProgressEvent.sequelize!
+  const c = (n: string) => db.getQueryInterface().quoteIdentifier(n)
+  const newest = db.literal(
+    `(SELECT MAX(x.${c('at')}) FROM ${c('progress_events')} x WHERE x.${c('userId')} = ${c('ProgressEvent')}.${c('userId')} AND x.${c('holdingId')} = ${c('ProgressEvent')}.${c('holdingId')})`
+  )
+  const out: ProgressEvent[] = []
+  const seen = new Set<string>()
+  const ids = opts.holdingIds ?? [undefined]
+  // Long lists of ids go in parts: some databases cap the parameters of one query.
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = opts.holdingIds ? { holdingId: { [Op.in]: opts.holdingIds.slice(i, i + 500) } } : {}
+    const rows = await ProgressEvent.findAll({
+      where: { userId, ...part, at: opts.since ? { [Op.eq]: newest, [Op.gt]: opts.since } : { [Op.eq]: newest } },
+      order: [['at', 'DESC']],
+      ...(opts.limit && !opts.holdingIds ? { limit: opts.limit } : {})
+    })
+    // Two saves in the same millisecond would both be "the newest".
+    for (const r of rows) {
+      const h = r.get('holdingId') as string
+      if (!seen.has(h)) {
+        seen.add(h)
+        out.push(r)
+      }
+    }
+  }
+  if (opts.holdingIds && ids.length > 500) out.sort((a, b) => (b.get('at') as Date).getTime() - (a.get('at') as Date).getTime())
+  return opts.limit ? out.slice(0, opts.limit) : out
+}
+
 /** The newest position for one user on one holding. */
 export async function latestProgress(userId: string, holdingId: string) {
   return ProgressEvent.findOne({ where: { userId, holdingId }, order: [['at', 'DESC']] })

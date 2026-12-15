@@ -2,6 +2,7 @@ import type { About, BiblionoxClient, SessionUser } from '@biblionox/api-client'
 import type { Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { CommandPalette, type Command } from './components/CommandPalette'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
 import { applyEink, stopSync, syncPrefs } from './lib/prefs'
@@ -14,7 +15,7 @@ import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
 import { AdminPage } from './admin/AdminPage'
-import { api } from './tools/api'
+import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
 import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
@@ -26,7 +27,7 @@ import { StatsPage, YearPage } from './journal/StatsPage'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
-import { href, navigate, useRoute, type Route } from './router'
+import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 
@@ -111,6 +112,46 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [podcastsOn, setPodcastsOn] = useState(true)
   const route = useRoute()
 
+  // Pages scroll inside <main>. A new page starts at the top; going back returns to where it was.
+  useEffect(() => {
+    const places = new Map<string, number>()
+    let here = window.location.hash
+    // A click or a navigate() just before the address changes means a new page; an address that
+    // changes by itself is Back or Forward.
+    let intent = 0
+    const main = () => document.getElementById('main')
+    const onIntent = () => {
+      intent = Date.now()
+    }
+    const onHash = () => {
+      const box = main()
+      const back = Date.now() - intent > 1000
+      intent = 0
+      const to = window.location.hash
+      here = to
+      if (!box) return
+      const top = back ? (places.get(to) ?? 0) : 0
+      // After the new page has drawn; once more for pages that fill in after loading.
+      requestAnimationFrame(() => {
+        box.scrollTop = top
+      })
+      if (top) setTimeout(() => window.location.hash === to && (box.scrollTop = top), 400)
+    }
+    const onScroll = (e: Event) => {
+      if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
+    }
+    document.addEventListener('click', onIntent, true)
+    window.addEventListener(NAVIGATE_EVENT, onIntent)
+    window.addEventListener('hashchange', onHash)
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => {
+      document.removeEventListener('click', onIntent, true)
+      window.removeEventListener(NAVIGATE_EVENT, onIntent)
+      window.removeEventListener('hashchange', onHash)
+      document.removeEventListener('scroll', onScroll, { capture: true })
+    }
+  }, [])
+
   useEffect(() => {
     applyTheme(theme)
     localStorage.setItem('theme', theme)
@@ -171,6 +212,21 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
+
+  // The server ended this session (it expired, or was signed out from another device): show the
+  // sign-in screen rather than a page of failed requests.
+  useEffect(() => {
+    const ended = () => {
+      clearSession(client)
+      setUser(null)
+    }
+    client.onSignedOut = ended
+    window.addEventListener(SIGNED_OUT_EVENT, ended)
+    return () => {
+      client.onSignedOut = undefined
+      window.removeEventListener(SIGNED_OUT_EVENT, ended)
+    }
+  }, [client])
 
   function signOut() {
     // Ends the session on the server too; signing out works offline all the same.
@@ -246,7 +302,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               </form>
               <div className="appbar-tools">
                 <NotificationBell />
-                <button onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
+                <button className="palette-open" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
                   {t('nav.palette')}
                 </button>
                 <label className="theme">
@@ -290,7 +346,9 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
             </nav>
           )}
           <main id="main" tabIndex={-1}>
-            <Page route={route} onPodcastsChange={setPodcastsOn} />
+            <ErrorBoundary resetKey={window.location.hash}>
+              <Page route={route} onPodcastsChange={setPodcastsOn} />
+            </ErrorBoundary>
           </main>
           <MiniPlayer />
           {!reading && (
@@ -367,8 +425,11 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
         )
       return (
         <>
-          <h1>{nav ? t(nav.label) : route.page}</h1>
-          <p>{t('page.comingSoon')}</p>
+          <h1>{t('page.notFoundTitle')}</h1>
+          <p>{t('page.notFound')}</p>
+          <p>
+            <a href={href.home()}>{t('page.goHome')}</a>
+          </p>
         </>
       )
     }

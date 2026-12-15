@@ -1,4 +1,4 @@
-import type { BiblionoxClient, ProgressUpdate } from '@biblionox/api-client'
+import { worthRetrying, type BiblionoxClient, type ProgressUpdate } from '@biblionox/api-client'
 import { deviceName } from '../session'
 import { isIncognito } from './incognito'
 
@@ -39,11 +39,14 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
   for (const p of latest.values()) {
     try {
       await client.saveProgress({ holdingId: p.holdingId, fraction: p.fraction, positionSec: p.positionSec, locator: p.locator, finished: p.finished, device: p.device, at: p.at ?? p.queuedAt })
-    } catch {
-      left.push(p)
+    } catch (err) {
+      // A place the server refuses (the book was removed, say) would be refused forever.
+      if (worthRetrying(err)) left.push(p)
     }
   }
-  writeQueue(left)
+  // Places queued while these were being sent stay in the queue.
+  const sent = new Set(q.map((p) => `${p.holdingId}|${p.queuedAt}`))
+  writeQueue([...left, ...readQueue().filter((p) => !sent.has(`${p.holdingId}|${p.queuedAt}`))])
 }
 
 /**
@@ -64,8 +67,8 @@ export function progressSaver(client: BiblionoxClient, holdingId: string, interv
     try {
       await client.saveProgress(update)
       await flushQueue(client)
-    } catch {
-      writeQueue([...readQueue(), { ...update, queuedAt: new Date().toISOString() }])
+    } catch (err) {
+      if (worthRetrying(err)) writeQueue([...readQueue(), { ...update, queuedAt: new Date().toISOString() }])
     }
   }
 

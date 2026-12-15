@@ -9,6 +9,7 @@ import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
+import { errorAnswer } from './util.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KINDS = ['book', 'audiobook', 'comic', 'manga'] as const
@@ -17,7 +18,11 @@ const wrap =
   (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response) => {
     fn(req, res).catch((err) => {
-      if (!res.headersSent) res.status(err?.message === 'Work not found' ? 404 : 400).json({ error: err instanceof Error ? err.message : String(err) })
+      if (res.headersSent) return
+      if (err?.message === 'Work not found') return void res.status(404).json({ error: err.message })
+      const answer = errorAnswer(err)
+      if (answer.internal) console.error(`${req.method} ${req.path} failed`, err)
+      res.status(answer.status).json({ error: answer.message })
     })
   }
 

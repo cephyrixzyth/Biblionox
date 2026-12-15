@@ -110,6 +110,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // The server ended this session (it expired, or was signed out from another device): forget it
+  // here too, so the app shows sign-in instead of screens of failed requests.
+  useEffect(() => {
+    client.onSignedOut = () => {
+      client.onSignedOut = undefined
+      client.setToken(undefined)
+      void SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined)
+      kv.remove(USER_KEY)
+      setUser(null)
+    }
+    return () => {
+      client.onSignedOut = undefined
+    }
+  }, [client])
+
   // Between the password and the code of a two-step sign-in.
   const pending = useRef<{ base: string; ticket: string } | null>(null)
 

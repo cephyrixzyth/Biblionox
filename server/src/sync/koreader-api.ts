@@ -54,8 +54,8 @@ function kindOf(a: Record<string, unknown>): 'highlight' | 'note' | 'bookmark' {
 
 export function koreaderApiRouter(): Router {
   const r = express.Router()
-  r.use(express.json({ limit: '5mb', type: () => true }))
   r.use(wrap(authenticate))
+  r.use(express.json({ limit: '5mb', type: () => true }))
 
   const userId = (req: Request) => req.kosyncUser!.get('id') as string
   const doc = (req: Request) => {

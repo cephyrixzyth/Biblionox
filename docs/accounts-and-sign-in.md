@@ -77,6 +77,12 @@ also come in from metadata (subjects and genres).
 These limits apply everywhere books are listed or opened: the library, series and authors, shelves,
 read-along, physical copies, OPDS and Kobo sync, and the API older apps use.
 
+They also cover books that aren't in the library yet: the wanted list, downloads, followed series
+and authors, the pull list, story arcs, and the release calendar with its private iCal address.
+Such a book goes by the library it is meant for. People always see what they asked for themselves,
+unless its rating or a tag hides it. Comic sources carry no age ratings, so an account that only
+sees rated books can't browse them.
+
 ### Kids mode
 
 Anyone, an admin included, can turn on kids mode from their Account page, optionally with a PIN.

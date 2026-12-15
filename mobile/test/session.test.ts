@@ -1,4 +1,4 @@
-import { checkServer, normaliseServer } from '../src/session'
+import { checkServer, normaliseServer, signOnCode } from '../src/session'
 
 describe('server address', () => {
   it('adds http:// and drops trailing slashes', () => {
@@ -22,5 +22,16 @@ describe('server address', () => {
       throw new TypeError('Network request failed')
     })
     await expect(checkServer('http://nas.local', down as unknown as typeof fetch)).rejects.toThrow("Couldn't reach")
+  })
+})
+
+describe('single sign-on', () => {
+  it('reads the one-time code the browser brings back', () => {
+    expect(signOnCode('biblionox://sign-in?sso=abc-123_x')).toBe('abc-123_x')
+  })
+
+  it('shows why the provider refused, and never goes on without a code', () => {
+    expect(() => signOnCode('biblionox://sign-in?ssoError=This+account+is+turned+off')).toThrow('turned off')
+    expect(() => signOnCode('biblionox://sign-in')).toThrow('too long')
   })
 })

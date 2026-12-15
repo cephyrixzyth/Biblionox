@@ -112,18 +112,18 @@ function Toggle({ label, value, onChange, testID }: { label: string; value: bool
 
 /** Volume boost, skip silence and the rest. */
 export function SettingsPanel() {
-  const { settings: s, pausesReady } = usePlayer()
+  const { book, settings: s, pausesReady } = usePlayer()
   return (
     <View style={{ gap: space[3] }}>
-      <Heading>{t('player.thisBook')}</Heading>
+      <Heading>{t(book?.episode ? 'player.thisShow' : 'player.thisBook')}</Heading>
       <Body muted>{t('player.boost')}</Body>
       <Row>
         {BOOSTS.map((b) => (
           <Button key={b} testID={`boost-${b}`} kind={s.volumeBoost === b ? 'primary' : 'secondary'} label={b === 1 ? t('player.boostOff') : `${b}×`} onPress={() => void saveSettings({ volumeBoost: b }, 'book')} />
         ))}
       </Row>
-      <Toggle testID="skip-silence" label={t('player.skipSilence')} value={s.skipSilence} onChange={(v) => void saveSettings({ skipSilence: v }, 'book')} />
-      {s.skipSilence && pausesReady === false ? <Body muted>{t('player.findingPauses')}</Body> : null}
+      {book?.episode ? null : <Toggle testID="skip-silence" label={t('player.skipSilence')} value={s.skipSilence} onChange={(v) => void saveSettings({ skipSilence: v }, 'book')} />}
+      {!book?.episode && s.skipSilence && pausesReady === false ? <Body muted>{t('player.findingPauses')}</Body> : null}
       <Button kind="secondary" label={t('player.useDefaults')} onPress={() => void saveSettings({ speed: null, volumeBoost: null, skipSilence: null }, 'book')} />
       <Heading>{t('player.everyBook')}</Heading>
       <Button kind="secondary" label={t('player.makeDefault')} onPress={() => void saveSettings({ speed: s.speed, volumeBoost: s.volumeBoost, skipSilence: s.skipSilence }, 'default')} />

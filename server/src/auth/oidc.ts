@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import * as client from 'openid-client'
 import { User, UserIdentity } from '../model/index.js'
 import { getAuthConfig, hasRoleGroups, oidcClientSecret, roleFromGroups, type OidcConfig } from './config.js'
@@ -9,6 +9,10 @@ import { getAuthConfig, hasRoleGroups, oidcClientSecret, roleFromGroups, type Oi
 // 2. The provider sends the browser back to /auth/oidc/callback, which checks the answer, finds
 //    or makes the account, and sends the browser to the web app with a one-time code.
 // 3. The web app swaps that code for a session at /auth/oidc/finish, so no token is ever in a URL.
+//
+// The phone app does the same, but comes back through a biblionox:// address, which another app on
+// the phone could claim. So its start also hands out a proof that never travels in a URL, and the
+// code is worth nothing without it.
 
 export const OIDC_PROVIDER = 'oidc'
 const PENDING_MS = 10 * 60_000
@@ -21,11 +25,13 @@ interface Pending {
   linkUserId?: string
   /** Where to send the browser afterwards: the web app, or the phone app's address. */
   returnTo: string
+  /** Set for the phone app: what finish must be shown along with the code. */
+  proof?: string
   at: number
 }
 
 const pending = new Map<string, Pending>()
-const handoffs = new Map<string, { userId: string; at: number }>()
+const handoffs = new Map<string, { userId: string; proof?: string; at: number }>()
 
 let discovered: { key: string; config: client.Configuration } | null = null
 
@@ -59,8 +65,8 @@ function sweep() {
 
 export const callbackUrl = (base: string) => `${base.replace(/\/$/, '')}/api/v2/auth/oidc/callback`
 
-/** The provider's sign-in address for this attempt. */
-export async function startSignOn(base: string, opts: { linkUserId?: string; returnTo: string }): Promise<string> {
+/** The provider's sign-in address for this attempt, with a proof to keep when an app asked. */
+export async function startSignOn(base: string, opts: { linkUserId?: string; returnTo: string; app?: boolean }): Promise<{ url: string; proof?: string }> {
   const cfg = (await getAuthConfig()).oidc
   if (!cfg.enabled) throw new Error('Single sign-on is off')
   const config = await providerConfig(cfg)
@@ -69,8 +75,9 @@ export async function startSignOn(base: string, opts: { linkUserId?: string; ret
   const verifier = client.randomPKCECodeVerifier()
   const state = client.randomState()
   const nonce = client.randomNonce()
-  pending.set(state, { verifier, nonce, linkUserId: opts.linkUserId, returnTo: opts.returnTo, at: Date.now() })
-  return client
+  const proof = opts.app && !opts.linkUserId ? randomBytes(24).toString('base64url') : undefined
+  pending.set(state, { verifier, nonce, linkUserId: opts.linkUserId, returnTo: opts.returnTo, proof, at: Date.now() })
+  const url = client
     .buildAuthorizationUrl(config, {
       redirect_uri: callbackUrl(base),
       scope: cfg.scopes,
@@ -80,6 +87,7 @@ export async function startSignOn(base: string, opts: { linkUserId?: string; ret
       nonce
     })
     .toString()
+  return { url, proof }
 }
 
 const claimText = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
@@ -165,14 +173,20 @@ export async function finishCallback(base: string, currentUrl: URL): Promise<Sig
   await identity!.update({ lastLoginAt: new Date(), email: email ?? identity!.get('email') })
   sweep()
   const code = randomBytes(24).toString('base64url')
-  handoffs.set(code, { userId: user.get('id') as string, at: Date.now() })
+  handoffs.set(code, { userId: user.get('id') as string, proof: p.proof, at: Date.now() })
   return { returnTo: p.returnTo, code }
 }
 
-/** Swaps a one-time hand-off code for the account it was made for. */
-export function takeHandoff(code: string): string | null {
+const same = (a: string, b: string) => {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)]
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/** Swaps a one-time hand-off code for the account it was made for. A wrong proof uses the code up. */
+export function takeHandoff(code: string, proof = ''): string | null {
   const h = handoffs.get(code)
   handoffs.delete(code)
   if (!h || Date.now() - h.at > HANDOFF_MS) return null
+  if (h.proof && !same(h.proof, proof)) return null
   return h.userId
 }

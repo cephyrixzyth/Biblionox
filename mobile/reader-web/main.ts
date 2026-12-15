@@ -10,6 +10,7 @@ import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
 import { pageNames } from '../../web/src/readers/comic'
+import { READALOUD_CSS, ReadAloud, type Speaker } from '../../web/src/readers/readaloud'
 import { pageFromLocator, type FromReader, type ReaderLook, type TocEntry, type ToReader } from '../src/reader/protocol'
 
 declare global {
@@ -27,7 +28,7 @@ const send = (msg: FromReader) => window.ReactNativeWebView?.postMessage(JSON.st
 
 let chunks: string[] = []
 let look: ReaderLook = { bg: '#fff', text: '#000', accent: '#36c', fontSize: 100, flow: 'paginated', rtl: false }
-let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void } | null =
+let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void; aloud?(action: 'toggle' | 'next' | 'prev' | 'stop'): void } | null =
   null
 
 function bytes(): Uint8Array {
@@ -68,6 +69,35 @@ function flatToc(items: TocItem[] | null | undefined, depth = 0, out: TocEntry[]
   return out
 }
 
+// Read aloud: the page finds the sentences, the app speaks them with the phone's voices.
+
+const speaking = new Map<number, (error?: string) => void>()
+let sentence = 0
+
+const phoneSpeaker: Speaker = {
+  speak(text, lang, signal) {
+    return new Promise<void>((resolve, reject) => {
+      const id = ++sentence
+      const done = (error?: string) => {
+        if (!speaking.delete(id)) return
+        if (error) reject(new Error(error))
+        else resolve()
+      }
+      speaking.set(id, done)
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (!speaking.has(id)) return
+          send({ type: 'hush' })
+          done()
+        },
+        { once: true }
+      )
+      send({ type: 'say', id, text, lang })
+    })
+  }
+}
+
 // Reflowable books
 
 async function openFoliate(data: Uint8Array, name: string, locator: string | null, fraction: number, highlights: string[]) {
@@ -80,7 +110,8 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
     html, body { background: ${look.bg} !important; color: ${look.text} !important; }
     body { font-size: ${look.fontSize}% !important; }
     a:any-link { color: ${look.accent} !important; }
-    img, svg { max-width: 100%; }`
+    img, svg { max-width: 100%; }
+    ${READALOUD_CSS}`
   const setLook = () => {
     applyPageColors()
     view.renderer.setAttribute('flow', look.flow)
@@ -121,7 +152,17 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   else await view.init({ showTextStart: true })
   for (const m of marks) void view.addAnnotation({ value: m })
   send({ type: 'opened', toc: flatToc(view.book.toc), pages: null })
+  const aloud = new ReadAloud(view, phoneSpeaker, (state, text, error) => send({ type: 'aloud', state, text, error }))
   current = {
+    aloud(action) {
+      if (action === 'stop') return aloud.stop()
+      if (action !== 'toggle') return aloud.skip(action === 'next' ? 1 : -1)
+      if (aloud.state !== 'stopped') return aloud.toggle()
+      const sel = view.renderer.getContents()[0]?.doc.getSelection()
+      const from = sel && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null
+      sel?.removeAllRanges()
+      void aloud.start(from)
+    },
     turn: (dir) => void (dir === 'next' ? view.next() : view.prev()),
     goto: (target) => void view.goTo(target).catch((e: Error) => send({ type: 'error', message: e.message })),
     setLook,
@@ -293,6 +334,12 @@ window.reader = {
           break
         case 'highlightSelection':
           current?.highlightSelection?.()
+          break
+        case 'aloud':
+          current?.aloud?.(msg.do)
+          break
+        case 'said':
+          speaking.get(msg.id)?.(msg.error)
           break
       }
     } catch (e) {

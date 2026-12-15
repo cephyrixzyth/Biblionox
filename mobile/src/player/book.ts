@@ -1,7 +1,9 @@
-import { buildTimeline, locate, type FileInfo, type HoldingInfo, type Timeline, type WorkDetail } from '@biblionox/api-client'
+import { buildTimeline, locate, type FileInfo, type HoldingInfo, type PodcastEpisode, type Timeline, type WorkDetail } from '@biblionox/api-client'
 
-/** Everything the player needs to know about one audiobook. */
+/** Everything the player needs to know about one audiobook, or one podcast episode. */
 export interface AudioBook {
+  /** Set for a podcast episode. Its workId and holdingId are then keys of the app's own, unknown to the server. */
+  episode?: { id: string; podcastId: string }
   workId: string
   holdingId: string
   title: string
@@ -27,6 +29,26 @@ export function authorsOf(work: Pick<WorkDetail, 'contributors'>): string {
 
 export function audioBook(work: WorkDetail, holding: HoldingInfo): AudioBook {
   return { workId: work.id, holdingId: holding.id, title: work.title, author: authorsOf(work), timeline: buildTimeline(audioFiles(holding)) }
+}
+
+export const episodeKey = (episodeId: string) => `episode:${episodeId}`
+
+/** One track and one chapter, as long as the feed says. The player corrects the length once the audio opens. */
+export function episodeTimeline(file: FileInfo, duration: number): Timeline {
+  return { tracks: [{ file: { ...file, durationSec: duration }, start: 0, duration }], duration, chapters: [{ title: file.name, start: 0, end: duration }] }
+}
+
+/** A podcast episode as the player sees it. Settings are kept per show. */
+export function episodeBook(e: PodcastEpisode, show?: { title: string }): AudioBook {
+  const file: FileInfo = { id: e.id, name: e.title, format: 'audio', mime: 'audio/mpeg', size: e.size, trackIndex: 0, durationSec: e.durationSec, chapters: null, url: e.audioUrl }
+  return {
+    workId: `podcast:${e.podcastId}`,
+    holdingId: episodeKey(e.id),
+    title: e.title,
+    author: e.podcastTitle ?? show?.title ?? '',
+    timeline: episodeTimeline(file, e.durationSec ?? 0),
+    episode: { id: e.id, podcastId: e.podcastId }
+  }
 }
 
 /** The player's track id for a file of a book; unique per holding so books never share queue entries. */

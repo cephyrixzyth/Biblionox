@@ -6,7 +6,8 @@ app, straight from source.
 
 ## What's in them
 
-- Sign in to any Biblionox server by its address (plain HTTP on a home network works).
+- Sign in to any Biblionox server by its address (plain HTTP on a home network works),
+  with a password or the server's single sign-on.
 - Home (continue reading and listening), library search, book pages.
 - Audiobook player: one timeline across all tracks, chapters, speed, sleep timer,
   30-second skips, lock screen and notification controls, Cast, CarPlay and
@@ -16,6 +17,9 @@ app, straight from source.
   contents, text size, paged or scrolling text, right-to-left comics,
   highlights and bookmarks. Places are saved in the same form as the web app,
   so a book opens where it was left on any device.
+- Read aloud with the phone's own voices, sentence by sentence (`src/reader/speech.ts`).
+- Podcasts: your shows, new and started episodes, finding and following shows, and
+  playing in the audiobook player. The place in an episode is kept offline and synced.
 - Save books on the phone for reading and listening offline. Positions saved
   offline are sent when the connection is back.
 - Scan printed books (ISBN barcodes and Biblionox shelf labels) to add copies.

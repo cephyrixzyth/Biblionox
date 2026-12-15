@@ -1,5 +1,6 @@
-import { ApiError, BiblionoxClient, type SessionUser } from '@biblionox/api-client'
+import { ApiError, BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import * as SecureStore from 'expo-secure-store'
+import * as WebBrowser from 'expo-web-browser'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { t } from './i18n'
@@ -9,6 +10,8 @@ import { kv } from './storage'
 const SERVER_KEY = 'session.server'
 const USER_KEY = 'session.user'
 const TOKEN_KEY = 'biblionox.token'
+/** Where the server sends the browser after single sign-on; the server accepts only this app's scheme. */
+const SIGN_ON_RETURN = 'biblionox://sign-in'
 
 export interface Session {
   /** Null until the stored session has been read. */
@@ -19,6 +22,8 @@ export interface Session {
   /** Resolves to 'code' when two-step sign-in is on: then call confirmCode with the code. */
   signIn(server: string, username: string, password: string): Promise<void | 'code'>
   confirmCode(code: string): Promise<void>
+  /** Single sign-on in the system browser. Resolves to 'cancelled' when the person closes it. */
+  signInWithSso(server: string): Promise<void | 'cancelled'>
   signOut(): Promise<void>
 }
 
@@ -60,6 +65,27 @@ export async function checkServer(server: string, fetchImpl: typeof fetch = fetc
     throw new Error(t('signin.badServer'))
   }
   if (name !== 'Biblionox') throw new Error(t('signin.notBiblionox'))
+}
+
+/** What the server's sign-in offers, or null when the address doesn't answer as a Biblionox server. */
+export async function signInMethods(address: string): Promise<SignInMethods | null> {
+  try {
+    const base = normaliseServer(address)
+    await checkServer(base)
+    return await new BiblionoxClient(base).signInMethods()
+  } catch {
+    return null
+  }
+}
+
+/** The one-time code in the address the browser came back with. Throws the provider's reason when it refused. */
+export function signOnCode(returned: string): string {
+  const params = new URLSearchParams(returned.split('#')[0].split('?')[1] ?? '')
+  const refused = params.get('ssoError')
+  if (refused) throw new Error(t('signin.ssoFailed', { message: refused }))
+  const code = params.get('sso')
+  if (!code) throw new Error(t('signin.codeExpired'))
+  return code
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -136,6 +162,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [finish]
   )
 
+  const signInWithSso = useCallback(
+    async (address: string): Promise<void | 'cancelled'> => {
+      const base = normaliseServer(address)
+      await checkServer(base)
+      const c = new BiblionoxClient(base)
+      try {
+        const { url, proof } = await c.startSignOn({ returnTo: SIGN_ON_RETURN })
+        const result = await WebBrowser.openAuthSessionAsync(url, SIGN_ON_RETURN)
+        if (result.type !== 'success') return 'cancelled'
+        // The proof never left this app, so another app that catches the address can't use the code.
+        const { token, user: u } = await c.finishSignOn(signOnCode(result.url), deviceName(), proof)
+        await finish(base, token, u)
+      } catch (e) {
+        if (e instanceof ApiError) throw new Error(t('signin.ssoFailed', { message: e.message }))
+        throw e
+      }
+    },
+    [finish]
+  )
+
   const signOut = useCallback(async () => {
     // The server stops pushing to this phone while the token still works.
     await unregisterPush(client)
@@ -147,6 +193,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [client])
 
-  const value = useMemo<Session>(() => ({ ready, server, user, client, signIn, confirmCode, signOut }), [ready, server, user, client, signIn, confirmCode, signOut])
+  const value = useMemo<Session>(() => ({ ready, server, user, client, signIn, confirmCode, signInWithSso, signOut }), [ready, server, user, client, signIn, confirmCode, signInWithSso, signOut])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

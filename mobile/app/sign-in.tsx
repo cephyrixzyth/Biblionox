@@ -1,13 +1,14 @@
-import { useRef, useState, type ComponentRef } from 'react'
+import type { SignInMethods } from '@biblionox/api-client'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
-import { useSession } from '../src/session'
+import { signInMethods, useSession } from '../src/session'
 import { space, usePalette } from '../src/theme'
 import { Body, Button, Field, Notice, Title } from '../src/ui'
 
 export default function SignIn() {
-  const { signIn, confirmCode, server: lastServer } = useSession()
+  const { signIn, confirmCode, signInWithSso, server: lastServer } = useSession()
   const p = usePalette()
   const [server, setServer] = useState(lastServer ?? '')
   const [username, setUsername] = useState('')
@@ -16,8 +17,35 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [askCode, setAskCode] = useState(false)
   const [code, setCode] = useState('')
+  // Kept with the address it was asked of, so a button never points at another server.
+  const [offer, setOffer] = useState<{ server: string; methods: SignInMethods } | null>(null)
+  const asking = useRef('')
   const usernameRef = useRef<ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null)
+
+  // Single sign-on shows once the address is known and the server offers it.
+  const askMethods = useCallback(async (address: string) => {
+    if (!address.trim()) return
+    asking.current = address
+    const methods = await signInMethods(address)
+    if (asking.current === address) setOffer(methods && { server: address, methods })
+  }, [])
+  useEffect(() => {
+    if (lastServer) void askMethods(lastServer)
+  }, [lastServer, askMethods])
+  const sso = offer?.server === server ? offer.methods.sso : null
+
+  const signOn = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await signInWithSso(server)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const submit = async () => {
     setBusy(true)
@@ -102,6 +130,7 @@ export default function SignIn() {
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => usernameRef.current?.focus()}
+            onBlur={() => void askMethods(server)}
           />
           <Field
             ref={usernameRef}
@@ -126,6 +155,7 @@ export default function SignIn() {
           />
           <Notice kind="error" message={error} testID="signin-error" />
           <Button testID="sign-in" label={busy ? t('signin.checking') : t('signin.submit')} onPress={submit} busy={busy} disabled={!server || !username} />
+          {sso ? <Button testID="sso" kind="secondary" label={sso.label} onPress={signOn} disabled={busy} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

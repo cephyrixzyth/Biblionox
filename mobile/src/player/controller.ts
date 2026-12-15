@@ -16,9 +16,9 @@ import {
 import { useSyncExternalStore } from 'react'
 import { Equalizer, PlayerQueue, TrackPlayer, type TrackItem } from 'react-native-nitro-player'
 import { localFile } from '../downloads'
-import { localPosition, progressSaver, type ProgressSaver } from '../progress'
+import { episodeSaver, localPosition, progressSaver, type ProgressSaver } from '../progress'
 import { kv } from '../storage'
-import { audioBook, audioHoldings, resumeTarget, trackId, type AudioBook } from './book'
+import { audioBook, audioHoldings, episodeTimeline, resumeTarget, trackId, type AudioBook } from './book'
 import { listenForShake } from './shake'
 
 export const SKIP_SECONDS = 30
@@ -93,6 +93,22 @@ export function tracksFor(c: BiblionoxClient, book: AudioBook): TrackItem[] {
   }))
 }
 
+const saverFor = (c: BiblionoxClient, book: AudioBook) => (book.episode ? episodeSaver(c, book.episode.id) : progressSaver(c, book.holdingId))
+
+/** Episodes come and go, so only the one playing keeps its player playlist. */
+async function dropOldEpisodes(playing: string) {
+  const ids = kv.get<Record<string, string>>(PLAYLISTS_KEY, {})
+  const old = Object.entries(ids).filter(([key]) => key.startsWith('episode:') && key !== playing)
+  kv.set(PLAYLISTS_KEY, Object.fromEntries(Object.entries(ids).filter(([key]) => !old.some(([o]) => o === key))))
+  for (const [, id] of old) {
+    try {
+      await PlayerQueue.deletePlaylist(id)
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
 /** One player playlist per book, reused across launches so car screens can list it. */
 export async function ensurePlaylist(c: BiblionoxClient, book: AudioBook): Promise<string> {
   known.set(book.holdingId, book)
@@ -118,9 +134,10 @@ export async function playBook(c: BiblionoxClient, book: AudioBook, from?: numbe
   await saver?.flush()
   const playlistId = await ensurePlaylist(c, book)
   const start = from ?? localPosition(book.holdingId)?.positionSec ?? 0
-  const at = locate(book.timeline, Math.min(start, Math.max(0, book.timeline.duration - 1)))
+  // Some feeds leave an episode's length out; then the saved place stands as it is.
+  const at = locate(book.timeline, book.timeline.duration || !book.episode ? Math.min(start, Math.max(0, book.timeline.duration - 1)) : start)
   starting = { holdingId: book.holdingId, until: Date.now() + 4000 }
-  saver = progressSaver(c, book.holdingId)
+  saver = saverFor(c, book)
   trackStart = book.timeline.tracks[at.index]?.start ?? 0
   ending = false
   pausedAt = null
@@ -133,14 +150,16 @@ export async function playBook(c: BiblionoxClient, book: AudioBook, from?: numbe
   await TrackPlayer.play()
   void applyBoost(cached.volumeBoost)
   void loadSettings(c, book)
+  if (book.episode) void dropOldEpisodes(book.holdingId)
 }
 
 /** Fetches this book's settings from the server and applies them. Offline, the phone's copy stands. */
 async function loadSettings(c: BiblionoxClient, book: AudioBook) {
   try {
-    const { effective } = await c.listeningSettings(book.workId)
+    // The server keeps settings for books; a show's own choices are kept on this phone.
+    const { effective } = await c.listeningSettings(book.episode ? undefined : book.workId)
     if (state.book?.holdingId !== book.holdingId) return
-    await useSettings(book, effective)
+    await useSettings(book, book.episode ? { ...effective, ...kv.get<Partial<ListeningSettings>>(SETTINGS_KEY + book.workId, {}) } : effective)
   } catch {
     // Keep what the phone had.
   }
@@ -148,7 +167,7 @@ async function loadSettings(c: BiblionoxClient, book: AudioBook) {
 }
 
 async function useSettings(book: AudioBook, settings: ListeningSettings) {
-  kv.set(SETTINGS_KEY + book.workId, settings)
+  if (!book.episode) kv.set(SETTINGS_KEY + book.workId, settings)
   const speedChanged = settings.speed !== state.speed
   set({ settings, speed: settings.speed })
   if (speedChanged) await TrackPlayer.setPlaybackSpeed(settings.speed)
@@ -170,8 +189,8 @@ async function applyBoost(boost: number) {
 async function loadPauses(c: BiblionoxClient, book: AudioBook, asked = false) {
   if (pauseRetry) clearTimeout(pauseRetry)
   pauseRetry = null
-  pauses = kv.get<Pause[] | null>(PAUSES_KEY + book.holdingId, null)
-  if (!state.settings.skipSilence) return set({ pausesReady: null })
+  pauses = book.episode ? null : kv.get<Pause[] | null>(PAUSES_KEY + book.holdingId, null)
+  if (book.episode || !state.settings.skipSilence) return set({ pausesReady: null })
   if (pauses) return set({ pausesReady: true })
   try {
     const r = await c.pauses(book.holdingId)
@@ -196,10 +215,16 @@ export async function saveSettings(patch: SettingsPatch, scope: 'book' | 'defaul
   if (book) await useSettings(book, shown)
   else set({ settings: shown })
   if (scope === 'default') kv.set(DEFAULTS_KEY, { ...kv.get<Partial<ListeningSettings>>(DEFAULTS_KEY, {}), ...patch })
+  if (book?.episode && scope === 'book') {
+    const own = { ...kv.get<SettingsPatch>(SETTINGS_KEY + book.workId, {}), ...patch }
+    kv.set(SETTINGS_KEY + book.workId, Object.fromEntries(Object.entries(own).filter(([, v]) => v !== null)))
+    if (client) await loadSettings(client, book)
+    return
+  }
   if (!client) return
   try {
     await client.saveListeningSettings(patch, scope === 'book' ? book?.workId : undefined)
-    if (book) await useSettings(book, (await client.listeningSettings(book.workId)).effective)
+    if (book && !book.episode) await useSettings(book, (await client.listeningSettings(book.workId)).effective)
   } catch {
     // Kept on the phone until the server can be reached.
   }
@@ -243,7 +268,8 @@ export async function bookEnded() {
   ending = true
   saver?.update({ fraction: 1, positionSec: book.timeline.duration, finished: true })
   await saver?.flush()
-  if (!state.settings.autoAdvance) return
+  // Up next holds books; an episode ending stops here.
+  if (book.episode || !state.settings.autoAdvance) return
   try {
     await playNext(book.workId)
   } catch {
@@ -255,7 +281,7 @@ export async function bookEnded() {
 export async function seekBook(seconds: number) {
   const book = state.book
   if (!book) return
-  const target = Math.max(0, Math.min(seconds, book.timeline.duration - 0.5))
+  const target = Math.max(0, book.timeline.duration || !book.episode ? Math.min(seconds, book.timeline.duration - 0.5) : seconds)
   const at = locate(book.timeline, target)
   const start = book.timeline.tracks[at.index].start
   if (start !== trackStart) {
@@ -315,9 +341,15 @@ function record(position: number) {
   saver.update({ fraction: total ? Math.min(1, position / total) : 0, positionSec: position, finished: total > 0 && position >= total - 5 })
 }
 
-function onProgress(offset: number) {
-  const book = state.book
+function onProgress(offset: number, length = 0) {
+  let book = state.book
   if (!book) return
+  // Feeds often give an episode's length wrong or not at all; the audio itself knows.
+  if (book.episode && length > 0 && Math.abs(length - book.timeline.duration) > 1) {
+    book = { ...book, timeline: episodeTimeline(book.timeline.tracks[0].file, length) }
+    known.set(book.holdingId, book)
+    set({ book })
+  }
   const position = trackStart + offset
   set({ position })
   record(position)
@@ -340,7 +372,7 @@ function onTrack(track: TrackItem, reason?: string) {
   if (!book || book.holdingId !== payload.holdingId) return
   if (state.book?.holdingId !== book.holdingId) {
     void saver?.flush()
-    saver = client ? progressSaver(client, book.holdingId) : null
+    saver = client ? saverFor(client, book) : null
     set({ book })
   }
   // Started from a car screen or the system's media controls: go back to the saved place.
@@ -366,7 +398,7 @@ export function attach(c: BiblionoxClient) {
     preferRemoteSkipIntervals: true,
     androidStopOnTaskRemoved: false
   })
-  TrackPlayer.onPlaybackProgressChange((position) => onProgress(position))
+  TrackPlayer.onPlaybackProgressChange((position, length) => onProgress(position, length))
   TrackPlayer.onChangeTrack((track, reason) => onTrack(track, reason))
   TrackPlayer.onPlaybackStateChange((s, reason) => {
     set({ playing: s === 'playing', buffering: s === 'buffering' })

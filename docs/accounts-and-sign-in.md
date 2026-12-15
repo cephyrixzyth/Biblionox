@@ -36,6 +36,9 @@ The first sign-in makes an account, named from the **Username claim**, unless yo
 An existing account is never taken over because a name matches: people link their account from
 their Account page instead.
 
+The phone apps offer the same button once they know the server's address. They open the provider in
+the phone's browser and come back to the app; the redirect address at the provider stays the same.
+
 The provider must use https. For a test provider on plain http, set `OIDC_ALLOW_HTTP=1`.
 
 ### Reverse proxy sign-in

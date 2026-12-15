@@ -57,10 +57,10 @@ const app = createApp(sequelize)
 let admin = ''
 
 /** Signs in at the provider as someone with these claims, and follows the redirects back. */
-async function signOn(claims: Record<string, unknown>, opts: { link?: string } = {}) {
+async function signOn(claims: Record<string, unknown>, opts: { link?: string; returnTo?: string } = {}) {
   const start = request(app).post('/api/v2/auth/oidc/start')
   if (opts.link) start.set('Authorization', `Bearer ${opts.link}`)
-  const started = await start.send(opts.link ? { link: true } : {})
+  const started = await start.send({ ...(opts.link ? { link: true } : {}), returnTo: opts.returnTo })
   expect(started.status).toBe(200)
   const url = new URL(started.body.url)
   expect(url.origin + url.pathname).toBe(`${issuer}/authorize`)
@@ -72,7 +72,8 @@ async function signOn(claims: Record<string, unknown>, opts: { link?: string } =
     redirect: url.searchParams.get('redirect_uri')!
   })
   const back = new URL(url.searchParams.get('redirect_uri')!)
-  return request(app).get(`${back.pathname}?code=${encodeURIComponent(code)}&state=${url.searchParams.get('state')}`)
+  const answer = await request(app).get(`${back.pathname}?code=${encodeURIComponent(code)}&state=${url.searchParams.get('state')}`)
+  return Object.assign(answer, { proof: started.body.proof as string | undefined })
 }
 
 beforeAll(async () => {
@@ -134,6 +135,29 @@ describe('single sign-on', () => {
     grants.set('wrong-nonce', { claims: { sub: 'u-1', nonce: 'other', groups: ['readers'] }, challenge: url.searchParams.get('code_challenge')!, redirect: url.searchParams.get('redirect_uri')! })
     const bad = await request(app).get(`/api/v2/auth/oidc/callback?code=wrong-nonce&state=${url.searchParams.get('state')}`)
     expect(new URL(bad.headers.location, 'http://x').searchParams.get('ssoError')).toMatch(/didn't check out/)
+  })
+
+  it('sends the phone app back to its own address, with a code only that app can use', async () => {
+    const claims = { sub: 'u-1', preferred_username: 'lin', groups: ['readers'] }
+    const codeOf = (r: { headers: Record<string, string> }) => new URL(r.headers.location).searchParams.get('sso')
+    const back = await signOn(claims, { returnTo: 'biblionox://sign-in' })
+    expect(back.headers.location).toMatch(/^biblionox:\/\/sign-in\?sso=/)
+    expect(back.proof).toBeTruthy()
+    // The proof is never in an address another app could be handed.
+    expect(back.headers.location).not.toContain(back.proof)
+    const done = await request(app).post('/api/v2/auth/oidc/finish').send({ code: codeOf(back), proof: back.proof, client: 'Biblionox for Android' })
+    expect(done.status).toBe(200)
+    expect(done.body.user.username).toBe('lin')
+
+    for (const proof of [undefined, 'wrong', 'x'.repeat(32)]) {
+      const stolen = await signOn(claims, { returnTo: 'biblionox://sign-in' })
+      expect((await request(app).post('/api/v2/auth/oidc/finish').send({ code: codeOf(stolen), proof })).status).toBe(401)
+      // Guessing uses the code up.
+      expect((await request(app).post('/api/v2/auth/oidc/finish').send({ code: codeOf(stolen), proof: stolen.proof })).status).toBe(401)
+    }
+    // The web app needs none, and other addresses are refused.
+    expect((await signOn(claims)).proof).toBeUndefined()
+    expect((await request(app).post('/api/v2/auth/oidc/start').send({ returnTo: 'https://elsewhere.example/' })).status).toBeGreaterThanOrEqual(400)
   })
 
   it('links a provider account to someone already signed in', async () => {

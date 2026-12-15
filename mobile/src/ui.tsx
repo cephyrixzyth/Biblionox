@@ -31,6 +31,7 @@ export function Body({ children, muted, testID }: { children: ReactNode; muted?:
 
 export function Button({
   label,
+  hint,
   onPress,
   kind = 'primary',
   disabled,
@@ -39,6 +40,8 @@ export function Button({
   style
 }: {
   label: string
+  /** Read out instead of the label, for a button that repeats in a list. */
+  hint?: string
   onPress: () => void
   kind?: 'primary' | 'secondary'
   disabled?: boolean
@@ -53,7 +56,7 @@ export function Button({
       testID={testID}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
-      accessibilityLabel={label}
+      accessibilityLabel={hint ?? label}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [

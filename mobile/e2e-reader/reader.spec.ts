@@ -102,3 +102,37 @@ test('reports a broken file instead of hanging', async ({ page }) => {
   await giveBook(page, new Uint8Array([1, 2, 3, 4]), { format: 'comic', name: 'broken.cbz', locator: null, fraction: 0 })
   await expect.poll(async () => (await messages(page)).some((m) => m.type === 'error')).toBe(true)
 })
+
+test('reads a book aloud sentence by sentence, into the next chapter', async ({ page }) => {
+  await openReader(page)
+  await giveBook(page, epub(), { format: 'epub', name: 'lantern.epub', locator: null, fraction: 0 })
+  await waitFor(page, (m) => m.type === 'relocate')
+  await send(page, { type: 'aloud', do: 'toggle' })
+  const said: string[] = []
+  let last = 0
+  const isSay = (m: FromReader): m is Extract<FromReader, { type: 'say' }> => m.type === 'say'
+  const next = async () => {
+    const m = (await waitFor(page, (x) => isSay(x) && x.id > last)) as Extract<FromReader, { type: 'say' }>
+    last = m.id
+    said.push(m.text)
+    return m
+  }
+  const first = await next()
+  // Pausing hushes the phone; going on says the same sentence again.
+  await send(page, { type: 'aloud', do: 'toggle' })
+  await waitFor(page, (m) => m.type === 'hush')
+  await waitFor(page, (m) => m.type === 'aloud' && m.state === 'paused')
+  await send(page, { type: 'aloud', do: 'toggle' })
+  expect((await next()).text).toBe(first.text)
+  // An answer for the hushed sentence changes nothing.
+  await send(page, { type: 'said', id: first.id })
+  for (let i = 0; i < 400; i++) {
+    if ((await messages(page)).some((m) => m.type === 'relocate' && m.label === 'Chapter Two')) break
+    await send(page, { type: 'said', id: last })
+    await next()
+  }
+  expect((await messages(page)).some((m) => m.type === 'relocate' && m.label === 'Chapter Two')).toBe(true)
+  expect(new Set(said).size).toBeGreaterThan(2)
+  await send(page, { type: 'aloud', do: 'stop' })
+  await waitFor(page, (m) => m.type === 'aloud' && m.state === 'stopped')
+})

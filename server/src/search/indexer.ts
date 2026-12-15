@@ -7,6 +7,8 @@ import { extOf, normalise, readSections, type Section, TEXT_FORMATS, toPassages 
 
 export const SEARCH_INDEX_JOB = 'search.index'
 const EVERY = 6 * 3_600_000
+/** How long to wait after a run that broke off, so a lasting fault doesn't keep the server busy. */
+const AFTER_ERROR = 10 * 60_000
 /** Files read per job run; the job queues itself again straight away while more are waiting. */
 const PER_RUN = 50
 /** A huge book is cut here, so one file can't fill the database. */
@@ -59,7 +61,7 @@ export async function filesToIndex(limit: number): Promise<File[]> {
 }
 
 /** Reads one file and stores its passages, replacing any older ones. */
-export async function indexFile(sequelize: Sequelize, file: File, options: { sections?: Section[]; signal?: AbortSignal } = {}): Promise<{ passages: number; status: string }> {
+export async function indexFile(sequelize: Sequelize, file: File, options: { sections?: Section[]; signal?: AbortSignal; storeError?: string } = {}): Promise<{ passages: number; status: string }> {
   const fileId = file.get('id') as string
   const holding = await Holding.findByPk(file.get('holdingId') as string, { include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] })
   const workId = (holding?.get('edition') as Edition | undefined)?.get('workId') as string | undefined
@@ -73,6 +75,7 @@ export async function indexFile(sequelize: Sequelize, file: File, options: { sec
     const info = await stat(file.get('path') as string)
     mtime ??= info.mtime
     size ??= info.size
+    if (options.storeError) throw new Error(options.storeError)
     passages = toPassages(options.sections ?? (isPdf(file) ? await storedOcrSections(file) : await readSections(file.get('path') as string))).slice(0, MAX_PASSAGES)
     if (!passages.length) status = 'empty'
   } catch (err) {
@@ -98,6 +101,17 @@ export async function indexFile(sequelize: Sequelize, file: File, options: { sec
   return { passages: passages.length, status }
 }
 
+/** Indexes one file. One whose text can't be stored is recorded as failed, so it isn't picked again until it changes. */
+async function indexOrRecord(sequelize: Sequelize, file: File, signal: AbortSignal): Promise<{ status: string }> {
+  try {
+    return await indexFile(sequelize, file, { signal })
+  } catch (err) {
+    if (signal.aborted) throw err
+    const error = (err as Error).message.slice(0, 500)
+    return await indexFile(sequelize, file, { signal, storeError: error })
+  }
+}
+
 /**
  * "search.index": reads the text of new and changed ebooks so search can look inside them.
  * Runs every six hours, and again straight away while files are still waiting.
@@ -109,23 +123,27 @@ export function defineSearchJobs(queue: JobQueue, sequelize: Sequelize, options:
       {
         name: 'index',
         async run(ctx) {
-          let more = false
+          let wait = AFTER_ERROR
           try {
-            if (!(await fullTextEnabled())) return
+            if (!(await fullTextEnabled())) {
+              wait = EVERY
+              return
+            }
             const files = await filesToIndex(PER_RUN + 1)
-            more = files.length > PER_RUN
+            const more = files.length > PER_RUN
             let indexed = 0
             let failed = 0
             for (const [n, f] of files.slice(0, PER_RUN).entries()) {
               if (ctx.signal.aborted) break
-              const r = await indexFile(sequelize, f)
+              const r = await indexOrRecord(sequelize, f, ctx.signal)
               if (r.status === 'failed') failed++
               else indexed++
               await ctx.progress((n + 1) / Math.min(PER_RUN, files.length))
             }
             Object.assign(ctx.state, { indexed, failed, more })
+            wait = more ? 1_000 : EVERY
           } finally {
-            if (options.reschedule !== false) await queue.enqueue(SEARCH_INDEX_JOB, {}, { runAfter: new Date(Date.now() + (more ? 1_000 : EVERY)) })
+            if (options.reschedule !== false) await queue.enqueue(SEARCH_INDEX_JOB, {}, { runAfter: new Date(Date.now() + wait) })
           }
         }
       }

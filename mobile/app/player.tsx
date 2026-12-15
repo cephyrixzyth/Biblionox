@@ -62,7 +62,7 @@ export default function Player() {
         <Cover title={book.title} size={140} />
         <Title>{book.title}</Title>
         <Body muted>{book.author}</Body>
-        {ch ? (
+        {ch && (!book.episode || tl.chapters.length > 1) ? (
           <Body muted testID="chapter">
             {ch.title} · {t('player.chapter', { n: ci + 1, total: tl.chapters.length })}
           </Body>
@@ -73,7 +73,7 @@ export default function Player() {
         <Text testID="position" style={{ color: p.muted, fontSize: typeScale.sm }}>
           {formatTime(position)}
         </Text>
-        <Text style={{ color: p.muted, fontSize: typeScale.sm }}>-{formatTime(tl.duration - position)}</Text>
+        <Text style={{ color: p.muted, fontSize: typeScale.sm }}>{tl.duration ? `-${formatTime(tl.duration - position)}` : ''}</Text>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' }}>
         {iconButton('play-skip-back', t('player.chapters'), () => void seekBook(position - (ch?.start ?? 0) > 3 ? (ch?.start ?? 0) : (tl.chapters[ci - 1]?.start ?? 0)), 28)}
@@ -87,7 +87,7 @@ export default function Player() {
         <Button kind="secondary" label={t('player.chapters')} onPress={() => setPanel('chapters')} testID="chapters" />
         <Button kind="secondary" label={sleepLabel} onPress={() => setPanel('sleep')} testID="sleep" />
         <Button kind="secondary" label={t('player.upNext')} onPress={() => setPanel('queue')} testID="up-next" />
-        <Button kind="secondary" label={t('player.bookmarks')} onPress={() => setPanel('bookmarks')} testID="bookmarks" />
+        {book.episode ? null : <Button kind="secondary" label={t('player.bookmarks')} onPress={() => setPanel('bookmarks')} testID="bookmarks" />}
         <Button kind="secondary" label={t('player.settings')} onPress={() => setPanel('settings')} testID="player-settings" />
         <CastButton size={28} color={p.accent} activeColor={p.accent} accessibilityLabel={t('player.cast')} />
       </View>

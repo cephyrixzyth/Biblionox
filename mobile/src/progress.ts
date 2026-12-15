@@ -1,4 +1,5 @@
-import type { BiblionoxClient, ProgressInfo, ProgressUpdate } from '@biblionox/api-client'
+import type { BiblionoxClient, PodcastEpisode, ProgressInfo, ProgressUpdate } from '@biblionox/api-client'
+import { episodeKey } from './player/book'
 import { deviceName } from './session'
 import { kv } from './storage'
 
@@ -11,7 +12,7 @@ const readQueue = () => kv.get<Pending[]>(QUEUE_KEY, [])
 const writeQueue = (q: Pending[]) => kv.set(QUEUE_KEY, q.slice(-200))
 
 export function pendingCount(): number {
-  return new Set(readQueue().map((p) => p.holdingId)).size
+  return new Set(readQueue().map((p) => p.holdingId)).size + Object.keys(readEpisodes()).length
 }
 
 /** The last position this device saw for a holding, for when the server can't be reached. */
@@ -29,6 +30,7 @@ export function bestPosition(holdingId: string, server: ProgressInfo | undefined
 
 /** Sends positions saved while offline. Only the newest entry per holding is kept. */
 export async function flushQueue(client: BiblionoxClient): Promise<void> {
+  await flushEpisodes(client)
   const q = readQueue()
   if (!q.length) return
   const latest = new Map<string, Pending>()
@@ -42,6 +44,86 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
     }
   }
   writeQueue(left)
+}
+
+const EPISODE_KEY = 'progress.episodes'
+type EpisodePlace = { positionSec: number; durationSec: number | null; finished: boolean; at: string }
+const readEpisodes = () => kv.get<Record<string, EpisodePlace>>(EPISODE_KEY, {})
+
+/** Sends episode places saved while offline, unless another device has saved a newer one since. */
+export async function flushEpisodes(client: BiblionoxClient): Promise<void> {
+  for (const [id, place] of Object.entries(readEpisodes())) {
+    try {
+      const { progress } = await client.podcastEpisode(id)
+      if (!progress || progress.updatedAt < place.at) await client.saveEpisodeProgress(id, { positionSec: place.positionSec, durationSec: place.durationSec, finished: place.finished, device: deviceName() })
+    } catch (e) {
+      // Gone from the server: nothing left to send. Anything else waits for the next try.
+      if ((e as { status?: number }).status !== 404) continue
+    }
+    const left = readEpisodes()
+    if (left[id]?.at === place.at) {
+      delete left[id]
+      kv.set(EPISODE_KEY, left)
+    }
+  }
+}
+
+/** Saves the place in a podcast episode, the same way progressSaver does for a book. */
+export function episodeSaver(client: BiblionoxClient, episodeId: string, intervalMs = 10000): ProgressSaver {
+  let pending: EpisodePlace | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let last = 0
+
+  async function send() {
+    timer = null
+    if (!pending) return
+    const place = pending
+    pending = null
+    last = Date.now()
+    const { at, ...input } = place
+    try {
+      await client.saveEpisodeProgress(episodeId, { ...input, device: deviceName() })
+      const left = readEpisodes()
+      // This newer place replaces one that was waiting.
+      if (left[episodeId] && left[episodeId].at <= at) {
+        delete left[episodeId]
+        kv.set(EPISODE_KEY, left)
+      }
+      await flushEpisodes(client)
+    } catch {
+      kv.set(EPISODE_KEY, { ...readEpisodes(), [episodeId]: place })
+    }
+  }
+
+  return {
+    update(u) {
+      const at = new Date().toISOString()
+      const positionSec = u.positionSec ?? 0
+      pending = { positionSec, durationSec: u.fraction > 0 && positionSec ? positionSec / u.fraction : null, finished: !!u.finished, at }
+      kv.set(LOCAL_KEY + episodeKey(episodeId), { ...u, holdingId: episodeKey(episodeId), at })
+      if (timer) return
+      timer = setTimeout(send, Math.max(0, intervalMs - (Date.now() - last)))
+    },
+    flush() {
+      if (timer) clearTimeout(timer)
+      return send()
+    }
+  }
+}
+
+/** Where to pick an episode up: the newer of the server's place and this phone's. Finished episodes start over. */
+export function episodePlace(e: Pick<PodcastEpisode, 'id' | 'progress'>): { positionSec: number; finished: boolean } {
+  const local = localPosition(episodeKey(e.id))
+  if (local && (!e.progress || (local.at && local.at > e.progress.updatedAt))) return { positionSec: local.finished ? 0 : (local.positionSec ?? 0), finished: !!local.finished }
+  return { positionSec: e.progress && !e.progress.finished ? e.progress.positionSec : 0, finished: !!e.progress?.finished }
+}
+
+/** Forgets this phone's place, for "mark played" and "mark unplayed". */
+export function forgetEpisode(episodeId: string) {
+  kv.remove(LOCAL_KEY + episodeKey(episodeId))
+  const left = readEpisodes()
+  delete left[episodeId]
+  kv.set(EPISODE_KEY, left)
 }
 
 export interface ProgressSaver {

@@ -28,6 +28,10 @@ export type ToReader =
   | { type: 'turn'; dir: 'next' | 'prev' }
   | { type: 'highlights'; locators: string[] }
   | { type: 'highlightSelection' }
+  /** Read aloud controls. "toggle" starts it at the selection or the top of the page. */
+  | { type: 'aloud'; do: 'toggle' | 'next' | 'prev' | 'stop' }
+  /** The phone finished a sentence the page asked for, or couldn't speak it. */
+  | { type: 'said'; id: number; error?: string }
 
 /** Reader → app. */
 export type FromReader =
@@ -37,6 +41,11 @@ export type FromReader =
   | { type: 'selection'; text: string | null }
   | { type: 'highlighted'; locator: string; text: string }
   | { type: 'tap'; zone: 'left' | 'middle' | 'right' }
+  /** Speak this sentence, then answer with "said". */
+  | { type: 'say'; id: number; text: string; lang: string | null }
+  /** Stop speaking at once. */
+  | { type: 'hush' }
+  | { type: 'aloud'; state: 'stopped' | 'playing' | 'paused'; text: string | null; error?: string }
   | { type: 'error'; message: string }
 
 /** "page:12" → 12 (1-based); anything else → null. */

@@ -49,5 +49,7 @@ test('library filters save as a smart shelf that follows them', async ({ page })
   await expect(page.locator('.card-title')).toHaveText(['Tides', 'Waves'])
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Remove shelf' }).click()
-  await expect(page.getByText('No shelves yet.')).toBeVisible()
+  // Another test may have a shelf of its own at this moment.
+  await expect(page.getByRole('heading', { level: 1, name: 'Shelves' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Listening' })).toHaveCount(0)
 })

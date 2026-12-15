@@ -114,7 +114,7 @@ export function authRouter(): Router {
         if (!who) return void res.status(401).json({ error: 'Sign in first' })
         linkUserId = who.user.get('id') as string
       }
-      res.json({ url: await startSignOn(publicUrl(req), { linkUserId, returnTo: returnTo || (link ? '/#/account' : '/') }) })
+      res.json(await startSignOn(publicUrl(req), { linkUserId, returnTo: returnTo || (link ? '/#/account' : '/'), app: !!returnTo }))
     })
   )
 
@@ -138,7 +138,8 @@ export function authRouter(): Router {
   r.post(
     '/auth/oidc/finish',
     wrap(async (req, res) => {
-      const userId = takeHandoff(String((req.body ?? {}).code ?? ''))
+      const { code, proof } = (req.body ?? {}) as { code?: unknown; proof?: unknown }
+      const userId = takeHandoff(String(code ?? ''), String(proof ?? ''))
       const user = userId ? await User.findByPk(userId) : null
       if (!user || user.get('disabled')) return void res.status(401).json({ error: 'That sign-in expired. Try again.' })
       await signedIn(res, user, { method: 'sso', req, client: (req.body ?? {}).client })

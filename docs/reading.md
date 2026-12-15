@@ -73,6 +73,8 @@ Press **Read aloud** (or `r`) to hear the book from where you are, sentence by s
 
 Read-aloud can be paused from the lock screen or headphones like other audio.
 
+The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. Press the speaker button in the reader, then pick a voice and speed. The screen stays on while it reads, and it stops when you leave the book.
+
 ## Make an audiobook from an ebook
 
 With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. Biblionox reads the whole book with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.

@@ -58,6 +58,9 @@ they change:
   re-encoding the audio. Needs `ffmpeg` (`FFMPEG_PATH`), which the Docker
   image includes.
 
+An EPUB or audiobook file with no cover also gets the one from the book's
+source. A cover the file came with is never replaced.
+
 PDF and other formats are skipped. You can also write a single book with
 **Write details into the files** on its page, without turning the setting on.
 The admin API can write or re-match many books at once
@@ -77,7 +80,7 @@ person links their own accounts.
 | Hardcover | books, audiobooks | API token from your Hardcover account settings | status, progress, dates, rating | yes |
 | AniList | manga | AniList app client id, then paste the token | status, chapters, dates, score | yes |
 | MyAnimeList | manga | MyAnimeList app client id, then sign in | status, chapters, dates, score | yes |
-| MangaUpdates | manga | username and password | list and chapter | no |
+| MangaUpdates | manga | username and password | list, chapter, rating | yes |
 | Readwise | highlights | access token | highlights and notes | no |
 
 For each account you can choose whether to send your reading, read it back,
@@ -88,7 +91,14 @@ by title and author. Books it isn't sure about are listed under the account as
 needing a match: pick the right entry, search again, or choose not to sync it. Manga and comics are tracked by series.
 
 Syncing runs every hour, and when you press **Sync now**. Set
-`TRACKER_SYNC_MINUTES` to change how often (5 minutes at the least).
+`TRACKER_SYNC_MINUTES` to change how often (5 minutes at the least). Reading or
+listening also starts a sync of your accounts 10 minutes later, so a finished
+book shows up soon. Set `TRACKER_PROGRESS_MINUTES` to change that wait, or to 0
+to turn it off.
+
+For manga, only new chapters are sent. Chapters you marked read on the service
+are never taken back, and a series you finished or paused there stays so until
+you read further.
 
 Sign-ins are kept encrypted with `SECRETS_KEY`, like download-client passwords.
 

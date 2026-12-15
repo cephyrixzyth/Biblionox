@@ -641,5 +641,19 @@
   "home.today": "Hoy: {time}",
   "home.streak": "Racha de {n} días",
   "nav.trackers": "Seguimiento e importaciones",
-  "admin.writeMetadata": "Escribir los datos del libro en los archivos (EPUB, CBZ, etiquetas de audio) cuando cambien"
+  "admin.writeMetadata": "Escribir los datos del libro en los archivos (EPUB, CBZ, etiquetas de audio) cuando cambien",
+  "navgroup.browse": "Explorar",
+  "navgroup.you": "Tu lectura",
+  "navgroup.settings": "Ajustes",
+  "nav.libraries": "Bibliotecas",
+  "nav.more": "Menú",
+  "nav.accountMenu": "Tu perfil",
+  "library.allBooks": "Todos los libros",
+  "library.view": "Vista",
+  "library.viewGrid": "Portadas",
+  "library.viewList": "Lista",
+  "home.greeting": "Hola de nuevo, {name}",
+  "home.libraries": "Tus bibliotecas",
+  "work.finished": "Terminado",
+  "work.seriesPosition": "{name} n.º {n}"
 }

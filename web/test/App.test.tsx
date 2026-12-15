@@ -136,6 +136,8 @@ describe('signed in', () => {
 
   it('switches theme and remembers it', () => {
     render(<App client={fakeClient()} />)
+    // The theme is in the person's menu in the top bar.
+    fireEvent.click(screen.getByRole('button', { name: 'Your profile' }))
     fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'black' } })
     expect(document.documentElement.dataset.theme).toBe('black')
     expect(localStorage.getItem('theme')).toBe('black')
@@ -157,7 +159,9 @@ describe('signed in', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     expect(await screen.findByText('1 book')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page')
+    // The full menu and the phone tab bar both have it; the stylesheet shows one at a time.
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const link of within(nav).getAllByRole('link', { name: 'Library' })) expect(link.getAttribute('aria-current')).toBe('page')
   })
 
   it('shows a book with resume, shelf location and chips', async () => {

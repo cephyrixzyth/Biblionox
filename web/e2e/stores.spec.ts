@@ -11,6 +11,8 @@ async function signIn(page: Page) {
 test.beforeEach(async ({ page }) => signIn(page))
 
 test('store import asks for the notice, then starts a browser sign-in', async ({ page }) => {
+  // Getting books is folded away in the menu until opened.
+  await page.getByRole('button', { name: 'Get books', exact: true }).click()
   await page.getByRole('link', { name: 'Store purchases' }).click()
   await expect(page.getByRole('heading', { name: 'Before you use store import' })).toBeVisible()
   const confirm = page.getByRole('button', { name: 'Turn on store import' })

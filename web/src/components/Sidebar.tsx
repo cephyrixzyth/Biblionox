@@ -1,0 +1,271 @@
+import type { LibrarySummary, SessionUser } from '@biblionox/api-client'
+import {
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  BookOpenText,
+  ChevronDown,
+  CloudDownload,
+  Compass,
+  Download,
+  Gauge,
+  GitBranch,
+  Headphones,
+  Highlighter,
+  House,
+  Inbox,
+  Languages,
+  Layers,
+  LibraryBig,
+  ListMusic,
+  ListTodo,
+  Menu,
+  Mic,
+  Newspaper,
+  Plug,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  Bell,
+  Star,
+  Tablets,
+  UserRound,
+  Users,
+  Library as LibraryIcon,
+  HeartPulse,
+  Package,
+  type LucideIcon
+} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { t, type StringKey } from '../i18n'
+import { href, type Route } from '../router'
+
+export type NavItem = { id: string; label: StringKey; icon: LucideIcon; adminOnly?: boolean; inKidsMode?: boolean }
+export type NavGroup = { id: string; label: StringKey; items: NavItem[]; /** Shut until opened, unless the page shown is in it. */ closed?: boolean }
+
+/**
+ * The menu. Reading comes first and stays short; getting books, comics sources and settings are
+ * folded away until wanted, so the list fits on one screen.
+ */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'browse',
+    label: 'navgroup.browse',
+    items: [
+      { id: 'series', label: 'nav.series', icon: Layers, inKidsMode: true },
+      { id: 'authors', label: 'nav.authors', icon: Users, inKidsMode: true },
+      { id: 'shelves', label: 'nav.shelves', icon: BookMarked, inKidsMode: true },
+      { id: 'playlists', label: 'nav.playlists', icon: ListMusic },
+      { id: 'podcasts', label: 'nav.podcasts', icon: Mic },
+      { id: 'physical', label: 'nav.physical', icon: Package }
+    ]
+  },
+  {
+    id: 'you',
+    label: 'navgroup.you',
+    items: [
+      { id: 'stats', label: 'nav.stats', icon: BarChart3 },
+      { id: 'annotations', label: 'nav.annotations', icon: Highlighter },
+      { id: 'vocabulary', label: 'nav.vocabulary', icon: Languages }
+    ]
+  },
+  {
+    id: 'get',
+    label: 'navgroup.get',
+    closed: true,
+    items: [
+      { id: 'wanted', label: 'nav.wanted', icon: Star },
+      { id: 'requests', label: 'nav.requests', icon: ListTodo },
+      { id: 'downloads', label: 'nav.downloads', icon: Download },
+      { id: 'stores', label: 'nav.stores', icon: ShoppingBag }
+    ]
+  },
+  {
+    id: 'comics',
+    label: 'navgroup.comics',
+    closed: true,
+    items: [
+      { id: 'browse', label: 'nav.browse', icon: Compass },
+      { id: 'following', label: 'nav.following', icon: Bell },
+      { id: 'pull-list', label: 'nav.pullList', icon: CloudDownload },
+      { id: 'arcs', label: 'nav.arcs', icon: GitBranch }
+    ]
+  },
+  {
+    id: 'settings',
+    label: 'navgroup.settings',
+    closed: true,
+    items: [
+      { id: 'preferences', label: 'nav.preferences', icon: SlidersHorizontal },
+      { id: 'account', label: 'nav.account', icon: UserRound },
+      { id: 'devices', label: 'nav.devices', icon: Tablets },
+      { id: 'notifications', label: 'nav.notifications', icon: Bell },
+      { id: 'trackers', label: 'nav.trackers', icon: Plug },
+      { id: 'admin', label: 'nav.admin', icon: ShieldCheck, adminOnly: true },
+      { id: 'inbox', label: 'nav.inbox', icon: Inbox, adminOnly: true },
+      { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true },
+      { id: 'sources', label: 'nav.sources', icon: Gauge, adminOnly: true }
+    ]
+  }
+]
+
+/** Pages at the top of the menu, above the libraries. */
+export const TOP_ITEMS: NavItem[] = [
+  { id: 'home', label: 'nav.home', icon: House, inKidsMode: true },
+  { id: 'search', label: 'nav.search', icon: Search, inKidsMode: true },
+  { id: 'library', label: 'nav.library', icon: LibraryBig, inKidsMode: true }
+]
+
+export const ALL_ITEMS: NavItem[] = [...TOP_ITEMS, ...NAV_GROUPS.flatMap((g) => g.items)]
+
+/** Whether a menu item shows for this person. Kids mode keeps only the reading pages. */
+export const showItem = (n: NavItem, user: SessionUser | null) => (!n.adminOnly || user?.role === 'admin') && (!user?.kidsMode || !!n.inKidsMode)
+
+const LIBRARY_ICONS: Record<string, LucideIcon> = {
+  books: BookOpen,
+  audiobooks: Headphones,
+  comics: BookOpenText,
+  manga: BookOpenText,
+  periodicals: Newspaper,
+  podcasts: Mic,
+  physical: Package
+}
+export const libraryIcon = (type: string): LucideIcon => LIBRARY_ICONS[type] ?? LibraryIcon
+
+/** Which menu entry a page belongs to. A library's own page is "library:<id>". */
+export function navId(route: Route): string {
+  switch (route.name) {
+    case 'page':
+      return route.page
+    case 'library':
+      return route.id ? `library:${route.id}` : 'library'
+    case 'work':
+    case 'read':
+      return 'library'
+    case 'person':
+      return route.kind
+    case 'shelf':
+      return 'shelves'
+    case 'playlist':
+      return 'playlists'
+    case 'podcast':
+      return 'podcasts'
+    case 'year':
+      return 'stats'
+    default:
+      return route.name
+  }
+}
+
+const OPEN_KEY = 'biblionox.menu.open'
+function storedOpen(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, boolean>
+  } catch {
+    return {}
+  }
+}
+
+const linkFor = (id: string) => (id === 'home' ? href.home() : id === 'search' ? href.search() : href.page(id))
+
+function Item({ id, label, icon: Icon, current, onPick }: { id: string; label: string; icon: LucideIcon; current: boolean; onPick?: () => void }) {
+  return (
+    <li>
+      <a className="navlink" href={id.startsWith('library:') ? href.library(id.slice(8)) : linkFor(id)} aria-current={current ? 'page' : undefined} onClick={onPick}>
+        <Icon className="navicon" aria-hidden="true" size={18} strokeWidth={1.8} />
+        <span className="navlabel">{label}</span>
+      </a>
+    </li>
+  )
+}
+
+export function Sidebar({
+  user,
+  route,
+  libraries,
+  hidden,
+  open,
+  onOpen,
+  onClose
+}: {
+  user: SessionUser
+  route: Route
+  libraries: LibrarySummary[]
+  /** Menu entries this person turned off, such as podcasts. */
+  hidden: Set<string>
+  /** On phones the full menu is a sheet over the page. */
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
+}) {
+  const current = navId(route)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(storedOpen)
+  useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(expanded)), [expanded])
+
+  const visible = (n: NavItem) => showItem(n, user) && (!hidden.has(n.id) || current === n.id)
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length)
+  // The libraries themselves, under "Library", so each kind of book is one click away.
+  const showLibraries = libraries.length > 1 && !user.kidsMode
+
+  return (
+    <nav className={open ? 'rail open' : 'rail'} aria-label={t('nav.main')}>
+      <div className="rail-full">
+        <a className="brand" href={href.home()} onClick={onClose}>
+          <span className="brand-mark" aria-hidden="true">
+            <BookOpen size={18} strokeWidth={2} />
+          </span>
+          <span className="wordmark">{t('app.name')}</span>
+        </a>
+        <ul className="rail-list">
+          {TOP_ITEMS.filter(visible).map((n) => (
+            <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} onPick={onClose} />
+          ))}
+          {showLibraries && (
+            <li>
+              <ul className="rail-sub" aria-label={t('nav.libraries')}>
+                {libraries.map((l) => (
+                  <Item key={l.id} id={`library:${l.id}`} label={l.name} icon={libraryIcon(l.type)} current={current === `library:${l.id}`} onPick={onClose} />
+                ))}
+              </ul>
+            </li>
+          )}
+        </ul>
+        {groups.map((g) => {
+          const holdsCurrent = g.items.some((n) => n.id === current)
+          const isOpen = holdsCurrent || (expanded[g.id] ?? !g.closed)
+          return (
+            <div key={g.id} className="rail-group">
+              <h2 className="rail-heading">
+                <button type="button" aria-expanded={isOpen} aria-controls={`rail-${g.id}`} onClick={() => setExpanded((e) => ({ ...e, [g.id]: !isOpen }))} disabled={holdsCurrent}>
+                  <span>{t(g.label)}</span>
+                  <ChevronDown className="chev" aria-hidden="true" size={14} />
+                </button>
+              </h2>
+              {isOpen && (
+                <ul id={`rail-${g.id}`} className="rail-list">
+                  {g.items.map((n) => (
+                    <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} onPick={onClose} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {/* Phones: the pages used most, and a button for the rest. */}
+      <ul className="tabbar">
+        {TOP_ITEMS.filter(visible).map((n) => (
+          <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id && !open} />
+        ))}
+        {visible(NAV_GROUPS[0].items[2]) && <Item id="shelves" label={t('nav.shelves')} icon={BookMarked} current={current === 'shelves' && !open} />}
+        <li>
+          <button type="button" className="navlink" aria-expanded={open} onClick={open ? onClose : onOpen}>
+            <Menu className="navicon" aria-hidden="true" size={18} strokeWidth={1.8} />
+            <span className="navlabel">{t('nav.more')}</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+  )
+}

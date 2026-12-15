@@ -1,6 +1,6 @@
 import { ApiError, forReading, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Cover, FormatChips } from '../components/WorkCard'
+import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
@@ -183,15 +183,17 @@ export function Book({ id }: { id: string }) {
 
   return (
     <article className="book">
-      <Cover work={work} size="lg" />
-      <div>
+      <CoverBackdrop work={work} />
+      <div className="book-cover">
+        <Cover work={work} size="lg" />
+      </div>
+      <div className="book-main">
         <h1>{work.title}</h1>
         {work.subtitle && <p className="subtitle">{work.subtitle}</p>}
-        {authors.length > 0 && <p>{t('work.by', { names: authors.join(', ') })}</p>}
+        {authors.length > 0 && <p className="book-by">{t('work.by', { names: authors.join(', ') })}</p>}
         {work.series.map((s) => (
-          <p key={s.id} className="muted">
-            {s.name}
-            {s.position ? ` #${s.position}` : ''}
+          <p key={s.id} className="book-series">
+            <a href={href.person('series', s.id)}>{s.position ? t('work.seriesPosition', { name: s.name, n: s.position }) : s.name}</a>
           </p>
         ))}
         <FormatChips formats={work.formats} />

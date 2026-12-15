@@ -8,7 +8,8 @@ import { hashPassword, resetSigningKeyCache } from '../src/auth/index.js'
 import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
-import { initModels, Library, User, Work } from '../src/model/index.js'
+import { latestEvents } from '../src/library/progress.js'
+import { initModels, Library, ProgressEvent, User, Work } from '../src/model/index.js'
 
 const sequelize = createSequelize()
 initModels(sequelize)
@@ -88,6 +89,23 @@ describe('library API for the apps', () => {
     expect(again.progress[ebook.holdings[0].id]).toMatchObject({ fraction: 0.3, locator: 'epubcfi(/6/2)' })
     const cont = await request(app).get('/api/v2/continue').set(auth)
     expect(cont.body.works.map((w: { title: string }) => w.title)).toEqual(['Orbit Notes'])
+  })
+
+  it('keeps every book in Continue after a long sitting with one of them', async () => {
+    const auth = { Authorization: `Bearer ${token}` }
+    const userId = (await User.findOne({ where: { username: 'reader' } }))!.get('id') as string
+    const harbor = (await request(app).get('/api/v2/works?q=harbor').set(auth)).body.works[0]
+    const copy = (await request(app).get(`/api/v2/works/${harbor.id}`).set(auth)).body.editions[0].holdings[0].id
+    // Half an hour of listening saves a place every few seconds: far more rows than books.
+    const start = Date.now() + 1000
+    await ProgressEvent.bulkCreate(Array.from({ length: 400 }, (_, i) => ({ userId, holdingId: copy, fraction: 0.1 + i / 1000, at: new Date(start + i * 10) })))
+    const cont = await request(app).get('/api/v2/continue').set(auth)
+    expect(cont.body.works.map((w: { title: string }) => w.title)).toEqual(['A Quiet Harbor', 'Orbit Notes'])
+    // The list shows the newest place, not an older one.
+    expect((await request(app).get(`/api/v2/works/${harbor.id}`).set(auth)).body.progress[copy].fraction).toBeCloseTo(0.499)
+    expect(await latestEvents(userId)).toHaveLength(2)
+    expect(await latestEvents(userId, { since: new Date(start - 1000) })).toHaveLength(1)
+    expect(await latestEvents(userId, { holdingIds: [] })).toHaveLength(0)
   })
 
   it('answers 404 for unknown ids and needs a token', async () => {

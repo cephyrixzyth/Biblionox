@@ -78,18 +78,38 @@ const stopReferenceFeeds = scheduleReferenceFeeds()
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
-createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr }).listen(port, () => {
+const server = createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr }).listen(port, () => {
   console.log(`Biblionox listening on port ${port} (${sequelize.getDialect()})`)
 })
 
+// One failed promise nobody was waiting for (a job's status write while the database blinks,
+// say) is logged; it doesn't take the server and everyone's playback down with it.
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection', reason)
+})
+
+let stopping = false
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
-    // Running jobs go back to the queue and continue from their last finished stage next start.
-    stopWatching()
-    await stopReferenceFeeds()
-    await queue.stop()
-    await plugins.close()
-    await sequelize.close()
+    // A second signal means "now".
+    if (stopping) process.exit(1)
+    stopping = true
+    // If something hangs, leave before the container runtime kills the process mid-write.
+    setTimeout(() => process.exit(1), 25_000).unref()
+    try {
+      // No new requests; streams in progress are cut so the port closes promptly.
+      server.close()
+      server.closeAllConnections()
+      // Running jobs go back to the queue and continue from their last finished stage next start.
+      stopWatching()
+      await stopReferenceFeeds()
+      await queue.stop()
+      await plugins.close()
+      await sequelize.close()
+    } catch (err) {
+      console.error('Error while stopping', err)
+      process.exit(1)
+    }
     process.exit(0)
   })
 }

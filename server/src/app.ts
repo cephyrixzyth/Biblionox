@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import express, { type Express } from 'express'
+import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import type { Sequelize } from 'sequelize'
 import { accountRouter } from './api/account.js'
 import { acquisitionRouter } from './api/acquisition.js'
@@ -42,6 +42,19 @@ export interface AppOptions extends V2Services {
 export function createApp(sequelize: Sequelize, options: AppOptions = {}): Express {
   const app = express()
   app.disable('x-powered-by')
+  // Behind a reverse proxy, the visitor's address comes from X-Forwarded-For. Only believed when
+  // the admin says how many proxies sit in front (or names them), since anyone can send that header.
+  const trustProxy = process.env.TRUST_PROXY?.trim()
+  if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy)
+
+  app.use((_req, res, next) => {
+    // Files are what their Content-Type says, pages aren't framed by other sites, and addresses
+    // (which can carry a media token) aren't passed on to other sites.
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (process.env.ALLOW_FRAMING !== 'on') res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+    res.setHeader('Referrer-Policy', 'same-origin')
+    next()
+  })
 
   app.get('/healthz', async (_req, res) => {
     try {
@@ -73,6 +86,11 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', referencesRouter(), libraryRouter())
   app.use(compatRouter())
 
+  // An address under /api that nothing answered: say so in the API's own format, not a web page.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found' })
+  })
+
   const { webDir } = options
   if (webDir && existsSync(path.join(webDir, 'index.html'))) {
     app.use(express.static(webDir, { index: false, maxAge: '1h' }))
@@ -80,6 +98,18 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
       res.sendFile(path.join(webDir, 'index.html'))
     })
   }
+
+  // Last stop for errors nothing else answered (a body that isn't JSON, a body too large, a
+  // failed sign-in check). Without it the default page prints a stack trace outside production.
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(err)
+    const e = err as { status?: number; statusCode?: number; type?: string }
+    const status = e.status ?? e.statusCode
+    if (status === 413) return void res.status(413).json({ error: 'That is too large to send' })
+    if (status && status >= 400 && status < 500) return void res.status(status).json({ error: e.type === 'entity.parse.failed' ? 'The request body is not valid JSON' : 'Bad request' })
+    console.error(`${req.method} ${req.path} failed`, err)
+    res.status(500).json({ error: 'Something went wrong on the server' })
+  })
 
   return app
 }

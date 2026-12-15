@@ -63,7 +63,7 @@ export function authRouter(): Router {
       if (wait) return tooMany(res, wait)
       const user = account ? await User.findOne({ where: { username: account } }) : null
       // Accounts with no password (made by single sign-on or a proxy) can't sign in this way.
-      const ok = !!user && !!user.get('passwordHash') && (await checkPassword(user, password ?? ''))
+      const ok = await checkPassword(user, password ?? '')
       if (!ok || !user || user.get('disabled')) {
         recordFailure(req, account)
         return void res.status(401).json({ error: WRONG })
@@ -71,11 +71,13 @@ export function authRouter(): Router {
       if (!(await getAuthConfig()).passwordLogin && user.get('role') !== 'admin') {
         return void res.status(403).json({ error: 'Sign in with single sign-on' })
       }
-      clearFailures(account)
       if (hasTwoFactor(user)) {
+        // The password alone doesn't wipe the count: the code step keeps its own, so someone who
+        // knows the password can't reset it by signing in again between guesses at the code.
         const ticket = await signTicket({ sub: user.get('id'), purpose: 'two-factor', client: typeof client === 'string' ? client.slice(0, 200) : undefined }, 5 * 60)
         return void res.json({ twoFactor: true, ticket })
       }
+      clearFailures(account)
       await signedIn(res, user, { method: 'password', req, client: typeof client === 'string' ? client : undefined })
     })
   )
@@ -89,7 +91,7 @@ export function authRouter(): Router {
       if (!claims) return void res.status(401).json({ error: 'That took too long. Sign in again.' })
       const user = await User.findByPk(claims.sub as string)
       if (!user || user.get('disabled')) return void res.status(401).json({ error: 'Sign in again' })
-      const account = user.get('username') as string
+      const account = `${user.get('username')}#code`
       const wait = retryAfter(req, account)
       if (wait) return tooMany(res, wait)
       const used = await checkSecondFactor(user, String(code ?? ''))
@@ -98,6 +100,7 @@ export function authRouter(): Router {
         return void res.status(401).json({ error: "That code didn't work" })
       }
       clearFailures(account)
+      clearFailures(user.get('username') as string)
       await signedIn(res, user, { method: 'two-factor', req, client: claims.client as string | undefined })
     })
   )

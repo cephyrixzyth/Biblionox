@@ -4,19 +4,20 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font-family: var(--font-ui); line-height: 1.5; }
 a { color: var(--accent); }
-.shell { display: grid; grid-template: "bar bar" auto "rail main" 1fr "player player" auto "status status" auto / 220px 1fr; min-height: 100%; }
-.shell.reading { grid-template: "main" 1fr "player" auto / 1fr; height: 100%; }
+.shell { display: grid; grid-template: "bar bar" auto "rail main" 1fr "player player" auto "status status" auto / 220px minmax(0, 1fr); height: 100%; }
+.shell.reading { grid-template: "main" 1fr "player" auto / minmax(0, 1fr); height: 100%; }
 .shell.reading main { padding: 0; overflow: hidden; }
 .appbar { grid-area: bar; display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--surface); }
 .wordmark { font-family: var(--font-reading); font-size: 22px; letter-spacing: 0.02em; }
 .theme { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
 .theme select { background: var(--bg); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-md); padding: 4px 8px; }
-.rail { grid-area: rail; padding: 12px; background: var(--surface); }
+.rail { grid-area: rail; padding: 12px; background: var(--surface); min-height: 0; overflow-y: auto; }
 .rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .rail .navlink { width: 100%; text-align: left; padding: 8px 12px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text); font: inherit; cursor: pointer; transition: background var(--motion-normal) var(--easing); }
 .rail .navlink:hover { background: var(--bg); }
 .rail .navlink[aria-current="page"] { background: var(--accent); color: var(--accent-text); }
-main { grid-area: main; padding: 32px; }
+/* The page scrolls inside main, so the menu and the player stay in view. */
+main { grid-area: main; padding: 32px; min-width: 0; min-height: 0; overflow-y: auto; }
 main:focus { outline: none; }
 .status { grid-area: status; padding: 8px 20px; font-size: 13px; color: var(--muted); background: var(--surface); }
 .skip { position: absolute; left: -9999px; }
@@ -108,8 +109,8 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .palette li[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
 .palette li[aria-selected="true"] .muted { color: inherit; }
 @media (max-width: 720px) {
-  .shell { grid-template: "bar" auto "main" 1fr "player" auto "rail" auto "status" auto / 1fr; }
-  .shell.reading { grid-template: "main" 1fr "player" auto / 1fr; }
+  .shell { grid-template: "bar" auto "main" 1fr "player" auto "rail" auto "status" auto / minmax(0, 1fr); }
+  .shell.reading { grid-template: "main" 1fr "player" auto / minmax(0, 1fr); }
   main { padding: 16px; }
   .book { grid-template-columns: 1fr; }
   .cover-lg { width: 160px; }
@@ -117,7 +118,14 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
   .mp-seek, .mp-time, .mp-select { display: none; }
   .reader-body { grid-template-columns: 24px 1fr 24px; }
   .reader-panel { position: absolute; inset: 0 0 0 auto; z-index: 5; }
-  .appbar-tools > button:first-child { display: none; }
+  .appbar-tools > .palette-open { display: none; }
+  main .row { flex-wrap: wrap; }
+  main input, main select, main textarea { max-width: 100%; }
+  .appbar { padding: 10px 12px; gap: 8px; }
+  .appbar-tools { gap: 8px; min-width: 0; }
+  .appbar-tools button { white-space: nowrap; }
+  .appbar .theme { font-size: 0; gap: 0; }
+  .appbar .theme select { font-size: 14px; }
 }
 
 /* Grouped menu */
@@ -143,6 +151,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .admin-form label { display: grid; gap: 4px; }
 .admin-form fieldset { display: grid; gap: 8px; border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: var(--radius-md); padding: 12px; }
 .admin-table { border-collapse: collapse; width: 100%; max-width: 48rem; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
 .admin-table th, .admin-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
 .folder-picker { border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: var(--radius-md); padding: 8px 12px; max-height: 18rem; overflow: auto; }
 .folder-picker ul { list-style: none; padding: 0; margin: 0; }
@@ -313,9 +322,11 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .readaloud-bar label { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 .key-chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: var(--radius-md); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); font-family: var(--font-ui); font-size: 13px; }
 .key-chip button { padding: 0 4px; border: 0; background: transparent; }
-.prefs { display: grid; gap: 24px; max-width: 760px; }
-.prefs section { display: grid; gap: 10px; }
+.prefs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 760px; }
+.prefs section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .prefs h2 { font-size: 18px; margin: 0; }
+.prefs .row { flex-wrap: wrap; }
+.prefs input { max-width: 100%; }
 .prefs table { border-collapse: collapse; }
 .prefs td { padding: 4px 8px 4px 0; vertical-align: middle; }
 .vocab-table { width: 100%; border-collapse: collapse; }

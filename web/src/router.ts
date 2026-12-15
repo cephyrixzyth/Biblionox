@@ -62,7 +62,11 @@ export const href = {
   page: (p: string) => `#/${p}`
 }
 
+/** Sent just before navigate() changes the address, so a page change by the app is told apart from Back. */
+export const NAVIGATE_EVENT = 'biblionox:navigate'
+
 export function navigate(to: string) {
+  window.dispatchEvent(new Event(NAVIGATE_EVENT))
   window.location.hash = to.replace(/^#/, '')
 }
 

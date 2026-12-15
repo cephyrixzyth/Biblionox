@@ -92,21 +92,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [server, setServer] = useState<string | null>(() => kv.get<string | null>(SERVER_KEY, null))
   const [user, setUser] = useState<SessionUser | null>(() => kv.get<SessionUser | null>(USER_KEY, null))
-  const client = useMemo(() => new BiblionoxClient(server ?? 'http://localhost'), [server])
+  // Replaced on sign-in by one that already has its token, so no screen asks the server without it.
+  const [client, setClient] = useState(() => new BiblionoxClient(server ?? 'http://localhost'))
+  const stored = useRef(client)
 
   useEffect(() => {
     let live = true
     SecureStore.getItemAsync(TOKEN_KEY)
       .then((token) => {
         if (!live) return
-        if (token) client.setToken(token)
+        if (token) stored.current.setToken(token)
         else setUser(null)
       })
       .finally(() => live && setReady(true))
     return () => {
       live = false
     }
-  }, [client])
+  }, [])
 
   // Between the password and the code of a two-step sign-in.
   const pending = useRef<{ base: string; ticket: string } | null>(null)
@@ -120,6 +122,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     kv.set(SERVER_KEY, base)
     kv.set(USER_KEY, u)
+    setClient(new BiblionoxClient(base, token))
     setServer(base)
     setUser(u)
   }, [])

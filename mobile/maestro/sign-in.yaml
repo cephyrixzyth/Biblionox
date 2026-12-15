@@ -27,3 +27,6 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: Continue
     timeout: 30000
+# The home screen must have asked the server with the new sign-in.
+- assertNotVisible:
+    id: offline

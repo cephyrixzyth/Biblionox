@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { Op } from 'sequelize'
+import type { Access } from '../auth/access.js'
+import { visibleWanted } from '../auth/listed.js'
 import { Setting, WantedItem } from '../model/index.js'
 import { wantedJson } from './wanted.js'
 
@@ -20,14 +22,14 @@ export async function userForCalendarToken(token: string): Promise<string | null
   return ((await Setting.findByPk(TOKEN_PREFIX + token))?.get('value') as string) ?? null
 }
 
-/** Wanted and upcoming books with a release date, between two dates (inclusive). */
-export async function calendarEntries(from: string, to: string) {
+/** Wanted and upcoming books with a release date that this person may see, between two dates (inclusive). */
+export async function calendarEntries(access: Access, from: string, to: string) {
   const rows = await WantedItem.findAll({
     where: { releaseDate: { [Op.gte]: from, [Op.lte]: to }, status: { [Op.ne]: 'ignored' } },
     order: [['releaseDate', 'ASC']],
     limit: 1000
   })
-  return Promise.all(rows.map(wantedJson))
+  return Promise.all((await visibleWanted(access, rows)).map(wantedJson))
 }
 
 const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')

@@ -13,10 +13,13 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `PUBLIC_URL` | address of the request | The address other devices use to reach the server. E-reader, OPDS and email links are built from it. Set it whenever Biblionox is behind a reverse proxy |
 | `TRUST_PROXY` | off | Behind a reverse proxy, set this to the number of proxies in front of Biblionox (usually `1`) so the sign-in limit and the session list see each visitor's own address instead of the proxy's. Leave it off when the server is reached directly, since anyone can send the header it reads |
 | `ALLOW_FRAMING` | off | Set to `on` to let other sites show Biblionox inside a frame (a dashboard that embeds your apps). Off, only Biblionox itself may frame its pages |
+| `CONTENT_SECURITY_POLICY` | built in | The web app is sent with a Content-Security-Policy that only lets it run its own scripts and talk to this server (covers and audio may still come from other hosts). Set to `off` when a reverse proxy sets its own policy, or to a full policy to send that instead |
 | `SECRETS_KEY` | a key kept in the database | Encrypts download-client, indexer and store passwords, the single sign-on client secret and two-step sign-in keys. Any long random string. Keep a copy outside the database backups. Changing it means signing in to those services again, entering the sign-on client secret again, and everyone setting up two-step sign-in again |
 | `OIDC_ALLOW_HTTP` | off | Set to `1` to allow a single sign-on provider on plain http (for a test provider only). Providers on this machine (`localhost`) are always allowed |
 | `TZ` | `Etc/UTC` | Time zone, for loan reminders and release dates |
 | `JOB_CONCURRENCY` | `2` | How many background jobs (scans, conversions, downloads) run at once |
+| `LIBRARY_SCAN_MINUTES` | `60` | How often every library's folders are scanned for new, changed and missing files. `0` turns scheduled scans off (scan from the Libraries page instead); the shortest gap is 5 minutes |
+| `PROGRESS_HISTORY_DAYS` | `30` | Reading and listening places are saved every few seconds. After this many days only the first place and the last place of each day are kept for each book, which is all the statistics and journal need. `0` keeps everything |
 | `CACHE_DIR` | a folder in the system temp folder | Converted files for e-readers and other things that can be made again |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |

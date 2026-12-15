@@ -61,12 +61,16 @@ export async function download(path: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-/** Opens server-made HTML (such as a label sheet) in a new tab. */
+/** Opens server-made HTML (such as a label sheet) in a new tab and offers to print it. */
 export async function openHtml(path: string, body: unknown) {
   const res = await fetch(`/api/v2${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
   if (!res.ok) await fail(res)
   const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/html' }))
-  window.open(url, '_blank', 'noopener')
+  // The sheet carries no script of its own (the app's content policy would stop it), so the
+  // print box is opened from here.
+  const sheet = window.open(url, '_blank')
+  sheet?.addEventListener('load', () => sheet.print())
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /** Polls a job until it finishes. */

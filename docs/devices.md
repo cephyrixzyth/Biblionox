@@ -30,6 +30,9 @@ KOReader keeps its reading position in step with Biblionox and your other device
    address Biblionox shows.
 3. Sign in with the username and password Biblionox shows. They are for this device only.
 
+KOReader names a book by its contents, so use the copy from your library (downloaded or sent from
+Biblionox, or the same file). A position for a new book can take a minute to show up the first time.
+
 To download books in KOReader as well, add the OPDS catalogue below.
 
 ## Reading apps (OPDS)

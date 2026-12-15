@@ -1,5 +1,6 @@
 import { ApiError, forReading, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -183,9 +184,10 @@ export function Book({ id }: { id: string }) {
 
   return (
     <article className="book">
-      <CoverBackdrop work={work} />
+      <CoverBackdrop key={`b${work.coverUrl}`} work={work} />
       <div className="book-cover">
-        <Cover work={work} size="lg" />
+        <Cover key={work.coverUrl} work={work} size="lg" />
+        <CoverEditor work={work} onChange={reload} />
       </div>
       <div className="book-main">
         <h1>{work.title}</h1>

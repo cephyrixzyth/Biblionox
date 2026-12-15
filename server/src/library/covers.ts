@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { unzipSync } from 'fflate'
 import { tool } from '../acquisition/media.js'
@@ -35,6 +35,49 @@ export interface CoverFile {
 }
 
 const coverDir = () => path.join(cacheDir(), 'covers', 'works')
+
+/**
+ * Where covers people upload are kept. They aren't made again, so they live beside the database
+ * (in Docker, /data/covers) rather than in the cache. COVERS_DIR overrides.
+ */
+export function uploadedCoversDir(): string {
+  if (process.env.COVERS_DIR) return path.resolve(process.env.COVERS_DIR)
+  if (process.env.DB_STORAGE && process.env.DB_STORAGE !== ':memory:') return path.join(path.dirname(path.resolve(process.env.DB_STORAGE)), 'covers')
+  return path.resolve('data', 'covers')
+}
+
+/** A chosen cover's stored value: an http(s) address, or "upload:<file>" for a picture someone uploaded. */
+const UPLOAD = 'upload:'
+
+const SIGNATURES: [string, (b: Uint8Array) => boolean][] = [
+  ['jpg', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
+  ['png', (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47],
+  ['webp', (b) => String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP']
+]
+
+/** The picture type from its first bytes; null for anything that isn't a JPEG, PNG or WebP. */
+export function imageKind(bytes: Uint8Array): 'jpg' | 'png' | 'webp' | null {
+  return (SIGNATURES.find(([, test]) => bytes.length > 12 && test(bytes))?.[0] as 'jpg' | 'png' | 'webp' | undefined) ?? null
+}
+
+/** Keeps an uploaded cover and returns the value to store as the person's chosen cover. */
+export async function saveUploadedCover(workId: string, bytes: Uint8Array): Promise<string> {
+  const kind = imageKind(bytes)
+  if (!kind) throw new Error('The picture must be a JPEG, PNG or WebP')
+  if (bytes.length > MAX_PICTURE) throw new Error('The picture is too big')
+  const dir = uploadedCoversDir()
+  await mkdir(dir, { recursive: true })
+  const name = `${workId}-${Date.now().toString(36)}.${kind}`
+  await writeFile(path.join(dir, name), bytes)
+  return `${UPLOAD}${name}`
+}
+
+/** Removes an uploaded cover's file, if the stored value names one. */
+export async function forgetUploadedCover(value: unknown): Promise<void> {
+  if (typeof value !== 'string' || !value.startsWith(UPLOAD)) return
+  const name = path.basename(value.slice(UPLOAD.length))
+  await unlink(path.join(uploadedCoversDir(), name)).catch(() => undefined)
+}
 const extOf = (p: string) => path.extname(p).slice(1).toLowerCase()
 
 async function exists(p: string) {
@@ -59,7 +102,9 @@ async function filesOf(workId: string) {
 
 async function chosenUrls(workId: string) {
   const rows = await MetadataValue.findAll({ where: { entityType: 'work', entityId: workId, field: 'coverUrl' }, order: [['updatedAt', 'DESC']] })
-  const urls = rows.map((r) => ({ source: r.get('source') as string, url: r.get('value') })).filter((r): r is { source: string; url: string } => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
+  const urls = rows
+    .map((r) => ({ source: r.get('source') as string, url: r.get('value') }))
+    .filter((r): r is { source: string; url: string } => typeof r.url === 'string' && (/^https?:\/\//i.test(r.url) || (r.source === USER_SOURCE && r.url.startsWith(UPLOAD))))
   return { user: urls.find((u) => u.source === USER_SOURCE)?.url, provider: urls.find((u) => u.source !== USER_SOURCE)?.url }
 }
 
@@ -209,8 +254,11 @@ async function find(workId: string): Promise<CoverFile | null> {
   const tmp = path.join(dir, `.${key}.${process.pid}.${Date.now()}`)
   let made: string | null = null
   let source: string | null = null
-  if (urls.user) made = await download(urls.user, tmp)
-  if (!made) source = await sidecarCover(files)
+  if (urls.user?.startsWith(UPLOAD)) {
+    const file = path.join(uploadedCoversDir(), path.basename(urls.user.slice(UPLOAD.length)))
+    if (await exists(file)) source = file
+  } else if (urls.user) made = await download(urls.user, tmp)
+  if (!made && !source) source = await sidecarCover(files)
   if (!made && !source) {
     // Ebooks and comics first: their covers are usually the better picture.
     const ordered = [...files].sort((a, b) => Number(AUDIO.has(extOf(a))) - Number(AUDIO.has(extOf(b))))

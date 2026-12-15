@@ -21,6 +21,7 @@ let auth: Record<string, string>
 const ids: Record<string, string> = {}
 const root = tempDir('covers')
 process.env.CACHE_DIR = tempDir('covers-cache')
+process.env.COVERS_DIR = tempDir('covers-chosen')
 
 async function book(name: string, files: string[], libraryId: string) {
   await addWork(sequelize, { title: name, editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, files: files.map((p) => ({ path: p })) }] }] })
@@ -154,5 +155,31 @@ describe('book covers', () => {
     await setOverride('work', ids.Inside, 'coverUrl', 'http://127.0.0.1:9/none.jpg')
     const res = await cover('Inside')
     expect(res.status).toBe(200)
+  })
+
+  it('lets an admin upload a cover, and go back to the one found in the files', async () => {
+    const before = (await request(app).get(`/api/v2/works/${ids.Issue}`).set(auth)).body.coverUrl
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(20, 7)])
+    const up = await request(app).put(`/api/v2/works/${ids.Issue}/cover`).set(auth).set('Content-Type', 'image/webp').send(webp)
+    expect(up.status).toBe(200)
+    const after = (await request(app).get(`/api/v2/works/${ids.Issue}`).set(auth)).body.coverUrl
+    expect(after).not.toBe(before)
+    const shown = await cover('Issue')
+    expect(shown.headers['content-type']).toBe('image/webp')
+    // Something that only claims to be a picture is refused.
+    expect((await request(app).put(`/api/v2/works/${ids.Issue}/cover`).set(auth).set('Content-Type', 'image/png').send(Buffer.from('not really a picture at all'))).status).toBe(400)
+    // Back to automatic: the comic's first page again, and the uploaded file is gone.
+    expect((await request(app).delete(`/api/v2/works/${ids.Issue}/cover`).set(auth)).status).toBe(204)
+    expect(Buffer.compare(Buffer.from((await cover('Issue')).body), PNG)).toBe(0)
+    const { readdirSync } = await import('node:fs')
+    expect(readdirSync(process.env.COVERS_DIR!)).toEqual([])
+  })
+
+  it('takes a web address as the cover, and only from admins', async () => {
+    expect((await request(app).put(`/api/v2/works/${ids.One}/cover`).set(auth).send({ url: 'ftp://example.invalid/x.jpg' })).status).toBe(400)
+    expect((await request(app).put(`/api/v2/works/${ids.One}/cover`).set(auth).send({ url: 'https://example.invalid/x.jpg' })).status).toBe(200)
+    const reader = await userWithToken('plain', 'user')
+    expect((await request(app).put(`/api/v2/works/${ids.One}/cover`).set(reader.auth).send({ url: 'https://example.invalid/y.jpg' })).status).toBe(403)
+    expect((await request(app).delete(`/api/v2/works/${ids.One}/cover`).set(reader.auth)).status).toBe(403)
   })
 })

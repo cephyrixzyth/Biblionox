@@ -1,6 +1,7 @@
 import type { LibrarySummary, ShelfPage, ShelfSummary, WorkRules, WorkSummary } from '@biblionox/api-client'
+import { Sparkles } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { WorkCard } from '../components/WorkCard'
+import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { href, navigate } from '../router'
@@ -10,7 +11,7 @@ const FORMATS = ['ebook', 'audiobook', 'comic', 'physical'] as const
 const STATES = ['unread', 'want', 'reading', 'paused', 'finished', 'dnf'] as const
 
 /** The filter choices a smart shelf and the library list share. */
-export function RuleFields({ rules, onChange, libraries, withSearch = true }: { rules: WorkRules; onChange: (r: WorkRules) => void; libraries: LibrarySummary[]; withSearch?: boolean }) {
+export function RuleFields({ rules, onChange, libraries, withSearch = true, withSort = true }: { rules: WorkRules; onChange: (r: WorkRules) => void; libraries: LibrarySummary[]; withSearch?: boolean; withSort?: boolean }) {
   const set = (patch: Partial<WorkRules>) => onChange({ ...rules, ...patch })
   return (
     <>
@@ -80,15 +81,22 @@ export function RuleFields({ rules, onChange, libraries, withSearch = true }: { 
           ))}
         </select>
       </label>
-      <label>
-        {t('shelves.sort')}
-        <select value={rules.sort ?? 'title'} onChange={(e) => set({ sort: e.target.value as WorkRules['sort'] })}>
-          <option value="title">{t('shelves.sort.title')}</option>
-          <option value="added">{t('shelves.sort.added')}</option>
-          <option value="rating">{t('shelves.sort.rating')}</option>
-        </select>
-      </label>
+      {withSort && <SortField value={rules.sort} onChange={(sort) => set({ sort })} />}
     </>
+  )
+}
+
+/** The order books are listed in. */
+export function SortField({ value, onChange }: { value: WorkRules['sort']; onChange: (sort: WorkRules['sort']) => void }) {
+  return (
+    <label className="sort-field">
+      {t('shelves.sort')}
+      <select value={value ?? 'title'} onChange={(e) => onChange(e.target.value as WorkRules['sort'])}>
+        <option value="title">{t('shelves.sort.title')}</option>
+        <option value="added">{t('shelves.sort.added')}</option>
+        <option value="rating">{t('shelves.sort.rating')}</option>
+      </select>
+    </label>
   )
 }
 
@@ -125,10 +133,21 @@ export function ShelvesPage() {
       {shelves === null && !error && <p className="muted">{t('common.loading')}</p>}
       {shelves?.length === 0 && <p>{t('shelves.none')}</p>}
       {!!shelves?.length && (
-        <ul className="people">
+        <ul className="people-grid">
           {shelves.map((s) => (
             <li key={s.id}>
-              <a href={href.shelf(s.id)}>{s.name}</a> <span className="muted">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: s.books })}</span>
+              <a href={href.shelf(s.id)}>
+                <span className={`stack stack-${Math.max(1, s.covers?.length ?? 0)}`} aria-hidden="true">
+                  {(s.covers?.length ? s.covers : [s.id]).map((id) => (
+                    <Cover key={id} work={{ id, title: s.name }} size="sm" />
+                  ))}
+                </span>
+                <span className="card-title">
+                  {s.kind === 'smart' && <Sparkles className="inline-icon" size={14} aria-hidden="true" />}
+                  {s.name}
+                </span>
+                <span className="card-by">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: s.books })}</span>
+              </a>
             </li>
           ))}
         </ul>

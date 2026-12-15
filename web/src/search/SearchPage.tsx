@@ -1,6 +1,6 @@
 import type { SearchHit, SearchResults } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
-import { WorkCard } from '../components/WorkCard'
+import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
@@ -154,7 +154,8 @@ function InsideBooks({ hits, q }: { hits: SearchHit[]; q: string }) {
       <ul className="search-hits">
         {[...byWork.entries()].map(([workId, list]) => (
           <li key={workId}>
-            <a href={href.work(workId)}>
+            <a className="hit-book" href={href.work(workId)}>
+              <Cover work={{ id: workId, title: '' }} size="sm" />
               <strong>{list[0].title ?? t('search.untitled')}</strong>
             </a>
             <ul className="plain">

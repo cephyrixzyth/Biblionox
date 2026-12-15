@@ -655,5 +655,12 @@
   "home.greeting": "Hola de nuevo, {name}",
   "home.libraries": "Tus bibliotecas",
   "work.finished": "Terminado",
-  "work.seriesPosition": "{name} n.º {n}"
+  "work.seriesPosition": "{name} n.º {n}",
+  "cover.change": "Cambiar portada",
+  "cover.upload": "Subir una imagen",
+  "cover.hint": "JPEG, PNG o WebP, hasta 15 MB.",
+  "cover.url": "Dirección de la imagen",
+  "cover.useUrl": "Usar esta dirección",
+  "cover.reset": "Usar la portada de los archivos del libro",
+  "cover.saved": "Portada cambiada."
 }

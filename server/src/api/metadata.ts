@@ -7,6 +7,8 @@ import { EDITABLE, applyMatch, editBook, effectiveBook, type EditableField } fro
 import { matchBook } from '../library/match.js'
 import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
+import { forgetUploadedCover, saveUploadedCover } from '../library/covers.js'
+import { clearOverride, setOverride, USER_SOURCE } from '../library/metadata.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { wrap as answer } from './util.js'
@@ -159,6 +161,49 @@ export function metadataRouter(services: V2Services): Router {
       const jobs: string[] = []
       for (const w of works) jobs.push((await services.queue.enqueue('metadata.match-work', { workId: w.get('id') })).get('id') as string)
       res.status(202).json({ jobIds: jobs })
+    })
+  )
+
+  // The cover: a picture uploaded (sent as the request body), a web address, or back to automatic.
+  const chosenCover = async (id: string) =>
+    (await MetadataValue.findOne({ where: { entityType: 'work', entityId: id, field: 'coverUrl', source: USER_SOURCE } }))?.get('value')
+  // Lists and the apps ask for the cover with the work's change time, so the new one shows at once.
+  const touch = async (id: string) => {
+    const work = await Work.findByPk(id)
+    if (!work) throw new Error('Work not found')
+    work.changed('updatedAt' as never, true)
+    await work.save()
+  }
+  r.put(
+    '/works/:id/cover',
+    ...guard,
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '15mb' }),
+    wrap(async (req, res) => {
+      const id = workId(req)
+      if (!(await Work.findByPk(id, { attributes: ['id'] }))) throw new Error('Work not found')
+      let value: string
+      if (Buffer.isBuffer(req.body)) value = await saveUploadedCover(id, new Uint8Array(req.body))
+      else {
+        const url = str((req.body as { url?: unknown } | undefined)?.url, 2000)
+        if (!url || !/^https?:\/\//i.test(url)) throw new Error('Send a JPEG, PNG or WebP picture, or { "url": "https://…" }')
+        value = url
+      }
+      const before = await chosenCover(id)
+      await setOverride('work', id, 'coverUrl', value)
+      if (before !== value) await forgetUploadedCover(before)
+      await touch(id)
+      res.json({ coverUrl: `/api/v2/works/${id}/cover?v=${Date.now().toString(36)}` })
+    })
+  )
+  r.delete(
+    '/works/:id/cover',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      await forgetUploadedCover(await chosenCover(id))
+      await clearOverride('work', id, 'coverUrl')
+      await touch(id)
+      res.status(204).end()
     })
   )
 

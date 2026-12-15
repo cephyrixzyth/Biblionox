@@ -6,24 +6,33 @@ const PREFIX = 'enc:v1:'
 /** What the API shows instead of a stored secret. Sending it back keeps the stored value. */
 export const MASK = '••••••••'
 
-let cached: Buffer | null = null
+let cached: Promise<Buffer> | null = null
 
 /**
  * The key for connection secrets (API keys, passwords). SECRETS_KEY in the environment is best,
  * since the database alone then can't reveal them; without it a key is made and kept in the
  * settings table, which still keeps secrets out of backups of single tables and logs.
+ * Callers that arrive together wait for the same key, so nothing is encrypted with one that is
+ * replaced a moment later.
  */
-async function key(): Promise<Buffer> {
-  if (cached) return cached
+function key(): Promise<Buffer> {
+  cached ??= loadKey().catch((err: unknown) => {
+    cached = null
+    throw err
+  })
+  return cached
+}
+
+async function loadKey(): Promise<Buffer> {
   const fromEnv = process.env.SECRETS_KEY
-  if (fromEnv) return (cached = createHash('sha256').update(fromEnv).digest())
+  if (fromEnv) return createHash('sha256').update(fromEnv).digest()
   const row = await Setting.findByPk('secretsKey')
   let value = row?.get('value') as string | undefined
   if (!value) {
     value = randomBytes(32).toString('base64')
     await Setting.upsert({ key: 'secretsKey', value })
   }
-  return (cached = Buffer.from(value, 'base64'))
+  return Buffer.from(value, 'base64')
 }
 
 export function resetSecretsKeyCache() {

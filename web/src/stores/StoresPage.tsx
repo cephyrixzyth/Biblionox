@@ -193,9 +193,13 @@ function LinkForm({ types, onLinked }: { types: StoreType[]; onLinked: (message:
           onLinked(st('link.done', { name: n }))
         }}
         onCancel={() => {
-          void api(`/stores/accounts/${pending.account.id}`, 'DELETE').catch(() => undefined)
-          setPending(null)
-          onLinked('')
+          // The list is read again once the account is gone, or it would still show it.
+          void api(`/stores/accounts/${pending.account.id}`, 'DELETE')
+            .catch(() => undefined)
+            .then(() => {
+              setPending(null)
+              onLinked('')
+            })
         }}
       />
     )

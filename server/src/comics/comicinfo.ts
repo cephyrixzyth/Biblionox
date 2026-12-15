@@ -39,6 +39,7 @@ export interface ComicInfo {
   Pages?: { Image: number; Type?: 'FrontCover' | 'Story' | 'Other' }[]
 }
 
+/** The schema fixes the order, and strict readers refuse a file that breaks it. */
 const ORDER: (keyof ComicInfo)[] = [
   'Title',
   'Series',
@@ -66,10 +67,10 @@ const ORDER: (keyof ComicInfo)[] = [
   'LanguageISO',
   'Format',
   'Manga',
+  'ScanInformation',
   'StoryArc',
   'StoryArcNumber',
-  'SeriesGroup',
-  'ScanInformation'
+  'SeriesGroup'
 ]
 
 const escapeXml = (s: string) =>

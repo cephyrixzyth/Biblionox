@@ -269,6 +269,9 @@ export interface FetchedFeed {
 export async function fetchFeed(url: string, cache: { etag?: string | null; lastModified?: string | null } = {}, signal?: AbortSignal): Promise<FetchedFeed> {
   let current = url
   let moved = false
+  // Where the feed lives from now on: permanent redirects count until the first temporary one.
+  let home = url
+  let temporary = false
   for (let hop = 0; hop < 6; hop++) {
     const headers: Record<string, string> = {
       'User-Agent': `${APP_NAME} podcast fetcher`,
@@ -287,11 +290,15 @@ export async function fetchFeed(url: string, cache: { etag?: string | null; last
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const to = res.headers.get('location')
       if (!to) throw new Error(`The feed answered ${res.status} without a new address`)
-      if (res.status === 301 || res.status === 308) moved = true
       current = new URL(to, current).toString()
+      if (res.status !== 301 && res.status !== 308) temporary = true
+      if (!temporary) {
+        moved = true
+        home = current
+      }
       continue
     }
-    if (res.status === 304) return { xml: null, url: current, movedPermanently: moved }
+    if (res.status === 304) return { xml: null, url: home, movedPermanently: moved }
     if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? `The feed is gone (${res.status})` : `The feed answered ${res.status}`)
     const length = Number(res.headers.get('content-length'))
     if (length > MAX_FEED_BYTES) throw new Error('The feed is larger than 30 MB')
@@ -299,7 +306,7 @@ export async function fetchFeed(url: string, cache: { etag?: string | null; last
     if (body.byteLength > MAX_FEED_BYTES) throw new Error('The feed is larger than 30 MB')
     return {
       xml: new TextDecoder().decode(body),
-      url: current,
+      url: home,
       movedPermanently: moved,
       etag: res.headers.get('etag') ?? undefined,
       lastModified: res.headers.get('last-modified') ?? undefined

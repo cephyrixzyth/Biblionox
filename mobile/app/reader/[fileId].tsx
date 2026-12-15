@@ -198,18 +198,21 @@ export default function Reader() {
 
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
-      <ReaderView
-        ref={web}
-        testID="reader"
-        originWhitelist={['*']}
-        source={{ html: READER_HTML, baseUrl: 'https://reader.invalid/' }}
-        onMessage={onMessage}
-        javaScriptEnabled
-        allowFileAccess={false}
-        setSupportMultipleWindows={false}
-        style={{ flex: 1, backgroundColor: p.bg }}
-        onContentProcessDidTerminate={() => web.current?.reload()}
-      />
+      {/* Keeps the text clear of the clock and the gesture bar; the toolbars lie over it. */}
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
+        <ReaderView
+          ref={web}
+          testID="reader"
+          originWhitelist={['*']}
+          source={{ html: READER_HTML, baseUrl: 'https://reader.invalid/' }}
+          onMessage={onMessage}
+          javaScriptEnabled
+          allowFileAccess={false}
+          setSupportMultipleWindows={false}
+          style={{ flex: 1, backgroundColor: p.bg }}
+          onContentProcessDidTerminate={() => web.current?.reload()}
+        />
+      </SafeAreaView>
       {!opened && !error ? (
         <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: space[3], backgroundColor: p.bg }}>
           <ActivityIndicator color={p.accent} />

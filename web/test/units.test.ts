@@ -156,4 +156,19 @@ describe('progress', () => {
     expect((sent[0] as { fraction: number }).fraction).toBe(0.2)
     expect(JSON.parse(localStorage.getItem('biblionox.progressQueue')!)).toEqual([])
   })
+
+  it('skips a place without a fraction, and one an earlier version queued', async () => {
+    const sent: { holdingId: string; fraction: number }[] = []
+    const { c } = client((_m, _p, body) => {
+      sent.push(body as { holdingId: string; fraction: number })
+      return Response.json({ at: 'now', fraction: 0 }, { status: 201 })
+    })
+    localStorage.setItem('biblionox.progressQueue', JSON.stringify([{ holdingId: 'h0', fraction: null, queuedAt: 'then' }]))
+    const saver = progressSaver(c, 'h1', 60_000)
+    saver.update({ fraction: Number.NaN, locator: 'first' })
+    saver.update({ fraction: 0.4, locator: 'second' })
+    await saver.flush()
+    expect(sent).toMatchObject([{ holdingId: 'h1', fraction: 0.4 }])
+    expect(JSON.parse(localStorage.getItem('biblionox.progressQueue')!)).toEqual([])
+  })
 })

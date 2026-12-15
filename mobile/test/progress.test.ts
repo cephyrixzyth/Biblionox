@@ -17,6 +17,18 @@ describe('progress', () => {
   beforeEach(() => jest.useFakeTimers())
   afterEach(() => jest.useRealTimers())
 
+  it('skips a place without a fraction, which a book reports before its page has a size', async () => {
+    const { client, saved } = fakeClient()
+    const s = progressSaver(client, 'h-nan', 5000)
+    s.update({ fraction: null as unknown as number, locator: 'first' })
+    await jest.advanceTimersByTimeAsync(0)
+    expect(saved).toEqual([])
+    expect(localPosition('h-nan')).toBeNull()
+    s.update({ fraction: 0.4, locator: 'second' })
+    await jest.advanceTimersByTimeAsync(0)
+    expect(saved).toMatchObject([{ fraction: 0.4 }])
+  })
+
   it('batches updates and sends the newest', async () => {
     const { client, saved } = fakeClient()
     const s = progressSaver(client, 'h1', 5000)

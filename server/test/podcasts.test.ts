@@ -10,7 +10,7 @@ import { JobQueue } from '../src/jobs/queue.js'
 import { scanLibrary } from '../src/library/scan.js'
 import { Library, Podcast, PodcastEpisode, Work } from '../src/model/index.js'
 import { episodeExtension, episodeFileName } from '../src/podcasts/download.js'
-import { cleanFeedUrl, parseDuration, parseFeed } from '../src/podcasts/feed.js'
+import { cleanFeedUrl, fetchFeed, parseDuration, parseFeed } from '../src/podcasts/feed.js'
 import { definePodcastJobs, PODCAST_REFRESH_JOB } from '../src/podcasts/jobs.js'
 import { buildOpml, parseOpml } from '../src/podcasts/opml.js'
 import { setSearchEndpoints } from '../src/podcasts/search.js'
@@ -67,6 +67,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return void res.end(rss(url.pathname.slice(6), base))
   }
   if (url.pathname === '/moved') return void (res.writeHead(301, { Location: '/feed/orbit' }), res.end())
+  if (url.pathname === '/moved-then-elsewhere') return void (res.writeHead(301, { Location: '/new-home' }), res.end())
+  if (url.pathname === '/new-home') return void (res.writeHead(302, { Location: '/feed/orbit' }), res.end())
   if (url.pathname === '/not-a-feed') return void (res.writeHead(200, { 'Content-Type': 'text/html' }), res.end('<html><body>hello</body></html>'))
   if (url.pathname.startsWith('/audio/')) {
     if (url.pathname.includes('broken')) return void (res.writeHead(404), res.end())
@@ -216,6 +218,13 @@ describe('podcasts API', () => {
     expect((await request(app).delete(`/api/v2/podcasts/${harborId}/subscription`).set(guest.auth)).status).toBe(204)
     expect((await request(app).get('/api/v2/podcasts').set(guest.auth)).body.podcasts).toHaveLength(0)
     expect((await request(app).get('/api/v2/podcasts?all=1').set(guest.auth)).body.podcasts).toHaveLength(1)
+  })
+
+  it('keeps the new address of a feed, not where that sends people for now', async () => {
+    const got = await fetchFeed(`${base}/moved-then-elsewhere`)
+    expect(got).toMatchObject({ url: `${base}/new-home`, movedPermanently: true })
+    expect(got.xml).toContain('Orbit Talk')
+    expect(await fetchFeed(`${base}/new-home`)).toMatchObject({ url: `${base}/new-home`, movedPermanently: false })
   })
 
   it('follows a permanent redirect to the same show', async () => {

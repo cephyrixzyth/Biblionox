@@ -1,0 +1,63 @@
+# Biblionox
+
+A self-hosted library for everything you read and listen to: ebooks, audiobooks, comics, manga,
+podcasts, magazines and the physical books on your shelves. One container; reach it from a
+browser, the iOS and Android apps, a Kobo or KOReader e-reader, or any OPDS reading app.
+
+**Platforms:** linux/amd64, linux/arm64 · **Port:** 3333 · **Licence:** AGPL-3.0-only ·
+**Status:** alpha
+
+## What it does
+
+- Ebook, PDF and comic readers (CBZ, CBR, CB7, CBT) and an audiobook and podcast player in the
+  browser, with read-along that highlights the text as the narrator speaks.
+- Reads your folders where they are and rescans them on a schedule. Nothing is moved or renamed
+  unless you use the inbox.
+- iOS and Android apps with offline downloads, CarPlay, Android Auto and casting.
+- Kobo, KOReader, OPDS and send-to-e-reader, with your place kept in step everywhere.
+- Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, and
+  search across everything, including the text inside your books.
+- Metadata for books, audiobooks, comics and manga; duplicate and health checks; scanned-PDF OCR;
+  physical books with barcode scanning, loans and shelf locations.
+- Accounts with single sign-on, two-step codes and kids mode; notifications by push, webhook,
+  ntfy or Apprise; plugins for anything else.
+- Optional: follows, a wanted list, requests, comic and manga sources, your own indexers and
+  download clients.
+
+## Quick start
+
+```yaml
+services:
+  biblionox:
+    image: cephyrixzyth/biblionox:latest
+    container_name: biblionox
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333              # the address devices use to reach it
+      SECRETS_KEY: change-me-to-a-long-random-string # openssl rand -hex 32; keep a copy
+      TZ: Etc/UTC
+    volumes:
+      - ./data:/data              # database, settings, covers and cache: back this up
+      - ./plugins:/app/plugins    # your own plugins (optional)
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox     # new files to sort (optional)
+```
+
+Run `mkdir data plugins` first (the container runs as user 1000), then `docker compose up -d`.
+Open `http://<your server>:3333`, create the first admin, and add each mounted folder as a
+library under **Admin**.
+
+SQLite is built in. PostgreSQL, MySQL, MariaDB and SQL Server work too: set `DB_DIALECT`,
+`DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`.
+
+## Tags
+
+| Tag | What it is |
+| --- | --- |
+| `latest` | The newest stable release |
+| `X.Y.Z`, `X.Y` | A specific release |
+
+The read-along alignment service is a separate, optional image: `cephyrixzyth/biblionox-aligner`.

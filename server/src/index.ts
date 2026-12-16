@@ -28,6 +28,8 @@ import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
 import { configuredPdfOcr, definePdfOcrJobs } from './ocr/jobs.js'
 import { defineTrackerJobs, scheduleTrackerSync } from './trackers/jobs.js'
 import { scheduleReferenceFeeds } from './importers/reference-schedule.js'
+import { DiscoveryService } from './discovery/service.js'
+import { defineDiscoveryJobs, scheduleDiscovery } from './discovery/jobs.js'
 
 const sequelize = createSequelize()
 await sequelize.authenticate()
@@ -64,6 +66,8 @@ definePdfOcrJobs(queue, sequelize, pdfOcr)
 configureNotifications({ queue, host: plugins })
 watchFailedJobs(queue)
 defineTrackerJobs(queue, plugins)
+const discovery = new DiscoveryService(plugins)
+defineDiscoveryJobs(queue, sequelize, discovery)
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)
@@ -74,12 +78,13 @@ await scheduleComicChecks(queue)
 await schedulePodcastChecks(queue)
 await scheduleSearchIndex(queue)
 await scheduleTrackerSync(queue)
+await scheduleDiscovery(queue)
 const stopWatching = watchDownloads(queue)
 const stopReferenceFeeds = scheduleReferenceFeeds()
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
-const server = createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr }).listen(port, () => {
+const server = createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr, discovery }).listen(port, () => {
   console.log(`Biblionox listening on port ${port} (${sequelize.getDialect()})`)
 })
 

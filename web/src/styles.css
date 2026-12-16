@@ -136,6 +136,29 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .grid, .shelf { list-style: none; padding: 0; margin: 0; display: grid; gap: 28px 20px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .shelf { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 150px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .shelf > li { scroll-snap-align: start; }
+/* Home rows */
+.home-row { margin-bottom: 28px; }
+.row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.row-head h2 { margin-bottom: 10px; }
+.see-all { font-size: 14px; white-space: nowrap; }
+.row-note { font-size: 12px; }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.deal-badge { position: absolute; bottom: 10px; right: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--danger, #c0392b); color: #fff; box-shadow: var(--shadow-sm, none); }
+.deal-badge.free { background: var(--accent); color: var(--accent-text); }
+.offer-price { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+.offer-price s { font-size: 12px; }
+.offer-card .card-series svg { vertical-align: -1px; }
+.offer-add { margin-top: 6px; font-size: 13px; padding: 4px 10px; }
+.offer-owned { display: inline-block; margin-top: 6px; font-size: 13px; }
+.offer-error { display: block; font-size: 12px; color: var(--danger); }
+.discovery-problems { font-size: 12px; padding-left: 18px; }
+.customize-home { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 20px; margin-bottom: 24px; max-width: 34rem; }
+.customize-home h2 { margin-top: 0; }
+.customize-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 2px; }
+.customize-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 4px; border-radius: var(--radius-md); }
+.customize-list li:hover { background: var(--hover); }
+.customize-list li.is-hidden span { color: var(--muted); }
+.customize-moves { display: flex; gap: 2px; }
 .card { min-width: 0; }
 .card a { display: grid; gap: 3px; color: var(--text); text-decoration: none; }
 .card-art { position: relative; display: block; margin-bottom: 8px; border-radius: var(--radius-md); transition: transform var(--motion-normal) var(--easing); }

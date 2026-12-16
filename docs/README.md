@@ -17,6 +17,7 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 
 - [Listening](listening.md): the player, Up Next, playlists and audio tools
 - [Reading extras](reading.md): reader settings, read-aloud, dictionaries and vocabulary
+- [Home](home.md): choosing rows, deals, free books and their sources
 - [Read-along](read-along.md): matching audiobooks to their text
 - [Podcasts](podcasts.md): following shows, auto-download, keep rules and OPML
 - [Periodicals and magazines](periodicals.md)

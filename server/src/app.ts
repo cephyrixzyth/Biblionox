@@ -27,6 +27,8 @@ import { podcastsRouter } from './api/podcasts.js'
 import { readingRouter } from './api/reading.js'
 import { notificationsRouter } from './api/notifications.js'
 import { searchRouter } from './api/search.js'
+import { discoveryRouter } from './api/discovery.js'
+import { DiscoveryService } from './discovery/service.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
@@ -37,6 +39,8 @@ export interface AppOptions extends V2Services {
   /** Folder holding the built web app; served with a fallback to index.html. */
   webDir?: string
   pdfOcr?: PdfOcrOptions
+  /** Deals and free books for Home; made from the plugin host when not given. */
+  discovery?: DiscoveryService
 }
 
 export function createApp(sequelize: Sequelize, options: AppOptions = {}): Express {
@@ -81,6 +85,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', audiobookshelfRouter(sequelize))
   app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
   mountDeviceSync(app, sequelize, options)
+  const discovery = options.discovery ?? (options.plugins ? new DiscoveryService(options.plugins) : undefined)
+  app.use('/api/v2', discoveryRouter({ sequelize, queue: options.queue, discovery, plugins: options.plugins }))
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', periodicalsRouter())
   app.use('/api/v2', referencesRouter(), libraryRouter())

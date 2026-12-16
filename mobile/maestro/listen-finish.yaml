@@ -1,13 +1,19 @@
 # Pauses, restarts the app and checks the book offers to resume where it stopped.
 appId: com.biblionox.app
 ---
+# Anywhere in the second track: how far it got depends on how long Maestro took to start this flow.
 - extendedWaitUntil:
     visible:
       id: position
-      text: "2:(3[3-9]|[4-5][0-9])"
+      text: "(2:[3-5][0-9]|[34]:[0-5][0-9])"
     timeout: 30000
-- tapOn:
-    id: toggle
+# Pause, unless it is paused already (iOS pauses at the end of listen-start).
+- runFlow:
+    when:
+      visible: Pause
+    commands:
+      - tapOn:
+          id: toggle
 - stopApp
 - launchApp
 - tapOn:
@@ -17,6 +23,6 @@ appId: com.biblionox.app
     timeout: 20000
 - tapOn: "The Keeper.*"
 - extendedWaitUntil:
-    visible: "Resume at 2:[3-5][0-9]"
+    visible: "Resume at [2-4]:[0-5][0-9]"
     timeout: 20000
 - runFlow: go-back.yaml

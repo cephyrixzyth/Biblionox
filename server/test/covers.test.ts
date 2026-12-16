@@ -3,7 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { tool } from '../src/acquisition/media.js'
 import { createApp } from '../src/app.js'
 import { addWork } from '../src/library/catalog.js'
@@ -155,6 +155,17 @@ describe('book covers', () => {
     await setOverride('work', ids.Inside, 'coverUrl', 'http://127.0.0.1:9/none.jpg')
     const res = await cover('Inside')
     expect(res.status).toBe(200)
+  })
+
+  it('keeps the change time to the millisecond, so a new cover always gets a new address', async () => {
+    const at = new Date('2026-01-02T03:04:05.678Z')
+    vi.useFakeTimers({ toFake: ['Date'], now: at })
+    try {
+      await Work.update({ missingChecks: 0 }, { where: { id: ids.Issue } })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(((await Work.findByPk(ids.Issue))!.get('updatedAt') as Date).getTime()).toBe(at.getTime())
   })
 
   it('lets an admin upload a cover, and go back to the one found in the files', async () => {

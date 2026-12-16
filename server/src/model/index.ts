@@ -125,7 +125,9 @@ export function initModels(sequelize: Sequelize) {
       ageRating: { type: DataTypes.INTEGER, allowNull: true, validate: { min: 0, max: 21 } },
       missingSince: DataTypes.DATE,
       missingChecks: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-      ...monitoring
+      ...monitoring,
+      // Milliseconds, as covers are asked for by change time (see migration 0061).
+      updatedAt: DataTypes.DATE(3)
     },
     opts('works')
   )

@@ -37,6 +37,7 @@ export default defineConfig({
         items: [
           { text: 'Listening', link: '/listening' },
           { text: 'Accounts, sign-in and access', link: '/accounts-and-sign-in' },
+          { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Search', link: '/search' },
           { text: 'Notifications', link: '/notifications' },

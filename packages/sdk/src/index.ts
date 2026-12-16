@@ -4,6 +4,7 @@
  */
 import { PROTOCOLS, type Protocol } from './acquisition.js'
 import type { TrackerFeatures } from './tracker.js'
+import { DISCOVERY_SHELVES, type DiscoveryShelf } from './discovery.js'
 
 export const EXTENSION_POINTS = [
   'source',
@@ -16,7 +17,8 @@ export const EXTENSION_POINTS = [
   'notifier',
   'converter',
   'ui-slot',
-  'tracker'
+  'tracker',
+  'discovery'
 ] as const
 export type ExtensionPoint = (typeof EXTENSION_POINTS)[number]
 
@@ -64,6 +66,8 @@ export interface PluginManifest {
   tracker?: TrackerFeatures
   /** Kinds of book a metadata provider describes; absent means every kind. */
   metadataKinds?: MetadataKind[]
+  /** Home page rows a discovery plugin fills. Required when provides includes 'discovery'. */
+  discoveryShelves?: DiscoveryShelf[]
   homepage?: string
 }
 
@@ -93,6 +97,8 @@ export function validateManifest(m: Partial<PluginManifest>): string[] {
   if ((m.provides?.includes('indexer') || m.provides?.includes('download-client')) && !m.protocols?.length)
     problems.push('indexers and download clients must list their protocols')
   if (m.provides?.includes('tracker') && !m.tracker?.kinds?.length) problems.push('trackers must list the kinds of book they track')
+  if (m.provides?.includes('discovery') && !m.discoveryShelves?.length) problems.push('discovery plugins must list the shelves they fill')
+  for (const s of m.discoveryShelves ?? []) if (!DISCOVERY_SHELVES.includes(s)) problems.push(`unknown discovery shelf: ${s}`)
   return problems
 }
 
@@ -166,9 +172,11 @@ export const EXTENSION_METHODS: Record<ExtensionPoint, string[]> = {
   notifier: ['notify'],
   converter: ['convert'],
   'ui-slot': ['render'],
-  tracker: ['begin', 'finish', 'test', 'search', 'library', 'update', 'pushHighlights']
+  tracker: ['begin', 'finish', 'test', 'search', 'library', 'update', 'pushHighlights'],
+  discovery: ['items', 'test']
 }
 export * from './readalong.js'
+export * from './discovery.js'
 export * from './acquisition.js'
 export * from './store.js'
 export * from './source.js'

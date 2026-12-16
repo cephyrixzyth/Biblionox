@@ -1,4 +1,5 @@
 import type { ListeningSettings, Pause, SettingsResponse } from './listening.js'
+import type { DiscoverySettings, DiscoveryShelfData, DiscoverySource, DiscoveryShelfId, HomeData, HomeLayout } from './discovery.js'
 export interface About {
   name: string
   license: string
@@ -908,6 +909,50 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/continue')
   }
 
+  /** The person's home page: their rows of books, in their order. */
+  home(): Promise<HomeData> {
+    return this.request('GET', '/api/v2/home')
+  }
+
+  saveHomeLayout(layout: HomeLayout): Promise<HomeLayout> {
+    return this.request('PUT', '/api/v2/me/home', layout)
+  }
+
+  /** A row of deals or free books from outside the library. */
+  discover(shelf: DiscoveryShelfId, limit = 24): Promise<DiscoveryShelfData> {
+    return this.request('GET', `/api/v2/discover/${shelf}?limit=${limit}`)
+  }
+
+  /** Admins: download a free book into the library. Answers with the job doing it. */
+  addFreeBook(key: string, libraryId?: string): Promise<{ jobId: string }> {
+    return this.request('POST', '/api/v2/discover/add', { key, libraryId })
+  }
+
+  discoverySettings(): Promise<DiscoverySettings> {
+    return this.request('GET', '/api/v2/discover/settings')
+  }
+
+  saveDiscoverySettings(patch: Partial<Omit<DiscoverySettings, 'sources'>>): Promise<DiscoverySettings> {
+    return this.request('PUT', '/api/v2/discover/settings', patch)
+  }
+
+  /** Admins: how adding a free book is going; workId is set once it's in the library. */
+  freeBookStatus(jobId: string): Promise<{ status: string; error: string | null; workId: string | null }> {
+    return this.request('GET', `/api/v2/discover/add/${encodeURIComponent(jobId)}`)
+  }
+
+  discoverySources(): Promise<{ sources: DiscoverySource[] }> {
+    return this.request('GET', '/api/v2/discover/sources')
+  }
+
+  saveDiscoverySource(id: string, patch: { enabled?: boolean; settings?: Record<string, unknown> }): Promise<DiscoverySource> {
+    return this.request('PUT', `/api/v2/discover/sources/${encodeURIComponent(id)}`, patch)
+  }
+
+  refreshDiscovery(): Promise<{ jobId: string }> {
+    return this.request('POST', '/api/v2/discover/refresh')
+  }
+
   saveProgress(update: ProgressUpdate): Promise<{ at: string; fraction: number } | { saved: false }> {
     // Kept alive so a place saved while leaving the page still arrives.
     return this.request('POST', '/api/v2/progress', update, { keepalive: true })
@@ -1414,4 +1459,5 @@ export class BiblionoxClient {
 
 export * from './timeline.js'
 export * from './listening.js'
+export * from './discovery.js'
 export * from './progress-queue.js'

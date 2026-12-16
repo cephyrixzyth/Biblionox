@@ -214,6 +214,23 @@ export async function workJson(work: Work, userId?: string, full = false, preloa
   }
 }
 
+/** Works with recent, unfinished progress, newest first. */
+export async function continueWorkIds(userId: string, access: Access, limit = 20) {
+  const events = await latestEvents(userId, { limit: 300 })
+  const seen = new Set<string>()
+  const holdingIds: string[] = []
+  for (const e of events) {
+    const h = e.get('holdingId') as string
+    if (seen.has(h)) continue
+    seen.add(h)
+    if (!e.get('finished')) holdingIds.push(h)
+  }
+  const holdings = holdingIds.length ? await Holding.findAll({ where: { id: { [Op.in]: holdingIds.slice(0, 50) } }, include: [{ model: Edition, as: 'edition' }] }) : []
+  const order = new Map(holdingIds.map((h, i) => [h, i]))
+  const workIds = [...new Set(holdings.sort((a, b) => order.get(a.get('id') as string)! - order.get(b.get('id') as string)!).map((h) => (h.get('edition') as Edition).get('workId') as string))].slice(0, limit)
+  return filterVisibleWorkIds(access, workIds)
+}
+
 export function libraryRouter(): Router {
   const r = express.Router()
   r.use(express.json({ limit: '1mb' }))
@@ -353,21 +370,9 @@ export function libraryRouter(): Router {
   authed.get(
     '/continue',
     wrap(async (req, res) => {
-      // Works with recent, unfinished progress, newest first.
-      const events = await latestEvents(req.user!.get('id') as string, { limit: 300 })
-      const seen = new Set<string>()
-      const holdingIds: string[] = []
-      for (const e of events) {
-        const h = e.get('holdingId') as string
-        if (seen.has(h)) continue
-        seen.add(h)
-        if (!e.get('finished')) holdingIds.push(h)
-      }
-      const holdings = holdingIds.length ? await Holding.findAll({ where: { id: { [Op.in]: holdingIds.slice(0, 50) } }, include: [{ model: Edition, as: 'edition' }] }) : []
-      const order = new Map(holdingIds.map((h, i) => [h, i]))
       const access = await requestAccess(req)
-      const workIds = [...new Set(holdings.sort((a, b) => order.get(a.get('id') as string)! - order.get(b.get('id') as string)!).map((h) => (h.get('edition') as Edition).get('workId') as string))].slice(0, 20)
-      res.json({ works: await worksJson(await loadForList(await filterVisibleWorkIds(access, workIds)), req.user!.get('id') as string, access) })
+      const workIds = await continueWorkIds(req.user!.get('id') as string, access)
+      res.json({ works: await worksJson(await loadForList(workIds), req.user!.get('id') as string, access) })
     })
   )
 

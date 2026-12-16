@@ -30,6 +30,9 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `EXPO_ACCESS_TOKEN` | none | Signs push requests, for Expo projects that require it |
 | `METADATA_PROVIDERS` | `builtin.open-library,builtin.google-books` | Metadata providers to ask first, in order, as plugin ids separated by commas. Other enabled providers are asked after them. See [Metadata, trackers and imports](metadata-and-trackers.md) |
 | `TRACKER_SYNC_MINUTES` | `60` | Minutes between tracker syncs (at least 5) |
+| `DISCOVERY` | `on` | `off` hides the deals and free-books rows on Home and stops checking their sources. See [Home](home.md) |
+| `DISCOVERY_COUNTRY` | `US` | Shop country for deal prices, until an admin picks one in Admin |
+| `DISCOVERY_MIN_DISCOUNT` | `50` | Smallest discount, in percent, shown as a deal, until an admin picks one in Admin |
 
 ## Database
 

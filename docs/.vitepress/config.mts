@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 // The documentation site. Build with `npm run docs:build`; preview with `npm run docs:dev`.
 export default defineConfig({
   title: 'Biblionox',
-  description: 'A self-hosted library for ebooks, audiobooks, comics, manga, podcasts and physical books.',
+  description: 'A self-hosted library for ebooks, audiobooks, comics, manga, podcasts, magazines and physical books.',
   lang: 'en',
   base: process.env.DOCS_BASE ?? '/',
   cleanUrls: true,
@@ -26,7 +26,9 @@ export default defineConfig({
           { text: 'Introduction', link: '/' },
           { text: 'Install', link: '/install' },
           { text: 'Upgrade from Listening Room', link: '/upgrade-from-listening-room' },
+          { text: 'Import from Audiobookshelf', link: '/upgrade-from-audiobookshelf' },
           { text: 'Configuration', link: '/configuration' },
+          { text: 'Backup and rollback', link: '/backup' },
           { text: 'Run a demo server', link: '/demo' }
         ]
       },
@@ -44,6 +46,7 @@ export default defineConfig({
           { text: 'Read-along', link: '/read-along' },
           { text: 'Podcasts', link: '/podcasts' },
           { text: 'Periodicals and magazines', link: '/periodicals' },
+          { text: 'Searchable copies of scanned PDFs', link: '/pdf-ocr' },
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },
           { text: 'Store import', link: '/store-import' },

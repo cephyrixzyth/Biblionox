@@ -34,7 +34,7 @@ export default defineConfig({
       manifest: {
         name: 'Biblionox',
         short_name: 'Biblionox',
-        description: 'Your books, audiobooks, comics and shelves in one library.',
+        description: 'Your books, audiobooks, comics, podcasts and shelves in one library.',
         theme_color: '#12111A',
         background_color: '#12111A',
         display: 'standalone',

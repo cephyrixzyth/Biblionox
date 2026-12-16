@@ -166,14 +166,17 @@ export class KoboLibrary {
     return out
   }
 
-  async work(workId: string) {
-    return Work.findByPk(workId, {
+  /** The works with these ids, with everything a Kobo is told about a book, by id. */
+  async works(workIds: string[]): Promise<Map<string, Work>> {
+    const works = await Work.findAll({
+      where: { id: { [Op.in]: [...new Set(workIds)] } },
       include: [
         { model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
         { model: WorkSeries, as: 'seriesLinks', include: [{ model: Series, as: 'series' }] },
         { model: Edition, as: 'editions', where: { format: 'ebook' }, required: false }
       ]
     })
+    return new Map(works.map((w) => [w.get('id') as string, w]))
   }
 }
 
@@ -194,8 +197,7 @@ function entitlement(id: string, created: Date, modified: Date, removed = false)
   }
 }
 
-async function metadata(lib: KoboLibrary, book: Eligible, urlBase: string, kepub: boolean) {
-  const work = await lib.work(book.workId)
+async function metadata(work: Work | undefined, book: Eligible, urlBase: string, kepub: boolean) {
   const id = book.holdingId
   const credits = ((work?.get('credits') as WorkContributor[]) ?? [])
     .filter((c) => ['author', 'writer'].includes(c.get('role') as string))
@@ -396,13 +398,18 @@ export function koboRouter(sequelize: Sequelize): Router {
 
       await adoptOtherProgress(userId, new Set([...synced.keys(), ...batch.map((b) => b.holdingId)]), statesSince)
 
+      // Read and saved for the whole batch at once: a query per book made a first sync slow.
+      const works = await lib.works(batch.map((b) => b.workId))
+      const stateRows = await KoboReadingState.findAll({ where: { userId, holdingId: { [Op.in]: batch.map((b) => b.holdingId) } } })
+      const stateOf = new Map(stateRows.map((s) => [s.get('holdingId') as string, s]))
+      const added: { deviceId: string; holdingId: string; syncedAt: Date; archived: boolean }[] = []
       for (const book of batch) {
         const isNew = !synced.has(book.holdingId)
         const entry: Record<string, unknown> = {
           BookEntitlement: entitlement(book.holdingId, book.createdAt, book.changedAt),
-          BookMetadata: await metadata(lib, book, urlBase(req), settings.kepub !== false)
+          BookMetadata: await metadata(works.get(book.workId), book, urlBase(req), settings.kepub !== false)
         }
-        const state = await KoboReadingState.findOne({ where: { userId, holdingId: book.holdingId } })
+        const state = stateOf.get(book.holdingId)
         if (state) {
           entry.ReadingState = stateJson(state)
           sentStates.add(book.holdingId)
@@ -410,8 +417,9 @@ export function koboRouter(sequelize: Sequelize): Router {
         results.push(isNew ? { NewEntitlement: entry } : { ChangedEntitlement: entry })
         const row = synced.get(book.holdingId)
         if (row) await row.update({ syncedAt: now })
-        else await KoboSyncedBook.create({ deviceId, holdingId: book.holdingId, syncedAt: now, archived: false })
+        else added.push({ deviceId, holdingId: book.holdingId, syncedAt: now, archived: false })
       }
+      if (added.length) await KoboSyncedBook.bulkCreate(added)
       const more = pending.length > batch.length
 
       // Reading states that changed since the last sync, for books the Kobo already has.
@@ -460,7 +468,7 @@ export function koboRouter(sequelize: Sequelize): Router {
     wrap(async (req, res) => {
       const book = await ownBook(req)
       if (!book) return passThrough(req, res)
-      res.json([await metadata(lib, book, urlBase(req), settingsOf(req.device!).kepub !== false)])
+      res.json([await metadata((await lib.works([book.workId])).get(book.workId), book, urlBase(req), settingsOf(req.device!).kepub !== false)])
     })
   )
 

@@ -231,6 +231,25 @@ describe('Kobo sync', () => {
     expect(storeCalls).toEqual([])
   })
 
+  it('reads a batch of books together, not one query per book', async () => {
+    const count = async () => {
+      const kobo = await newKobo({ storeProxy: false })
+      let queries = 0
+      sequelize.options.logging = () => void queries++
+      try {
+        await request(app).get(`${kobo}/v1/library/sync`).expect(200)
+      } finally {
+        sequelize.options.logging = false
+      }
+      return queries
+    }
+    const before = await count()
+    await book('Third Lantern')
+    await book('Fourth Lantern')
+    expect(await count()).toBe(before)
+    for (const title of ['Third Lantern', 'Fourth Lantern']) await Holding.destroy({ where: { id: ids[title] } })
+  })
+
   it('pages large libraries', async () => {
     for (let i = 0; i < 101; i++) await book(`Filler ${String(i).padStart(3, '0')}`)
     const kobo = await newKobo({ storeProxy: false })

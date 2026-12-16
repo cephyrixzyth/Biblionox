@@ -3,13 +3,32 @@
 These pages are also built into the documentation site: `npm run docs:dev` to preview it,
 `npm run docs:build` to build it into `docs/.vitepress/dist`.
 
+## Getting started
+
 - [Introduction](index.md)
-- [Install](install.md): Docker, Unraid, first-run setup, libraries, accounts, updates and backups
+- [Install](install.md): Docker, Unraid, first-run setup, libraries, accounts and updates
 - [Upgrade from Listening Room](upgrade-from-listening-room.md)
+- [Import from Audiobookshelf](upgrade-from-audiobookshelf.md)
 - [Configuration](configuration.md): every environment variable
+- [Backup and rollback](backup.md)
 - [Run a demo server](demo.md) with public-domain books
-- [E-readers and reading apps](devices.md): Kobo, KOReader, OPDS apps, sending by email
+
+## Using Biblionox
+
+- [Listening](listening.md): the player, Up Next, playlists and audio tools
+- [Reading extras](reading.md): reader settings, read-aloud, dictionaries and vocabulary
 - [Read-along](read-along.md): matching audiobooks to their text
+- [Podcasts](podcasts.md): following shows, auto-download, keep rules and OPML
+- [Periodicals and magazines](periodicals.md)
+- [Searchable copies of scanned PDFs](pdf-ocr.md)
+- [Your reading journal and stats](journal.md)
+- [Search](search.md)
+- [Notifications](notifications.md): push, webhooks, ntfy and Apprise
+- [Phone app shortcuts and widgets](phone-shortcuts.md)
+- [E-readers and reading apps](devices.md): Kobo, KOReader, OPDS apps, sending by email
+- [Accounts, sign-in and access](accounts-and-sign-in.md): single sign-on, two-step codes, API keys, kids mode
+- [Metadata, trackers and imports](metadata-and-trackers.md)
 - [Getting books](acquisition.md): follows, the wanted list, downloads and requests
 - [Comic and manga sources](comic-sources.md): following series at a source, the pull list, story arcs
 - [Store import](store-import.md): backing up Audible and Kobo purchases (off by default)
+- [Translate Biblionox](translating.md)

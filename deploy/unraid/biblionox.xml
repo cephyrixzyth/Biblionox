@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/cephyrixzyth/Biblionox/issues</Support>
   <Project>https://github.com/cephyrixzyth/Biblionox</Project>
-  <Overview>Self-hosted library for ebooks, audiobooks, comics, manga, podcasts and printed books, with built-in readers, a player, e-reader sync and phone apps. Open the web UI after the first start to create the admin account, then add your book folders as libraries under Admin, using the container paths below (/books, /audiobooks, /comics).</Overview>
+  <Overview>Self-hosted library for ebooks, audiobooks, comics, manga, podcasts, magazines and physical books, with built-in readers, an audiobook and podcast player, read-along, Kobo and KOReader sync, OPDS, iOS and Android apps, shelves, a reading journal and plugins. Open the web UI after the first start to create the admin account, then add your book folders as libraries under Admin, using the container paths below (/books, /audiobooks, /comics).</Overview>
   <Category>MediaServer:Books MediaServer:Music</Category>
   <WebUI>http://[IP]:[PORT:3333]/</WebUI>
   <Icon>https://raw.githubusercontent.com/cephyrixzyth/Biblionox/main/web/public/icon-512.png</Icon>

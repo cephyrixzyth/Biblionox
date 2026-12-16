@@ -58,7 +58,10 @@ export function sniffImage(b: Uint8Array): string | null {
   return null
 }
 
-/** Gets one page image; tries twice more on a network error or a server error. */
+/**
+ * Gets one page image; tries twice more on a network error or a server error. An extension host
+ * also answers "not found" for a moment while it is still preparing a page, so that is tried again too.
+ */
 export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<{ data: Uint8Array; ext: string }> {
   if ('dataBase64' in page) {
     const data = Buffer.from(page.dataBase64, 'base64')
@@ -72,7 +75,7 @@ export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<
     if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt))
     try {
       const res = await fetch(page.url, { headers: page.headers ?? {}, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(PAGE_TIMEOUT_MS)]) : AbortSignal.timeout(PAGE_TIMEOUT_MS), redirect: 'follow' })
-      if (res.status >= 500 || res.status === 429) throw new Error(`The page server answered ${res.status}`)
+      if (res.status >= 500 || res.status === 429 || res.status === 404) throw new Error(`The page server answered ${res.status}`)
       if (!res.ok) throw Object.assign(new Error(`The page server answered ${res.status}`), { final: true })
       const length = Number(res.headers.get('content-length'))
       if (length > MAX_PAGE_BYTES) throw Object.assign(new Error('A page image is larger than 50 MB'), { final: true })

@@ -1,7 +1,10 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Release } from '@biblionox/sdk'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_RULES, decide, parseRelease } from '../src/acquisition/release.js'
 import { buildComicInfo, parseComicInfo } from '../src/comics/comicinfo.js'
+import { fetchPage } from '../src/comics/download.js'
 import { chooseReleases, mergePrefs, type ChapterRow } from '../src/comics/groups.js'
 import { chapterLabel, paddedNumber, readChapterNumber, readRange } from '../src/comics/numbers.js'
 import { isoWeek, shiftWeek, weekBounds } from '../src/comics/pull-list.js'
@@ -39,6 +42,27 @@ describe('chapter numbers', () => {
     expect(readRange('Saga 001 - 054 (2012-2018)')).toEqual({ from: 1, to: 54, volumes: false })
     expect(readRange('Saga (2012-2018)')).toBeNull()
     expect(readRange('Saga #12')).toBeNull()
+  })
+})
+
+describe('page downloads', () => {
+  it('asks again when a page is briefly not found, and gives up when it stays missing', async () => {
+    const asked: Record<string, number> = {}
+    const server = createServer((req, res) => {
+      const n = (asked[req.url!] = (asked[req.url!] ?? 0) + 1)
+      if (req.url === '/late' && n > 1) return void res.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      res.writeHead(req.url === '/private' ? 403 : 404).end()
+    }).listen(0, '127.0.0.1')
+    await new Promise((r) => server.once('listening', r))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      expect((await fetchPage({ url: `${base}/late` })).ext).toBe('png')
+      await expect(fetchPage({ url: `${base}/gone` })).rejects.toThrow('answered 404')
+      await expect(fetchPage({ url: `${base}/private` })).rejects.toThrow('answered 403')
+      expect(asked).toEqual({ '/late': 2, '/gone': 3, '/private': 1 })
+    } finally {
+      server.close()
+    }
   })
 })
 

@@ -20,7 +20,8 @@ function Gate() {
   const p = usePalette()
 
   useEffect(() => {
-    if (!user) return
+    // Wait for the stored token: requests sent before it is read go out signed out.
+    if (!ready || !user) return
     attach(client)
     restoreCarScreens(client)
     void flushQueue(client).then(() => syncCarScreens(client))
@@ -35,8 +36,8 @@ function Gate() {
       sub.remove()
       taps()
     }
-  }, [user, client])
-  useShortcuts(client, !!user)
+  }, [ready, user, client])
+  useShortcuts(client, ready && !!user)
   useListeningActivity()
 
   if (!ready) return <Loading />

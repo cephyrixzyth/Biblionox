@@ -1,6 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
+// The test answers for the shops. Once the app's service worker is running, WebKit sends requests
+// through it and past those answers, so it is kept out of these tests.
+test.use({ serviceWorkers: 'block' })
+
 async function signIn(page: Page) {
   await page.goto('/')
   await page.getByLabel('Username').fill('reader')

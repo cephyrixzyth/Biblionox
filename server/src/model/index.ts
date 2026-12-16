@@ -15,6 +15,7 @@ import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
+import { initDiscoveryModels } from './discovery.js'
 import { initListeningModels } from './listening.js'
 import { initPodcastModels } from './podcasts.js'
 import { initTrackerModels } from './trackers.js'
@@ -342,6 +343,7 @@ export function initModels(sequelize: Sequelize) {
   initStoreModels(sequelize)
   initComicModels(sequelize)
   initShelfModels(sequelize)
+  initDiscoveryModels(sequelize)
   initListeningModels(sequelize)
   initAuthModels(sequelize)
   initPodcastModels(sequelize)
@@ -373,6 +375,7 @@ export * from './acquisition.js'
 export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
+export * from './discovery.js'
 export * from './listening.js'
 export * from './auth.js'
 export * from './podcasts.js'

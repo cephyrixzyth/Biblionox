@@ -7,6 +7,7 @@ import { AccessEditor, limited, type ManagedAccount } from './AccessEditor'
 import { SignInSettings } from './SignInSettings'
 import { AudiobookshelfMigration } from './AudiobookshelfMigration'
 import { ReferenceImports } from './ReferenceImports'
+import { DiscoverySources } from './DiscoverySources'
 
 interface AdminLibrary {
   id: string
@@ -38,6 +39,7 @@ export function AdminPage() {
       <Accounts />
       <SignInSettings />
       <ServerSettings />
+      <DiscoverySources />
       <SearchIndex />
       <AudiobookshelfMigration />
     </>

@@ -85,6 +85,12 @@ describe('OPDS 1.2', () => {
     expect(res.text).not.toContain('Spoken Only')
   })
 
+  it('still gives the total on a page past the end', async () => {
+    const res = await request(app).get('/opds/v1.2/all?page=9').set('Authorization', basic)
+    expect(res.text).not.toContain('<entry>')
+    expect(res.text).toContain('<opensearch:totalResults>4</opensearch:totalResults>')
+  })
+
   it('browses by author and series, searches, and downloads', async () => {
     const authors = await request(app).get('/opds/v1.2/authors').set('Authorization', basic)
     const adaHref = /<title>Ada Example<\/title>.*?href="([^"]+)"/.exec(authors.text)![1]

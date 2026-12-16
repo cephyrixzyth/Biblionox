@@ -1,4 +1,4 @@
-import { Op, type Sequelize, type WhereOptions } from 'sequelize'
+import { Op, type Sequelize, type Utils, type WhereOptions } from 'sequelize'
 import { visibleWorkSql, type Access } from '../auth/access.js'
 import { Contributor, Edition, File, Holding, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 
@@ -59,14 +59,14 @@ export class DeviceCatalog {
   }
 
   /** SQL that is true when the work in the outer query has a readable local file. */
-  private readableSql(workRef: string, filter: CatalogFilter) {
+  private readableSql(workRef: string, filter: CatalogFilter, hint = '') {
     const q = (s: string) => this.q(s)
     const libs = filter.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${filter.libraryIds.map((l) => this.esc(l)).join(', ')})` : ''
     const exts = filter.extensions?.length
       ? ` AND (${filter.extensions.map((x) => `LOWER(f.${q('path')}) LIKE ${this.esc(`%.${x.toLowerCase()}`)}`).join(' OR ')})`
       : ''
     return (
-      `EXISTS (SELECT 1 FROM ${q('editions')} e JOIN ${q('holdings')} h ON h.${q('editionId')} = e.${q('id')} ` +
+      `EXISTS (SELECT ${hint}1 FROM ${q('editions')} e JOIN ${q('holdings')} h ON h.${q('editionId')} = e.${q('id')} ` +
       `JOIN ${q('files')} f ON f.${q('holdingId')} = h.${q('id')} ` +
       `WHERE e.${q('workId')} = ${workRef} AND e.${q('format')} IN ('ebook', 'comic') AND h.${q('kind')} = 'local'${libs}${exts})`
     )
@@ -91,8 +91,9 @@ export class DeviceCatalog {
     const workRef = `${q('Work')}.${q('id')}`
     // A search, author or series narrows the books first, so checking each of those is cheapest.
     // A whole-library feed is cheaper to build from the files side.
-    const narrowed = !!(filter.contributorId || filter.seriesId || filter.query?.trim())
-    const parts = [this.sequelize.literal(narrowed ? this.readableSql(workRef, filter) : this.readableIn(workRef, filter))]
+    const narrowed = this.narrowed(filter)
+    const parts: Utils.Literal[] = []
+    if (!narrowed) parts.push(this.sequelize.literal(this.readableIn(workRef, filter)))
     const visible = filter.access ? visibleWorkSql(filter.access, workRef, `${q('Work')}.${q('ageRating')}`) : null
     if (visible) parts.push(this.sequelize.literal(visible))
     if (filter.contributorId) {
@@ -110,16 +111,36 @@ export class DeviceCatalog {
         )
       )
     }
+    // MySQL otherwise turns this check into a join that reads every file before narrowing. It comes last
+    // because MySQL checks conditions in the order given.
+    if (narrowed) parts.push(this.sequelize.literal(this.readableSql(workRef, filter, this.sequelize.getDialect() === 'mysql' ? '/*+ NO_SEMIJOIN() */ ' : '')))
     return { [Op.and]: parts }
+  }
+
+  /** True when a search, author or series picks out some of the books. */
+  private narrowed(filter: CatalogFilter) {
+    return !!(filter.contributorId || filter.seriesId || filter.query?.trim())
+  }
+
+  /** The ids on one page, and how many works there are in all. */
+  private async pageOfIds(filter: CatalogFilter, order: [string, string][], offset: number, limit: number) {
+    const where = this.workWhere(filter)
+    const idsOf = (rows: Work[]) => rows.map((w) => w.get('id') as string)
+    if (this.narrowed(filter)) {
+      const total = await Work.count({ where })
+      return { total, ids: idsOf(await Work.findAll({ attributes: ['id'], where, order, offset, limit })) }
+    }
+    // Going through a whole library is the slow part, so the count comes along with the page.
+    const rows = await Work.findAll({ attributes: ['id', [this.sequelize.literal('COUNT(*) OVER ()'), 'total']], where, order, offset, limit })
+    // A page past the end has no rows to carry the count.
+    const total = rows.length ? Number(rows[0].get('total')) : offset ? await Work.count({ where }) : 0
+    return { total, ids: idsOf(rows) }
   }
 
   /** One page of works with everything a feed entry needs, in the requested order. */
   async works(filter: CatalogFilter, order: 'recent' | 'title' | 'series', offset: number, limit: number) {
-    const where = this.workWhere(filter)
-    const total = await Work.count({ where })
     const sort: [string, string][] = order === 'recent' ? [['createdAt', 'DESC'], ['id', 'ASC']] : [['sortTitle', 'ASC'], ['id', 'ASC']]
-    const page = await Work.findAll({ attributes: ['id'], where, order: sort, offset, limit })
-    const ids = page.map((w) => w.get('id') as string)
+    const { total, ids } = await this.pageOfIds(filter, sort, offset, limit)
     if (!ids.length) return { total, works: [] as Work[] }
     const full = await Work.findAll({
       where: { id: { [Op.in]: ids } },

@@ -76,6 +76,7 @@
       "^@biblionox/ui$": "<rootDir>/../packages/ui/src/index.ts",
       "^\\./timeline\\.js$": "<rootDir>/../packages/api-client/src/timeline.ts",
       "^\\./listening\\.js$": "<rootDir>/../packages/api-client/src/listening.ts",
+      "^\\./discovery\\.js$": "<rootDir>/../packages/api-client/src/discovery.ts",
       "^\\./progress-queue\\.js$": "<rootDir>/../packages/api-client/src/progress-queue.ts",
       "^\\./index\\.js$": "<rootDir>/../packages/api-client/src/index.ts",
       "^.+/reader-html\\.generated$": "<rootDir>/test/reader-html.stub.ts"

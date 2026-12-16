@@ -21,6 +21,8 @@ reading app that opens OPDS catalogues.
   you want, import and export OPML, read transcripts; magazines and newspapers by issue.
 - **Your reading journal.** Want to read, reading and finished; ratings, reviews, read history,
   yearly goals and stats, with tracker sync and history import from other apps.
+- **Home** with rows you choose: up next in your series, more from authors you love, deals on
+  ebooks, audiobooks and printed books, and free books to download. See [Home](home.md).
 - **Shelves and search.** Manual shelves, smart shelves that fill themselves from a filter, and
   one search across titles, people, series and the text inside your books.
 - **Housekeeping.** Metadata for books, audiobooks, comics and manga, written back into the files

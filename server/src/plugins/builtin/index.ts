@@ -25,6 +25,12 @@ import { manifest as anilistSync } from './anilist-sync.js'
 import { manifest as myAnimeList } from './myanimelist.js'
 import { manifest as mangaUpdatesSync } from './mangaupdates-sync.js'
 import { manifest as readwise } from './readwise.js'
+import { manifest as gutenberg } from './gutenberg.js'
+import { manifest as standardEbooks } from './standard-ebooks.js'
+import { manifest as librivox } from './librivox.js'
+import { manifest as appleBooks } from './apple-books.js'
+import { manifest as ebay } from './ebay.js'
+import { manifest as dealFeeds } from './deal-feeds.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -44,6 +50,12 @@ export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
   { manifest: myAnimeList, entry: compiled(here, 'myanimelist') },
   { manifest: mangaUpdatesSync, entry: compiled(here, 'mangaupdates-sync') },
   { manifest: readwise, entry: compiled(here, 'readwise') },
+  { manifest: gutenberg, entry: compiled(here, 'gutenberg') },
+  { manifest: standardEbooks, entry: compiled(here, 'standard-ebooks') },
+  { manifest: librivox, entry: compiled(here, 'librivox') },
+  { manifest: appleBooks, entry: compiled(here, 'apple-books') },
+  { manifest: ebay, entry: compiled(here, 'ebay') },
+  { manifest: dealFeeds, entry: compiled(here, 'deal-feeds') },
   { manifest: torznab, entry: compiled(here, 'torznab') },
   { manifest: newznab, entry: compiled(here, 'newznab') },
   { manifest: qbittorrent, entry: compiled(here, 'qbittorrent') },

@@ -27,7 +27,7 @@ function rulesOf(input: unknown): WorkRules {
 }
 
 /** A manual shelf's books, newest first; a smart shelf's books, by its rules. */
-function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) {
+export function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) {
   const sequelize = Work.sequelize!
   const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
   if (shelf.get('kind') === 'smart') {

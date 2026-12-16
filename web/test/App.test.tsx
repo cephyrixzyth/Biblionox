@@ -1,5 +1,5 @@
 import { BiblionoxClient } from '@biblionox/api-client'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 
@@ -73,6 +73,35 @@ function fakeClient({ online = true, signedIn = true, fresh = false } = {}) {
     if (p === '/api/v2/me') return Response.json({ id: 'u1', username: 'ada', role: 'admin' })
     if (p === '/api/v2/libraries') return Response.json({ libraries: [{ id: 'l1', name: 'Books', type: 'ebook' }] })
     if (p === '/api/v2/continue') return Response.json({ works: [work] })
+    if (p === '/api/v2/home')
+      return Response.json({
+        layout: { order: ['continue', 'recent', 'deals-digital', 'libraries'], hidden: [] },
+        shelfNames: {},
+        rows: [{ id: 'continue', about: null, link: null, works: [work] }],
+        discovery: { enabled: true, sources: { 'deals-digital': 1 } }
+      })
+    if (p === '/api/v2/discover/deals-digital')
+      return Response.json({
+        shelf: 'deals-digital',
+        pending: false,
+        problems: [],
+        items: [
+          {
+            key: 'shop:1',
+            id: '1',
+            title: 'Cheap Thrills',
+            authors: ['Kim Writer'],
+            format: 'ebook',
+            url: 'https://shop.example/1',
+            store: 'Shop',
+            source: 'Shop',
+            price: { amount: 1.99, currency: 'USD' },
+            listPrice: { amount: 9.99, currency: 'USD' },
+            discountPercent: 80,
+            ownedWorkId: null
+          }
+        ]
+      })
     if (p === '/api/v2/works') return Response.json({ total: 1, works: [work] })
     if (p === '/api/v2/works/w1') return Response.json(detail)
     return Response.json({ error: 'Not found' }, { status: 404 })
@@ -150,6 +179,31 @@ describe('signed in', () => {
     expect(within(section).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42')
     expect(within(section).getByText('Ebook')).toBeTruthy()
     expect(within(section).getByText('Audiobook')).toBeTruthy()
+  })
+
+  it('shows deals from the shops with the discount, opening the shop in a new tab', async () => {
+    render(<App client={fakeClient()} />)
+    const section = (await screen.findByRole('heading', { name: 'Ebook and audiobook deals' })).closest('section')!
+    const link = await within(section).findByRole('link', { name: /Cheap Thrills.*Shop \(opens in a new tab\)/ })
+    expect(link.getAttribute('href')).toBe('https://shop.example/1')
+    expect(link.getAttribute('rel')).toContain('noopener')
+    expect(within(section).getByText('80% off')).toBeTruthy()
+    expect(within(section).getByText('$1.99')).toBeTruthy()
+  })
+
+  it('lets a person hide and reorder home rows', async () => {
+    const client = fakeClient()
+    const saved: unknown[] = []
+    client.saveHomeLayout = async (layout) => {
+      saved.push(layout)
+      return layout
+    }
+    render(<App client={client} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Customise Home' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Recently added' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Ebook and audiobook deals up' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved).toEqual([{ order: ['continue', 'deals-digital', 'recent', 'libraries'], hidden: ['recent'] }]))
   })
 
   it('opens the library and marks it in the navigation', async () => {

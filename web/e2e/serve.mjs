@@ -16,6 +16,8 @@ process.env.DB_STORAGE = path.join(dir, 'e2e.sqlite')
 process.env.PORT ??= '4319'
 process.env.WEB_DIR = path.resolve(here, '../dist')
 process.env.METADATA_PROVIDERS = ''
+// The shop and free-book rows would ask real websites; the home test answers for them instead.
+process.env.DISCOVERY = 'off'
 process.env.CACHE_DIR = path.join(dir, 'cache')
 process.env.DICT_DIR = path.join(dir, 'dicts')
 writeStarDict(process.env.DICT_DIR)

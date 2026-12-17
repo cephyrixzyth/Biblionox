@@ -58,11 +58,14 @@ export function sniffImage(b: Uint8Array): string | null {
   return null
 }
 
+/** How long to wait before each further try of a page. */
+export const PAGE_RETRY_WAITS_MS = [1000, 2000]
+
 /**
- * Gets one page image; tries twice more on a network error or a server error. An extension host
+ * Gets one page image; tries again on a network error or a server error. An extension host
  * also answers "not found" for a moment while it is still preparing a page, so that is tried again too.
  */
-export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<{ data: Uint8Array; ext: string }> {
+export async function fetchPage(page: PageImage, signal?: AbortSignal, waits: number[] = PAGE_RETRY_WAITS_MS): Promise<{ data: Uint8Array; ext: string }> {
   if ('dataBase64' in page) {
     const data = Buffer.from(page.dataBase64, 'base64')
     const ext = IMAGE_EXT[page.mime?.toLowerCase()] ?? sniffImage(data)
@@ -71,8 +74,8 @@ export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<
   }
   if (!/^https?:\/\//i.test(page.url)) throw new Error('A page address is not a web address')
   let lastError: Error | null = null
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt))
+  for (let attempt = 0; attempt <= waits.length; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, waits[attempt - 1]))
     try {
       const res = await fetch(page.url, { headers: page.headers ?? {}, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(PAGE_TIMEOUT_MS)]) : AbortSignal.timeout(PAGE_TIMEOUT_MS), redirect: 'follow' })
       if (res.status >= 500 || res.status === 429 || res.status === 404) throw new Error(`The page server answered ${res.status}`)
@@ -109,7 +112,25 @@ async function load(chapterId: string) {
 }
 
 /** Stage 1: asks the source for the page list and downloads every page into the work folder. */
+// One chapter at a time from each source. An extension host fails pages ("not found", from an
+// error inside it) when two chapters of a series are fetched at once, and a source's own site
+// is kinder to one reader than to several.
+const perSource = new Map<string, Promise<unknown>>()
+
 export async function stagePages(host: PluginHost, chapterId: string, state: ChapterJobState, signal: AbortSignal) {
+  const { connection } = await load(chapterId)
+  const key = connection.get('id') as string
+  const run = (perSource.get(key) ?? Promise.resolve()).then(() => pagesOf(host, chapterId, state, signal))
+  const tail = run.catch(() => undefined)
+  perSource.set(key, tail)
+  void tail.then(() => {
+    if (perSource.get(key) === tail) perSource.delete(key)
+  })
+  return run
+}
+
+async function pagesOf(host: PluginHost, chapterId: string, state: ChapterJobState, signal: AbortSignal) {
+  signal.throwIfAborted()
   const { chapter, follow, connection } = await load(chapterId)
   chapter.set({ status: 'downloading', error: null })
   await chapter.save()

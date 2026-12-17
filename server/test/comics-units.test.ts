@@ -56,9 +56,9 @@ describe('page downloads', () => {
     await new Promise((r) => server.once('listening', r))
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     try {
-      expect((await fetchPage({ url: `${base}/late` })).ext).toBe('png')
-      await expect(fetchPage({ url: `${base}/gone` })).rejects.toThrow('answered 404')
-      await expect(fetchPage({ url: `${base}/private` })).rejects.toThrow('answered 403')
+      expect((await fetchPage({ url: `${base}/late` }, undefined, [10, 10])).ext).toBe('png')
+      await expect(fetchPage({ url: `${base}/gone` }, undefined, [10, 10])).rejects.toThrow('answered 404')
+      await expect(fetchPage({ url: `${base}/private` }, undefined, [10, 10])).rejects.toThrow('answered 403')
       expect(asked).toEqual({ '/late': 2, '/gone': 3, '/private': 1 })
     } finally {
       server.close()

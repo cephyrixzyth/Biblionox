@@ -22,3 +22,11 @@ appId: com.biblionox.app
       id: position
       text: "2:3[0-9]"
     timeout: 20000
+# iOS has no system media check between flows, and Maestro takes a minute or more to start the
+# next flow there, long enough to play past the second track. Pause now; Android pauses in listen-finish.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: toggle

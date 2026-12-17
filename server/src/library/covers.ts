@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { unzipSync } from 'fflate'
 import { tool } from '../acquisition/media.js'
@@ -314,14 +314,28 @@ export function workCover(workId: string): Promise<CoverFile | null> {
   return p
 }
 
+const sizing = new Map<string, Promise<CoverFile>>()
+
 /** The cover at a smaller width, made with ffmpeg when it's installed; the full picture otherwise. */
 export async function sizedCover(cover: CoverFile, width: number): Promise<CoverFile> {
   if (!COVER_WIDTHS.includes(width) || !tool('ffmpeg')) return cover
   const out = cover.path.replace(/\.[a-z]+$/, `-w${width}.jpg`)
   if (await exists(out)) return { path: out, type: 'image/jpeg' }
-  const tmp = `${out}.${process.pid}.tmp.jpg`
-  const ok = await slot(() => ffmpeg(['-i', cover.path, '-frames:v', '1', '-vf', `scale='min(iw,${width})':-2`, '-q:v', '4', tmp]))
-  if (!ok || !(await exists(tmp))) return cover
-  await rename(tmp, out)
-  return { path: out, type: 'image/jpeg' }
+  // A grid asks for the same cover from several tabs or phones at once: make it once. Each run
+  // also writes to its own temporary file, so two runs never write into the same one.
+  let p = sizing.get(out)
+  if (!p) {
+    p = (async () => {
+      const tmp = `${out}.${randomUUID()}.tmp.jpg`
+      const ok = await slot(() => ffmpeg(['-i', cover.path, '-frames:v', '1', '-vf', `scale='min(iw,${width})':-2`, '-q:v', '4', tmp]))
+      if (!ok || !(await exists(tmp))) {
+        await rm(tmp, { force: true }).catch(() => undefined)
+        return cover
+      }
+      await rename(tmp, out)
+      return { path: out, type: 'image/jpeg' }
+    })().finally(() => sizing.delete(out))
+    sizing.set(out, p)
+  }
+  return p
 }

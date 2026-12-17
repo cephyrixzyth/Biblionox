@@ -15,14 +15,25 @@ appId: com.biblionox.app
 - extendedWaitUntil:
     visible: "No details found.*"
     timeout: 20000
+# The form opens below the camera view, past the bottom of a phone screen.
+- scrollUntilVisible:
+    element:
+      id: manual-title
+    centerElement: true
 - tapOn:
     id: manual-title
 - inputText: Field Notes
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: add-manual
+    centerElement: true
 - tapOn:
     id: add-manual
-- extendedWaitUntil:
-    visible: "Added Field Notes to your shelves."
+# The message shows above the form, which is scrolled down by now.
+- scrollUntilVisible:
+    element: "Added Field Notes to your shelves."
+    direction: UP
     timeout: 20000
 - runFlow: go-back.yaml
 - tapOn:

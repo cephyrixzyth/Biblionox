@@ -18,6 +18,7 @@ import {
   type AcquireFormat,
   type LibraryType
 } from '../model/index.js'
+import type { MetadataCandidate } from '@biblionox/sdk'
 import type { PluginHost } from '../plugins/host.js'
 import { mapPath } from './connections.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
@@ -87,7 +88,41 @@ export function pickFiles(all: string[], format: AcquireFormat, preferred: strin
 const baseLang = (l?: string) => l?.toLowerCase().split(/[-_]/)[0]
 
 /** Runs the import checks. A failed check means the release is not the book, or is broken. */
-export async function runChecks(files: string[], format: AcquireFormat, book: WantedBook, languages: string[] | undefined, work: Work, sourceName: string) {
+/**
+ * How long the audiobook should run: a known audiobook edition first, else the Audible catalogue
+ * (by ASIN, or by title and author when it is a confident match). Null when nobody knows.
+ */
+export async function expectedRuntime(host: PluginHost | undefined, work: Work, book: WantedBook): Promise<{ sec: number; from: string } | null> {
+  const editions = (work.get('editions') as Edition[]) ?? []
+  const known = editions.filter((e) => e.get('format') === 'audiobook').map((e) => Number(e.get('durationSec') ?? 0)).find((d) => d > 0)
+  if (known) return { sec: known, from: 'the audiobook edition' }
+  if (!host || !(await host.providers('metadata-provider')).includes(CATALOGUE)) return null
+  const asin = ((work.get('externalIds') as Record<string, string> | null) ?? {}).asin ?? editions.map((e) => ((e.get('externalIds') as Record<string, string> | null) ?? {}).asin).find(Boolean)
+  try {
+    const query = { title: book.title, author: book.authors[0], asin, kind: 'audiobook' as const }
+    const found = await Promise.race([
+      host.invoke<MetadataCandidate[]>(CATALOGUE, 'metadata-provider', 'search', [query]),
+      new Promise<MetadataCandidate[]>((resolve) => setTimeout(() => resolve([]), 20_000).unref())
+    ])
+    const best = found
+      .filter((c) => c.durationSec && ((asin && c.asin === asin) || (c.confidence ?? 0) >= 0.8))
+      .sort((a, b) => Number(!!asin && b.asin === asin) - Number(!!asin && a.asin === asin) || (b.confidence ?? 0) - (a.confidence ?? 0))[0]
+    return best?.durationSec ? { sec: best.durationSec, from: 'Audible' } : null
+  } catch {
+    return null
+  }
+}
+const CATALOGUE = 'builtin.audible-catalog'
+
+export async function runChecks(
+  files: string[],
+  format: AcquireFormat,
+  book: WantedBook,
+  languages: string[] | undefined,
+  work: Work,
+  sourceName: string,
+  known?: { sec: number; from: string } | null
+) {
   const checks: Check[] = []
   const durations = new Map<string, number>()
   checks.push({ name: 'files', ok: files.length > 0, detail: files.length ? `${files.length} ${format} file${files.length === 1 ? '' : 's'}` : `No ${format} files in the download` })
@@ -124,11 +159,22 @@ export async function runChecks(files: string[], format: AcquireFormat, book: Wa
         checks.push({ name: 'title', ok: score >= 0.4 || matchScore(sourceName, book) >= 0.8, detail: `The tags say "${named}"` })
       }
       const total = [...durations.values()].reduce((a, b) => a + b, 0)
-      const expected = ((work.get('editions') as Edition[]) ?? []).map((e) => Number(e.get('durationSec') ?? 0)).find((d) => d > 0)
+      const fallback = ((work.get('editions') as Edition[]) ?? []).map((e) => Number(e.get('durationSec') ?? 0)).find((d) => d > 0)
+      const expected = known?.sec ?? fallback
       if (!total) checks.push({ name: 'runtime', ok: false, detail: 'No playable audio' })
       else if (expected) {
+        // Within 10% (at least 10 minutes) passes. Far shorter is a sample, an abridgement or a
+        // missing part; far longer is usually a different book or a bundle.
         const slack = Math.max(600, expected * 0.1)
-        checks.push({ name: 'runtime', ok: Math.abs(total - expected) <= slack, detail: `${Math.round(total / 60)} min; the book runs ${Math.round(expected / 60)} min` })
+        // A catalogue length may be another edition's, so only a clear sample or fragment (under
+        // half) fails on it; other differences are shown for a person to judge.
+        const fits = Math.abs(total - expected) <= slack
+        const fromCatalogue = known?.from === 'Audible'
+        checks.push({
+          name: 'runtime',
+          ok: fits ? true : fromCatalogue && total >= expected * 0.5 ? null : false,
+          detail: `${Math.round(total / 60)} min; ${known?.from ?? 'the book'} says ${Math.round(expected / 60)} min`
+        })
       } else checks.push({ name: 'runtime', ok: null, detail: `${Math.round(total / 60)} min (no known length to compare with)` })
     }
     if (!tool('ffmpeg')) checks.push({ name: 'decode', ok: null, detail: 'Skipped: ffmpeg is not installed' })
@@ -239,7 +285,8 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
       extras = await packMatches(work, comics.filter((f) => f !== files[0]))
     }
   }
-  const { checks, durations } = await runChecks(files, format, book, rules.languages, work, download.get('title') as string)
+  const known = format === 'audiobook' ? await expectedRuntime(host, work, book) : null
+  const { checks, durations } = await runChecks(files, format, book, rules.languages, work, download.get('title') as string, known)
   const report: ImportReport = { checks }
   const failed = checks.find((c) => c.ok === false)
   if (failed) {

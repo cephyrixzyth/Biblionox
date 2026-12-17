@@ -132,5 +132,17 @@
   "sources.role.admin": "Admins",
   "sources.role.user": "Members",
   "sources.role.requester": "Requesters",
-  "sources.unblock": "Allow again"
+  "sources.unblock": "Allow again",
+  "sources.delay": "Delay",
+  "sources.delayHelp": "Minutes to wait after a release is posted before grabbing it automatically, so a better one has time to turn up. Searches you run yourself never wait.",
+  "sources.delay.torrent": "Torrent delay (minutes)",
+  "sources.delay.usenet": "Usenet delay (minutes)",
+  "sources.delay.bypassScore": "Grab at once from this score",
+  "sources.customFormats": "Custom formats",
+  "sources.customFormatsHelp": "Patterns matched against release names, ignoring case. A match adds its score (negative scores push a release down), or rejects the release.",
+  "sources.cfPattern": "Pattern (regular expression)",
+  "sources.cfScore": "Score",
+  "sources.cfReject": "Reject matches",
+  "sources.cfRemove": "Remove",
+  "sources.cfAdd": "Add a custom format"
 }

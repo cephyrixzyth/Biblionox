@@ -1,3 +1,8 @@
 .tools-grid label.tools-check, .tools-row label.tools-check, fieldset.tools-check label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
 fieldset.tools-check { border: 1px solid var(--muted); border-radius: var(--radius-md); padding: 6px 10px; flex-wrap: wrap; }
 .acquire-prowlarr { margin-top: 16px; }
+
+.profile-extra { border: 1px solid var(--surface); border-radius: 8px; margin: 12px 0; padding: 8px 12px 12px; display: grid; gap: 8px; }
+.profile-extra legend { font-weight: 600; padding: 0 4px; }
+.custom-format { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 90px auto auto; gap: 8px; align-items: end; }
+@media (max-width: 700px) { .custom-format { grid-template-columns: minmax(0, 1fr); } }

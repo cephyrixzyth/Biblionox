@@ -406,6 +406,7 @@ export const WORK_TABLES = [
   'inbox_items',
   'listening_settings',
   'narrations',
+  'noctiflux_runs',
   'periodical_issues',
   'play_queue_items',
   'playlist_items',

@@ -81,6 +81,10 @@ Biblionox creates and updates its tables itself when it starts.
 
 See [Read-along](read-along.md) for the service's own settings.
 
+## Noctiflux
+
+`NOCTIFLUX_URL`, `NOCTIFLUX_API_TOKEN`, `NOCTIFLUX_STAGING_DIR`, `NOCTIFLUX_FORGE_URL`, `NOCTIFLUX_FORGE_KEY` and `NOCTIFLUX_TRANSCRIPTS_DIR` set the starting values of the Noctiflux bridge. See [Noctiflux](noctiflux.md).
+
 ## Reading extras
 
 | Variable | Default | What it does |

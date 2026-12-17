@@ -643,6 +643,7 @@
   "year.finished": "Libros terminados",
   "home.today": "Hoy: {time}",
   "home.streak": "Racha de {n} días",
+  "nav.noctiflux": "Noctiflux",
   "nav.trackers": "Seguimiento e importaciones",
   "admin.writeMetadata": "Escribir los datos del libro en los archivos (EPUB, CBZ, etiquetas de audio) cuando cambien",
   "admin.joinBooks": "Cuando un escaneo encuentra otro formato o copia de un libro que ya está (mismo ISBN, o mismo título y autor), añadirlo a ese libro",

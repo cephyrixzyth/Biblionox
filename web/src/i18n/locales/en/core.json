@@ -265,6 +265,7 @@
   "login.demo": "This is a demo. Sign in as {username} with the password {password}.",
   "login.demoFill": "Fill it in",
   "nav.devices": "E-readers and apps",
+  "nav.noctiflux": "Noctiflux",
   "nav.trackers": "Trackers and imports",
   "admin.writeMetadata": "Write book details into the files (EPUB, CBZ, audio tags) when they change",
   "admin.joinBooks": "When a scan finds another format or copy of a book that is already here (same ISBN, or same title and author), add it to that book",

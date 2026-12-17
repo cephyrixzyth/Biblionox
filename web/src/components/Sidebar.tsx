@@ -38,6 +38,7 @@ import {
   History,
   Stethoscope,
   Package,
+  Flame,
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -118,6 +119,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'notifications', label: 'nav.notifications', icon: Bell },
       { id: 'trackers', label: 'nav.trackers', icon: Plug },
       { id: 'admin', label: 'nav.admin', icon: ShieldCheck, adminOnly: true },
+      { id: 'noctiflux', label: 'nav.noctiflux', icon: Flame, adminOnly: true },
       { id: 'sources', label: 'nav.sources', icon: Gauge, adminOnly: true }
     ]
   }

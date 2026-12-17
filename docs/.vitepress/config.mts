@@ -50,6 +50,7 @@ export default defineConfig({
           { text: 'Periodicals and magazines', link: '/periodicals' },
           { text: 'Physical books', link: '/physical-books' },
           { text: 'Searchable copies of scanned PDFs', link: '/pdf-ocr' },
+          { text: 'Noctiflux: converting and unpacking files', link: '/noctiflux' },
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },
           { text: 'Store import', link: '/store-import' },

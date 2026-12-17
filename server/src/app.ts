@@ -11,6 +11,7 @@ import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
 import { referencesRouter } from './api/references.js'
 import { audioRouter } from './api/audio.js'
+import { noctifluxRouter } from './api/noctiflux.js'
 import { audiobookshelfRouter } from './api/audiobookshelf.js'
 import { comicsRouter } from './api/comics.js'
 import { housekeepingRouter } from './api/housekeeping.js'
@@ -98,6 +99,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
   mountDeviceSync(app, sequelize, options)
   const discovery = options.discovery ?? (options.plugins ? new DiscoveryService(options.plugins) : undefined)
+  app.use('/api/v2', noctifluxRouter({ sequelize, queue: options.queue }))
   app.use('/api/v2', discoveryRouter({ sequelize, queue: options.queue, discovery, plugins: options.plugins }))
   app.use('/api/v2', v2Router(options))
   app.use('/api/v2', periodicalsRouter())

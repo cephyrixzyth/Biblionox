@@ -19,6 +19,7 @@ import { defineDeviceJobs } from './sync/jobs.js'
 import { AlignerClient } from './readalong/client.js'
 import { defineReadAlongJobs } from './readalong/jobs.js'
 import { defineAudioJobs } from './audio/jobs.js'
+import { defineHellfilesJobs } from './hellfiles/index.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
@@ -50,6 +51,7 @@ defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
 defineLibraryJobs(queue, sequelize)
 defineAudioJobs(queue, sequelize)
+defineHellfilesJobs(queue, sequelize)
 defineLoanJobs(queue, plugins)
 defineDeviceJobs(queue)
 const aligner = AlignerClient.fromEnv()

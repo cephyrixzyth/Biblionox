@@ -58,12 +58,8 @@ export function sniffImage(b: Uint8Array): string | null {
   return null
 }
 
-/**
- * How long to wait before each further try of a page. An extension host can answer "not found"
- * for several seconds while it prepares a chapter's pages (seen in CI with two chapters at once),
- * so the tries spread over about a quarter of a minute.
- */
-export const PAGE_RETRY_WAITS_MS = [1000, 2000, 4000, 8000]
+/** How long to wait before each further try of a page. */
+export const PAGE_RETRY_WAITS_MS = [1000, 2000]
 
 /**
  * Gets one page image; tries again on a network error or a server error. An extension host
@@ -116,7 +112,25 @@ async function load(chapterId: string) {
 }
 
 /** Stage 1: asks the source for the page list and downloads every page into the work folder. */
+// One chapter at a time from each source. An extension host fails pages ("not found", from an
+// error inside it) when two chapters of a series are fetched at once, and a source's own site
+// is kinder to one reader than to several.
+const perSource = new Map<string, Promise<unknown>>()
+
 export async function stagePages(host: PluginHost, chapterId: string, state: ChapterJobState, signal: AbortSignal) {
+  const { connection } = await load(chapterId)
+  const key = connection.get('id') as string
+  const run = (perSource.get(key) ?? Promise.resolve()).then(() => pagesOf(host, chapterId, state, signal))
+  const tail = run.catch(() => undefined)
+  perSource.set(key, tail)
+  void tail.then(() => {
+    if (perSource.get(key) === tail) perSource.delete(key)
+  })
+  return run
+}
+
+async function pagesOf(host: PluginHost, chapterId: string, state: ChapterJobState, signal: AbortSignal) {
+  signal.throwIfAborted()
   const { chapter, follow, connection } = await load(chapterId)
   chapter.set({ status: 'downloading', error: null })
   await chapter.save()

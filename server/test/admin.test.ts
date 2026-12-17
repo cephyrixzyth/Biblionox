@@ -68,7 +68,10 @@ describe('admin', () => {
 
     // A second scan only adds what is new.
     touch(path.join(root, 'Mira Vale', 'Second Tide.epub'))
-    await request(app).post(`/api/v2/admin/libraries/${made.body.id}/scan`).set(admin.auth).expect(202)
+    const first = await request(app).post(`/api/v2/admin/libraries/${made.body.id}/scan`).set(admin.auth).expect(202)
+    // Pressing Scan again while that one waits gets the same scan, not a second one.
+    const again = await request(app).post(`/api/v2/admin/libraries/${made.body.id}/scan`).set(admin.auth).expect(202)
+    expect(again.body).toMatchObject({ jobId: first.body.jobId, already: true })
     await queue.drain()
     expect(await Work.count()).toBe(3)
 

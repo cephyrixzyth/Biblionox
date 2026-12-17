@@ -2,6 +2,7 @@ import express, { type Router } from 'express'
 import path from 'node:path'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
+import { activity } from '../activity/log.js'
 import { exclusions, findDuplicatePeople, findDuplicates, mergeNames, mergeWorks, removeCopies, trashDays } from '../housekeeping/duplicates.js'
 import { applyHealthFix, healthReport, HEALTH_KINDS, unignore, type HealthFix, type HealthKind } from '../housekeeping/health.js'
 import { acceptInboxItem, INBOX_SCAN_JOB, INBOX_SETTING, inboxFolder, inboxJson, matchInboxItem, rejectInboxItem } from '../housekeeping/inbox.js'
@@ -220,7 +221,8 @@ export function housekeepingRouter(services: V2Services): Router {
       if (gone.trashed) parts.push(`moved ${gone.trashed} file${gone.trashed === 1 ? '' : 's'} to the library's trash folder`)
       else if (gone.hidden) parts.push('the files stay on disk and scans will skip them')
       const text = parts.filter(Boolean).join(', ') || 'Nothing to change'
-      res.json({ message: text.charAt(0).toUpperCase() + text.slice(1), workId: keep, problems: gone.problems })
+      res.locals.activity = text.charAt(0).toUpperCase() + text.slice(1)
+      res.json({ message: res.locals.activity, workId: keep, problems: gone.problems })
     })
   )
   r.get(
@@ -239,7 +241,8 @@ export function housekeepingRouter(services: V2Services): Router {
       if (typeof body.keep !== 'string' || !body.keep) throw new Error('Choose the one to keep')
       const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : []
       const { merged } = await mergeNames(sequelize(), body.kind, body.keep, ids)
-      res.json({ message: merged ? `Merged ${merged + 1} spellings into one` : 'Nothing to merge' })
+      res.locals.activity = merged ? `Merged ${merged + 1} spellings into one` : 'Nothing to merge'
+      res.json({ message: res.locals.activity })
     })
   )
   r.post(
@@ -265,6 +268,23 @@ export function housekeepingRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       await LibraryExclusion.destroy({ where: { pathHash: String(req.params.pathHash) } })
       res.status(204).end()
+    })
+  )
+
+  // Activity: who changed what, for the whole library or one book.
+  r.get(
+    '/activity',
+    ...guard,
+    wrap(async (req, res) => {
+      const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? new Date(req.query.before) : undefined
+      res.json({ events: await activity({ before, limit: Number(req.query.limit) || 100 }) })
+    })
+  )
+  r.get(
+    '/works/:id/activity',
+    ...guard,
+    wrap(async (req, res) => {
+      res.json({ events: await activity({ workId: String(req.params.id), limit: 200 }) })
     })
   )
 

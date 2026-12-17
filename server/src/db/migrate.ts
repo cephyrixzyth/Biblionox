@@ -40,6 +40,7 @@ import * as m0061 from './migrations/0061-work-change-time.js'
 import * as m0075 from './migrations/0075-library-exclusions.js'
 import * as m0076 from './migrations/0076-name-aliases.js'
 import * as m0077 from './migrations/0077-audio-feeds.js'
+import * as m0078 from './migrations/0078-activity-log.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -82,7 +83,8 @@ const MIGRATIONS = [
   { name: '0061-work-change-time', ...m0061 },
   { name: '0075-library-exclusions', ...m0075 },
   { name: '0076-name-aliases', ...m0076 },
-  { name: '0077-audio-feeds', ...m0077 }
+  { name: '0077-audio-feeds', ...m0077 },
+  { name: '0078-activity-log', ...m0078 }
 ]
 
 export function migrator(sequelize: Sequelize) {

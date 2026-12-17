@@ -4,6 +4,7 @@ import { Op } from 'sequelize'
 import { AuthSession, Job, ProgressEvent } from '../model/index.js'
 import { importCalibreLibrary, type CalibreImportReport } from '../importers/calibre.js'
 import { Work } from '../model/index.js'
+import { tidyActivity } from '../activity/log.js'
 import { emptyOldTrash } from './duplicates.js'
 import { applyMoves, planRename } from './rename.js'
 
@@ -112,6 +113,7 @@ export function defineHousekeepingJobs(queue: JobQueue) {
           await tidyOldRows()
           await thinProgressHistory()
           await emptyOldTrash()
+          await tidyActivity()
           await refreshPlannerStats(Work.sequelize!)
           if (ctx.payload.repeat !== false) await queue.enqueue(DB_STATS_JOB, {}, { runAfter: new Date(Date.now() + DAY) })
         }

@@ -3,6 +3,7 @@ import { ACQUIRE_PAGES } from '../acquire'
 import { COMIC_PAGES } from '../comics'
 import { StoresPage } from '../stores/StoresPage'
 import { TrackersPage } from '../trackers/TrackersPage'
+import { ActivityPage } from './ActivityPage'
 import { AnnotationsPage } from './AnnotationsPage'
 import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
@@ -15,6 +16,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   inbox: InboxPage,
   health: HealthPage,
   duplicates: DuplicatesPage,
+  activity: ActivityPage,
   physical: PhysicalPage,
   annotations: AnnotationsPage,
   stores: StoresPage,

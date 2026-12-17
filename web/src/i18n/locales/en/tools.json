@@ -179,5 +179,14 @@
   "dupes.keepName": "Keep the name",
   "dupes.books": "{count} books",
   "dupes.books_one": "1 book",
-  "dupes.mergeNames": "Merge into one"
+  "dupes.mergeNames": "Merge into one",
+  "activity.help": "Changes to the shared library and who made them: settings, metadata, merges, imports, requests and the like. Nobody's own reading is listed.",
+  "activity.when": "When",
+  "activity.who": "Who",
+  "activity.what": "What",
+  "activity.server": "The server",
+  "activity.book": "Open the book",
+  "activity.none": "Nothing yet.",
+  "activity.more": "Show older",
+  "activity.history": "History"
 }

@@ -179,5 +179,14 @@
   "dupes.keepName": "Conservar el nombre",
   "dupes.books": "{count} libros",
   "dupes.books_one": "1 libro",
-  "dupes.mergeNames": "Unir en uno"
+  "dupes.mergeNames": "Unir en uno",
+  "activity.help": "Cambios en la biblioteca compartida y quién los hizo: ajustes, metadatos, uniones, importaciones, peticiones y demás. No aparece la lectura de nadie.",
+  "activity.when": "Cuándo",
+  "activity.who": "Quién",
+  "activity.what": "Qué",
+  "activity.server": "El servidor",
+  "activity.book": "Abrir el libro",
+  "activity.none": "Nada todavía.",
+  "activity.more": "Ver más antiguos",
+  "activity.history": "Historial"
 }

@@ -8,6 +8,7 @@ import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
 import { File, Holding, Job, Library, LibraryExclusion, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { hashSoonForReaders } from '../sync/jobs.js'
+import { record } from '../activity/log.js'
 import { BookMatcher, personKey, titleKey } from '../housekeeping/duplicates.js'
 import { addEdition, addWork, type WorkInput } from './catalog.js'
 import { classifyFile } from './library-types.js'
@@ -105,6 +106,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
           const into = matcher?.find(d.title, facts, codes)
           if (into) {
             await addEdition(sequelize, into, input.editions![0])
+            await record('Scan added a format or copy', { workId: into, summary: path.basename(g.path) })
             report.joined++
           } else {
             const work = await addWork(sequelize, input)

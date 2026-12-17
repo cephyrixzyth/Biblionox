@@ -8,6 +8,7 @@ import { furtherElsewhere } from '../lib/further'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
+import { BookHistory } from '../tools/ActivityPage'
 import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
@@ -228,6 +229,7 @@ export function Book({ id }: { id: string }) {
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />
         {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}
+        {user.role === 'admin' && !user.kidsMode && <BookHistory workId={work.id} />}
       </div>
     </article>
   )

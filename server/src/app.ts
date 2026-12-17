@@ -1,3 +1,4 @@
+import { activityLog } from './activity/log.js'
 import { feedsRouter, publicFeedsRouter } from './sharing/feeds.js'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -82,6 +83,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   app.use(publicFeedsRouter())
+  app.use('/api/v2', activityLog)
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))

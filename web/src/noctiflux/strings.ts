@@ -1,10 +1,10 @@
-/** Visible text for the Hellfiles bridge. */
+/** Visible text for the Noctiflux bridge. */
 import { catalogue } from '../i18n'
-import en from '../i18n/locales/en/hellfiles.json'
+import en from '../i18n/locales/en/noctiflux.json'
 
-export type HellfilesKey = keyof typeof en
+export type NoctifluxKey = keyof typeof en
 
-export const hf = catalogue<HellfilesKey>('hellfiles', en)
+export const hf = catalogue<NoctifluxKey>('noctiflux', en)
 
 export const ACTIVE = ['queued', 'sending', 'waiting', 'collecting']
 

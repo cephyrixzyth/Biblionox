@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 
 /**
- * Talks to a Hellfiles server. Three parts of it are used:
+ * Talks to a Noctiflux server. Three parts of it are used:
  * - the desk's signed API, to list flows, queue a file and follow it;
  * - the FileDrop portal, to upload a file when the two servers don't share folders;
  * - the Forge compute service, for speech-to-text, language detection and loudness.
@@ -14,7 +14,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 
 export type FetchLike = typeof fetch
 
-/** Hellfiles' file statuses (its signed API numbers). */
+/** Noctiflux' file statuses (its signed API numbers). */
 export const FILE_STATUS = { unprocessed: 0, processed: 1, processing: 2, failed: 4, onHold: -3, disabled: -2, outOfSchedule: -1 } as const
 
 export interface FlowSummary {
@@ -36,18 +36,18 @@ export interface FileRecord {
   flowName: string | null
 }
 
-export class HellfilesError extends Error {
+export class NoctifluxError extends Error {
   constructor(
     message: string,
     readonly status = 0
   ) {
     super(message)
-    this.name = 'HellfilesError'
+    this.name = 'NoctifluxError'
   }
 }
 
 /**
- * The signature Hellfiles checks: HMAC-SHA256 with the API token over
+ * The signature Noctiflux checks: HMAC-SHA256 with the API token over
  * "METHOD:path:timestamp:nonce:sha256(body)", where the path has no query string and an empty
  * body hashes to an empty string.
  */
@@ -57,7 +57,7 @@ export function signRequest(token: string, method: string, path: string, body: B
   return { 'X-Timestamp': String(now), 'X-Nonce': nonce, 'X-Signature': signature }
 }
 
-/** Hellfiles answers with either casing; this reads a field whatever its first letter is. */
+/** Noctiflux answers with either casing; this reads a field whatever its first letter is. */
 function pick<T = unknown>(o: Record<string, unknown> | null | undefined, name: string): T | undefined {
   if (!o) return undefined
   if (name in o) return o[name] as T
@@ -80,7 +80,7 @@ async function errorText(res: Response) {
 
 /** Streams a response body into a file, through a temporary name so a broken download leaves nothing behind. */
 async function saveBody(res: Response, destination: string) {
-  if (!res.body) throw new HellfilesError('Hellfiles sent an empty file')
+  if (!res.body) throw new NoctifluxError('Noctiflux sent an empty file')
   const partial = `${destination}.partial`
   try {
     await pipeline(Readable.fromWeb(res.body as unknown as WebReadableStream), createWriteStream(partial))
@@ -96,7 +96,7 @@ function fileBody(path: string) {
   return Readable.toWeb(createReadStream(path)) as unknown as ReadableStream
 }
 
-export class HellfilesClient {
+export class NoctifluxClient {
   constructor(
     readonly baseUrl: string,
     private readonly token: string,
@@ -111,11 +111,11 @@ export class HellfilesClient {
     try {
       res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: data ?? undefined, signal: AbortSignal.timeout(60_000) })
     } catch (err) {
-      throw new HellfilesError(`Can't reach Hellfiles at ${this.baseUrl}: ${(err as Error).message}`)
+      throw new NoctifluxError(`Can't reach Noctiflux at ${this.baseUrl}: ${(err as Error).message}`)
     }
-    if (res.status === 401) throw new HellfilesError(`Hellfiles refused the API token (${await errorText(res)})`, 401)
-    if (res.status === 404 && path.startsWith('/api/') && method === 'GET' && path === '/api/status') throw new HellfilesError("Hellfiles' API is turned off; enable it under API settings", 404)
-    if (!res.ok) throw new HellfilesError(`Hellfiles: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
+    if (res.status === 401) throw new NoctifluxError(`Noctiflux refused the API token (${await errorText(res)})`, 401)
+    if (res.status === 404 && path.startsWith('/api/') && method === 'GET' && path === '/api/status') throw new NoctifluxError("Noctiflux' API is turned off; enable it under API settings", 404)
+    if (!res.ok) throw new NoctifluxError(`Noctiflux: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
     return res
   }
 
@@ -142,24 +142,24 @@ export class HellfilesClient {
     }))
   }
 
-  /** A flow's portable JSON, as Hellfiles exports it. */
+  /** A flow's portable JSON, as Noctiflux exports it. */
   async exportFlow(uid: string): Promise<Record<string, unknown>> {
     const flow = await this.json<Record<string, unknown>>('GET', `/api/flow/export?uids=${encodeURIComponent(uid)}`)
-    if (!flow) throw new HellfilesError(`Hellfiles has no flow ${uid}`)
+    if (!flow) throw new NoctifluxError(`Noctiflux has no flow ${uid}`)
     return flow
   }
 
-  /** Imports flow JSON; Hellfiles keeps the flow's own uid when it is free. */
+  /** Imports flow JSON; Noctiflux keeps the flow's own uid when it is free. */
   async importFlow(flow: Record<string, unknown>) {
     return this.json<Record<string, unknown>>('POST', '/api/flow/import', JSON.stringify(JSON.stringify(flow)), true)
   }
 
-  /** Adds Hellfiles' bundled flows (eBook to EPUB, Comic to CBZ and so on) that are missing. */
+  /** Adds Noctiflux' bundled flows (eBook to EPUB, Comic to CBZ and so on) that are missing. */
   async restoreDefaults() {
     await this.request('POST', '/api/flow/restore-defaults')
   }
 
-  /** Archives flows (Hellfiles keeps them under deleted flows). */
+  /** Archives flows (Noctiflux keeps them under deleted flows). */
   async deleteFlows(uids: string[]) {
     await this.request('DELETE', '/api/flow', uids)
   }
@@ -168,12 +168,12 @@ export class HellfilesClient {
     await this.request('PUT', `/api/flow/state/${encodeURIComponent(uid)}?enable=${enabled}`)
   }
 
-  /** Queues server-side paths with a flow. Hellfiles answers with nothing; find the record with findByPath. */
+  /** Queues server-side paths with a flow. Noctiflux answers with nothing; find the record with findByPath. */
   async manuallyAdd(path: string, flowUid: string, variables: Record<string, string> = {}) {
     await this.request('POST', '/api/library-file/manually-add', { Files: [path], FlowUid: flowUid, CustomVariables: variables })
   }
 
-  /** The newest file record for a path, or null while Hellfiles hasn't recorded it yet. */
+  /** The newest file record for a path, or null while Noctiflux hasn't recorded it yet. */
   async findByPath(path: string): Promise<string | null> {
     const rows = (await this.json<Record<string, unknown>[]>('POST', '/api/library-file/search', { Path: path, Limit: 20 })) ?? []
     // The search matches part of the path; keep the exact one. The list is newest first.
@@ -203,14 +203,14 @@ export class HellfilesClient {
     return saveBody(await this.request('GET', `/api/library-file/download/${encodeURIComponent(uid)}`), destination)
   }
 
-  /** Asks Hellfiles to stop a queued or running file. */
+  /** Asks Noctiflux to stop a queued or running file. */
   async abort(uid: string) {
     await this.request('DELETE', '/api/library-file/abort', { Uids: [uid] }).catch(() => undefined)
   }
 }
 
 /**
- * The FileDrop portal's plain upload, for a Hellfiles that can't see Biblionox's folders. Only a
+ * The FileDrop portal's plain upload, for a Noctiflux that can't see Biblionox's folders. Only a
  * portal that doesn't require sign-in can be used, and each flow must be published there.
  */
 export class FileDropClient {
@@ -224,9 +224,9 @@ export class FileDropClient {
     try {
       res = await this.fetchImpl(new URL(path, this.baseUrl), init)
     } catch (err) {
-      throw new HellfilesError(`Can't reach the FileDrop portal at ${this.baseUrl}: ${(err as Error).message}`)
+      throw new NoctifluxError(`Can't reach the FileDrop portal at ${this.baseUrl}: ${(err as Error).message}`)
     }
-    if (res.status === 401) throw new HellfilesError('The FileDrop portal requires sign-in; turn that off or use shared folders', 401)
+    if (res.status === 401) throw new NoctifluxError('The FileDrop portal requires sign-in; turn that off or use shared folders', 401)
     return res
   }
 
@@ -245,10 +245,10 @@ export class FileDropClient {
       body: fileBody(path),
       duplex: 'half'
     } as RequestInit)
-    if (res.status === 404) throw new HellfilesError(`FileDrop has no published flow number ${flowNumber}`, 404)
-    if (!res.ok) throw new HellfilesError(`FileDrop refused the upload (${res.status}) ${await errorText(res)}`.trim(), res.status)
+    if (res.status === 404) throw new NoctifluxError(`FileDrop has no published flow number ${flowNumber}`, 404)
+    if (!res.ok) throw new NoctifluxError(`FileDrop refused the upload (${res.status}) ${await errorText(res)}`.trim(), res.status)
     const body = (await res.json()) as { token?: string }
-    if (!body.token) throw new HellfilesError('FileDrop sent no receipt')
+    if (!body.token) throw new NoctifluxError('FileDrop sent no receipt')
     return body.token
   }
 
@@ -258,14 +258,14 @@ export class FileDropClient {
 
   async status(token: string): Promise<{ status: string; result: string | null }> {
     const res = await this.call('/status', this.form(token))
-    if (!res.ok) throw new HellfilesError(`FileDrop couldn't find this upload (${res.status})`, res.status)
+    if (!res.ok) throw new NoctifluxError(`FileDrop couldn't find this upload (${res.status})`, res.status)
     const body = (await res.json()) as { status?: string; result?: string | null }
     return { status: String(body.status ?? ''), result: body.result ?? null }
   }
 
   async download(token: string, destination: string) {
     const res = await this.call('/download', this.form(token))
-    if (!res.ok) throw new HellfilesError(`FileDrop has no result to download (${res.status})`, res.status)
+    if (!res.ok) throw new NoctifluxError(`FileDrop has no result to download (${res.status})`, res.status)
     return saveBody(res, destination)
   }
 }
@@ -280,7 +280,7 @@ export interface ForgeTaskState {
   progress: number | null
 }
 
-/** Hellfiles' Forge compute service (speech-to-text, language detection, loudness). */
+/** Noctiflux' Forge compute service (speech-to-text, language detection, loudness). */
 export class ForgeClient {
   constructor(
     readonly baseUrl: string,
@@ -297,12 +297,12 @@ export class ForgeClient {
     try {
       res = await this.fetchImpl(new URL(path, this.baseUrl), { method, ...init })
     } catch (err) {
-      throw new HellfilesError(`Can't reach Forge at ${this.baseUrl}: ${(err as Error).message}`)
+      throw new NoctifluxError(`Can't reach Forge at ${this.baseUrl}: ${(err as Error).message}`)
     }
-    if (res.status === 401 || res.status === 403) throw new HellfilesError('Forge refused the worker key', res.status)
-    if (res.status === 507) throw new HellfilesError("Forge's upload storage is full", 507)
-    if (res.status === 413) throw new HellfilesError("The file is larger than Forge's upload limit", 413)
-    if (!res.ok) throw new HellfilesError(`Forge: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
+    if (res.status === 401 || res.status === 403) throw new NoctifluxError('Forge refused the worker key', res.status)
+    if (res.status === 507) throw new NoctifluxError("Forge's upload storage is full", 507)
+    if (res.status === 413) throw new NoctifluxError("The file is larger than Forge's upload limit", 413)
+    if (!res.ok) throw new NoctifluxError(`Forge: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
     return res
   }
 
@@ -314,7 +314,7 @@ export class ForgeClient {
   /** Uploads a file Forge keeps for an hour by default; returns its id. */
   async upload(path: string, name: string, expirySec = 6 * 3600): Promise<string> {
     const size = (await stat(path)).size
-    const res = await this.call('POST', '/remote/upload?format=hellfiles', {
+    const res = await this.call('POST', '/remote/upload?format=noctiflux', {
       headers: this.headers({
         'x-file-name': name.replace(/[^\x20-\x7e]/g, '_'),
         'x-file-expiry': String(expirySec),
@@ -325,22 +325,22 @@ export class ForgeClient {
       duplex: 'half'
     } as RequestInit)
     const body = (await res.json()) as { id?: string }
-    if (!body.id) throw new HellfilesError('Forge sent no upload id')
+    if (!body.id) throw new NoctifluxError('Forge sent no upload id')
     return body.id
   }
 
   async submit(task: string, payload: Record<string, unknown>, label: string): Promise<string> {
-    const res = await this.call('POST', `/remote/task/${task}?displayName=${encodeURIComponent(label.slice(0, 200))}&format=hellfiles`, {
+    const res = await this.call('POST', `/remote/task/${task}?displayName=${encodeURIComponent(label.slice(0, 200))}&format=noctiflux`, {
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     })
     const body = (await res.json()) as { id?: string }
-    if (!body.id) throw new HellfilesError('Forge sent no task id')
+    if (!body.id) throw new NoctifluxError('Forge sent no task id')
     return body.id
   }
 
   async task(id: string): Promise<ForgeTaskState> {
-    const res = await this.call('GET', `/remote/task/${encodeURIComponent(id)}?format=hellfiles`, { headers: this.headers() })
+    const res = await this.call('GET', `/remote/task/${encodeURIComponent(id)}?format=noctiflux`, { headers: this.headers() })
     const body = (await res.json()) as Record<string, unknown>
     let result = body.result as unknown
     if (typeof result === 'string') {

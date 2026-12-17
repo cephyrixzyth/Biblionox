@@ -1,19 +1,19 @@
-/** What Biblionox can ask Hellfiles to do, and which files each action takes. */
+/** What Biblionox can ask Noctiflux to do, and which files each action takes. */
 
 export const ACTION_IDS = ['ebook-epub', 'comic-cbz', 'comic-shrink', 'unpack', 'custom', 'transcript', 'language', 'loudness'] as const
 export type ActionId = (typeof ACTION_IDS)[number]
 
 export interface ActionInfo {
   id: ActionId
-  /** "flow" runs a Hellfiles flow on a file; "forge" runs a Forge task on an audiobook. */
+  /** "flow" runs a Noctiflux flow on a file; "forge" runs a Forge task on an audiobook. */
   kind: 'flow' | 'forge'
   /** File extensions the action takes (lower case, no dot); empty means any. */
   inputs: string[]
-  /** The file the flow should hand back; null keeps whatever Hellfiles returns. */
+  /** The file the flow should hand back; null keeps whatever Noctiflux returns. */
   output: string | null
-  /** The Hellfiles flow picked by default, by name. */
+  /** The Noctiflux flow picked by default, by name. */
   flowName: string | null
-  /** Flows Biblionox builds in Hellfiles itself, from one of Hellfiles' bundled flows. */
+  /** Flows Biblionox builds in Noctiflux itself, from one of Noctiflux' bundled flows. */
   built?: boolean
   /** Only offered for files in the inbox, not books already in the library. */
   inboxOnly?: boolean

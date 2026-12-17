@@ -640,7 +640,7 @@
   "year.finished": "Libros terminados",
   "home.today": "Hoy: {time}",
   "home.streak": "Racha de {n} días",
-  "nav.hellfiles": "Hellfiles",
+  "nav.noctiflux": "Noctiflux",
   "nav.trackers": "Seguimiento e importaciones",
   "admin.writeMetadata": "Escribir los datos del libro en los archivos (EPUB, CBZ, etiquetas de audio) cuando cambien",
   "navgroup.browse": "Explorar",

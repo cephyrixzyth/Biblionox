@@ -2,13 +2,13 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { accessFor, canSeeFile, canSeeHolding } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { File, Holding, Edition, HellfilesRun } from '../model/index.js'
-import { ACTIONS, fits, isAction, type ActionId } from '../hellfiles/actions.js'
-import { desk, forge, loadSettings, publicSettings, saveSettings } from '../hellfiles/config.js'
-import { installFlows } from '../hellfiles/flows.js'
-import { readTranscript, transcriptPath } from '../hellfiles/forge.js'
+import { File, Holding, Edition, NoctifluxRun } from '../model/index.js'
+import { ACTIONS, fits, isAction, type ActionId } from '../noctiflux/actions.js'
+import { desk, forge, loadSettings, publicSettings, saveSettings } from '../noctiflux/config.js'
+import { installFlows } from '../noctiflux/flows.js'
+import { readTranscript, transcriptPath } from '../noctiflux/forge.js'
 import { existsSync } from 'node:fs'
-import { cancelRun, filesForAction, runJson, runsFor, savedBytes, startRun } from '../hellfiles/runs.js'
+import { cancelRun, filesForAction, runJson, runsFor, savedBytes, startRun } from '../noctiflux/runs.js'
 import { wrap } from './util.js'
 import type { Sequelize } from 'sequelize'
 
@@ -29,12 +29,12 @@ function requireMember(req: Request, res: Response, next: NextFunction) {
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 })
 
 /**
- * The Hellfiles bridge (/api/v2/hellfiles/...): settings and flow set-up for admins, sending a
+ * The Noctiflux bridge (/api/v2/noctiflux/...): settings and flow set-up for admins, sending a
  * book's file to a flow or Forge task, following runs, and transcripts.
  */
-export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueue }): Router {
+export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueue }): Router {
   const r = express.Router()
-  r.use('/hellfiles', express.json({ limit: '256kb' }))
+  r.use('/noctiflux', express.json({ limit: '256kb' }))
   const admin = [requireUser, requireAdmin]
   const member = [requireUser, requireMember]
   const queue = () => {
@@ -43,7 +43,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   }
 
   r.get(
-    '/hellfiles/settings',
+    '/noctiflux/settings',
     ...admin,
     wrap(async (_req, res) => {
       res.json({ settings: publicSettings(await loadSettings()), actions: Object.values(ACTIONS) })
@@ -51,7 +51,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.put(
-    '/hellfiles/settings',
+    '/noctiflux/settings',
     ...admin,
     wrap(async (req, res) => {
       res.json({ settings: publicSettings(await saveSettings((req.body ?? {}) as Record<string, unknown>)) })
@@ -60,7 +60,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
 
   // Checks the address and token (and Forge, when set) and lists the flows to pick from.
   r.post(
-    '/hellfiles/test',
+    '/noctiflux/test',
     ...admin,
     wrap(async (_req, res) => {
       const s = await loadSettings()
@@ -75,13 +75,13 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
         await forge(s).health()
         out.forge = 'ok'
       }
-      if (!out.desk && !out.forge) throw new Error('Set the Hellfiles address first')
+      if (!out.desk && !out.forge) throw new Error('Set the Noctiflux address first')
       res.json(out)
     })
   )
 
   r.get(
-    '/hellfiles/flows',
+    '/noctiflux/flows',
     ...admin,
     wrap(async (_req, res) => {
       const flows = await desk(await loadSettings()).flows()
@@ -91,7 +91,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.post(
-    '/hellfiles/install-flows',
+    '/noctiflux/install-flows',
     ...admin,
     wrap(async (req, res) => {
       const s = await loadSettings()
@@ -102,7 +102,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
 
   // What can be done to a copy of a book: each fitting action, per file.
   r.get(
-    '/hellfiles/holdings/:id',
+    '/noctiflux/holdings/:id',
     requireUser,
     wrap(async (req, res) => {
       const id = String(req.params.id)
@@ -130,11 +130,11 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.post(
-    '/hellfiles/runs',
+    '/noctiflux/runs',
     ...member,
     wrap(async (req, res) => {
       const body = (req.body ?? {}) as { action?: unknown; fileId?: unknown; flowUid?: unknown }
-      if (!isAction(body.action)) throw new Error('Choose what Hellfiles should do')
+      if (!isAction(body.action)) throw new Error('Choose what Noctiflux should do')
       const fileId = String(body.fileId ?? '')
       if (!UUID.test(fileId) || !(await canSeeFile(await accessFor(req.user!), fileId))) throw notFound('File not found')
       if (body.action === 'custom' && req.user!.get('role') !== 'admin') throw Object.assign(new Error('Only admins can run any flow'), { status: 403 })
@@ -146,7 +146,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
 
   // Bulk: every fitting file in a library, or in the books picked.
   r.post(
-    '/hellfiles/bulk',
+    '/noctiflux/bulk',
     ...admin,
     wrap(async (req, res) => {
       const body = (req.body ?? {}) as { action?: unknown; libraryId?: unknown; workIds?: unknown; limit?: unknown }
@@ -171,7 +171,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.get(
-    '/hellfiles/runs',
+    '/noctiflux/runs',
     ...admin,
     wrap(async (req, res) => {
       const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
@@ -180,11 +180,11 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.get(
-    '/hellfiles/runs/:id',
+    '/noctiflux/runs/:id',
     requireUser,
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const run = UUID.test(id) ? await HellfilesRun.findByPk(id) : null
+      const run = UUID.test(id) ? await NoctifluxRun.findByPk(id) : null
       if (!run) throw notFound('Run not found')
       const holdingId = run.get('holdingId') as string | null
       const mine = run.get('requestedBy') === req.user!.get('id')
@@ -194,11 +194,11 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
   )
 
   r.post(
-    '/hellfiles/runs/:id/cancel',
+    '/noctiflux/runs/:id/cancel',
     ...member,
     wrap(async (req, res) => {
       const id = String(req.params.id)
-      const run = UUID.test(id) ? await HellfilesRun.findByPk(id) : null
+      const run = UUID.test(id) ? await NoctifluxRun.findByPk(id) : null
       if (!run) throw notFound('Run not found')
       if (req.user!.get('role') !== 'admin' && run.get('requestedBy') !== req.user!.get('id')) throw Object.assign(new Error('Only the person who started it, or an admin, can stop it'), { status: 403 })
       res.json({ run: runJson(await cancelRun(queue(), id)) })
@@ -207,7 +207,7 @@ export function hellfilesRouter(options: { sequelize: Sequelize; queue?: JobQueu
 
   // The transcript Forge made of an audio file, as SRT.
   r.get(
-    '/hellfiles/transcripts/:fileId',
+    '/noctiflux/transcripts/:fileId',
     requireUser,
     wrap(async (req, res) => {
       const id = String(req.params.fileId)

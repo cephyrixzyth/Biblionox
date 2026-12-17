@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { api, download } from '../tools/api'
 import { Notice, useAction, useLoad } from '../tools/ui'
-import { ACTIVE, bytes, hf, type HellfilesKey, type Run } from './strings'
+import { ACTIVE, bytes, hf, type NoctifluxKey, type Run } from './strings'
 
 interface HoldingOffer {
   enabled: boolean
@@ -17,7 +17,7 @@ export function RunLine({ run, onCancel }: { run: Run; onCancel?: () => void }) 
   const size = run.finalSize != null && run.originalSize != null ? ` (${bytes(run.originalSize)} → ${bytes(run.finalSize)})` : ''
   return (
     <li>
-      <strong>{hf(`action.${run.action}` as HellfilesKey)}</strong> · {run.name} · {hf(`status.${run.status}` as HellfilesKey)}
+      <strong>{hf(`action.${run.action}` as NoctifluxKey)}</strong> · {run.name} · {hf(`status.${run.status}` as NoctifluxKey)}
       {active && run.progress > 0 && ` ${Math.round(run.progress * 100)}%`}
       {run.status === 'done' && (run.summary ?? (run.resultName ? `: ${run.resultName}` : '')) + size}
       {run.error && <span className="tools-error"> {run.error}</span>}
@@ -33,11 +33,11 @@ export function RunLine({ run, onCancel }: { run: Run; onCancel?: () => void }) 
   )
 }
 
-/** On a book's copy: what Hellfiles can do to its files, and how earlier sends went. */
-export function HellfilesPanel({ holdingId, onChanged }: { holdingId: string; onChanged: () => Promise<void> }) {
+/** On a book's copy: what Noctiflux can do to its files, and how earlier sends went. */
+export function NoctifluxPanel({ holdingId, onChanged }: { holdingId: string; onChanged: () => Promise<void> }) {
   const { user } = useApp()
   const [open, setOpen] = useState(false)
-  const offer = useLoad(() => api<HoldingOffer>(`/hellfiles/holdings/${holdingId}`), [holdingId])
+  const offer = useLoad(() => api<HoldingOffer>(`/noctiflux/holdings/${holdingId}`), [holdingId])
   const action = useAction()
   const [flows, setFlows] = useState<{ uid: string; name: string }[] | null>(null)
   const [flow, setFlow] = useState('')
@@ -65,24 +65,24 @@ export function HellfilesPanel({ holdingId, onChanged }: { holdingId: string; on
 
   const start = (fileId: string, act: string, flowUid?: string) =>
     action.run(async () => {
-      await api('/hellfiles/runs', 'POST', { action: act, fileId, flowUid })
+      await api('/noctiflux/runs', 'POST', { action: act, fileId, flowUid })
       offer.reload()
       return hf('book.started')
     })
 
   return (
-    <details className="hellfiles-panel" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+    <details className="noctiflux-panel" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>{hf('book.title')}</summary>
       {data.files.map((f) => (
         <div key={f.id} className="row wrap">
           <span className="muted">{f.name}</span>
           {f.actions.map((a) => (
             <button key={a} type="button" disabled={action.busy} onClick={() => void start(f.id, a)}>
-              {hf(`action.${a}` as HellfilesKey)}
+              {hf(`action.${a}` as NoctifluxKey)}
             </button>
           ))}
           {f.transcript && (
-            <button type="button" className="link" onClick={() => void download(`/hellfiles/transcripts/${f.id}`, f.name.replace(/\.[^.]+$/, '') + '.srt')}>
+            <button type="button" className="link" onClick={() => void download(`/noctiflux/transcripts/${f.id}`, f.name.replace(/\.[^.]+$/, '') + '.srt')}>
               {hf('book.transcript')}
             </button>
           )}
@@ -106,7 +106,7 @@ export function HellfilesPanel({ holdingId, onChanged }: { holdingId: string; on
                 <button
                   type="button"
                   className="link"
-                  onClick={() => void action.run(async () => setFlows((await api<{ flows: { uid: string; name: string }[] }>('/hellfiles/flows')).flows))}
+                  onClick={() => void action.run(async () => setFlows((await api<{ flows: { uid: string; name: string }[] }>('/noctiflux/flows')).flows))}
                 >
                   {hf('action.custom')}
                 </button>
@@ -117,14 +117,14 @@ export function HellfilesPanel({ holdingId, onChanged }: { holdingId: string; on
       ))}
       <Notice message={action.message} />
       {data.runs.length > 0 && (
-        <ul className="hellfiles-runs">
+        <ul className="noctiflux-runs">
           {data.runs.map((r) => (
             <RunLine
               key={r.id}
               run={r}
               onCancel={() =>
                 void action.run(async () => {
-                  await api(`/hellfiles/runs/${r.id}/cancel`, 'POST')
+                  await api(`/noctiflux/runs/${r.id}/cancel`, 'POST')
                   offer.reload()
                 })
               }

@@ -1,19 +1,19 @@
 import { DataTypes, Model, type Sequelize } from 'sequelize'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export class HellfilesRun extends Model<any, any> {}
+export class NoctifluxRun extends Model<any, any> {}
 
-export const HELLFILES_RUN_STATUSES = ['queued', 'sending', 'waiting', 'collecting', 'done', 'failed', 'cancelled'] as const
-export type HellfilesRunStatus = (typeof HELLFILES_RUN_STATUSES)[number]
+export const NOCTIFLUX_RUN_STATUSES = ['queued', 'sending', 'waiting', 'collecting', 'done', 'failed', 'cancelled'] as const
+export type NoctifluxRunStatus = (typeof NOCTIFLUX_RUN_STATUSES)[number]
 
 /** Called from initModels. */
-export function initHellfilesModels(sequelize: Sequelize) {
-  HellfilesRun.init(
+export function initNoctifluxModels(sequelize: Sequelize) {
+  NoctifluxRun.init(
     {
       id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
       kind: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [['flow', 'forge']] } },
       action: { type: DataTypes.STRING(40), allowNull: false },
-      status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'queued', validate: { isIn: [HELLFILES_RUN_STATUSES as unknown as string[]] } },
+      status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'queued', validate: { isIn: [NOCTIFLUX_RUN_STATUSES as unknown as string[]] } },
       workId: DataTypes.UUID,
       holdingId: DataTypes.UUID,
       fileId: DataTypes.UUID,
@@ -34,6 +34,6 @@ export function initHellfilesModels(sequelize: Sequelize) {
       updatedAt: DataTypes.DATE(3),
       finishedAt: DataTypes.DATE(3)
     },
-    { sequelize, tableName: 'hellfiles_runs' }
+    { sequelize, tableName: 'noctiflux_runs' }
   )
 }

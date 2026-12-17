@@ -10,7 +10,7 @@ import { pathHash } from '../library/paths.js'
 import { File, InboxItem, Library, LIBRARY_FORMATS, Setting, type Format, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { parseOpf } from '../importers/opf.js'
-import { applyInboxRules, busyInboxPaths } from '../hellfiles/runs.js'
+import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
 
 const AUDIO = new Set(['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav'])
@@ -192,7 +192,7 @@ export async function scanInbox(root: string, options: { skip?: Set<string> } = 
   if (!existsSync(root)) throw new Error('The inbox folder does not exist')
   const ids: string[] = []
   for (const g of mediaGroups(path.resolve(root))) {
-    // Files Hellfiles is converting come in once it is done, under their new name.
+    // Files Noctiflux is converting come in once it is done, under their new name.
     if (g.files.some((f) => options.skip?.has(f))) continue
     const hash = pathHash(g.path)
     if (await InboxItem.findOne({ where: { pathHash: hash } })) continue
@@ -231,8 +231,8 @@ export function defineInboxJobs(queue: JobQueue, host: PluginHost | undefined, p
         async run(ctx) {
           const folder = ctx.payload.folder ?? (await inboxFolder())
           if (!folder) throw new Error('No inbox folder is set')
-          // The Hellfiles inbox rules go first: archives are unpacked and comics or ebooks
-          // converted, and those files wait for Hellfiles instead of being added as they are.
+          // The Noctiflux inbox rules go first: archives are unpacked and comics or ebooks
+          // converted, and those files wait for Noctiflux instead of being added as they are.
           await applyInboxRules(queue, folder).catch(() => 0)
           ctx.state.ids = (await scanInbox(folder, { skip: await busyInboxPaths() })).ids
         }

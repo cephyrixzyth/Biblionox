@@ -7,20 +7,20 @@ import path from 'node:path'
 import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
-import { defineHellfilesJobs } from '../src/hellfiles/index.js'
-import { signRequest } from '../src/hellfiles/client.js'
-import { fromHellfilesPath, loadSettings, toHellfilesPath } from '../src/hellfiles/config.js'
-import { parseSrt, transcriptSections, loudnormFilter } from '../src/hellfiles/forge.js'
-import { shrinkFlow, unpackFlow } from '../src/hellfiles/flows.js'
+import { defineNoctifluxJobs } from '../src/noctiflux/index.js'
+import { signRequest } from '../src/noctiflux/client.js'
+import { fromNoctifluxPath, loadSettings, toNoctifluxPath } from '../src/noctiflux/config.js'
+import { parseSrt, transcriptSections, loudnormFilter } from '../src/noctiflux/forge.js'
+import { shrinkFlow, unpackFlow } from '../src/noctiflux/flows.js'
 import { defineInboxJobs, INBOX_SCAN_JOB, INBOX_SETTING } from '../src/housekeeping/inbox.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
-import { BookText, Edition, File, HellfilesRun, Holding, InboxItem, Library, Setting, Work } from '../src/model/index.js'
+import { BookText, Edition, File, NoctifluxRun, Holding, InboxItem, Library, Setting, Work } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0
 
-/** Hellfiles' bundled comic flow, as it exports it (element names start with the product name). */
+/** Noctiflux' bundled comic flow, as it exports it (element names start with the product name). */
 const comicFlow = (uid: string) => ({
   Uid: uid,
   Name: 'Convert Comic to CBZ',
@@ -28,10 +28,10 @@ const comicFlow = (uid: string) => ({
   Revision: 2,
   Type: 0,
   Parts: [
-    { Uid: 'b', Name: 'Book', FlowElementUid: 'Hellfiles.Book.BookFile', Inputs: 0, Outputs: 1, Type: 0, Model: {}, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'x' }] },
-    { Uid: 'c', Name: '', FlowElementUid: 'Hellfiles.Book.Comics.ComicConverter', Inputs: 1, Outputs: 2, Type: 2, Model: { Format: 'CBZ', Quality: 75 }, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'o' }] },
-    { Uid: 'x', Name: 'Is CBZ?', FlowElementUid: 'Hellfiles.BasicNodes.File.FileExtension', Inputs: 1, Outputs: 2, Type: 3, Model: { Extensions: ['cbz'] }, OutputConnections: [{ Input: 1, Output: 2, InputNode: 'c' }] },
-    { Uid: 'o', Name: '', FlowElementUid: 'Hellfiles.BasicNodes.File.LibraryOutput', Inputs: 1, Outputs: 1, Type: 2, Model: {}, OutputConnections: null }
+    { Uid: 'b', Name: 'Book', FlowElementUid: 'Noctiflux.Book.BookFile', Inputs: 0, Outputs: 1, Type: 0, Model: {}, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'x' }] },
+    { Uid: 'c', Name: '', FlowElementUid: 'Noctiflux.Book.Comics.ComicConverter', Inputs: 1, Outputs: 2, Type: 2, Model: { Format: 'CBZ', Quality: 75 }, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'o' }] },
+    { Uid: 'x', Name: 'Is CBZ?', FlowElementUid: 'Noctiflux.BasicNodes.File.FileExtension', Inputs: 1, Outputs: 2, Type: 3, Model: { Extensions: ['cbz'] }, OutputConnections: [{ Input: 1, Output: 2, InputNode: 'c' }] },
+    { Uid: 'o', Name: '', FlowElementUid: 'Noctiflux.BasicNodes.File.LibraryOutput', Inputs: 1, Outputs: 1, Type: 2, Model: {}, OutputConnections: null }
   ]
 })
 
@@ -48,10 +48,10 @@ interface FakeFile {
 }
 
 /**
- * A stand-in Hellfiles: the signed desk API, a FileDrop portal and a Forge service, enough to
+ * A stand-in Noctiflux: the signed desk API, a FileDrop portal and a Forge service, enough to
  * run each Biblionox action end to end. Paths under /hf/ are its view of the shared staging folder.
  */
-class FakeHellfiles {
+class FakeNoctiflux {
   server!: http.Server
   url = ''
   token = 'test-api-token'
@@ -227,8 +227,8 @@ class FakeHellfiles {
   }
 }
 
-describe('Hellfiles helpers', () => {
-  it('signs requests the way Hellfiles checks them', () => {
+describe('Noctiflux helpers', () => {
+  it('signs requests the way Noctiflux checks them', () => {
     const body = Buffer.from('{"a":1}')
     const h = signRequest('secret', 'post', '/api/x%20y?ignored=1', body, 1700000000, 'n1')
     const want = createHmac('sha256', 'secret').update(`POST:/api/x y:1700000000:n1:${createHash('sha256').update(body).digest('hex')}`).digest('hex')
@@ -242,14 +242,14 @@ describe('Hellfiles helpers', () => {
       { from: '/data', to: '/mnt/user/appdata/biblionox' },
       { from: '/books', to: 'D:\\Books' }
     ]
-    expect(toHellfilesPath('/data/staging/r1/a.mobi', maps)).toBe('/mnt/user/appdata/biblionox/staging/r1/a.mobi')
-    expect(toHellfilesPath('/data/other/a.mobi', maps)).toBe('/mnt/user/appdata/biblionox/other/a.mobi')
-    expect(toHellfilesPath('/books/A/b.cbr', maps)).toBe('D:\\Books\\A\\b.cbr')
-    expect(toHellfilesPath('/elsewhere/x', maps)).toBe('/elsewhere/x')
-    expect(fromHellfilesPath('D:\\Books\\A\\b.cbz', maps)).toBe('/books/A/b.cbz')
-    expect(fromHellfilesPath('/mnt/user/appdata/biblionox/staging/r1/a.epub', maps)).toBe('/data/staging/r1/a.epub')
-    expect(fromHellfilesPath('/nowhere/a.epub', maps)).toBeNull()
-    expect(fromHellfilesPath('/same/a.epub', [])).toBe('/same/a.epub')
+    expect(toNoctifluxPath('/data/staging/r1/a.mobi', maps)).toBe('/mnt/user/appdata/biblionox/staging/r1/a.mobi')
+    expect(toNoctifluxPath('/data/other/a.mobi', maps)).toBe('/mnt/user/appdata/biblionox/other/a.mobi')
+    expect(toNoctifluxPath('/books/A/b.cbr', maps)).toBe('D:\\Books\\A\\b.cbr')
+    expect(toNoctifluxPath('/elsewhere/x', maps)).toBe('/elsewhere/x')
+    expect(fromNoctifluxPath('D:\\Books\\A\\b.cbz', maps)).toBe('/books/A/b.cbz')
+    expect(fromNoctifluxPath('/mnt/user/appdata/biblionox/staging/r1/a.epub', maps)).toBe('/data/staging/r1/a.epub')
+    expect(fromNoctifluxPath('/nowhere/a.epub', maps)).toBeNull()
+    expect(fromNoctifluxPath('/same/a.epub', [])).toBe('/same/a.epub')
   })
 
   it('builds the shrink and unpack flows from the bundled comic flow', () => {
@@ -257,11 +257,11 @@ describe('Hellfiles helpers', () => {
     const shrink = shrinkFlow(base, { comicMaxHeight: 1600, comicQuality: 70 })
     expect(shrink.Name).toBe('Biblionox: Shrink comic pages')
     expect(shrink.Uid).not.toBe('11111111-1111-1111-1111-111111111111')
-    expect(shrink.Parts.map((p) => p.FlowElementUid)).toEqual(['Hellfiles.Book.BookFile', 'Hellfiles.Book.Comics.ComicConverter', 'Hellfiles.BasicNodes.File.LibraryOutput'])
+    expect(shrink.Parts.map((p) => p.FlowElementUid)).toEqual(['Noctiflux.Book.BookFile', 'Noctiflux.Book.Comics.ComicConverter', 'Noctiflux.BasicNodes.File.LibraryOutput'])
     expect(shrink.Parts[0].OutputConnections).toEqual([{ Input: 1, Output: 1, InputNode: 'c' }])
     expect(shrink.Parts[1].Model).toMatchObject({ Format: 'CBZ', Codec: 'webp', Quality: 70, MaxHeight: 1600 })
     const unpack = unpackFlow(base)
-    expect(unpack.Parts.map((p) => p.FlowElementUid)).toEqual(['Hellfiles.BasicNodes.File.InputFile', 'BasicNodes.Tools.Unpack'])
+    expect(unpack.Parts.map((p) => p.FlowElementUid)).toEqual(['Noctiflux.BasicNodes.File.InputFile', 'BasicNodes.Tools.Unpack'])
     expect(unpack.Parts[1].Model).toEqual({ DestinationPath: '{BiblionoxUnpackTo}', File: null })
   })
 
@@ -287,11 +287,11 @@ describe('Hellfiles helpers', () => {
   })
 })
 
-describe('the Hellfiles bridge', () => {
+describe('the Noctiflux bridge', () => {
   let sequelize: Awaited<ReturnType<typeof freshDatabase>>
   let app: ReturnType<typeof createApp>
   let queue: JobQueue
-  let fake: FakeHellfiles
+  let fake: FakeNoctiflux
   let admin: Record<string, string>
   let member: Record<string, string>
   let guest: Record<string, string>
@@ -318,16 +318,16 @@ describe('the Hellfiles bridge', () => {
   }
 
   beforeAll(async () => {
-    process.env.HELLFILES_TRANSCRIPTS_DIR = tempDir('transcripts')
+    process.env.NOCTIFLUX_TRANSCRIPTS_DIR = tempDir('transcripts')
     sequelize = await freshDatabase()
-    root = tempDir('hellfiles')
+    root = tempDir('noctiflux')
     staging = path.join(root, 'staging')
     books = path.join(root, 'books')
     mkdirSync(staging, { recursive: true })
-    fake = new FakeHellfiles(staging)
+    fake = new FakeNoctiflux(staging)
     await fake.start()
     queue = new JobQueue({ pollMs: 20 })
-    defineHellfilesJobs(queue, sequelize)
+    defineNoctifluxJobs(queue, sequelize)
     defineInboxJobs(queue, undefined, () => [])
     app = createApp(sequelize, { queue })
     libraryId = (await Library.create({ name: 'Books', type: 'books', folders: [books] })).get('id') as string
@@ -344,31 +344,31 @@ describe('the Hellfiles bridge', () => {
   })
 
   it('keeps settings for admins only, with the token encrypted and masked', async () => {
-    await request(app).get('/api/v2/hellfiles/settings').set(member).expect(403)
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ url: 'ftp://x' }).expect(400)
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ stagingDir: 'relative' }).expect(400)
+    await request(app).get('/api/v2/noctiflux/settings').set(member).expect(403)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ url: 'ftp://x' }).expect(400)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ stagingDir: 'relative' }).expect(400)
     const res = await request(app)
-      .put('/api/v2/hellfiles/settings')
+      .put('/api/v2/noctiflux/settings')
       .set(admin)
       .send({ enabled: true, url: fake.url, token: fake.token, stagingDir: staging, mappings: [{ from: staging, to: '/hf' }], forgeUrl: fake.url, forgeKey: fake.forgeKey, pollSec: 2 })
       .expect(200)
     expect(res.body.settings.token).toBe('••••••••')
     expect(res.body.settings.forgeKey).toBe('••••••••')
-    const stored = String((await Setting.findByPk('hellfiles.settings'))!.get('value'))
+    const stored = String((await Setting.findByPk('noctiflux.settings'))!.get('value'))
     expect(stored).not.toContain(fake.token)
     // Sending the mask back keeps the token.
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ token: '••••••••' }).expect(200)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ token: '••••••••' }).expect(200)
     expect((await loadSettings()).token).toBe(fake.token)
   })
 
   it('tests the connection with signed requests', async () => {
-    const res = await request(app).post('/api/v2/hellfiles/test').set(admin).expect(200)
+    const res = await request(app).post('/api/v2/noctiflux/test').set(admin).expect(200)
     expect(res.body).toMatchObject({ desk: 'ok', forge: 'ok' })
     expect(fake.unsigned).toBe(0)
   })
 
-  it("adds Hellfiles' bundled flows, builds Biblionox's two, and picks a flow for each action", async () => {
-    const res = await request(app).post('/api/v2/hellfiles/install-flows').set(admin).send({}).expect(200)
+  it("adds Noctiflux' bundled flows, builds Biblionox's two, and picks a flow for each action", async () => {
+    const res = await request(app).post('/api/v2/noctiflux/install-flows').set(admin).send({}).expect(200)
     expect(fake.restored).toBe(1)
     const outcomes = Object.fromEntries(res.body.report.map((r: { action: string; outcome: string }) => [r.action, r.outcome]))
     expect(outcomes).toEqual({ 'ebook-epub': 'found', 'comic-cbz': 'found', 'comic-shrink': 'built', unpack: 'built' })
@@ -378,29 +378,29 @@ describe('the Hellfiles bridge', () => {
     expect(s.actions['ebook-epub']?.flowName).toBe('Convert eBook to EPUB')
     expect(s.actions.unpack?.flowUid).toBe(fake.flows.find((f) => f.Name === 'Biblionox: Unpack archive')!.Uid)
     // Running it again finds what is there instead of building twice.
-    await request(app).post('/api/v2/hellfiles/install-flows').set(admin).send({}).expect(200)
+    await request(app).post('/api/v2/noctiflux/install-flows').set(admin).send({}).expect(200)
     expect(fake.imported).toHaveLength(2)
-    const flows = await request(app).get('/api/v2/hellfiles/flows').set(admin).expect(200)
+    const flows = await request(app).get('/api/v2/noctiflux/flows').set(admin).expect(200)
     expect(flows.body.flows.map((f: { name: string }) => f.name)).toContain('Convert eBook to EPUB')
   })
 
   it('offers the actions that fit each file of a copy', async () => {
     const b = await book('Offer', 'ebook', ['Offer.mobi'])
-    const res = await request(app).get(`/api/v2/hellfiles/holdings/${b.holdingId}`).set(member).expect(200)
+    const res = await request(app).get(`/api/v2/noctiflux/holdings/${b.holdingId}`).set(member).expect(200)
     expect(res.body.files[0].actions).toEqual(['ebook-epub'])
   })
 
   it('turns a MOBI into an EPUB, keeping the original and the book', async () => {
     const b = await book('Night Train', 'ebook', ['Night Train.mobi'])
-    await request(app).post('/api/v2/hellfiles/runs').set(guest).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(403)
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'comic-cbz', fileId: b.fileIds[0] }).expect(400)
-    const res = await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
+    await request(app).post('/api/v2/noctiflux/runs').set(guest).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(403)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'comic-cbz', fileId: b.fileIds[0] }).expect(400)
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
     // A second send while the first is going is refused.
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(400)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(400)
     await settle()
-    const run = await request(app).get(`/api/v2/hellfiles/runs/${res.body.run.id}`).set(member).expect(200)
+    const run = await request(app).get(`/api/v2/noctiflux/runs/${res.body.run.id}`).set(member).expect(200)
     expect(run.body.run).toMatchObject({ status: 'done', error: null, resultName: 'Night Train.epub', finalSize: 20 })
-    // Hellfiles was given the staged copy, through the mapping; never the library file.
+    // Noctiflux was given the staged copy, through the mapping; never the library file.
     expect(fake.files[0].path).toMatch(/^\/hf\/[0-9a-f-]{36}\/Night Train\.mobi$/)
     expect(fake.files[0].vars.BiblionoxRun).toBe(res.body.run.id)
     const file = await File.findByPk(b.fileIds[0])
@@ -414,59 +414,59 @@ describe('the Hellfiles bridge', () => {
     expect(fake.unsigned).toBe(0)
   })
 
-  it("leaves the book alone when the flow fails, and says Hellfiles' reason", async () => {
+  it("leaves the book alone when the flow fails, and says Noctiflux' reason", async () => {
     const b = await book('Broken Book', 'ebook', ['Broken Book.azw3'])
     const broken = randomUUID()
     fake.flows.push({ Uid: broken, Name: 'Broken', Type: 0, Enabled: true })
-    const res = await request(app).post('/api/v2/hellfiles/runs').set(admin).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(202)
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(admin).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(202)
     await settle()
-    const run = await HellfilesRun.findByPk(res.body.run.id)
+    const run = await NoctifluxRun.findByPk(res.body.run.id)
     expect(run!.get('status')).toBe('failed')
-    expect(run!.get('error')).toBe('Hellfiles: Calibre could not read the book')
+    expect(run!.get('error')).toBe('Noctiflux: Calibre could not read the book')
     expect((await File.findByPk(b.fileIds[0]))!.get('path')).toBe(path.join(b.folder, 'Broken Book.azw3'))
     expect(existsSync(path.join(b.folder, 'Broken Book.azw3'))).toBe(true)
     expect(existsSync(path.join(staging, res.body.run.id))).toBe(false)
     // Only admins can run any flow.
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(403)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(403)
   })
 
   it('shrinks a comic and counts the space saved', async () => {
     const b = await book('Big Comic', 'comic', ['Big Comic.cbz'])
     writeFileSync(path.join(b.folder, 'Big Comic.cbz'), 'x'.repeat(5000))
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'comic-shrink', fileId: b.fileIds[0] }).expect(202)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'comic-shrink', fileId: b.fileIds[0] }).expect(202)
     await settle()
     const file = await File.findByPk(b.fileIds[0])
     expect(file!.get('path')).toBe(path.join(b.folder, 'Big Comic.cbz'))
     expect(Number(file!.get('size'))).toBe(20)
-    const runs = await request(app).get('/api/v2/hellfiles/runs').set(admin).expect(200)
+    const runs = await request(app).get('/api/v2/noctiflux/runs').set(admin).expect(200)
     expect(runs.body.saved.byAction['comic-shrink']).toEqual({ runs: 1, saved: 5000 - 20 })
   })
 
   it('runs an action on a whole library', async () => {
     const one = await book('Bulk One', 'comic', ['Bulk One.cbr'])
     const two = await book('Bulk Two', 'comic', ['Bulk Two.cb7'])
-    const res = await request(app).post('/api/v2/hellfiles/bulk').set(admin).send({ action: 'comic-cbz', libraryId }).expect(202)
+    const res = await request(app).post('/api/v2/noctiflux/bulk').set(admin).send({ action: 'comic-cbz', libraryId }).expect(202)
     expect(res.body.started).toBe(2)
     await settle()
     expect((await File.findByPk(one.fileIds[0]))!.get('path')).toBe(path.join(one.folder, 'Bulk One.cbz'))
     expect((await File.findByPk(two.fileIds[0]))!.get('path')).toBe(path.join(two.folder, 'Bulk Two.cbz'))
-    await request(app).post('/api/v2/hellfiles/bulk').set(member).send({ action: 'comic-cbz', libraryId }).expect(403)
+    await request(app).post('/api/v2/noctiflux/bulk').set(member).send({ action: 'comic-cbz', libraryId }).expect(403)
   })
 
   it('uploads through FileDrop when the servers share no folders', async () => {
     const s = await loadSettings()
     await request(app)
-      .put('/api/v2/hellfiles/settings')
+      .put('/api/v2/noctiflux/settings')
       .set(admin)
       .send({ transport: 'upload', dropUrl: fake.url, actions: { 'ebook-epub': { ...s.actions['ebook-epub'], dropFlow: 7 } } })
       .expect(200)
     const b = await book('Far Away', 'ebook', ['Far Away.fb2'])
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
     await settle()
     expect(fake.drops.at(-1)).toMatchObject({ name: 'Far Away.fb2', flow: 7 })
     expect(fake.drops.at(-1)!.body.toString()).toBe('Far Away Far Away.fb2 content')
     expect(readFileSync(path.join(b.folder, 'Far Away.epub'), 'utf8')).toBe('uploaded epub')
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ transport: 'shared' }).expect(200)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ transport: 'shared' }).expect(200)
   })
 
   it('converts and unpacks files in the inbox before they are added', async () => {
@@ -475,7 +475,7 @@ describe('the Hellfiles bridge', () => {
     await Setting.upsert({ key: INBOX_SETTING, value: inbox })
     writeFileSync(path.join(inbox, 'Writer - Comic One.cbr'), 'rar comic')
     writeFileSync(path.join(inbox, 'Pack.zip'), 'zip')
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ inbox: { unpack: true, comics: true } }).expect(200)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { unpack: true, comics: true } }).expect(200)
     await queue.enqueue(INBOX_SCAN_JOB, {})
     await settle()
     const items = (await InboxItem.findAll()).map((i) => path.relative(inbox, i.get('path') as string)).sort()
@@ -483,24 +483,24 @@ describe('the Hellfiles bridge', () => {
     // The originals wait in the inbox's originals folder, and nothing is sent twice.
     expect(existsSync(path.join(inbox, 'Pack.zip'))).toBe(false)
     expect(existsSync(path.join(inbox, 'Writer - Comic One.cbr'))).toBe(false)
-    const runs = await HellfilesRun.count({ where: { fileId: null } })
+    const runs = await NoctifluxRun.count({ where: { fileId: null } })
     await queue.enqueue(INBOX_SCAN_JOB, {})
     await settle()
-    expect(await HellfilesRun.count({ where: { fileId: null } })).toBe(runs)
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ inbox: { unpack: false, comics: false } }).expect(200)
+    expect(await NoctifluxRun.count({ where: { fileId: null } })).toBe(runs)
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { unpack: false, comics: false } }).expect(200)
   })
 
   it('transcribes an audiobook with Forge and makes it searchable', async () => {
     const b = await book('Lighthouse', 'audiobook', ['01.mp3', '02.mp3'])
-    const offer = await request(app).get(`/api/v2/hellfiles/holdings/${b.holdingId}`).set(member).expect(200)
+    const offer = await request(app).get(`/api/v2/noctiflux/holdings/${b.holdingId}`).set(member).expect(200)
     expect(offer.body.files[0].actions).toEqual(['transcript', 'language', 'loudness'])
     expect(offer.body.files[1].actions).toEqual([])
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'transcript', fileId: b.fileIds[0] }).expect(202)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'transcript', fileId: b.fileIds[0] }).expect(202)
     await settle()
     const tasks = fake.forgeTasks.filter((t) => t.task === 'GenerateSubtitles')
     expect(tasks).toHaveLength(2)
     expect(tasks[0].payload).toMatchObject({ fullSubtitles: true, fileGuid: expect.any(String) })
-    const srt = await request(app).get(`/api/v2/hellfiles/transcripts/${b.fileIds[1]}`).set(member).expect(200)
+    const srt = await request(app).get(`/api/v2/noctiflux/transcripts/${b.fileIds[1]}`).set(member).expect(200)
     expect(srt.text).toContain('lighthouse keeper')
     const passages = await BookText.findAll({ where: { workId: b.workId }, order: [['seq', 'ASC']] })
     expect(passages.map((p) => p.get('href'))).toContain('t=1')
@@ -509,9 +509,9 @@ describe('the Hellfiles bridge', () => {
 
   it('detects the spoken language and fills it in when the book has none', async () => {
     const b = await book('Le Phare', 'audiobook', ['01.mp3'])
-    const res = await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'language', fileId: b.fileIds[0] }).expect(202)
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'language', fileId: b.fileIds[0] }).expect(202)
     await settle()
-    const run = await HellfilesRun.findByPk(res.body.run.id)
+    const run = await NoctifluxRun.findByPk(res.body.run.id)
     expect(run!.get('summary')).toBe('Spoken language: fra')
     const h = await Holding.findByPk(b.holdingId)
     expect((await Edition.findByPk(h!.get('editionId') as string))!.get('language')).toBe('fra')
@@ -521,9 +521,9 @@ describe('the Hellfiles bridge', () => {
     const b = await book('Quiet Book', 'audiobook', ['01.mp3'])
     const file = path.join(b.folder, '01.mp3')
     spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3:sample_rate=22050', '-af', 'volume=0.05', '-c:a', 'libmp3lame', '-b:a', '32k', file])
-    const res = await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'loudness', fileId: b.fileIds[0] }).expect(202)
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'loudness', fileId: b.fileIds[0] }).expect(202)
     await settle()
-    const run = await HellfilesRun.findByPk(res.body.run.id)
+    const run = await NoctifluxRun.findByPk(res.body.run.id)
     expect(run!.get('error')).toBeNull()
     expect(run!.get('status')).toBe('done')
     expect(existsSync(file)).toBe(true)
@@ -532,18 +532,18 @@ describe('the Hellfiles bridge', () => {
 
   it('cancels a run that has not started', async () => {
     const b = await book('Stop Me', 'ebook', ['Stop Me.mobi'])
-    const res = await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
-    const out = await request(app).post(`/api/v2/hellfiles/runs/${res.body.run.id}/cancel`).set(member).expect(200)
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
+    const out = await request(app).post(`/api/v2/noctiflux/runs/${res.body.run.id}/cancel`).set(member).expect(200)
     expect(out.body.run.status).toBe('cancelled')
     await settle()
     expect((await File.findByPk(b.fileIds[0]))!.get('path')).toBe(path.join(b.folder, 'Stop Me.mobi'))
   })
 
-  it('refuses everything while Hellfiles is turned off', async () => {
-    await request(app).put('/api/v2/hellfiles/settings').set(admin).send({ enabled: false }).expect(200)
+  it('refuses everything while Noctiflux is turned off', async () => {
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ enabled: false }).expect(200)
     const b = await book('Off', 'ebook', ['Off.mobi'])
-    await request(app).post('/api/v2/hellfiles/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(400)
-    const offer = await request(app).get(`/api/v2/hellfiles/holdings/${b.holdingId}`).set(member).expect(200)
+    await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(400)
+    const offer = await request(app).get(`/api/v2/noctiflux/holdings/${b.holdingId}`).set(member).expect(200)
     expect(offer.body).toMatchObject({ enabled: false, files: [] })
   })
 })

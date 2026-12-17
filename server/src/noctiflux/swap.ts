@@ -59,7 +59,7 @@ function targetFor(original: string, result: string) {
 }
 
 /**
- * Puts what Hellfiles made in the place of a library file. The book, its progress, highlights and
+ * Puts what Noctiflux made in the place of a library file. The book, its progress, highlights and
  * details stay as they are: only the file row's path, size and type change. The old file goes to
  * the originals folder unless keepOriginal is false.
  */

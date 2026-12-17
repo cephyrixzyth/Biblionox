@@ -2,22 +2,22 @@ import path from 'node:path'
 import { decrypt, encrypt, MASK } from '../acquisition/secrets.js'
 import { Setting } from '../model/index.js'
 import { ACTION_IDS, type ActionId } from './actions.js'
-import { FileDropClient, ForgeClient, HellfilesClient, type FetchLike } from './client.js'
+import { FileDropClient, ForgeClient, NoctifluxClient, type FetchLike } from './client.js'
 
-export const HELLFILES_SETTING = 'hellfiles.settings'
+export const NOCTIFLUX_SETTING = 'noctiflux.settings'
 
-/** How a file reaches Hellfiles: by path, when both servers see the same folders, or by upload. */
+/** How a file reaches Noctiflux: by path, when both servers see the same folders, or by upload. */
 export type Transport = 'shared' | 'upload'
 
 export interface PathMapping {
   /** The folder as Biblionox sees it. */
   from: string
-  /** The same folder as Hellfiles sees it. */
+  /** The same folder as Noctiflux sees it. */
   to: string
 }
 
 export interface ActionSetting {
-  /** The Hellfiles flow that does this action (shared folders). */
+  /** The Noctiflux flow that does this action (shared folders). */
   flowUid?: string | null
   flowName?: string | null
   /** The flow's number in the FileDrop portal (upload). */
@@ -33,7 +33,7 @@ export interface InboxRules {
   ebooks: boolean
 }
 
-export interface HellfilesSettings {
+export interface NoctifluxSettings {
   enabled: boolean
   url: string
   token: string
@@ -41,8 +41,8 @@ export interface HellfilesSettings {
   /** FileDrop portal address, for uploads. */
   dropUrl: string
   /**
-   * A folder Biblionox copies each file into before sending it, so Hellfiles never works on the
-   * library itself. It must be visible to Hellfiles through a path mapping when folders are shared.
+   * A folder Biblionox copies each file into before sending it, so Noctiflux never works on the
+   * library itself. It must be visible to Noctiflux through a path mapping when folders are shared.
    */
   stagingDir: string
   mappings: PathMapping[]
@@ -65,39 +65,39 @@ export interface HellfilesSettings {
 
 const dataDir = () => process.env.DATA_DIR || path.resolve('data')
 
-export const defaults = (): HellfilesSettings => ({
+export const defaults = (): NoctifluxSettings => ({
   enabled: false,
-  url: process.env.HELLFILES_URL ?? '',
-  token: process.env.HELLFILES_API_TOKEN ?? '',
+  url: process.env.NOCTIFLUX_URL ?? '',
+  token: process.env.NOCTIFLUX_API_TOKEN ?? '',
   transport: 'shared',
   dropUrl: '',
-  stagingDir: process.env.HELLFILES_STAGING_DIR || path.join(dataDir(), 'hellfiles'),
+  stagingDir: process.env.NOCTIFLUX_STAGING_DIR || path.join(dataDir(), 'noctiflux'),
   mappings: [],
   actions: {},
   comicMaxHeight: 2400,
   comicQuality: 80,
   inbox: { unpack: false, comics: false, ebooks: false },
-  forgeUrl: process.env.HELLFILES_FORGE_URL ?? '',
-  forgeKey: process.env.HELLFILES_FORGE_KEY ?? '',
+  forgeUrl: process.env.NOCTIFLUX_FORGE_URL ?? '',
+  forgeKey: process.env.NOCTIFLUX_FORGE_KEY ?? '',
   transcriptLanguage: '',
   loudnessTarget: -18,
   keepOriginals: true,
   pollSec: 10
 })
 
-export async function loadSettings(): Promise<HellfilesSettings> {
-  const row = await Setting.findByPk(HELLFILES_SETTING)
+export async function loadSettings(): Promise<NoctifluxSettings> {
+  const row = await Setting.findByPk(NOCTIFLUX_SETTING)
   const base = defaults()
   if (!row) return base
-  const stored = JSON.parse(String(row.get('value') || '{}')) as Partial<HellfilesSettings>
-  const s: HellfilesSettings = { ...base, ...stored, inbox: { ...base.inbox, ...(stored.inbox ?? {}) }, actions: { ...(stored.actions ?? {}) } }
+  const stored = JSON.parse(String(row.get('value') || '{}')) as Partial<NoctifluxSettings>
+  const s: NoctifluxSettings = { ...base, ...stored, inbox: { ...base.inbox, ...(stored.inbox ?? {}) }, actions: { ...(stored.actions ?? {}) } }
   if (stored.token) s.token = await decrypt(stored.token)
   if (stored.forgeKey) s.forgeKey = await decrypt(stored.forgeKey)
   return s
 }
 
 /** Settings for the browser: secrets masked. */
-export function publicSettings(s: HellfilesSettings) {
+export function publicSettings(s: NoctifluxSettings) {
   return { ...s, token: s.token ? MASK : '', forgeKey: s.forgeKey ? MASK : '' }
 }
 
@@ -115,18 +115,18 @@ function cleanUrl(v: string | undefined, label: string) {
   try {
     u = new URL(v)
   } catch {
-    throw new Error(`${label} must be a web address such as http://hellfiles:8787`)
+    throw new Error(`${label} must be a web address such as http://noctiflux:8787`)
   }
   if (!['http:', 'https:'].includes(u.protocol)) throw new Error(`${label} must start with http:// or https://`)
   return u.toString().replace(/\/$/, '')
 }
 
 /** Checks what the admin page sends and merges it over the stored settings. Secrets sent as the mask are kept. */
-export async function saveSettings(input: Record<string, unknown>): Promise<HellfilesSettings> {
+export async function saveSettings(input: Record<string, unknown>): Promise<NoctifluxSettings> {
   const current = await loadSettings()
-  const next: HellfilesSettings = { ...current, inbox: { ...current.inbox }, actions: { ...current.actions } }
+  const next: NoctifluxSettings = { ...current, inbox: { ...current.inbox }, actions: { ...current.actions } }
   if (input.enabled !== undefined) next.enabled = input.enabled === true
-  const url = cleanUrl(str(input.url), 'The Hellfiles address')
+  const url = cleanUrl(str(input.url), 'The Noctiflux address')
   if (url !== undefined) next.url = url
   const dropUrl = cleanUrl(str(input.dropUrl), 'The FileDrop address')
   if (dropUrl !== undefined) next.dropUrl = dropUrl
@@ -156,7 +156,7 @@ export async function saveSettings(input: Record<string, unknown>): Promise<Hell
     for (const [id, a] of Object.entries(input.actions as Record<string, ActionSetting>)) {
       if (!ACTION_IDS.includes(id as ActionId)) continue
       const flowUid = str(a?.flowUid, 36)
-      if (flowUid && !/^[0-9a-f-]{36}$/i.test(flowUid)) throw new Error('A flow id must be a Hellfiles flow uid')
+      if (flowUid && !/^[0-9a-f-]{36}$/i.test(flowUid)) throw new Error('A flow id must be a Noctiflux flow uid')
       next.actions[id as ActionId] = { flowUid: flowUid || null, flowName: str(a?.flowName, 255) || null, dropFlow: num(a?.dropFlow, 1, 2 ** 31 - 1) ?? null }
     }
   }
@@ -182,18 +182,18 @@ export async function saveSettings(input: Record<string, unknown>): Promise<Hell
   return next
 }
 
-export async function storeSettings(s: HellfilesSettings) {
+export async function storeSettings(s: NoctifluxSettings) {
   const stored = { ...s, token: s.token ? await encrypt(s.token) : '', forgeKey: s.forgeKey ? await encrypt(s.forgeKey) : '' }
-  await Setting.upsert({ key: HELLFILES_SETTING, value: JSON.stringify(stored) })
+  await Setting.upsert({ key: NOCTIFLUX_SETTING, value: JSON.stringify(stored) })
 }
 
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
 
 /**
- * The path Hellfiles uses for a Biblionox path. The longest matching mapping wins; with none, the
+ * The path Noctiflux uses for a Biblionox path. The longest matching mapping wins; with none, the
  * path is the same on both sides (the two servers run on one machine or share mounts by name).
  */
-export function toHellfilesPath(local: string, mappings: PathMapping[]): string {
+export function toNoctifluxPath(local: string, mappings: PathMapping[]): string {
   const p = norm(local)
   const hit = [...mappings].sort((a, b) => norm(b.from).length - norm(a.from).length).find((m) => p === norm(m.from) || p.startsWith(norm(m.from) + '/'))
   if (!hit) return local
@@ -203,25 +203,25 @@ export function toHellfilesPath(local: string, mappings: PathMapping[]): string 
   return /^[a-z]:\\|^\\\\/i.test(hit.to) ? to + rest.replace(/\//g, '\\') : to + rest
 }
 
-/** The reverse: a path Hellfiles reports, as Biblionox sees it, or null when no mapping covers it. */
-export function fromHellfilesPath(remote: string, mappings: PathMapping[]): string | null {
+/** The reverse: a path Noctiflux reports, as Biblionox sees it, or null when no mapping covers it. */
+export function fromNoctifluxPath(remote: string, mappings: PathMapping[]): string | null {
   const p = norm(remote)
   const hit = [...mappings].sort((a, b) => norm(b.to).length - norm(a.to).length).find((m) => p.toLowerCase() === norm(m.to).toLowerCase() || p.toLowerCase().startsWith(norm(m.to).toLowerCase() + '/'))
   if (!hit) return mappings.length ? null : remote
   return norm(hit.from) + p.slice(norm(hit.to).length)
 }
 
-export function desk(s: HellfilesSettings, fetchImpl?: FetchLike) {
-  if (!s.url || !s.token) throw new Error('Set the Hellfiles address and API token first')
-  return new HellfilesClient(s.url, s.token, fetchImpl)
+export function desk(s: NoctifluxSettings, fetchImpl?: FetchLike) {
+  if (!s.url || !s.token) throw new Error('Set the Noctiflux address and API token first')
+  return new NoctifluxClient(s.url, s.token, fetchImpl)
 }
 
-export function drop(s: HellfilesSettings, fetchImpl?: FetchLike) {
-  if (!s.dropUrl) throw new Error('Set the FileDrop address to upload files to Hellfiles')
+export function drop(s: NoctifluxSettings, fetchImpl?: FetchLike) {
+  if (!s.dropUrl) throw new Error('Set the FileDrop address to upload files to Noctiflux')
   return new FileDropClient(s.dropUrl, fetchImpl)
 }
 
-export function forge(s: HellfilesSettings, fetchImpl?: FetchLike) {
+export function forge(s: NoctifluxSettings, fetchImpl?: FetchLike) {
   if (!s.forgeUrl || !s.forgeKey) throw new Error('Set the Forge address and worker key first')
   return new ForgeClient(s.forgeUrl, s.forgeKey, fetchImpl)
 }

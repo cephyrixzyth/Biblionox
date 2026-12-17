@@ -106,7 +106,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'admin', label: 'nav.admin', icon: ShieldCheck, adminOnly: true },
       { id: 'inbox', label: 'nav.inbox', icon: Inbox, adminOnly: true },
       { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true },
-      { id: 'hellfiles', label: 'nav.hellfiles', icon: Flame, adminOnly: true },
+      { id: 'noctiflux', label: 'nav.noctiflux', icon: Flame, adminOnly: true },
       { id: 'sources', label: 'nav.sources', icon: Gauge, adminOnly: true }
     ]
   }

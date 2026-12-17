@@ -262,7 +262,7 @@
   "login.demo": "This is a demo. Sign in as {username} with the password {password}.",
   "login.demoFill": "Fill it in",
   "nav.devices": "E-readers and apps",
-  "nav.hellfiles": "Hellfiles",
+  "nav.noctiflux": "Noctiflux",
   "nav.trackers": "Trackers and imports",
   "admin.writeMetadata": "Write book details into the files (EPUB, CBZ, audio tags) when they change",
   "devices.intro": "Connect a Kobo, KOReader or any reading app that opens OPDS catalogues, or an e-reader that receives books by email. Each one gets its own link or password, which you can replace at any time.",

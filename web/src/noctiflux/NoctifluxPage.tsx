@@ -3,8 +3,8 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
-import { RunLine } from './HellfilesPanel'
-import { bytes, hf, type HellfilesKey, type Run } from './strings'
+import { RunLine } from './NoctifluxPanel'
+import { bytes, hf, type NoctifluxKey, type Run } from './strings'
 
 interface ActionSetting {
   flowUid?: string | null
@@ -40,10 +40,10 @@ interface Flow {
   name: string
 }
 
-/** Admin page for the Hellfiles bridge: connection, flows, inbox rules, bulk runs and recent work. */
-export function HellfilesPage() {
+/** Admin page for the Noctiflux bridge: connection, flows, inbox rules, bulk runs and recent work. */
+export function NoctifluxPage() {
   const { user } = useApp()
-  const loaded = useLoad(() => api<{ settings: Settings; actions: ActionInfo[] }>('/hellfiles/settings'))
+  const loaded = useLoad(() => api<{ settings: Settings; actions: ActionInfo[] }>('/noctiflux/settings'))
   const [form, setForm] = useState<Settings | null>(null)
   const [flows, setFlows] = useState<Flow[] | null>(null)
   const save = useAction()
@@ -62,7 +62,7 @@ export function HellfilesPage() {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void save.run(async () => {
-      const res = await api<{ settings: Settings }>('/hellfiles/settings', 'PUT', form)
+      const res = await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)
       setForm(res.settings)
       return hf('saved')
     })
@@ -70,7 +70,7 @@ export function HellfilesPage() {
 
   const listFlows = () =>
     tools.run(async () => {
-      setFlows((await api<{ flows: Flow[] }>('/hellfiles/flows')).flows)
+      setFlows((await api<{ flows: Flow[] }>('/noctiflux/flows')).flows)
     })
 
   return (
@@ -85,7 +85,7 @@ export function HellfilesPage() {
           </label>
           <label>
             {hf('url')}
-            <input value={form.url} placeholder="http://hellfiles:8787" onChange={(e) => set({ url: e.target.value })} />
+            <input value={form.url} placeholder="http://noctiflux:8787" onChange={(e) => set({ url: e.target.value })} />
           </label>
           <label>
             {hf('token')}
@@ -136,7 +136,7 @@ export function HellfilesPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  const res = await api<{ report: { flowName: string; outcome: string; note?: string }[]; settings: Settings }>('/hellfiles/install-flows', 'POST', {})
+                  const res = await api<{ report: { flowName: string; outcome: string; note?: string }[]; settings: Settings }>('/noctiflux/install-flows', 'POST', {})
                   setForm({ ...form, actions: res.settings.actions })
                   const ok = res.report.filter((r) => r.outcome !== 'missing').map((r) => r.flowName)
                   const missing = res.report.filter((r) => r.outcome === 'missing').map((r) => `${r.flowName} (${r.note ?? ''})`)
@@ -151,8 +151,8 @@ export function HellfilesPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  await api('/hellfiles/settings', 'PUT', form)
-                  const res = await api<{ settings: Settings }>('/hellfiles/install-flows', 'POST', { rebuild: true })
+                  await api('/noctiflux/settings', 'PUT', form)
+                  const res = await api<{ settings: Settings }>('/noctiflux/install-flows', 'POST', { rebuild: true })
                   setForm({ ...form, actions: res.settings.actions })
                   return hf('saved')
                 })
@@ -171,12 +171,12 @@ export function HellfilesPage() {
                 const setAction = (patch: ActionSetting) => set({ actions: { ...form.actions, [a.id]: { ...cur, ...patch } } })
                 return (
                   <tr key={a.id}>
-                    <th scope="row">{hf(`action.${a.id}` as HellfilesKey)}</th>
+                    <th scope="row">{hf(`action.${a.id}` as NoctifluxKey)}</th>
                     <td>
                       {form.transport === 'shared' ? (
                         flows ? (
                           <select
-                            aria-label={hf(`action.${a.id}` as HellfilesKey)}
+                            aria-label={hf(`action.${a.id}` as NoctifluxKey)}
                             value={cur.flowUid ?? ''}
                             onChange={(e) => setAction({ flowUid: e.target.value || null, flowName: flows.find((f) => f.uid === e.target.value)?.name ?? null })}
                           >
@@ -254,7 +254,7 @@ export function HellfilesPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  const res = await api<{ desk: string | null; forge: string | null; flows: number }>('/hellfiles/test', 'POST')
+                  const res = await api<{ desk: string | null; forge: string | null; flows: number }>('/noctiflux/test', 'POST')
                   return [res.desk ? hf('testOk', { count: res.flows }) : '', res.forge ? hf('testForgeOk') : ''].join(' ').trim()
                 })
               }
@@ -284,7 +284,7 @@ function Bulk({ actions }: { actions: ActionInfo[] }) {
         onSubmit={(e) => {
           e.preventDefault()
           void run.run(async () => {
-            const res = await api<{ matched: number; started: number }>('/hellfiles/bulk', 'POST', { libraryId, action })
+            const res = await api<{ matched: number; started: number }>('/noctiflux/bulk', 'POST', { libraryId, action })
             return hf('bulkStarted', { started: res.started, matched: res.matched })
           })
         }}
@@ -305,7 +305,7 @@ function Bulk({ actions }: { actions: ActionInfo[] }) {
           <select value={action} onChange={(e) => setAction(e.target.value)}>
             {actions.map((a) => (
               <option key={a.id} value={a.id}>
-                {hf(`action.${a.id}` as HellfilesKey)}
+                {hf(`action.${a.id}` as NoctifluxKey)}
               </option>
             ))}
           </select>
@@ -320,7 +320,7 @@ function Bulk({ actions }: { actions: ActionInfo[] }) {
 }
 
 function Runs() {
-  const runs = useLoad(() => api<{ runs: Run[]; saved: { runs: number; saved: number } }>('/hellfiles/runs'))
+  const runs = useLoad(() => api<{ runs: Run[]; saved: { runs: number; saved: number } }>('/noctiflux/runs'))
   const action = useAction()
   return (
     <Section title={hf('runs')}>
@@ -329,14 +329,14 @@ function Runs() {
         {hf('refresh')}
       </button>
       {runs.data && !runs.data.runs.length && <p className="muted">{hf('noRuns')}</p>}
-      <ul className="hellfiles-runs">
+      <ul className="noctiflux-runs">
         {runs.data?.runs.map((r) => (
           <RunLine
             key={r.id}
             run={r}
             onCancel={() =>
               void action.run(async () => {
-                await api(`/hellfiles/runs/${r.id}/cancel`, 'POST')
+                await api(`/noctiflux/runs/${r.id}/cancel`, 'POST')
                 runs.reload()
               })
             }

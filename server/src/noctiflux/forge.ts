@@ -6,12 +6,12 @@ import type { Sequelize } from 'sequelize'
 import { tool } from '../acquisition/media.js'
 import { tracksOf } from '../audio/tools.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { Edition, File, HellfilesRun } from '../model/index.js'
+import { Edition, File, NoctifluxRun } from '../model/index.js'
 import { indexFile } from '../search/indexer.js'
 import type { Section } from '../search/text.js'
 import { FORGE_TASKS, ForgeClient, forgeBusy, forgeDone, type FetchLike } from './client.js'
-import { forge, loadSettings, type HellfilesSettings } from './config.js'
-import { HELLFILES_FORGE_JOB, stagingFor } from './runs.js'
+import { forge, loadSettings, type NoctifluxSettings } from './config.js'
+import { NOCTIFLUX_FORGE_JOB, stagingFor } from './runs.js'
 import { putAside, moveFile } from './swap.js'
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -21,7 +21,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
   })
 
 /** Where transcripts are kept, one SRT per audio file. */
-export const transcriptsDir = () => process.env.HELLFILES_TRANSCRIPTS_DIR || path.join(process.env.DATA_DIR || path.resolve('data'), 'transcripts')
+export const transcriptsDir = () => process.env.NOCTIFLUX_TRANSCRIPTS_DIR || path.join(process.env.DATA_DIR || path.resolve('data'), 'transcripts')
 export const transcriptPath = (fileId: string) => {
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) throw new Error('Invalid file')
   return path.join(transcriptsDir(), `${fileId}.srt`)
@@ -157,17 +157,17 @@ interface ForgeState extends Record<string, unknown> {
   done?: string[]
 }
 
-/** "hellfiles.forge": transcripts, the spoken language or even loudness for an audiobook copy. */
-export function defineHellfilesForgeJob(queue: JobQueue, sequelize: Sequelize, options: { fetch?: FetchLike } = {}) {
-  queue.define<{ runId: string }, ForgeState>(HELLFILES_FORGE_JOB, {
+/** "noctiflux.forge": transcripts, the spoken language or even loudness for an audiobook copy. */
+export function defineNoctifluxForgeJob(queue: JobQueue, sequelize: Sequelize, options: { fetch?: FetchLike } = {}) {
+  queue.define<{ runId: string }, ForgeState>(NOCTIFLUX_FORGE_JOB, {
     maxAttempts: 1,
     stages: [
       {
         name: 'forge',
         async run(ctx) {
-          const run = await HellfilesRun.findByPk(ctx.payload.runId)
+          const run = await NoctifluxRun.findByPk(ctx.payload.runId)
           if (!run || run.get('status') === 'cancelled') return
-          const s: HellfilesSettings = await loadSettings()
+          const s: NoctifluxSettings = await loadSettings()
           const end = async (fields: Record<string, unknown>) => run.update({ ...fields, finishedAt: new Date() })
           try {
             const client = forge(s, options.fetch)

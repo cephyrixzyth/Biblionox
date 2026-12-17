@@ -10,6 +10,7 @@ export class Shelf extends Model<any, any> {}
 export class HealthIgnore extends Model<any, any> {}
 export class LibraryExclusion extends Model<any, any> {}
 export class NameAlias extends Model<any, any> {}
+export class AudioFeed extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initHousekeepingModels(sequelize: Sequelize) {
@@ -107,6 +108,19 @@ export function initHousekeepingModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE
     },
     { sequelize, tableName: 'name_aliases', updatedAt: false }
+  )
+
+  AudioFeed.init(
+    {
+      id: uuidKey,
+      tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      userId: { type: DataTypes.UUID, allowNull: false },
+      workId: { type: DataTypes.UUID, allowNull: false },
+      holdingId: { type: DataTypes.UUID, allowNull: false },
+      lastUsedAt: DataTypes.DATE,
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'audio_feeds', updatedAt: false }
   )
 
   Room.hasMany(Shelf, { foreignKey: { name: 'roomId', allowNull: false }, as: 'shelves' })

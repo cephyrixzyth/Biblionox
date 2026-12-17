@@ -394,6 +394,7 @@ function q(name: string) {
 /** Tables that point at a book, by workId. A test checks every such table in the database is listed. */
 export const WORK_TABLES = [
   'annotations',
+  'audio_feeds',
   'book_requests',
   'book_text',
   'book_text_files',

@@ -999,5 +999,14 @@
   "reader.furtherAnyDevice": "another device",
   "reader.furtherJump": "Jump there",
   "reader.furtherStay": "Stay here",
-  "work.listenFrom": "Listen from {percent}% (where you are in the {format})"
+  "work.listenFrom": "Listen from {percent}% (where you are in the {format})",
+  "feed.button": "Podcast app",
+  "feed.help": "Listen to this audiobook in any podcast app: make a private feed address and add it to the app. Anyone with the address can listen, so keep it to yourself. Stop the feed at any time.",
+  "feed.address": "Feed address",
+  "feed.copy": "Copy",
+  "feed.once": "The address is shown only now. Add it to your podcast app.",
+  "feed.make": "Make a feed address",
+  "feed.used": "A feed, last used {when}",
+  "feed.unused": "A feed, not used yet",
+  "feed.stop": "Stop this feed"
 }

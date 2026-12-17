@@ -12,6 +12,7 @@ import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
+import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
@@ -105,6 +106,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
       {edition.format === 'audiobook' && (
         <>
           <ListenLater workId={work.id} holdingId={holding.id} />
+          {user.canDownload !== false && <PodcastFeed workId={work.id} holdingId={holding.id} />}
           <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
         </>
       )}

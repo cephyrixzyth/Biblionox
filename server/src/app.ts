@@ -1,3 +1,4 @@
+import { feedsRouter, publicFeedsRouter } from './sharing/feeds.js'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
@@ -80,7 +81,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     })
   })
 
-  app.use('/api/v2', authRouter(), accountRouter())
+  app.use(publicFeedsRouter())
+  app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
   app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))

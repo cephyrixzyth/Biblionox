@@ -546,3 +546,5 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 
 /* Offer to jump to a place further on in another format of the book. */
 .reader-further { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; margin-bottom: 8px; background: var(--surface); border-radius: var(--radius-md); }
+.feed-panel { flex-basis: 100%; display: grid; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius-md); }
+.feed-panel input { max-width: 100%; }

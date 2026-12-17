@@ -4,6 +4,13 @@ A library scan adds every file or folder it hasn't seen as a new book. So the eb
 audiobook of one title, or two downloads of the same audiobook, can show up as separate books.
 **Manage → Duplicates** (admins only) finds them and puts them back together.
 
+## Stopping duplicates at the scan
+
+When a scan finds a file whose book is already in the library (the same ISBN, or the same title
+by the same author), it adds the file to that book as another format or copy instead of making a
+new book. A file name with no author never joins on title alone. Turn this off per library on
+the Admin page if you'd rather keep every file as its own book.
+
 ## What counts as a duplicate
 
 - **Same title and author.** Case, accents, punctuation, a leading "The/A/An" and labels like
@@ -34,3 +41,10 @@ and highlights on a removed copy move to the copy that stays.
 
 **Merge all as suggested** does every group at once with the suggested choices, and never deletes
 files. **Not duplicates** hides a group for good (it comes back only if another copy joins it).
+
+## Authors and series
+
+The **Authors** and **Series** tabs list people and series that are there under more than one
+spelling ("Rowe, Ada" and "Ada Rowe", "The Horizon Cycle" and "Horizon Cycle"). Merging moves
+every book, follow and watched series to the name you keep. The other spellings are remembered,
+so later scans and metadata matches use the kept name instead of creating the old one again.

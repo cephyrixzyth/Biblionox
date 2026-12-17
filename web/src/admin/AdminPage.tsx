@@ -16,6 +16,7 @@ interface AdminLibrary {
   folders: string[]
   template: string | null
   writeMetadata?: boolean
+  joinBooks?: boolean
 }
 interface LibraryTypeInfo {
   type: string
@@ -152,6 +153,22 @@ function Libraries() {
                     }
                   />{' '}
                   {t('admin.writeMetadata')}
+                </label>
+              )}
+              {l.type !== 'physical' && l.type !== 'periodicals' && l.type !== 'podcasts' && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={l.joinBooks !== false}
+                    disabled={action.busy}
+                    onChange={(e) =>
+                      void action.run(async () => {
+                        await api(`/admin/libraries/${l.id}`, 'PATCH', { joinBooks: e.target.checked })
+                        reload()
+                      })
+                    }
+                  />{' '}
+                  {t('admin.joinBooks')}
                 </label>
               )}
             </div>

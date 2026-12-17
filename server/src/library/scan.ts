@@ -8,7 +8,8 @@ import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
 import { File, Holding, Job, Library, LibraryExclusion, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { hashSoonForReaders } from '../sync/jobs.js'
-import { addWork, type WorkInput } from './catalog.js'
+import { BookMatcher, personKey, titleKey } from '../housekeeping/duplicates.js'
+import { addEdition, addWork, type WorkInput } from './catalog.js'
 import { classifyFile } from './library-types.js'
 import { pathHash } from './paths.js'
 import { addPeriodicalIssue, readPeriodical } from './periodicals.js'
@@ -17,6 +18,8 @@ export const LIBRARY_SCAN_JOB = 'library.scan'
 
 export interface ScanReport {
   added: number
+  /** Of those added, how many joined a book already here as another format or copy. */
+  joined: number
   known: number
   /** Files added to books the library already had (a new track in an audiobook's folder). */
   filesAdded: number
@@ -36,11 +39,13 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   if (!library) throw new Error('Library not found')
   const type = library.get('type') as LibraryType
   const formats = LIBRARY_FORMATS[type]
-  const report: ScanReport = { added: 0, known: 0, filesAdded: 0, missing: 0, problems: [] }
+  const report: ScanReport = { added: 0, joined: 0, known: 0, filesAdded: 0, missing: 0, problems: [] }
   const folders = (library.get('folders') as string[] | null) ?? []
   // Episodes of subscribed shows are kept by the podcast feature, not as books.
   const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
   const inShowFolder = (p: string) => showFolders.some((f) => p === f || p.startsWith(f + path.sep))
+  const joinBooks = type !== 'periodicals' && (library.get('settings') as { joinBooks?: boolean } | null)?.joinBooks !== false
+  let matcher: BookMatcher | null = null
   const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
   for (const folder of folders) {
     const root = path.resolve(folder)
@@ -91,8 +96,21 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
             }
           ]
         }
+        const codes = [d.isbn]
+        const facts = { authors: new Set((input.contributors ?? []).map((c) => personKey(c.name))), language: d.language, series: d.series && d.position ? new Map([[titleKey(d.series), String(d.position)]]) : undefined }
         if (issue) await addPeriodicalIssue(sequelize, input, issue)
-        else await addWork(sequelize, input)
+        else {
+          // A new format or copy of a book that is already here joins it, unless the library says not to.
+          matcher = joinBooks ? (matcher ?? (await BookMatcher.load())) : null
+          const into = matcher?.find(d.title, facts, codes)
+          if (into) {
+            await addEdition(sequelize, into, input.editions![0])
+            report.joined++
+          } else {
+            const work = await addWork(sequelize, input)
+            matcher?.addKnown(work.get('id') as string, d.title, facts, codes)
+          }
+        }
         report.added++
       } catch (err) {
         report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)

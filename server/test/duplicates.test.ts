@@ -8,6 +8,7 @@ import { emptyOldTrash, findDuplicates, isbnKey, personKey, titleKey, TRASH_FOLD
 import { addWork } from '../src/library/catalog.js'
 import { scanLibrary } from '../src/library/scan.js'
 import {
+  Contributor,
   Edition,
   File,
   Holding,
@@ -16,7 +17,10 @@ import {
   ProgressEvent,
   ReadingShelf,
   ReadingShelfItem,
+  Series,
   Work,
+  WorkContributor,
+  WorkSeries,
   WorkUserState
 } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
@@ -39,6 +43,8 @@ const touch = (p: string, body: string | Buffer = 'x') => {
 const auth = () => admin.auth
 const clear = async () => {
   await Work.destroy({ where: {} })
+  await Contributor.destroy({ where: {} })
+  await Series.destroy({ where: {} })
   await Library.destroy({ where: {} })
   await LibraryExclusion.destroy({ where: {} })
 }
@@ -57,7 +63,8 @@ describe('comparing books', () => {
 
   it('moves every table that points at a book when merging', async () => {
     const qi = sequelize.getQueryInterface()
-    const tables = ((await qi.showAllTables()) as string[]).filter((t) => t !== 'works')
+    // MySQL and MariaDB answer with objects, the others with names.
+    const tables = ((await qi.showAllTables()) as (string | { tableName: string })[]).map((t) => (typeof t === 'string' ? t : t.tableName)).filter((t) => t !== 'works')
     const withWork: string[] = []
     for (const t of tables) if ('workId' in (await qi.describeTable(t))) withWork.push(t)
     expect(withWork.sort()).toEqual([...WORK_TABLES].sort())
@@ -75,7 +82,7 @@ describe('finding duplicates', () => {
     // Same title, someone else's book.
     touch(path.join(dir, 'Ben Hale - The Brass Horizon.epub'))
     touch(path.join(dir, 'Ada Rowe - Iron Tide.epub'))
-    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
+    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir], settings: { joinBooks: false } })
     expect((await scanLibrary(sequelize, lib.get('id') as string)).added).toBe(5)
 
     const groups = await findDuplicates()
@@ -110,6 +117,67 @@ describe('finding duplicates', () => {
   })
 })
 
+describe('scanning', () => {
+  it('adds another format or copy of a book already here to that book', async () => {
+    await clear()
+    const dir = tempDir('dupes-join')
+    touch(path.join(dir, 'Ada Rowe - The Brass Horizon.epub'))
+    touch(path.join(dir, 'Ada Rowe', 'Brass Horizon (Unabridged)', '01.mp3'), 'a')
+    touch(path.join(dir, 'Rowe, Ada - Brass Horizon.pdf'))
+    // Same title, another author; and a title with no author at all.
+    touch(path.join(dir, 'Ben Hale - The Brass Horizon.epub'))
+    touch(path.join(dir, 'Brass Horizon.epub'))
+    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
+    expect(await scanLibrary(sequelize, lib.get('id') as string)).toMatchObject({ added: 5, joined: 2 })
+    expect(await Work.count()).toBe(3)
+    const counts = await Promise.all((await Work.findAll()).map(async (w) => (await copiesOf(w.get('id') as string)).length))
+    expect(counts.sort()).toEqual([1, 1, 3])
+    // A library can keep every file as its own book.
+    await request(app).patch(`/api/v2/admin/libraries/${lib.get('id')}`).set(auth()).send({ joinBooks: false }).expect(200)
+    touch(path.join(dir, 'Ada Rowe - Brass Horizon.cbz'))
+    touch(path.join(dir, 'more', 'Ada Rowe - Brass Horizon.epub'))
+    expect(await scanLibrary(sequelize, lib.get('id') as string)).toMatchObject({ added: 1, joined: 0 })
+  })
+})
+
+describe('people and series', () => {
+  it('merges spellings of one author or series, and scans use the kept one afterwards', async () => {
+    await clear()
+    await addWork(sequelize, { title: 'One', contributors: [{ name: 'Ada Rowe', role: 'author' }], series: [{ name: 'The Horizon Cycle', position: '1' }], editions: [{ format: 'ebook', holdings: [{ kind: 'local' }] }] })
+    await addWork(sequelize, { title: 'Two', contributors: [{ name: 'Rowe, Ada', role: 'author' }], series: [{ name: 'Horizon Cycle', position: '2' }], editions: [{ format: 'ebook', holdings: [{ kind: 'local' }] }] })
+    // Both spellings credited on one book: the merged book keeps a single credit.
+    await addWork(sequelize, {
+      title: 'Three',
+      contributors: [
+        { name: 'Ada Rowe', role: 'author' },
+        { name: 'Rowe, Ada', role: 'author' }
+      ],
+      editions: [{ format: 'ebook', holdings: [{ kind: 'local' }] }]
+    })
+    await addWork(sequelize, { title: 'Four', contributors: [{ name: 'Ben Hale', role: 'author' }], editions: [{ format: 'ebook', holdings: [{ kind: 'local' }] }] })
+    const found = (await request(app).get('/api/v2/duplicates/names').set(auth()).expect(200)).body
+    expect(found.authors).toHaveLength(1)
+    expect(found.series).toHaveLength(1)
+    const people = found.authors[0]
+    const keep = people.members.find((m: { name: string }) => m.name === 'Ada Rowe').id
+    expect(people.keep).toBe(keep)
+    await request(app).post('/api/v2/duplicates/names/merge').set(auth()).send({ kind: 'contributor', keep, ids: people.members.map((m: { id: string }) => m.id) }).expect(200)
+    const series = found.series[0]
+    await request(app).post('/api/v2/duplicates/names/merge').set(auth()).send({ kind: 'series', keep: series.keep, ids: series.members.map((m: { id: string }) => m.id) }).expect(200)
+    expect(await Contributor.count()).toBe(2)
+    expect(await WorkContributor.count({ where: { contributorId: keep } })).toBe(3)
+    expect(await Series.count()).toBe(1)
+    expect(await WorkSeries.count({ where: { seriesId: series.keep } })).toBe(2)
+    expect((await request(app).get('/api/v2/duplicates/names').set(auth())).body).toEqual({ authors: [], series: [] })
+
+    // A later book with the old spelling joins the kept person and series.
+    const five = await addWork(sequelize, { title: 'Five', contributors: [{ name: 'Rowe, Ada', role: 'author' }], series: [{ name: 'Horizon Cycle', position: '5' }], editions: [] })
+    expect((await WorkContributor.findOne({ where: { workId: five.get('id') } }))!.get('contributorId')).toBe(keep)
+    expect((await WorkSeries.findOne({ where: { workId: five.get('id') } }))!.get('seriesId')).toBe(series.keep)
+    expect(await Contributor.count()).toBe(2)
+  })
+})
+
 describe('merging', () => {
   it('merges books, keeps reading data, and hides a removed copy from scans', async () => {
     await clear()
@@ -117,7 +185,7 @@ describe('merging', () => {
     touch(path.join(dir, 'Ada Rowe - Brass Horizon.epub'), 'x'.repeat(200))
     touch(path.join(dir, 'old', 'Ada Rowe - Brass Horizon.epub'), 'x'.repeat(100))
     touch(path.join(dir, 'Ada Rowe', 'Brass Horizon', '01.mp3'), 'a')
-    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
+    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir], settings: { joinBooks: false } })
     await scanLibrary(sequelize, lib.get('id') as string)
     const [g] = await findDuplicates()
     const extra = g.removeSuggested[0]
@@ -163,7 +231,7 @@ describe('merging', () => {
     touch(path.join(dir, 'Ada Rowe', 'Iron Tide', '01.mp3'), 'aaaa')
     touch(path.join(dir, 'Ada Rowe', 'Iron Tide', 'cover.jpg'), 'c')
     touch(path.join(dir, 'extra', 'Ada Rowe', 'Iron Tide', '01.mp3'), 'a')
-    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
+    const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir], settings: { joinBooks: false } })
     await scanLibrary(sequelize, lib.get('id') as string)
     const [g] = await findDuplicates()
     expect(g.removeSuggested).toHaveLength(1)

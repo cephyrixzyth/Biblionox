@@ -2,7 +2,7 @@ import express, { type Router } from 'express'
 import path from 'node:path'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
-import { exclusions, findDuplicates, mergeWorks, removeCopies, trashDays } from '../housekeeping/duplicates.js'
+import { exclusions, findDuplicatePeople, findDuplicates, mergeNames, mergeWorks, removeCopies, trashDays } from '../housekeeping/duplicates.js'
 import { applyHealthFix, healthReport, HEALTH_KINDS, unignore, type HealthFix, type HealthKind } from '../housekeeping/health.js'
 import { acceptInboxItem, INBOX_SCAN_JOB, INBOX_SETTING, inboxFolder, inboxJson, matchInboxItem, rejectInboxItem } from '../housekeeping/inbox.js'
 import { batchJson, planRename, undoHistory, undoLatest } from '../housekeeping/rename.js'
@@ -223,12 +223,31 @@ export function housekeepingRouter(services: V2Services): Router {
       res.json({ message: text.charAt(0).toUpperCase() + text.slice(1), workId: keep, problems: gone.problems })
     })
   )
+  r.get(
+    '/duplicates/names',
+    ...guard,
+    wrap(async (_req, res) => {
+      res.json(await findDuplicatePeople())
+    })
+  )
+  r.post(
+    '/duplicates/names/merge',
+    ...guard,
+    wrap(async (req, res) => {
+      const body = (req.body ?? {}) as { kind?: string; keep?: string; ids?: unknown }
+      if (body.kind !== 'contributor' && body.kind !== 'series') throw new Error('kind must be contributor or series')
+      if (typeof body.keep !== 'string' || !body.keep) throw new Error('Choose the one to keep')
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string') : []
+      const { merged } = await mergeNames(sequelize(), body.kind, body.keep, ids)
+      res.json({ message: merged ? `Merged ${merged + 1} spellings into one` : 'Nothing to merge' })
+    })
+  )
   r.post(
     '/duplicates/ignore',
     ...guard,
     wrap(async (req, res) => {
       const id = String(req.body?.id ?? '')
-      if (!id.startsWith('duplicate:')) throw new Error('Not a duplicate group')
+      if (!id.startsWith('duplicate:') && !id.startsWith('duplicate-name:')) throw new Error('Not a duplicate group')
       await HealthIgnore.findOrCreate({ where: { issue: id }, defaults: { issue: id } })
       res.json({ message: 'Marked as not duplicates' })
     })

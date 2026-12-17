@@ -1,3 +1,4 @@
+import { findOrCreateContributor, findOrCreateSeries } from './people.js'
 import type { MetadataCandidate } from '@biblionox/sdk'
 import { MetadataValue, Contributor, Edition, EditionContributor, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 import { USER_SOURCE, providerSource, setOverride, clearOverride } from './metadata.js'
@@ -146,10 +147,7 @@ async function rememberFileValues(workId: string) {
   }
 }
 
-async function contributor(name: string) {
-  const [c] = await Contributor.findOrCreate({ where: { name: name.trim() }, defaults: { name: name.trim() } })
-  return c
-}
+const contributor = (name: string) => findOrCreateContributor(name)
 
 /**
  * Copies the effective details into the library rows the apps show (title, description, people,
@@ -198,7 +196,7 @@ export async function materialise(workId: string, providerOrder: string[]) {
         await same.save()
       }
     } else if (!links.length) {
-      const [s] = await Series.findOrCreate({ where: { name: m.series.name.trim(), kind: 'series' }, defaults: { name: m.series.name.trim() } })
+      const s = await findOrCreateSeries(m.series.name)
       await WorkSeries.create({ workId, seriesId: s.get('id'), position: m.series.position?.slice(0, 20) ?? null })
     }
   }

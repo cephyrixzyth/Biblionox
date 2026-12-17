@@ -9,6 +9,7 @@ export class Room extends Model<any, any> {}
 export class Shelf extends Model<any, any> {}
 export class HealthIgnore extends Model<any, any> {}
 export class LibraryExclusion extends Model<any, any> {}
+export class NameAlias extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initHousekeepingModels(sequelize: Sequelize) {
@@ -94,6 +95,18 @@ export function initHousekeepingModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE
     },
     { sequelize, tableName: 'library_exclusions', updatedAt: false }
+  )
+
+  NameAlias.init(
+    {
+      id: uuidKey,
+      kind: { type: DataTypes.STRING(20), allowNull: false, validate: { isIn: [['contributor', 'series']] } },
+      nameKey: { type: DataTypes.STRING(190), allowNull: false },
+      name: { type: DataTypes.STRING(500), allowNull: false },
+      targetId: { type: DataTypes.UUID, allowNull: false },
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'name_aliases', updatedAt: false }
   )
 
   Room.hasMany(Shelf, { foreignKey: { name: 'roomId', allowNull: false }, as: 'shelves' })

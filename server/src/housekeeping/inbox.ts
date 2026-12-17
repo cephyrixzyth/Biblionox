@@ -65,6 +65,8 @@ export function guessFromName(name: string): Pick<Detected, 'title' | 'authors' 
     .replace(/\.[a-z0-9]{2,5}$/i, '')
     .replace(/_/g, ' ')
     .replace(/\s*\[[^\]]*\]\s*/g, ' ')
+    // "(Unabridged)", "(2019)" and the like describe the copy, not who wrote it.
+    .replace(/\s*\((?:un)?abridged\)|\s*\((?:dramati[sz]ed|full cast|retail|audio ?book|e-?book|epub|\d{4})\)/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
   const parts = base.split(/\s+-\s+/)

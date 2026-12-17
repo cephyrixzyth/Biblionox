@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
+import { isbnKey, personKey, titleKey } from '../library/names.js'
+import { aliasKey } from '../library/people.js'
 import { pathHash } from '../library/paths.js'
 import {
   Contributor,
@@ -12,6 +14,8 @@ import {
   Library,
   LibraryExclusion,
   MetadataValue,
+  NameAlias,
+  Series,
   Work,
   WorkContributor,
   WorkSeries
@@ -71,38 +75,91 @@ export const TRASH_FOLDER = '.biblionox-trash'
 const SIDECAR = /^(jpe?g|png|webp|gif|opf|nfo|txt|json|xml|cue|srt|vtt|lrc)$/
 const SKIP_LIBRARY_TYPES = new Set(['periodicals', 'podcasts'])
 
-const fold = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+export { isbnKey, personKey, titleKey } from '../library/names.js'
 
-/** Title as compared: case, accents, punctuation, a leading article and edition labels don't count. */
-export function titleKey(title: string): string {
-  return fold(title)
-    .replace(/\s*[([{][^)\]}]*\b(unabridged|abridged|audio ?book|e-?book|epub|kindle|retail|dramati[sz]ed|full cast|edition)\b[^)\]}]*[)\]}]/g, ' ')
-    .replace(/&/g, ' and ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .replace(/^(the|a|an) /, '')
+/** What two books are compared on. */
+export interface BookFacts {
+  authors?: Set<string>
+  language?: string | null
+  /** Place in each series, by series id or name. */
+  series?: Map<string, string>
 }
 
-/** Person as compared: "Sanderson, Brandon" and "Brandon Sanderson" are the same. */
-export function personKey(name: string): string {
-  return fold(name)
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .sort()
-    .join(' ')
+/** Two books with the same title are one book unless their authors, language or place in a series say otherwise. */
+export function sameBook(a: BookFacts, b: BookFacts): boolean {
+  if (a.authors?.size && b.authors?.size && ![...a.authors].some((x) => b.authors!.has(x))) return false
+  const la = a.language
+  const lb = b.language
+  if (la && lb && la.slice(0, 2).toLowerCase() !== lb.slice(0, 2).toLowerCase()) return false
+  if (a.series && b.series) for (const [series, pos] of a.series) if (b.series.has(series) && Number.parseFloat(b.series.get(series)!) !== Number.parseFloat(pos)) return false
+  return true
 }
 
-/** ISBN-10 and ISBN-13 of one book give the same key. */
-export function isbnKey(raw: string | null | undefined): string | null {
-  const s = (raw ?? '').toUpperCase().replace(/[^0-9X]/g, '')
-  if (s.length === 13) return s
-  if (s.length !== 10) return null
-  const core = `978${s.slice(0, 9)}`
-  let sum = 0
-  for (let i = 0; i < 12; i++) sum += Number(core[i]) * (i % 2 ? 3 : 1)
-  return core + ((10 - (sum % 10)) % 10)
+/**
+ * Finds the book a newly scanned file belongs to, so the ebook and audiobook of one title (or a
+ * second copy) join the book that is already there instead of making another.
+ */
+export class BookMatcher {
+  private byTitle = new Map<string, { id: string; facts: BookFacts }[]>()
+  private byCode = new Map<string, string>()
+
+  static async load(): Promise<BookMatcher> {
+    const m = new BookMatcher()
+    const skip = new Set<string>()
+    const libraries = new Map((await Library.findAll({ attributes: ['id', 'type'] })).map((l) => [l.get('id') as string, l.get('type') as string]))
+    const editions = await Edition.findAll({ attributes: ['id', 'workId', 'isbn', 'asin'] })
+    const workOfEdition = new Map(editions.map((e) => [e.get('id') as string, e.get('workId') as string]))
+    for (const h of await Holding.findAll({ attributes: ['editionId', 'libraryId'] })) {
+      if (SKIP_LIBRARY_TYPES.has(libraries.get(h.get('libraryId') as string) ?? '')) skip.add(workOfEdition.get(h.get('editionId') as string) ?? '')
+    }
+    const authors = new Map<string, Set<string>>()
+    for (const c of await WorkContributor.findAll({
+      attributes: ['workId'],
+      where: { role: { [Op.in]: ['author', 'writer'] } },
+      include: [{ model: Contributor, as: 'contributor', attributes: ['name'] }]
+    })) {
+      const name = (c.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
+      if (name) authors.set(c.get('workId') as string, (authors.get(c.get('workId') as string) ?? new Set()).add(personKey(name)))
+    }
+    const series = new Map<string, Map<string, string>>()
+    for (const s of await WorkSeries.findAll({ attributes: ['workId', 'position'], include: [{ model: Series, as: 'series', attributes: ['name'] }] })) {
+      const pos = s.get('position') as string | null
+      const name = (s.get('series') as Series | undefined)?.get('name') as string | undefined
+      if (!pos || !name) continue
+      series.set(s.get('workId') as string, (series.get(s.get('workId') as string) ?? new Map()).set(titleKey(name), pos.trim()))
+    }
+    for (const w of await Work.findAll({ attributes: ['id', 'title', 'language'] })) {
+      const id = w.get('id') as string
+      if (skip.has(id)) continue
+      m.addKnown(id, w.get('title') as string, { authors: authors.get(id), language: w.get('language') as string | null, series: series.get(id) })
+    }
+    for (const e of editions) {
+      if (skip.has(e.get('workId') as string)) continue
+      for (const code of [isbnKey(e.get('isbn') as string | null), (e.get('asin') as string | null)?.trim().toUpperCase() || null]) if (code) m.byCode.set(code, e.get('workId') as string)
+    }
+    return m
+  }
+
+  addKnown(id: string, title: string, facts: BookFacts, codes: (string | null | undefined)[] = []) {
+    const key = titleKey(title)
+    if (key) this.byTitle.set(key, [...(this.byTitle.get(key) ?? []), { id, facts }])
+    for (const raw of codes) {
+      const code = isbnKey(raw) ?? (raw?.trim().toUpperCase() || null)
+      if (code) this.byCode.set(code, id)
+    }
+  }
+
+  /** The book this one is, if exactly one fits. */
+  find(title: string, facts: BookFacts, codes: (string | null | undefined)[] = []): string | null {
+    for (const raw of codes) {
+      const hit = this.byCode.get(isbnKey(raw) ?? raw?.trim().toUpperCase() ?? '')
+      if (hit) return hit
+    }
+    // Only when the new book names its author; a bare title is too weak to join on.
+    if (!facts.authors?.size) return null
+    const fits = (this.byTitle.get(titleKey(title)) ?? []).filter((c) => c.facts.authors?.size && sameBook(c.facts, facts))
+    return fits.length === 1 ? fits[0].id : null
+  }
 }
 
 const groupId = (parts: string[]) => `duplicate:${createHash('sha1').update([...parts].sort().join(',')).digest('hex').slice(0, 20)}`
@@ -168,19 +225,7 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
     seriesOf.set(id, (seriesOf.get(id) ?? new Map()).set(s.get('seriesId') as string, pos.trim()))
   }
 
-  // Two books with the same title are one book unless their authors, language or place in a series say otherwise.
-  const sameBook = (a: Work, b: Work) => {
-    const aa = authorsOf.get(a.get('id') as string)
-    const ab = authorsOf.get(b.get('id') as string)
-    if (aa?.size && ab?.size && ![...aa].some((x) => ab.has(x))) return false
-    const la = a.get('language') as string | null
-    const lb = b.get('language') as string | null
-    if (la && lb && la.slice(0, 2).toLowerCase() !== lb.slice(0, 2).toLowerCase()) return false
-    const sa = seriesOf.get(a.get('id') as string)
-    const sb = seriesOf.get(b.get('id') as string)
-    if (sa && sb) for (const [series, pos] of sa) if (sb.has(series) && Number.parseFloat(sb.get(series)!) !== Number.parseFloat(pos)) return false
-    return true
-  }
+  const factsOf = (w: Work): BookFacts => ({ authors: authorsOf.get(w.get('id') as string), language: w.get('language') as string | null, series: seriesOf.get(w.get('id') as string) })
 
   const unions = new Unions()
   const reason = new Map<string, DuplicateGroup['reason']>()
@@ -193,7 +238,7 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
   for (const list of byTitle.values()) {
     if (list.length < 2 || list.length > 200) continue
     for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) if (sameBook(list[i], list[j])) unions.join(list[i].get('id') as string, list[j].get('id') as string)
+      for (let j = i + 1; j < list.length; j++) if (sameBook(factsOf(list[i]), factsOf(list[j]))) unions.join(list[i].get('id') as string, list[j].get('id') as string)
   }
   // A shared ISBN or ASIN is the same book whatever the titles say. One used by many books is a placeholder.
   const workIds = new Set(works.map((w) => w.get('id') as string))
@@ -332,6 +377,8 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
       removeSuggested.push(...rest.map((c) => c.holdingId))
     }
     if (ids.length === 1 && !removeSuggested.length) continue
+    // The suggested book first, then the rest oldest first, so lists and titles are stable.
+    books.sort((a, b) => Number(b.id === keep) - Number(a.id === keep) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
     const id = groupId(ids.length > 1 ? ids : copies.map((c) => c.holdingId))
     if (ignored.has(id)) continue
     const why: DuplicateGroup['reason'] = ids.length === 1 ? 'extra-copies' : ids.some((i) => reason.get(i) === 'same-file') ? 'same-file' : ids.some((i) => reason.get(i) === 'same-isbn') ? 'same-isbn' : 'same-title'
@@ -612,4 +659,117 @@ export async function emptyOldTrash(env: NodeJS.ProcessEnv = process.env, now = 
     }
   }
   return emptied
+}
+
+export interface PeopleGroup {
+  id: string
+  kind: 'contributor' | 'series'
+  members: { id: string; name: string; books: number }[]
+  /** The spelling used most, which the others are merged into unless someone picks another. */
+  keep: string
+}
+
+async function bookCounts(table: 'work_contributors' | 'work_series', column: 'contributorId' | 'seriesId') {
+  const rowsOut = await Work.sequelize!.query<{ id: string; n: number }>(
+    `SELECT ${q(column)} AS ${q('id')}, COUNT(DISTINCT ${q('workId')}) AS ${q('n')} FROM ${q(table)} GROUP BY ${q(column)}`,
+    { type: QueryTypes.SELECT }
+  )
+  return new Map(rowsOut.map((r) => [r.id, Number(r.n)]))
+}
+
+/** People and series that are there under more than one spelling ("Rowe, Ada" and "Ada Rowe"). */
+export async function findDuplicatePeople(): Promise<{ authors: PeopleGroup[]; series: PeopleGroup[] }> {
+  const ignored = new Set((await HealthIgnore.findAll({ attributes: ['issue'], where: { issue: { [Op.like]: 'duplicate-name:%' } } })).map((i) => i.get('issue') as string))
+  const build = (kind: 'contributor' | 'series', items: { id: string; name: string; key: string }[], counts: Map<string, number>) => {
+    const byKey = new Map<string, { id: string; name: string; books: number }[]>()
+    for (const it of items) {
+      if (!it.key) continue
+      byKey.set(it.key, [...(byKey.get(it.key) ?? []), { id: it.id, name: it.name, books: counts.get(it.id) ?? 0 }])
+    }
+    const out: PeopleGroup[] = []
+    for (const members of byKey.values()) {
+      if (members.length < 2) continue
+      const id = `duplicate-name:${createHash('sha1').update(members.map((m) => m.id).sort().join(',')).digest('hex').slice(0, 20)}`
+      if (ignored.has(id)) continue
+      const keep = [...members].sort((a, b) => b.books - a.books || a.name.localeCompare(b.name))[0].id
+      out.push({ id, kind, members, keep })
+    }
+    return out.sort((a, b) => a.members[0].name.localeCompare(b.members[0].name))
+  }
+  const people = (await Contributor.findAll({ attributes: ['id', 'name'] })).map((c) => ({ id: c.get('id') as string, name: c.get('name') as string, key: personKey(c.get('name') as string) }))
+  // Series of one kind only: a story arc and a series may share a name on purpose.
+  const series = (await Series.findAll({ attributes: ['id', 'name', 'kind'] })).map((s) => ({
+    id: s.get('id') as string,
+    name: s.get('name') as string,
+    key: `${s.get('kind')}:${titleKey(s.get('name') as string)}`
+  }))
+  return {
+    authors: build('contributor', people, await bookCounts('work_contributors', 'contributorId')),
+    series: build('series', series, await bookCounts('work_series', 'seriesId'))
+  }
+}
+
+/**
+ * Merges spellings of one person or series into one. Their books, follows and wanted lists move
+ * over, and the other spellings are remembered so scans and matches use the kept one from now on.
+ */
+export async function mergeNames(sequelize: Sequelize, kind: 'contributor' | 'series', keep: string, others: string[]): Promise<{ merged: number }> {
+  const drop = [...new Set(others)].filter((id) => id !== keep)
+  if (!drop.length) return { merged: 0 }
+  return sequelize.transaction(async (transaction) => {
+    const qi = sequelize.getQueryInterface()
+    const Kind = kind === 'contributor' ? Contributor : Series
+    const kept = await Kind.findByPk(keep, { transaction })
+    if (!kept) throw Object.assign(new Error('The one to keep is gone'), { name: 'NotFound' })
+    const gone = await Kind.findAll({ where: { id: { [Op.in]: drop } }, transaction })
+    if (gone.length !== drop.length) throw Object.assign(new Error('One of them is gone already'), { name: 'NotFound' })
+    if (kind === 'series' && gone.some((g) => g.get('kind') !== kept.get('kind'))) throw new Error('Only series of the same kind can be merged')
+    const column = kind === 'contributor' ? 'contributorId' : 'seriesId'
+    // Links that would be there twice after the merge go.
+    const links: [string, string[]][] =
+      kind === 'contributor'
+        ? [
+            ['work_contributors', ['workId', 'role']],
+            ['edition_contributors', ['editionId', 'role']]
+          ]
+        : [['work_series', ['workId']]]
+    for (const [table, cols] of links) {
+      const all = await sequelize.query<Row>(`SELECT ${['id', column, ...cols].map(q).join(', ')} FROM ${q(table)} WHERE ${q(column)} IN (:ids)`, {
+        replacements: { ids: [keep, ...drop] },
+        type: QueryTypes.SELECT,
+        transaction
+      })
+      const key = (r: Row) => cols.map((c) => String(r[c])).join('\0')
+      const have = new Set(all.filter((r) => r[column] === keep).map(key))
+      const clash: unknown[] = []
+      for (const r of all.filter((x) => x[column] !== keep)) {
+        if (have.has(key(r))) clash.push(r.id)
+        else have.add(key(r))
+      }
+      for (let i = 0; i < clash.length; i += 500) await qi.bulkDelete(table, { id: { [Op.in]: clash.slice(i, i + 500) } }, { transaction })
+      await qi.bulkUpdate(table, { [column]: keep }, { [column]: { [Op.in]: drop } }, { transaction })
+    }
+    const elsewhere = kind === 'contributor' ? ['follows'] : ['follows', 'comic_follows', 'periodical_issues']
+    for (const table of elsewhere) await qi.bulkUpdate(table, { [column]: keep }, { [column]: { [Op.in]: drop } }, { transaction })
+
+    const fill: Row = {}
+    const fields = kind === 'contributor' ? ['sortName'] : ['description']
+    for (const c of fields) if (!kept.get(c)) fill[c] = gone.find((g) => g.get(c))?.get(c) ?? null
+    if (kind === 'series' && gone.some((g) => g.get('monitored'))) fill.monitored = true
+    const ids = { ...gone.reduce<Row>((acc, g) => ({ ...acc, ...((g.get('externalIds') as Row | null) ?? {}) }), {}), ...((kept.get('externalIds') as Row | null) ?? {}) }
+    await kept.update({ ...Object.fromEntries(Object.entries(fill).filter(([, v]) => v != null)), externalIds: ids }, { transaction })
+
+    // Every spelling now points at the kept one, including older aliases of the merged ones.
+    await NameAlias.update({ targetId: keep }, { where: { kind, targetId: { [Op.in]: drop } }, transaction })
+    for (const g of gone) {
+      const nameKey = aliasKey(kind, g.get('name') as string)
+      if (!nameKey) continue
+      const existing = await NameAlias.findOne({ where: { kind, nameKey }, transaction })
+      if (existing) await existing.update({ targetId: keep, name: g.get('name') }, { transaction })
+      else await NameAlias.create({ kind, nameKey, name: g.get('name'), targetId: keep }, { transaction })
+    }
+    await MetadataValue.destroy({ where: { entityType: kind, entityId: { [Op.in]: drop } }, transaction })
+    await Kind.destroy({ where: { id: { [Op.in]: drop } }, transaction })
+    return { merged: drop.length }
+  })
 }

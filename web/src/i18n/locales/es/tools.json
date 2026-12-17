@@ -169,5 +169,15 @@
   "dupes.unhide": "Dejar que se añada otra vez",
   "dupes.unhidden": "El próximo escaneo lo añadirá.",
   "health.reviewDuplicates": "Abrir Duplicados",
-  "dupes.reason.same-file": "Archivos idénticos"
+  "dupes.reason.same-file": "Archivos idénticos",
+  "dupes.show": "Mostrar",
+  "dupes.tab.books": "Libros",
+  "dupes.tab.authors": "Autores",
+  "dupes.tab.series": "Series",
+  "dupes.authorsHelp": "Personas que están en la biblioteca con más de una grafía, como \"Rowe, Ada\" y \"Ada Rowe\". Al unirlas, todos sus libros pasan a un solo nombre, y los escaneos y búsquedas posteriores también lo usan.",
+  "dupes.seriesHelp": "Series que están en la biblioteca con más de una grafía. Al unirlas, todos sus libros quedan en una sola serie, y los escaneos y búsquedas posteriores también la usan.",
+  "dupes.keepName": "Conservar el nombre",
+  "dupes.books": "{count} libros",
+  "dupes.books_one": "1 libro",
+  "dupes.mergeNames": "Unir en uno"
 }

@@ -169,5 +169,15 @@
   "dupes.unhide": "Let scans add it again",
   "dupes.unhidden": "The next scan will add it.",
   "health.reviewDuplicates": "Open Duplicates",
-  "dupes.reason.same-file": "Identical files"
+  "dupes.reason.same-file": "Identical files",
+  "dupes.show": "Show",
+  "dupes.tab.books": "Books",
+  "dupes.tab.authors": "Authors",
+  "dupes.tab.series": "Series",
+  "dupes.authorsHelp": "People who are in the library under more than one spelling, such as \"Rowe, Ada\" and \"Ada Rowe\". Merging moves all their books to one name, and later scans and matches use that name too.",
+  "dupes.seriesHelp": "Series that are in the library under more than one spelling. Merging puts all their books in one series, and later scans and matches use it too.",
+  "dupes.keepName": "Keep the name",
+  "dupes.books": "{count} books",
+  "dupes.books_one": "1 book",
+  "dupes.mergeNames": "Merge into one"
 }

@@ -25,7 +25,9 @@ const libraryJson = (l: Library) => ({
   folders: l.get('folders') ?? [],
   template: (l.get('settings') as { template?: string } | null)?.template ?? null,
   // Write matched and edited details into the book files themselves (EPUB, CBZ, audio tags).
-  writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata
+  writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata,
+  // A scanned ebook, audiobook or copy of a book already here joins it rather than making another.
+  joinBooks: (l.get('settings') as { joinBooks?: boolean } | null)?.joinBooks !== false
 })
 
 async function userJson(u: User) {
@@ -127,7 +129,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const lib = UUID.test(String(req.params.id)) ? await Library.findByPk(String(req.params.id)) : null
       if (!lib) return void res.status(404).json({ error: 'Library not found' })
-      const { name, folders, template, writeMetadata } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null; writeMetadata?: boolean }
+      const { name, folders, template, writeMetadata, joinBooks } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null; writeMetadata?: boolean; joinBooks?: boolean }
       if (name !== undefined) {
         if (!name.trim()) throw new Error('Give the library a name')
         lib.set('name', name.trim())
@@ -135,6 +137,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       if (folders !== undefined) lib.set('folders', cleanFolders(folders))
       if (template !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), template: template || undefined })
       if (writeMetadata !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), writeMetadata: !!writeMetadata })
+      if (joinBooks !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), joinBooks: !!joinBooks })
       await lib.save()
       res.json(libraryJson(lib))
     })

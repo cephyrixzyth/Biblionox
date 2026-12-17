@@ -59,8 +59,98 @@ function hours(sec: number | null): string | null {
 type Merge = { keep: string; workIds: string[]; removeHoldingIds: string[]; deleteFiles: boolean }
 const merge = (body: Merge) => api<{ message: string; problems: string[] }>('/duplicates/merge', 'POST', body)
 
-/** Books that are in the library more than once: merge them into one and take out extra copies. */
+interface NameGroup {
+  id: string
+  kind: 'contributor' | 'series'
+  members: { id: string; name: string; books: number }[]
+  keep: string
+}
+
+type Tab = 'books' | 'authors' | 'series'
+
+/** Books, authors and series that are in the library more than once. */
 export function DuplicatesPage() {
+  const [tab, setTab] = useState<Tab>('books')
+  return (
+    <RequireSignIn>
+      <div className="tools-chips" role="group" aria-label={s('dupes.show')}>
+        {(['books', 'authors', 'series'] as const).map((k) => (
+          <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
+            {s(`dupes.tab.${k}`)}
+          </button>
+        ))}
+      </div>
+      {tab === 'books' ? <DuplicateBooks /> : <DuplicateNames which={tab} />}
+    </RequireSignIn>
+  )
+}
+
+function DuplicateNames({ which }: { which: 'authors' | 'series' }) {
+  const { data, error, reload } = useLoad(() => api<{ authors: NameGroup[]; series: NameGroup[] }>('/duplicates/names'))
+  const action = useAction()
+  const groups = data?.[which] ?? []
+  return (
+    <>
+      <p className="tools-help">{s(which === 'authors' ? 'dupes.authorsHelp' : 'dupes.seriesHelp')}</p>
+      {error && <p role="alert">{error}</p>}
+      <Notice message={action.message} />
+      {data && !groups.length && <p>{s('dupes.none')}</p>}
+      <ul className="tools-list">
+        {groups.map((g) => (
+          <NameGroupItem key={g.id} group={g} busy={action.busy} run={action.run} done={reload} />
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function NameGroupItem({ group: g, busy, run, done }: { group: NameGroup; busy: boolean; run: (fn: () => Promise<string | void>) => Promise<void>; done: () => void }) {
+  const [keep, setKeep] = useState(g.keep)
+  return (
+    <li className="tools-card">
+      <fieldset className="dupes-books">
+        <legend>{s('dupes.keepName')}</legend>
+        {g.members.map((m) => (
+          <label key={m.id} className="tools-check">
+            <input type="radio" name={`keep-${g.id}`} checked={keep === m.id} onChange={() => setKeep(m.id)} />
+            <a href={href.person(g.kind === 'series' ? 'series' : 'authors', m.id)}>{m.name}</a>
+            <span className="tools-muted">{s('dupes.books', { count: m.books })}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="tools-actions">
+        <button
+          className="tools-primary"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const r = await api<{ message: string }>('/duplicates/names/merge', 'POST', { kind: g.kind, keep, ids: g.members.map((m) => m.id) })
+              done()
+              return r.message
+            })
+          }
+        >
+          {s('dupes.mergeNames')}
+        </button>
+        <button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const r = await api<{ message: string }>('/duplicates/ignore', 'POST', { id: g.id })
+              done()
+              return r.message
+            })
+          }
+        >
+          {s('dupes.notDuplicates')}
+        </button>
+      </div>
+    </li>
+  )
+}
+
+/** Books that are in the library more than once: merge them into one and take out extra copies. */
+function DuplicateBooks() {
   const { data, error, reload } = useLoad(() => api<{ groups: Group[]; total: number; hidden: number; trashDays: number }>('/duplicates'))
   const action = useAction()
   const groups = data?.groups ?? []
@@ -78,7 +168,7 @@ export function DuplicatesPage() {
     })
 
   return (
-    <RequireSignIn>
+    <>
       <p className="tools-help">{s('dupes.help')}</p>
       {error && <p role="alert">{error}</p>}
       <Notice message={action.message} />
@@ -97,7 +187,7 @@ export function DuplicatesPage() {
         ))}
       </ul>
       {!!data?.hidden && <HiddenFiles count={data.hidden} />}
-    </RequireSignIn>
+    </>
   )
 }
 

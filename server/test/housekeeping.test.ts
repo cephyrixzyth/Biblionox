@@ -49,6 +49,7 @@ describe('templates and names', () => {
 
   it('guesses from file names', () => {
     expect(guessFromName('Mira Vale - The Lantern Orchard.epub')).toEqual({ authors: ['Mira Vale'], title: 'The Lantern Orchard' })
+    expect(guessFromName('The Lantern Orchard (Unabridged)')).toEqual({ authors: [], title: 'The Lantern Orchard' })
     expect(guessFromName('Mira Vale - Coast 2 - Salt Roads.m4b')).toEqual({ authors: ['Mira Vale'], title: 'Salt Roads', series: 'Coast', position: '2' })
     expect(guessFromName('Coast #3 - Tide Bells.epub')).toMatchObject({ title: 'Tide Bells', series: 'Coast', position: '3' })
     expect(guessFromName('Tide Bells (Mira Vale) [retail].epub')).toEqual({ title: 'Tide Bells', authors: ['Mira Vale'] })

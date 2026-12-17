@@ -1,9 +1,10 @@
 # Opens an EPUB, a PDF and a comic in the reader.
 appId: com.biblionox.app
 ---
-- tapOn:
-    id: tab-library
-- tapOn: "The Lantern.*"
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Lantern
 - tapOn:
     id: "read-.*"
 - extendedWaitUntil:
@@ -23,7 +24,10 @@ appId: com.biblionox.app
 - tapOn:
     id: reader-close
 - runFlow: go-back.yaml
-- tapOn: "Harbor Notes.*"
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Harbor Notes
 - tapOn:
     id: "read-.*"
 - extendedWaitUntil:
@@ -37,7 +41,10 @@ appId: com.biblionox.app
 - tapOn:
     id: reader-close
 - runFlow: go-back.yaml
-- tapOn: "Tides.*"
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Tides
 - tapOn:
     id: "read-.*"
 - extendedWaitUntil:

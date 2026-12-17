@@ -10,23 +10,31 @@ appId: com.biblionox.app
     timeout: 60000
 # Fill the form with the keyboard's return key, which moves to the next field
 # and finally submits; tapping fields while the keyboard opens is unreliable.
-- tapOn:
-    id: server
-- inputText: ${SERVER}
-- pressKey: Enter
-- inputText: reader
-- pressKey: Enter
-- inputText: turn the page
-- pressKey: Enter
-# iOS may offer to save the password after signing in.
-- runFlow:
-    when:
-      visible: Not Now
+# The iOS simulator in CI sometimes drops typed letters (it once kept only the "h" of the
+# address), so a failed attempt is cleared and typed again.
+- retry:
+    maxRetries: 2
     commands:
-      - tapOn: Not Now
-- extendedWaitUntil:
-    visible: Continue
-    timeout: 30000
+      - tapOn:
+          id: server
+      - eraseText: 80
+      - inputText: ${SERVER}
+      - pressKey: Enter
+      - eraseText: 40
+      - inputText: reader
+      - pressKey: Enter
+      - eraseText: 40
+      - inputText: turn the page
+      - pressKey: Enter
+      # iOS may offer to save the password after signing in.
+      - runFlow:
+          when:
+            visible: Not Now
+          commands:
+            - tapOn: Not Now
+      - extendedWaitUntil:
+          visible: Continue
+          timeout: 30000
 # The home screen must have asked the server with the new sign-in.
 - assertNotVisible:
     id: offline

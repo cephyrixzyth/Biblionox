@@ -4,6 +4,7 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { furtherElsewhere } from '../lib/further'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
@@ -75,6 +76,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   const p = work.progress?.[holding.id]
   const percent = p ? Math.round(p.fraction * 100) : 0
   const resume = p && !p.finished && percent > 0
+  const further = furtherElsewhere(work, holding.id, p?.finished ? 1 : (p?.fraction ?? 0))
 
   if (holding.kind === 'physical') {
     return <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
@@ -92,6 +94,11 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
         <a className="button primary" href={href.read(work.id, holding.id)}>
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.read')}
         </a>
+      )}
+      {further && edition.format === 'audiobook' && (
+        <button onClick={() => player.start(work, holding.id, holding.files!, Math.round(further.fraction * (holding.files ?? []).reduce((n, f) => n + (f.durationSec ?? 0), 0)))}>
+          {t('work.listenFrom', { percent: String(Math.round(further.fraction * 100)), format: t(`format.${further.format}` as StringKey).toLowerCase() })}
+        </button>
       )}
       <OfflineButton holding={holding} />
       {user.role === 'admin' && holding.files.filter((f) => f.format === 'pdf').map((f) => <PdfOcrPanel key={f.id} fileId={f.id} name={f.name} />)}

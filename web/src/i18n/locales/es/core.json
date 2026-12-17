@@ -721,5 +721,10 @@
   "admin.discoverySaved": "{name} guardada",
   "admin.discoveryMore": "Ajustes",
   "home.loadFailed": "No se pudo cargar Inicio. Inténtalo de nuevo en un momento.",
-  "home.offer.newTab": " (se abre en una pestaña nueva)"
+  "home.offer.newTab": " (se abre en una pestaña nueva)",
+  "reader.further": "Vas más adelante en el {format}: {percent} %, en {device}.",
+  "reader.furtherAnyDevice": "otro dispositivo",
+  "reader.furtherJump": "Ir allí",
+  "reader.furtherStay": "Quedarme aquí",
+  "work.listenFrom": "Escuchar desde el {percent} % (donde vas en el {format})"
 }

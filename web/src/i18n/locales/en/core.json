@@ -994,5 +994,10 @@
   "admin.discoverySaved": "{name} saved",
   "admin.discoveryMore": "Settings",
   "home.loadFailed": "Home couldn't load. Try again in a moment.",
-  "home.offer.newTab": " (opens in a new tab)"
+  "home.offer.newTab": " (opens in a new tab)",
+  "reader.further": "You're further along in the {format}: {percent}%, on {device}.",
+  "reader.furtherAnyDevice": "another device",
+  "reader.furtherJump": "Jump there",
+  "reader.furtherStay": "Stay here",
+  "work.listenFrom": "Listen from {percent}% (where you are in the {format})"
 }

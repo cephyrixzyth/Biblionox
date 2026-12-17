@@ -10,7 +10,7 @@ import { createFollow, followJson } from '../acquisition/follow.js'
 import { M4B_BITRATE_SETTING, MP3_TO_M4B_SETTING } from '../acquisition/import.js'
 import { FOLLOWS_JOB, IMPORT_JOB, SEARCH_JOB } from '../acquisition/jobs.js'
 import { syncProwlarr } from '../acquisition/prowlarr.js'
-import { DEFAULT_RULES, type ProfileRules } from '../acquisition/release.js'
+import { customPattern, DEFAULT_RULES, type CustomFormat, type ProfileRules } from '../acquisition/release.js'
 import { approveRequest, AUTO_APPROVE_SETTING, autoApproveRoles, createRequest, declineRequest, quotaFor, quotaUsage, QUOTA_SETTING, requestJson } from '../acquisition/requests.js'
 import { liveSettings } from '../acquisition/connections.js'
 import { today, want, wantedJson } from '../acquisition/wanted.js'
@@ -97,8 +97,37 @@ function cleanRules(input: unknown, kind: AcquireFormat): ProfileRules {
     preferred: Array.isArray(r.preferred) ? (r.preferred as { term?: unknown; score?: unknown }[]).filter((p) => p.term).map((p) => ({ term: String(p.term), score: Number(p.score) || 0 })) : undefined,
     languages: list(r.languages)?.map((l) => l.toLowerCase()),
     unabridgedOnly: r.unabridgedOnly === undefined ? undefined : !!r.unabridgedOnly,
-    minScore: num(r.minScore)
+    minScore: num(r.minScore),
+    allowPacks: r.allowPacks === undefined ? undefined : !!r.allowPacks,
+    customFormats: cleanCustomFormats(r.customFormats),
+    delay: cleanDelay(r.delay)
   }
+}
+
+function cleanCustomFormats(input: unknown): CustomFormat[] | undefined {
+  if (input === undefined || input === null) return undefined
+  if (!Array.isArray(input)) throw new Error('Custom formats must be a list')
+  return (input as Record<string, unknown>[]).map((f) => {
+    const name = String(f?.name ?? '').trim()
+    const pattern = String(f?.pattern ?? '').trim()
+    if (!name || !pattern) throw new Error('Each custom format needs a name and a pattern')
+    if (!customPattern(pattern)) throw new Error(`"${name}" isn't a valid pattern`)
+    return { name: name.slice(0, 60), pattern, score: Math.round(Number(f.score) || 0), ...(f.reject ? { reject: true } : {}) }
+  })
+}
+
+function cleanDelay(input: unknown): ProfileRules['delay'] {
+  if (!input || typeof input !== 'object') return undefined
+  const d = input as Record<string, unknown>
+  const out: NonNullable<ProfileRules['delay']> = {}
+  for (const k of ['torrent', 'usenet', 'soulseek', 'direct', 'bypassScore'] as const) {
+    const v = d[k]
+    if (v === undefined || v === null || v === '') continue
+    const n = Number(v)
+    if (!Number.isFinite(n) || (k !== 'bypassScore' && n < 0)) throw new Error(`Delay for ${k} must be a number of minutes`)
+    out[k] = k === 'bypassScore' ? Math.round(n) : Math.min(Math.round(n), 30 * 24 * 60)
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 export function acquisitionRouter(services: V2Services): Router {

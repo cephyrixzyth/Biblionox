@@ -49,6 +49,7 @@ describe('templates and names', () => {
 
   it('guesses from file names', () => {
     expect(guessFromName('Mira Vale - The Lantern Orchard.epub')).toEqual({ authors: ['Mira Vale'], title: 'The Lantern Orchard' })
+    expect(guessFromName('The Lantern Orchard (Unabridged)')).toEqual({ authors: [], title: 'The Lantern Orchard' })
     expect(guessFromName('Mira Vale - Coast 2 - Salt Roads.m4b')).toEqual({ authors: ['Mira Vale'], title: 'Salt Roads', series: 'Coast', position: '2' })
     expect(guessFromName('Coast #3 - Tide Bells.epub')).toMatchObject({ title: 'Tide Bells', series: 'Coast', position: '3' })
     expect(guessFromName('Tide Bells (Mira Vale) [retail].epub')).toEqual({ title: 'Tide Bells', authors: ['Mira Vale'] })
@@ -196,7 +197,8 @@ describe('health', () => {
     const res = await request(app).get('/api/v2/health').set(admin.auth)
     const ids = res.body.issues.map((i: { id: string }) => i.id) as string[]
     expect(ids).toContain(`small-cover:${a.get('id')}`)
-    expect(ids).toContain('duplicate:h1')
+    const dupIssue = res.body.issues.find((i: { kind: string }) => i.kind === 'duplicate')
+    expect(dupIssue.title).toBe('Tide Bells')
     const gap = res.body.issues.find((i: { kind: string; title: string }) => i.kind === 'series-gap' && i.title === 'Harbour')
     expect(gap.detail).toBe('Missing books 2, 3')
     const broken = res.body.issues.find((i: { kind: string }) => i.kind === 'broken-audio')
@@ -204,14 +206,20 @@ describe('health', () => {
     const missing = res.body.issues.find((i: { id: string }) => i.id.startsWith('missing-metadata:') && i.title === 'Quiet Track')
     expect(missing.detail).toBe('No description, author, cover')
 
-    const dup = await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: 'duplicate:h1', fix: 'remove-duplicate' })
-    expect(dup.body.message).toMatch(/Removed 1 duplicate/)
-    expect(existsSync(path.join(dir, 'b', 'book.epub'))).toBe(true)
     await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: gap.id, fix: 'monitor-series' })
     expect((await Series.findByPk(gap.seriesId))!.get('monitored')).toBe(true)
+    // Identical files are found as duplicates; merging them is done on the Duplicates page.
+    const [group] = (await request(app).get('/api/v2/duplicates').set(admin.auth)).body.groups
+    expect(group.reason).toBe('same-file')
+    const dup = await request(app)
+      .post('/api/v2/duplicates/merge')
+      .set(admin.auth)
+      .send({ keep: a.get('id'), workIds: group.books.map((b: { id: string }) => b.id), removeHoldingIds: group.removeSuggested })
+    expect(dup.body.message).toMatch(/Merged 2 books into one, removed 1 copy/)
+    expect(existsSync(path.join(dir, 'b', 'book.epub'))).toBe(true)
     await request(app).post('/api/v2/health/fix').set(admin.auth).send({ issueId: missing.id, fix: 'ignore' })
     const after = (await healthReport()).map((i) => i.id)
-    expect(after).not.toContain('duplicate:h1')
+    expect(after).not.toContain(dupIssue.id)
     expect(after).not.toContain(missing.id)
     await request(app).delete(`/api/v2/health/ignored/${encodeURIComponent(missing.id)}`).set(admin.auth)
     expect((await healthReport(['missing-metadata'])).map((i) => i.id)).toContain(missing.id)

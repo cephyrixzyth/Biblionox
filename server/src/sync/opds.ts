@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import express, { type Request, type Response, type Router } from 'express'
 import { Op, type Sequelize } from 'sequelize'
 import { Contributor, Edition, File, Holding, Library, Series } from '../model/index.js'
+import { comicPage, comicPageCount } from '../comics/pages.js'
 import { coverFor } from './covers.js'
 import { cachedAccess, canSeeFile } from '../auth/access.js'
 import { readerAuth } from './auth.js'
@@ -154,7 +155,7 @@ export function opdsRouter(sequelize: Sequelize): Router {
     }
     return (
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">` +
+      `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/" xmlns:opds="http://opds-spec.org/2010/catalog" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:pse="http://vaemendis.net/opds-pse/ns">` +
       `<id>urn:biblionox:${xml(spec.id)}</id><title>${xml(spec.title)}</title><updated>${iso(undefined)}</updated>` +
       `<author><name>Biblionox</name></author>${links.join('')}${paging}${body}</feed>`
     )
@@ -162,7 +163,23 @@ export function opdsRouter(sequelize: Sequelize): Router {
 
   const fileHref = (req: Request, f: FeedWork['files'][number]) => `${base(req)}/files/${f.id}/${encodeURIComponent(f.name)}`
 
-  function atomEntry(req: Request, w: FeedWork) {
+  /** Page counts of the CBZ comics in a feed, for page streaming. One that can't be read gets no streaming link. */
+  async function pageCounts(feed: FeedWork[]): Promise<Map<string, number>> {
+    const ids = feed.flatMap((w) => w.files.filter((f) => f.ext === 'cbz').map((f) => f.id))
+    const out = new Map<string, number>()
+    if (!ids.length) return out
+    for (const f of await File.findAll({ attributes: ['id', 'path'], where: { id: { [Op.in]: ids } } })) {
+      try {
+        const n = await comicPageCount(f.get('path') as string)
+        if (n) out.set(f.get('id') as string, n)
+      } catch {
+        // Not readable as a zip: the download link still works.
+      }
+    }
+    return out
+  }
+
+  function atomEntry(req: Request, w: FeedWork, pages: Map<string, number> = new Map()) {
     const parts = [
       `<entry><title>${xml(w.title)}</title><id>urn:uuid:${w.id}</id><updated>${iso(w.updatedAt)}</updated><published>${iso(w.createdAt)}</published>`,
       ...w.authors.map((a) => `<author><name>${xml(a.name)}</name><uri>${xml(`${base(req)}/v1.2/author/${a.id}`)}</uri></author>`),
@@ -176,6 +193,10 @@ export function opdsRouter(sequelize: Sequelize): Router {
         ? [`<link rel="http://opds-spec.org/image" href="${xml(`${base(req)}/covers/${w.id}`)}" type="image/jpeg"/>`, `<link rel="http://opds-spec.org/image/thumbnail" href="${xml(`${base(req)}/covers/${w.id}`)}" type="image/jpeg"/>`]
         : []),
       ...w.files.map((f) => `<link rel="http://opds-spec.org/acquisition" href="${xml(fileHref(req, f))}" type="${f.mime}"${f.size ? ` length="${f.size}"` : ''} title="${xml(f.ext.toUpperCase())}"/>`),
+      // Page streaming (OPDS-PSE): comic apps read a page at a time. The braces are the spec's placeholders.
+      ...w.files
+        .filter((f) => pages.has(f.id))
+        .map((f) => `<link rel="http://vaemendis.net/opds-pse/stream" href="${xml(`${base(req)}/pages/${f.id}/{pageNumber}?width={maxWidth}`)}" type="image/jpeg" pse:count="${pages.get(f.id)}"/>`),
       ...w.series.map((s) => `<link rel="related" href="${xml(`${base(req)}/v1.2/series/${s.id}`)}" type="${ACQ}" title="${xml(`More in ${s.name}`)}"/>`),
       '</entry>'
     ]
@@ -212,7 +233,9 @@ export function opdsRouter(sequelize: Sequelize): Router {
     const title = await heading(l, req)
     if (l.kind === 'works') {
       const { total, works } = await catalog.works(l.filter, l.order, offset, PAGE)
-      const body = works.map((w) => atomEntry(req, feedWork(w))).join('')
+      const feed = works.map((w) => feedWork(w))
+      const pages = await pageCounts(feed)
+      const body = feed.map((w) => atomEntry(req, w, pages)).join('')
       return void res.type(ACQ).send(atomFeed(req, { id: path, title, path, kind: 'acquisition', page, total }, body))
     }
     const { total, items } = await navItems(l, req, offset)
@@ -324,6 +347,27 @@ export function opdsRouter(sequelize: Sequelize): Router {
         if (!libs.includes(holding?.get('libraryId') as string)) return void res.status(404).send('Not found')
       }
       await sendFile(res, filePath, MIME[extOf(filePath)])
+    })
+  )
+
+  // One page of a comic, counted from 0, for page streaming.
+  r.get(
+    '/pages/:fileId/:page',
+    wrap(async (req, res) => {
+      const index = Number(req.params.page)
+      const file = await File.findByPk(String(req.params.fileId))
+      const filePath = file?.get('path') as string | undefined
+      if (!file || !filePath || !Number.isInteger(index) || index < 0 || !existsSync(filePath)) return void res.status(404).send('Not found')
+      if (!(await canSeeFile(cachedAccess(req)!, file.get('id') as string))) return void res.status(404).send('Not found')
+      const libs = filterFor(req).libraryIds
+      if (libs) {
+        const holding = await Holding.findByPk(file.get('holdingId') as string, { attributes: ['libraryId'] })
+        if (!libs.includes(holding?.get('libraryId') as string)) return void res.status(404).send('Not found')
+      }
+      const page = await comicPage(filePath, index).catch(() => null)
+      if (!page) return void res.status(404).send('No such page')
+      res.setHeader('Cache-Control', 'private, max-age=86400')
+      res.type(page.mime).send(Buffer.from(page.data.buffer, page.data.byteOffset, page.data.byteLength))
     })
   )
 

@@ -4,7 +4,10 @@ import { COMIC_PAGES } from '../comics'
 import { StoresPage } from '../stores/StoresPage'
 import { TrackersPage } from '../trackers/TrackersPage'
 import { NoctifluxPage } from '../noctiflux/NoctifluxPage'
+import { ActivityPage } from './ActivityPage'
 import { AnnotationsPage } from './AnnotationsPage'
+import { DoctorPage } from './DoctorPage'
+import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
 import { PhysicalPage } from './PhysicalPage'
@@ -14,6 +17,9 @@ import './tools.css'
 export const TOOL_PAGES: Record<string, ComponentType> = {
   inbox: InboxPage,
   health: HealthPage,
+  duplicates: DuplicatesPage,
+  activity: ActivityPage,
+  doctor: DoctorPage,
   physical: PhysicalPage,
   annotations: AnnotationsPage,
   stores: StoresPage,

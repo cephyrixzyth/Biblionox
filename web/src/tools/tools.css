@@ -39,3 +39,23 @@ main button.tools-link { border: 0; background: none; padding: 0; color: var(--a
 .meta-list > div { display: contents; }
 .meta-list dt { color: var(--muted, inherit); }
 .meta-list dd { margin: 0; }
+.dupes-books { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.dupes-book { display: flex; gap: 12px; align-items: center; }
+.dupes-book .cover { width: 48px; flex: none; }
+
+/* Doctor */
+.doctor-summary { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.doctor-group h2 { font-size: 16px; margin: 20px 0 8px; }
+.doctor-group ul { list-style: none; margin: 0; padding: 0; }
+.doctor-check { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--surface); }
+.doctor-check > div { min-width: 0; overflow-wrap: anywhere; }
+.doctor-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; background: var(--muted); }
+.doctor-ok .doctor-mark { background: #2e7d4f; }
+.doctor-warn .doctor-mark { background: #b7791f; }
+.doctor-fail .doctor-mark { background: #c0392b; }
+.doctor-fix { font-size: 14px; margin-top: 2px; }
+
+/* Print progress and wishlist */
+.print-progress { display: grid; gap: 6px; margin-top: 6px; }
+.print-photo input[type='file'] { display: block; max-width: 100%; }
+.wish-list { padding-left: 18px; display: grid; gap: 6px; }

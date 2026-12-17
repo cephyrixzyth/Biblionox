@@ -40,6 +40,7 @@ export default defineConfig({
           { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Search', link: '/search' },
+          { text: 'Duplicates', link: '/duplicates' },
           { text: 'Notifications', link: '/notifications' },
           { text: 'Phone app shortcuts and widgets', link: '/phone-shortcuts' },
           { text: 'E-readers and reading apps', link: '/devices' },
@@ -47,13 +48,15 @@ export default defineConfig({
           { text: 'Read-along', link: '/read-along' },
           { text: 'Podcasts', link: '/podcasts' },
           { text: 'Periodicals and magazines', link: '/periodicals' },
+          { text: 'Physical books', link: '/physical-books' },
           { text: 'Searchable copies of scanned PDFs', link: '/pdf-ocr' },
           { text: 'Noctiflux: converting and unpacking files', link: '/noctiflux' },
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },
           { text: 'Store import', link: '/store-import' },
           { text: 'Translate Biblionox', link: '/translating' },
-          { text: 'Metadata, trackers and imports', link: '/metadata-and-trackers' }
+          { text: 'Metadata, trackers and imports', link: '/metadata-and-trackers' },
+          { text: 'API', link: '/api' }
         ]
       }
     ],

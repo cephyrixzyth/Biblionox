@@ -8,6 +8,10 @@ export class FileOperation extends Model<any, any> {}
 export class Room extends Model<any, any> {}
 export class Shelf extends Model<any, any> {}
 export class HealthIgnore extends Model<any, any> {}
+export class LibraryExclusion extends Model<any, any> {}
+export class NameAlias extends Model<any, any> {}
+export class AudioFeed extends Model<any, any> {}
+export class ActivityEvent extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initHousekeepingModels(sequelize: Sequelize) {
@@ -83,6 +87,54 @@ export function initHousekeepingModels(sequelize: Sequelize) {
   HealthIgnore.init(
     { issue: { type: DataTypes.STRING(200), primaryKey: true }, createdAt: DataTypes.DATE },
     { sequelize, tableName: 'health_ignores', updatedAt: false }
+  )
+
+  LibraryExclusion.init(
+    {
+      pathHash: { type: DataTypes.STRING(64), primaryKey: true },
+      path: { type: DataTypes.TEXT, allowNull: false },
+      reason: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'duplicate' },
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'library_exclusions', updatedAt: false }
+  )
+
+  NameAlias.init(
+    {
+      id: uuidKey,
+      kind: { type: DataTypes.STRING(20), allowNull: false, validate: { isIn: [['contributor', 'series']] } },
+      nameKey: { type: DataTypes.STRING(190), allowNull: false },
+      name: { type: DataTypes.STRING(500), allowNull: false },
+      targetId: { type: DataTypes.UUID, allowNull: false },
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'name_aliases', updatedAt: false }
+  )
+
+  AudioFeed.init(
+    {
+      id: uuidKey,
+      tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      userId: { type: DataTypes.UUID, allowNull: false },
+      workId: { type: DataTypes.UUID, allowNull: false },
+      holdingId: { type: DataTypes.UUID, allowNull: false },
+      lastUsedAt: DataTypes.DATE,
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'audio_feeds', updatedAt: false }
+  )
+
+  ActivityEvent.init(
+    {
+      id: uuidKey,
+      at: { type: DataTypes.DATE(3), allowNull: false },
+      userId: DataTypes.UUID,
+      username: DataTypes.STRING(100),
+      action: { type: DataTypes.STRING(120), allowNull: false },
+      workId: DataTypes.UUID,
+      summary: DataTypes.TEXT
+    },
+    { sequelize, tableName: 'activity_events', timestamps: false }
   )
 
   Room.hasMany(Shelf, { foreignKey: { name: 'roomId', allowNull: false }, as: 'shelves' })

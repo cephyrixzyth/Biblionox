@@ -52,3 +52,12 @@ On an audiobook's page, people who can change the library (not guests or request
 Merge, split and writing chapters keep the files they replace in a hidden `.biblionox-originals`
 folder inside the book's folder, unless you untick that. Delete it once you're happy. Library
 scans skip it. All the tools need ffmpeg on the server (the Docker image has it).
+
+## Listening in a podcast app
+
+On an audiobook's page, **Podcast app** makes a private feed address for that book. Add it to any
+podcast app (Apple Podcasts, Pocket Casts, AntennaPod…) and each track shows up as an episode,
+oldest first. The address works without signing in, so treat it like a password: it is shown
+only once, it stops if your account loses the book or its downloads, and **Stop this feed**
+turns it off straight away. Your podcast app keeps its own place; it isn't synced back.
+

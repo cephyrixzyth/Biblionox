@@ -13,7 +13,7 @@ Only use it for material you have the right to download.
 | --- | --- |
 | Indexer | Searches for releases. Built in: Torznab (torrents), Newznab (Usenet), Soulseek through slskd. Prowlarr's indexers can be copied in with one button. |
 | Download client | Fetches a release. Built in: qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, slskd and Real-Debrid. |
-| Quality profile | Formats in order of preference, sizes, seeders, languages, required and forbidden words, the lowest score to grab automatically. One default per kind (ebook, audiobook, comic); without one, built-in defaults apply. |
+| Quality profile | Formats in order of preference, sizes, seeders, languages, required and forbidden words, custom formats, a delay per protocol, the lowest score to grab automatically. One default per kind (ebook, audiobook, comic); without one, built-in defaults apply. |
 | Follow | An author or a series. New books are looked up through the metadata providers once a day (or on **Check now**). |
 | Wanted | One format of one book. **Upcoming** books turn into wanted ones on their release day. |
 | Request | A reader asks for a book. Admins approve or decline; roles on the auto-approve list skip that step. Each person has a quota (default 10 every 7 days; admins have none). |
@@ -34,23 +34,37 @@ Indexers and download clients are plugins, so a plugin in the local
    size, has too few seeders, misses a required word or has a forbidden one, or
    its name does not match the book. **Pick a release** on the Wanted page shows
    every result with its score and reasons.
-3. The best release goes to the first download client (by priority) that
+
+   **Custom formats** are named patterns (regular expressions, case ignored)
+   matched against the release name. Each match adds its score, which can be
+   negative to push a kind of release down (say `graphic\s*audio` at -30), or
+   rejects the release outright (say `\bsample\b`).
+3. With a **delay** in the profile, an automatic grab waits that many minutes
+   after the best release was posted (counted per protocol, so Usenet can go at
+   once while torrents wait), giving a better release time to turn up. A
+   release scoring at least the profile's **grab at once** score skips the wait.
+   Releases with no posting date, and searches you run yourself, never wait.
+4. The best release goes to the first download client (by priority) that
    handles its protocol. Clients are checked every 30 seconds while anything is
    downloading.
-4. A finished download is checked before it is filed:
+5. A finished download is checked before it is filed:
    - **title**: an EPUB's own title and author, or the audio tags, must fit the book;
    - **language**: an EPUB's language must be one the profile accepts;
-   - **runtime**: an audiobook's total length must be within 10% (or 10 minutes) of the known length;
+   - **runtime**: an audiobook's total length must be within 10% (or 10 minutes) of the known length.
+     The length comes from an audiobook edition already in the library, or else from the Audible
+     catalogue (when that metadata provider is on). A catalogue length may belong to another
+     edition, so against it only a download under half the length fails; other differences are
+     shown on the download for you to judge;
    - **decode**: the first and last seconds of every audio file must decode cleanly;
    - **archive**: a CBZ must open and contain pages.
    Runtime and decode checks need ffmpeg (included in the Docker image).
    A failed check puts the release on the blocklist and searches again.
-5. The book is filed into the library's folder by the library's naming
+6. The book is filed into the library's folder by the library's naming
    template (the same one Rename and undo uses). Files are **hard-linked**, so a
    torrent keeps seeding from the same data; across drives they are copied.
    With **Join MP3 audiobooks into one M4B** on, MP3 tracks become one tagged
    M4B with a chapter per track instead.
-6. The book gets a new edition and copy, the request (if any) turns
+7. The book gets a new edition and copy, the request (if any) turns
    **In the library**, and notifier plugins are told.
 
 ## Paths

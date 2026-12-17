@@ -1,7 +1,8 @@
 import { CONVERTED_COMIC_FORMATS, forReading, type EditionInfo, type FileInfo, type HoldingInfo, type ReadAlongInfo, type WorkDetail } from '@biblionox/api-client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useApp } from '../context'
-import { t } from '../i18n'
+import { t, type StringKey } from '../i18n'
+import { furtherElsewhere } from '../lib/further'
 import { localPosition } from '../lib/progress'
 import { href } from '../router'
 
@@ -53,6 +54,8 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find }: { wor
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [readAlongs, setReadAlongs] = useState<ReadAlongInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [jump, setJump] = useState<{ locator: string | null; fraction: number } | null>(null)
+  const [stay, setStay] = useState(false)
 
   useEffect(() => {
     client.work(workId).then(setWork, (e: Error) => setError(e.message))
@@ -81,10 +84,13 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find }: { wor
   // Prefer whichever is newer: the server's position or one this browser saved while offline.
   const server = work.progress?.[holdingId]
   const local = localPosition(holdingId)
-  const start = {
+  const saved = {
     locator: local?.locator && (!server || (local.fraction ?? 0) >= server.fraction) ? local.locator : (server?.locator ?? null),
     fraction: server?.fraction ?? local?.fraction ?? 0
   }
+  // Someone who listened further on the phone can carry on from there; the other copy's place is a share of the book.
+  const start = jump ?? saved
+  const further = !find && !jump && !stay ? furtherElsewhere(work, holdingId, saved.fraction) : null
   const ra = readAlongs.find((r) => r.textFileId === picked.file.id && r.hasMap)
   const audioHolding = ra && work.editions.flatMap((e) => e.holdings).find((h) => h.id === ra.audioHoldingId && h.files?.length)
   const props: ReaderProps = {
@@ -98,8 +104,25 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find }: { wor
   }
   const Reader = picked.kind === 'epub' ? EpubReader : picked.kind === 'pdf' ? PdfReader : ComicReader
   return (
-    <Suspense fallback={<p aria-busy="true">{t('reader.loading')}</p>}>
-      <Reader {...props} />
-    </Suspense>
+    <>
+      {further && (
+        <div className="reader-further" role="status">
+          <span>
+            {t('reader.further', {
+              percent: String(Math.round(further.fraction * 100)),
+              format: t(`format.${further.format}` as StringKey).toLowerCase(),
+              device: further.device ?? t('reader.furtherAnyDevice')
+            })}
+          </span>
+          <button className="primary" onClick={() => setJump({ locator: null, fraction: further.fraction })}>
+            {t('reader.furtherJump')}
+          </button>
+          <button onClick={() => setStay(true)}>{t('reader.furtherStay')}</button>
+        </div>
+      )}
+      <Suspense fallback={<p aria-busy="true">{t('reader.loading')}</p>}>
+        <Reader key={jump ? `at-${jump.fraction}` : 'saved'} {...props} />
+      </Suspense>
+    </>
   )
 }

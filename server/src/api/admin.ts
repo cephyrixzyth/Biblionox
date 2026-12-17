@@ -6,6 +6,7 @@ import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
 import { resetOidcCache } from '../auth/oidc.js'
 import { cleanTags, setWorkTags, workTags } from '../library/tags.js'
+import { runDoctor } from '../housekeeping/doctor.js'
 import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
@@ -25,7 +26,9 @@ const libraryJson = (l: Library) => ({
   folders: l.get('folders') ?? [],
   template: (l.get('settings') as { template?: string } | null)?.template ?? null,
   // Write matched and edited details into the book files themselves (EPUB, CBZ, audio tags).
-  writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata
+  writeMetadata: !!(l.get('settings') as { writeMetadata?: boolean } | null)?.writeMetadata,
+  // A scanned ebook, audiobook or copy of a book already here joins it rather than making another.
+  joinBooks: (l.get('settings') as { joinBooks?: boolean } | null)?.joinBooks !== false
 })
 
 async function userJson(u: User) {
@@ -127,7 +130,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const lib = UUID.test(String(req.params.id)) ? await Library.findByPk(String(req.params.id)) : null
       if (!lib) return void res.status(404).json({ error: 'Library not found' })
-      const { name, folders, template, writeMetadata } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null; writeMetadata?: boolean }
+      const { name, folders, template, writeMetadata, joinBooks } = (req.body ?? {}) as { name?: string; folders?: unknown; template?: string | null; writeMetadata?: boolean; joinBooks?: boolean }
       if (name !== undefined) {
         if (!name.trim()) throw new Error('Give the library a name')
         lib.set('name', name.trim())
@@ -135,6 +138,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       if (folders !== undefined) lib.set('folders', cleanFolders(folders))
       if (template !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), template: template || undefined })
       if (writeMetadata !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), writeMetadata: !!writeMetadata })
+      if (joinBooks !== undefined) lib.set('settings', { ...((lib.get('settings') as object) ?? {}), joinBooks: !!joinBooks })
       await lib.save()
       res.json(libraryJson(lib))
     })
@@ -176,6 +180,15 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
         await lib.destroy({ transaction })
       })
       res.status(204).end()
+    })
+  )
+
+  // Doctor: checks the server's surroundings (database, folders, tools, connections, jobs).
+  r.get(
+    '/admin/doctor',
+    ...guard,
+    wrap(async (_req, res) => {
+      res.json({ checks: await runDoctor(Library.sequelize!, services.plugins), at: new Date().toISOString() })
     })
   )
 

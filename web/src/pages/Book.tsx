@@ -4,13 +4,17 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { furtherElsewhere } from '../lib/further'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
+import { BookHistory } from '../tools/ActivityPage'
+import { PrintProgress } from '../tools/PrintProgress'
 import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
+import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
@@ -76,9 +80,15 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   const p = work.progress?.[holding.id]
   const percent = p ? Math.round(p.fraction * 100) : 0
   const resume = p && !p.finished && percent > 0
+  const further = furtherElsewhere(work, holding.id, p?.finished ? 1 : (p?.fraction ?? 0))
 
   if (holding.kind === 'physical') {
-    return <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+    return (
+      <>
+        <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+        <PrintProgress holdingId={holding.id} onSaved={onChange} />
+      </>
+    )
   }
   if (holding.kind === 'store') return <StoreHolding holding={holding} onRemoved={onChange} />
   if (!holding.files?.length) return <p className="muted">{t('work.noFiles')}</p>
@@ -94,11 +104,17 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.read')}
         </a>
       )}
+      {further && edition.format === 'audiobook' && (
+        <button onClick={() => player.start(work, holding.id, holding.files!, Math.round(further.fraction * (holding.files ?? []).reduce((n, f) => n + (f.durationSec ?? 0), 0)))}>
+          {t('work.listenFrom', { percent: String(Math.round(further.fraction * 100)), format: t(`format.${further.format}` as StringKey).toLowerCase() })}
+        </button>
+      )}
       <OfflineButton holding={holding} />
       {user.role === 'admin' && holding.files.filter((f) => f.format === 'pdf').map((f) => <PdfOcrPanel key={f.id} fileId={f.id} name={f.name} />)}
       {edition.format === 'audiobook' && (
         <>
           <ListenLater workId={work.id} holdingId={holding.id} />
+          {user.canDownload !== false && <PodcastFeed workId={work.id} holdingId={holding.id} />}
           <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
         </>
       )}
@@ -221,6 +237,7 @@ export function Book({ id }: { id: string }) {
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />
         {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}
+        {user.role === 'admin' && !user.kidsMode && <BookHistory workId={work.id} />}
       </div>
     </article>
   )

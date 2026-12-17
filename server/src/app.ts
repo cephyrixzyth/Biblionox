@@ -32,6 +32,8 @@ import { searchRouter } from './api/search.js'
 import { discoveryRouter } from './api/discovery.js'
 import { DiscoveryService } from './discovery/service.js'
 import { v2Router, type V2Services } from './api/v2.js'
+import { openApi } from './api/openapi.js'
+import { publicUrl } from './api/util.js'
 import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
 import type { PdfOcrOptions } from './ocr/jobs.js'
@@ -88,6 +90,12 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
   app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
+  // The API described as OpenAPI, read from the route table (built once, on first request).
+  let spec: ReturnType<typeof openApi> | null = null
+  app.get('/api/v2/openapi.json', (req, res) => {
+    spec ??= openApi(app)
+    res.json({ ...spec, servers: [{ url: `${publicUrl(req)}` }] })
+  })
   mountDeviceSync(app, sequelize, options)
   const discovery = options.discovery ?? (options.plugins ? new DiscoveryService(options.plugins) : undefined)
   app.use('/api/v2', discoveryRouter({ sequelize, queue: options.queue, discovery, plugins: options.plugins }))

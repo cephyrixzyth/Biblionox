@@ -54,7 +54,8 @@ export default defineConfig({
           { text: 'Comic and manga sources', link: '/comic-sources' },
           { text: 'Store import', link: '/store-import' },
           { text: 'Translate Biblionox', link: '/translating' },
-          { text: 'Metadata, trackers and imports', link: '/metadata-and-trackers' }
+          { text: 'Metadata, trackers and imports', link: '/metadata-and-trackers' },
+          { text: 'API', link: '/api' }
         ]
       }
     ],

@@ -21,6 +21,21 @@ afterAll(() => sequelize.close())
 const reload = async (id: string) => (await Job.findByPk(id))!
 
 describe('job queue', () => {
+  it('never runs more jobs at once than its concurrency, however often it is kicked', async () => {
+    const q = new JobQueue({ concurrency: 1, pollMs: 5 })
+    let now = 0
+    let most = 0
+    q.define('slow', {
+      stages: [{ name: 'wait', run: async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 15)); now-- } }]
+    })
+    await q.start()
+    await Promise.all([1, 2, 3, 4, 5, 6].map(() => q.enqueue('slow')))
+    for (let i = 0; i < 200 && (await Job.count({ where: { status: 'done' } })) < 6; i++) await new Promise((r) => setTimeout(r, 10))
+    await q.stop()
+    expect(await Job.count({ where: { status: 'done' } })).toBe(6)
+    expect(most).toBe(1)
+  })
+
   it('runs stages in order and keeps state between them', async () => {
     const q = new JobQueue()
     const seen: string[] = []

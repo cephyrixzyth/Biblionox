@@ -46,8 +46,33 @@ export function createProgressQueue(options: ProgressQueueOptions) {
     return new Set(readQueue().map((p) => p.holdingId)).size
   }
 
-  /** Sends places saved while offline. Only the newest entry per holding is sent. */
-  async function flushQueue(client: BiblionoxClient): Promise<void> {
+  let flushing: Promise<void> | null = null
+  let flushAgain = false
+
+  /**
+   * Sends places saved while offline. Only the newest entry per holding is sent. One flush at a
+   * time: the connection coming back and a save going through often ask at once, and two flushes
+   * side by side sent every waiting place twice and could put a sent place back in the queue.
+   */
+  function flushQueue(client: BiblionoxClient): Promise<void> {
+    if (flushing) {
+      flushAgain = true
+      return flushing
+    }
+    flushing = (async () => {
+      try {
+        do {
+          flushAgain = false
+          await flushOnce(client)
+        } while (flushAgain)
+      } finally {
+        flushing = null
+      }
+    })()
+    return flushing
+  }
+
+  async function flushOnce(client: BiblionoxClient): Promise<void> {
     const q = readQueue()
     if (!q.length) return
     const latest = new Map<string, PendingProgress>()

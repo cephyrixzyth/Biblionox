@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -156,7 +156,7 @@ async function fetchCached(url: string): Promise<string> {
     }
     const body = Buffer.concat(parts).toString('utf8')
     await mkdir(path.dirname(file), { recursive: true })
-    const tmp = `${file}.${process.pid}.${Date.now()}`
+    const tmp = `${file}.${randomUUID()}.tmp`
     await writeFile(tmp, body)
     await rename(tmp, file)
     return body

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -192,6 +193,8 @@ export function cacheDir(): string {
  * The KEPUB for an EPUB file, converted once and then served from the cache until the
  * source file changes.
  */
+const converting = new Map<string, Promise<string>>()
+
 export async function kepubFor(epubPath: string): Promise<string> {
   const info = await stat(epubPath)
   const key = sha256(`${epubPath}\0${info.size}\0${info.mtimeMs}`)
@@ -203,10 +206,19 @@ export async function kepubFor(epubPath: string): Promise<string> {
   } catch {
     // Not converted yet.
   }
-  await mkdir(dir, { recursive: true })
-  const bytes = epubToKepub(new Uint8Array(await readFile(epubPath)))
-  const tmp = `${target}.${process.pid}.tmp`
-  await writeFile(tmp, bytes)
-  await rename(tmp, target)
-  return target
+  // Two downloads of the same book at once (a Kobo retrying, say) share one conversion. Before,
+  // both wrote the same temporary file and the second move failed with the file already gone.
+  let job = converting.get(target)
+  if (!job) {
+    job = (async () => {
+      await mkdir(dir, { recursive: true })
+      const bytes = epubToKepub(new Uint8Array(await readFile(epubPath)))
+      const tmp = `${target}.${randomUUID()}.tmp`
+      await writeFile(tmp, bytes)
+      await rename(tmp, target)
+      return target
+    })().finally(() => converting.delete(target))
+    converting.set(target, job)
+  }
+  return job
 }

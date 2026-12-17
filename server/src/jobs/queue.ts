@@ -144,7 +144,20 @@ export class JobQueue extends EventEmitter {
     }, 0)
   }
 
-  private async tick(): Promise<number> {
+  private ticks: Promise<unknown> = Promise.resolve()
+
+  /**
+   * One tick at a time. A job finishing kicks a new tick while the poller's may still be waiting
+   * on claim(); run side by side, both saw room under the limit and together started more jobs
+   * than the concurrency allows.
+   */
+  private tick(): Promise<number> {
+    const run = this.ticks.then(() => this.tickOnce())
+    this.ticks = run.catch(() => undefined)
+    return run
+  }
+
+  private async tickOnce(): Promise<number> {
     let started = 0
     const limit = this.options.concurrency ?? 2
     while (this.running.size < limit) {

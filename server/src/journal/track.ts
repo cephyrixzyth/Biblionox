@@ -19,7 +19,26 @@ export interface TrackInput {
  * opens a read-through, and a finish closes it. Time counts wall-clock between positions, so a gap
  * longer than SESSION_GAP_MS adds nothing.
  */
-export async function trackProgress(input: TrackInput, transaction?: Transaction): Promise<void> {
+// Saves for one person are tracked one after another. Two at once (a phone sending its offline
+// queue while the browser saves, say) both found no open sitting or read-through and each made
+// one, and both added their time to the same sitting from the same starting value. Saves inside
+// a caller's transaction are left out of the line: one waiting behind a save that waits for that
+// transaction's lock would never finish.
+const tracking = new Map<string, Promise<unknown>>()
+
+export function trackProgress(input: TrackInput, transaction?: Transaction): Promise<void> {
+  if (transaction) return trackOne(input, transaction)
+  const before = tracking.get(input.userId) ?? Promise.resolve()
+  const run = before.then(() => trackOne(input, transaction))
+  const tail = run.catch(() => undefined)
+  tracking.set(input.userId, tail)
+  void tail.then(() => {
+    if (tracking.get(input.userId) === tail) tracking.delete(input.userId)
+  })
+  return run
+}
+
+async function trackOne(input: TrackInput, transaction?: Transaction): Promise<void> {
   const holding = await Holding.findByPk(input.holdingId, {
     attributes: ['id'],
     include: [{ model: Edition, as: 'edition', attributes: ['workId', 'format'] }],

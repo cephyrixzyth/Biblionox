@@ -46,6 +46,23 @@ beforeAll(async () => {
 afterAll(() => sequelize.close())
 
 describe('sittings and read-throughs from progress', () => {
+  it('makes one sitting and one read-through when two saves arrive at once', async () => {
+    const h = await holdingOf('Quiet Fields')
+    await Promise.all([
+      recordProgress({ userId, holdingId: h, fraction: 0.01, device: 'web', at: at('2026-05-01T08:00:00Z') }),
+      recordProgress({ userId, holdingId: h, fraction: 0.02, device: 'phone', at: at('2026-05-01T08:00:30Z') }),
+      recordProgress({ userId, holdingId: h, fraction: 0.03, device: 'web', at: at('2026-05-01T08:01:00Z') })
+    ])
+    expect(await ReadingSession.count({ where: { userId, holdingId: h } })).toBe(1)
+    expect(await Read.count({ where: { userId, workId: ids['Quiet Fields'] } })).toBe(1)
+    const sitting = (await ReadingSession.findOne({ where: { userId, holdingId: h } }))!
+    expect(sitting.get('seconds')).toBe(60)
+    // Leave nothing behind for the tests below, which count this book's rows.
+    await ReadingSession.destroy({ where: { userId, holdingId: h } })
+    await Read.destroy({ where: { userId, workId: ids['Quiet Fields'] } })
+    await ProgressEvent.destroy({ where: { userId, holdingId: h } })
+  })
+
   it('joins positions a few minutes apart into one sitting and splits after a long gap', async () => {
     const h = await holdingOf('Orbit Notes')
     await recordProgress({ userId, holdingId: h, fraction: 0.1, device: 'web', at: at('2026-03-02T20:00:00Z') })

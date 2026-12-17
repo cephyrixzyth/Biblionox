@@ -37,6 +37,7 @@ import * as m0057 from './migrations/0057-periodical-issues.js'
 import * as m0058 from './migrations/0058-comic-list-sources.js'
 import * as m0060 from './migrations/0060-discovery.js'
 import * as m0061 from './migrations/0061-work-change-time.js'
+import * as m0070 from './migrations/0070-noctiflux.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -76,7 +77,8 @@ const MIGRATIONS = [
   { name: '0057-periodical-issues', ...m0057 },
   { name: '0058-comic-list-sources', ...m0058 },
   { name: '0060-discovery', ...m0060 },
-  { name: '0061-work-change-time', ...m0061 }
+  { name: '0061-work-change-time', ...m0061 },
+  { name: '0070-noctiflux', ...m0070 }
 ]
 
 export function migrator(sequelize: Sequelize) {

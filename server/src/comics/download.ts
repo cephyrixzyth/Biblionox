@@ -59,10 +59,17 @@ export function sniffImage(b: Uint8Array): string | null {
 }
 
 /**
- * Gets one page image; tries twice more on a network error or a server error. An extension host
+ * How long to wait before each further try of a page. An extension host can answer "not found"
+ * for several seconds while it prepares a chapter's pages (seen in CI with two chapters at once),
+ * so the tries spread over about a quarter of a minute.
+ */
+export const PAGE_RETRY_WAITS_MS = [1000, 2000, 4000, 8000]
+
+/**
+ * Gets one page image; tries again on a network error or a server error. An extension host
  * also answers "not found" for a moment while it is still preparing a page, so that is tried again too.
  */
-export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<{ data: Uint8Array; ext: string }> {
+export async function fetchPage(page: PageImage, signal?: AbortSignal, waits: number[] = PAGE_RETRY_WAITS_MS): Promise<{ data: Uint8Array; ext: string }> {
   if ('dataBase64' in page) {
     const data = Buffer.from(page.dataBase64, 'base64')
     const ext = IMAGE_EXT[page.mime?.toLowerCase()] ?? sniffImage(data)
@@ -71,8 +78,8 @@ export async function fetchPage(page: PageImage, signal?: AbortSignal): Promise<
   }
   if (!/^https?:\/\//i.test(page.url)) throw new Error('A page address is not a web address')
   let lastError: Error | null = null
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt))
+  for (let attempt = 0; attempt <= waits.length; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, waits[attempt - 1]))
     try {
       const res = await fetch(page.url, { headers: page.headers ?? {}, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(PAGE_TIMEOUT_MS)]) : AbortSignal.timeout(PAGE_TIMEOUT_MS), redirect: 'follow' })
       if (res.status >= 500 || res.status === 429 || res.status === 404) throw new Error(`The page server answered ${res.status}`)

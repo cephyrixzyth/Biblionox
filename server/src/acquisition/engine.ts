@@ -4,7 +4,7 @@ import { Op } from 'sequelize'
 import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { clientFor, liveSettings, searchIndexers, type FoundRelease } from './connections.js'
-import { decide, rank, type Decision } from './release.js'
+import { decide, rank, waitMinutes, type Decision } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 
 export const ACTIVE_DOWNLOAD = ['sent', 'downloading', 'completed', 'importing'] as const
@@ -113,6 +113,10 @@ export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ 
   await wanted.save()
   const best = decisions.find((d) => !d.rejections.length)
   if (!best) return { grabbed: null, reason: decisions.length ? 'Nothing passed the quality profile' : 'Nothing found' }
+  // The profile's delay: give a better release time to turn up before taking the best so far.
+  const { rules } = await profileRules(wanted.get('profileId') as string | null, wanted.get('format') as AcquireFormat)
+  const wait = waitMinutes(best, rules)
+  if (wait) return { grabbed: null, reason: `Waiting ${wait} min for a better release (delay profile)` }
   // A protocol with no client is skipped in favour of the next best release.
   for (const d of decisions.filter((x) => !x.rejections.length)) {
     if (!(await clientFor(d.release.protocol))) continue

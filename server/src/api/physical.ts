@@ -17,6 +17,8 @@ import {
 } from '../physical/catalogue.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
+import { boughtInPrint, copyPages, logPage, pageFromPhoto, printWishlist, setWantPrint, tesseractPath } from '../physical/progress.js'
+import { latestEvents } from '../library/progress.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, memberOnly, publicUrl, wrap } from './util.js'
 
@@ -112,7 +114,9 @@ export function physicalRouter(services: V2Services): Router {
     '/physical/copies',
     ...write,
     wrap(async (req, res) => {
-      res.status(201).json(await addPhysicalCopy(Work.sequelize!, req.body ?? {}))
+      const added = await addPhysicalCopy(Work.sequelize!, req.body ?? {})
+      await boughtInPrint(added.workId)
+      res.status(201).json(added)
     })
   )
   r.get(
@@ -155,6 +159,67 @@ export function physicalRouter(services: V2Services): Router {
       res.status(n ? 204 : 404).end()
     })
   )
+  // Where someone is in a print copy: typed, or read from a photo of the page.
+  const seeCopy = async (req: express.Request) => {
+    const id = String(req.params.id)
+    if (!(await canSeeHolding(await requestAccess(req), id))) throw Object.assign(new Error('Not found'), { name: 'NotFound' })
+    return id
+  }
+  r.get(
+    '/physical/copies/:id/page',
+    ...read,
+    wrap(async (req, res) => {
+      const id = await seeCopy(req)
+      const [last] = await latestEvents(req.user!.get('id') as string, { holdingIds: [id], limit: 1 })
+      const page = Number(/^page:(\d+)$/.exec((last?.get('locator') as string) ?? '')?.[1] ?? NaN)
+      res.json({ page: Number.isFinite(page) ? page : null, pages: await copyPages(id), photo: !!tesseractPath() })
+    })
+  )
+  r.post(
+    '/physical/copies/:id/page',
+    ...read,
+    wrap(async (req, res) => {
+      const id = await seeCopy(req)
+      const { page, pages } = (req.body ?? {}) as { page?: unknown; pages?: unknown }
+      res.json(await logPage(req.user!.get('id') as string, id, Number(page), pages === undefined || pages === null || pages === '' ? undefined : Number(pages)))
+    })
+  )
+  r.post(
+    '/physical/copies/:id/page-photo',
+    requireUser,
+    express.raw({ type: ['image/*', 'application/octet-stream'], limit: '15mb' }),
+    wrap(async (req, res) => {
+      const id = await seeCopy(req)
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('Send a photo of the page')
+      res.json(await pageFromPhoto(req.body, await copyPages(id)))
+    })
+  )
+
+  // Wishlist: books someone wants to buy in print.
+  r.get(
+    '/physical/wishlist',
+    ...read,
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      let items = await printWishlist(req.user!.get('id') as string)
+      if (!access.unrestricted) {
+        const ok = new Set(await filterVisibleWorkIds(access, items.map((i) => i.workId)))
+        items = items.filter((i) => ok.has(i.workId))
+      }
+      res.json({ items })
+    })
+  )
+  r.put(
+    '/physical/wishlist/:workId',
+    ...read,
+    wrap(async (req, res) => {
+      const workId = String(req.params.workId)
+      const visible = await filterVisibleWorkIds(await requestAccess(req), [workId])
+      if (!visible.length || !(await Work.findByPk(workId, { attributes: ['id'] }))) throw Object.assign(new Error('Not found'), { name: 'NotFound' })
+      res.json(await setWantPrint(req.user!.get('id') as string, workId, req.body?.want !== false))
+    })
+  )
+
   r.get(
     '/physical/copies/:id/label.svg',
     ...read,

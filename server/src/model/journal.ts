@@ -37,6 +37,8 @@ export function initJournalModels(sequelize: Sequelize) {
       reviewSpoilers: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       favourite: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       private: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      wantPrint: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      wantPrintAt: DataTypes.DATE(3),
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },

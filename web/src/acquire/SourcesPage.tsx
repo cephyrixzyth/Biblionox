@@ -251,6 +251,14 @@ interface Rules {
   forbidden?: string[]
   minScore?: number
   unabridgedOnly?: boolean
+  customFormats?: CustomFormat[]
+  delay?: { torrent?: number; usenet?: number; soulseek?: number; direct?: number; bypassScore?: number }
+}
+interface CustomFormat {
+  name: string
+  pattern: string
+  score: number
+  reject?: boolean
 }
 interface Profile {
   id: string
@@ -333,6 +341,23 @@ function ProfileForm({ profile, defaults, onDone }: { profile?: Profile; default
           {a('sources.profileDefault')}
         </label>
       </div>
+      <fieldset className="profile-extra">
+        <legend>{a('sources.delay')}</legend>
+        <p className="tools-muted">{a('sources.delayHelp')}</p>
+        <div className="tools-grid">
+          {(['torrent', 'usenet', 'bypassScore'] as const).map((k) => (
+            <label key={k}>
+              {a(`sources.delay.${k}` as AcquireKey)}
+              <input
+                inputMode="numeric"
+                value={String(rules.delay?.[k] ?? '')}
+                onChange={(e) => setRules((r) => ({ ...r, delay: { ...r.delay, [k]: num(e.target.value) } }))}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <CustomFormats value={rules.customFormats ?? []} onChange={(customFormats) => setRules((r) => ({ ...r, customFormats }))} />
       <div className="tools-actions">
         <button className="tools-primary" disabled={action.busy}>
           {a('common.save')}
@@ -343,6 +368,43 @@ function ProfileForm({ profile, defaults, onDone }: { profile?: Profile; default
       </div>
       <Notice message={action.message} />
     </form>
+  )
+}
+
+/** Named patterns that add or take away points, or reject a release outright. */
+function CustomFormats({ value, onChange }: { value: CustomFormat[]; onChange: (v: CustomFormat[]) => void }) {
+  const set = (i: number, change: Partial<CustomFormat>) => onChange(value.map((f, j) => (j === i ? { ...f, ...change } : f)))
+  return (
+    <fieldset className="profile-extra">
+      <legend>{a('sources.customFormats')}</legend>
+      <p className="tools-muted">{a('sources.customFormatsHelp')}</p>
+      {value.map((f, i) => (
+        <div key={i} className="custom-format">
+          <label>
+            {a('sources.name')}
+            <input value={f.name} onChange={(e) => set(i, { name: e.target.value })} required />
+          </label>
+          <label>
+            {a('sources.cfPattern')}
+            <input value={f.pattern} onChange={(e) => set(i, { pattern: e.target.value })} required spellCheck={false} />
+          </label>
+          <label>
+            {a('sources.cfScore')}
+            <input inputMode="numeric" value={String(f.score)} disabled={f.reject} onChange={(e) => set(i, { score: Number(e.target.value) || 0 })} />
+          </label>
+          <label className="tools-check">
+            <input type="checkbox" checked={!!f.reject} onChange={(e) => set(i, { reject: e.target.checked || undefined })} />
+            {a('sources.cfReject')}
+          </label>
+          <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+            {a('sources.cfRemove')}
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...value, { name: '', pattern: '', score: 10 }])}>
+        {a('sources.cfAdd')}
+      </button>
+    </fieldset>
   )
 }
 

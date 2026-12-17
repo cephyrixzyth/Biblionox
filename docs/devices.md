@@ -45,6 +45,9 @@ Any app that opens OPDS catalogues can browse and download your books.
 2. In the app, add a catalogue with one of the two addresses shown. Use OPDS 2 if the app
    supports it, OPDS 1.2 otherwise. The address carries its own key, so no password is needed.
 
+Comic apps that support page streaming (OPDS-PSE, such as Chunky, Panels or KOReader) can read
+a CBZ in the OPDS 1.2 catalogue a page at a time without downloading it first.
+
 ## Sending by email
 
 For e-readers with their own email address. The server needs `SMTP_URL` and `SMTP_FROM` set.

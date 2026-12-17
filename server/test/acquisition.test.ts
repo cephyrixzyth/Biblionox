@@ -196,6 +196,7 @@ beforeAll(async () => {
   // Keep the tests off the internet.
   await host.disable('builtin.open-library')
   await host.disable('builtin.google-books')
+  await host.disable('builtin.audible-catalog')
   defineAcquisitionJobs(queue, sequelize, host, () => ['test.catalogue'], { reschedule: false })
   app = createApp(sequelize, { queue, plugins: host })
   admin = await userWithToken('acq-admin')
@@ -457,6 +458,21 @@ describe('quality profiles and follows', () => {
     const list = (await request(app).get('/api/v2/acquisition/profiles').set(member.auth)).body.profiles as { id: string; isDefault: boolean }[]
     expect(list.filter((p) => p.isDefault).map((p) => p.id)).toEqual([b.body.id])
     expect((await request(app).post('/api/v2/acquisition/profiles').set(admin.auth).send({ name: 'Empty', kind: 'ebook', rules: { formats: [] } })).status).toBe(400)
+  })
+
+  it('keeps custom formats and delays, and refuses bad patterns', async () => {
+    const rules = { formats: ['m4b'], customFormats: [{ name: 'Graphic Audio', pattern: 'graphic\\s*audio', score: -30 }, { name: 'Sample', pattern: '\\bsample\\b', score: 0, reject: true }], delay: { torrent: 60, usenet: '', bypassScore: 150 } }
+    const ok = await request(app).post('/api/v2/acquisition/profiles').set(admin.auth).send({ name: 'Narrated', kind: 'audiobook', rules })
+    expect(ok.status).toBe(201)
+    expect(ok.body.rules.customFormats).toEqual([
+      { name: 'Graphic Audio', pattern: 'graphic\\s*audio', score: -30 },
+      { name: 'Sample', pattern: '\\bsample\\b', score: 0, reject: true }
+    ])
+    expect(ok.body.rules.delay).toEqual({ torrent: 60, bypassScore: 150 })
+    const bad = await request(app).post('/api/v2/acquisition/profiles').set(admin.auth).send({ name: 'Broken', kind: 'audiobook', rules: { formats: ['m4b'], customFormats: [{ name: 'Oops', pattern: '(unclosed', score: 5 }] } })
+    expect(bad.status).toBe(400)
+    expect(bad.body.error).toContain('Oops')
+    await request(app).delete(`/api/v2/acquisition/profiles/${ok.body.id}`).set(admin.auth)
   })
 
   it('stops wanting books when their follow is removed', async () => {

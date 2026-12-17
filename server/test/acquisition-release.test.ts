@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { toIcs } from '../src/acquisition/calendar.js'
 import { mapPath } from '../src/acquisition/connections.js'
 import { fullDate } from '../src/acquisition/follow.js'
-import { pickFiles } from '../src/acquisition/import.js'
-import { decide, DEFAULT_RULES, matchScore, parseRelease, rank } from '../src/acquisition/release.js'
+import { expectedRuntime, pickFiles } from '../src/acquisition/import.js'
+import { decide, DEFAULT_RULES, matchScore, parseRelease, rank, waitMinutes } from '../src/acquisition/release.js'
 import { magnetHash } from '../src/plugins/builtin/client-util.js'
 import { toStatus as delugeStatus } from '../src/plugins/builtin/deluge.js'
 import { fromHistory as nzbgetHistory } from '../src/plugins/builtin/nzbget.js'
@@ -70,6 +70,59 @@ describe('release names', () => {
     const d = decide({ guid: 's', title: 'Mira Vale - Salt and Starlight', protocol: 'soulseek', files: [{ name: '01.flac' }, { name: '02.flac' }] }, book, 'audiobook', DEFAULT_RULES.audiobook, new Set())
     expect(d.rejections).toEqual([])
     expect(d.breakdown.format).toBe(100 - 3 * 15)
+  })
+})
+
+describe('custom formats, delays and runtimes', () => {
+  const base = { protocol: 'torrent' as const, seeders: 10, size: 300 * 1_048_576 }
+  const rules = {
+    ...DEFAULT_RULES.audiobook,
+    customFormats: [
+      { name: 'Graphic Audio', pattern: 'graphic\\s*audio', score: -30 },
+      { name: 'Sample', pattern: '\\bsample\\b', score: 0, reject: true }
+    ]
+  }
+  it('scores and rejects by custom format', () => {
+    const plain = decide({ ...base, guid: 'a', title: 'Mira Vale - Salt and Starlight (Unabridged) [M4B]' }, book, 'audiobook', rules, new Set())
+    const dramatised = decide({ ...base, guid: 'b', title: 'Mira Vale - Salt and Starlight [GraphicAudio] [M4B]' }, book, 'audiobook', rules, new Set())
+    const sample = decide({ ...base, guid: 'c', title: 'Mira Vale - Salt and Starlight SAMPLE [M4B]' }, book, 'audiobook', rules, new Set())
+    expect(dramatised.breakdown['Graphic Audio']).toBe(-30)
+    expect(plain.breakdown['Graphic Audio']).toBeUndefined()
+    expect(sample.rejections).toContain('Matches "Sample"')
+    expect(rank([dramatised, plain, sample]).map((d) => d.release.guid)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('waits out the delay for the protocol unless the score is high enough', () => {
+    const now = Date.parse('2026-12-17T12:00:00Z')
+    const delayed = { ...rules, delay: { torrent: 120, usenet: 0, bypassScore: 200 } }
+    const release = { ...base, guid: 'd', title: 'x', publishedAt: '2026-12-17T11:30:00Z' }
+    expect(waitMinutes({ release, score: 150 }, delayed, now)).toBe(90)
+    expect(waitMinutes({ release, score: 200 }, delayed, now)).toBe(0)
+    expect(waitMinutes({ release: { ...release, protocol: 'usenet' }, score: 150 }, delayed, now)).toBe(0)
+    expect(waitMinutes({ release: { ...release, publishedAt: '2026-12-17T09:00:00Z' }, score: 150 }, delayed, now)).toBe(0)
+    expect(waitMinutes({ release: { ...release, publishedAt: undefined }, score: 150 }, delayed, now)).toBe(0)
+    expect(waitMinutes({ release, score: 150 }, rules, now)).toBe(0)
+  })
+
+  it('finds the expected runtime from the audiobook edition, else the Audible catalogue', async () => {
+    const edition = (format: string, durationSec: number | null, externalIds = {}) => ({ get: (k: string) => ({ format, durationSec, externalIds })[k] })
+    const work = (editions: unknown[], externalIds = {}) => ({ get: (k: string) => ({ editions, externalIds })[k] }) as never
+    const asked: unknown[] = []
+    const host = {
+      providers: async () => ['builtin.audible-catalog'],
+      invoke: async (_id: string, _point: string, _method: string, args: unknown[]) => {
+        asked.push(args[0])
+        return [
+          { title: 'Salt and Starlight (Dramatised)', durationSec: 9000, confidence: 0.95, asin: 'B0OTHER' },
+          { title: 'Salt and Starlight', durationSec: 36000, confidence: 0.85, asin: 'B0SALT' }
+        ]
+      }
+    } as never
+    expect(await expectedRuntime(host, work([edition('audiobook', 3600)]), book)).toEqual({ sec: 3600, from: 'the audiobook edition' })
+    expect(await expectedRuntime(host, work([edition('ebook', null)], { asin: 'B0SALT' }), book)).toEqual({ sec: 36000, from: 'Audible' })
+    expect(asked[0]).toMatchObject({ asin: 'B0SALT', title: 'Salt and Starlight', author: 'Mira Vale', kind: 'audiobook' })
+    expect(await expectedRuntime(host, work([edition('ebook', null)]), book)).toEqual({ sec: 9000, from: 'Audible' })
+    expect(await expectedRuntime(undefined, work([edition('ebook', null)]), book)).toBeNull()
   })
 })
 

@@ -132,5 +132,17 @@
   "sources.role.admin": "Administradores",
   "sources.role.user": "Miembros",
   "sources.role.requester": "Solicitantes",
-  "sources.unblock": "Volver a permitir"
+  "sources.unblock": "Volver a permitir",
+  "sources.delay": "Espera",
+  "sources.delayHelp": "Minutos que esperar después de publicarse una versión antes de descargarla automáticamente, para dar tiempo a que aparezca una mejor. Las búsquedas que haces tú no esperan nunca.",
+  "sources.delay.torrent": "Espera para torrent (minutos)",
+  "sources.delay.usenet": "Espera para Usenet (minutos)",
+  "sources.delay.bypassScore": "Descargar ya desde esta puntuación",
+  "sources.customFormats": "Formatos personalizados",
+  "sources.customFormatsHelp": "Patrones que se comparan con los nombres de las versiones, sin distinguir mayúsculas. Si coincide, suma su puntuación (las negativas la bajan) o rechaza la versión.",
+  "sources.cfPattern": "Patrón (expresión regular)",
+  "sources.cfScore": "Puntuación",
+  "sources.cfReject": "Rechazar si coincide",
+  "sources.cfRemove": "Quitar",
+  "sources.cfAdd": "Añadir un formato personalizado"
 }

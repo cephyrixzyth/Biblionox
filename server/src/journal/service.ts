@@ -107,7 +107,8 @@ export const stateJson = (s: WorkUserState | null) => ({
   review: (s?.get('review') as string | null) ?? null,
   reviewSpoilers: !!s?.get('reviewSpoilers'),
   favourite: !!s?.get('favourite'),
-  private: !!s?.get('private')
+  private: !!s?.get('private'),
+  wantPrint: !!s?.get('wantPrint')
 })
 
 export const readJson = (r: Read) => ({

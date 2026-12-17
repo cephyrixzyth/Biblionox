@@ -93,6 +93,8 @@ export interface WorkJournal extends MyTake {
   review: string | null
   reviewSpoilers: boolean
   private: boolean
+  /** On this person's wishlist of books to buy in print. */
+  wantPrint?: boolean
   timesRead: number
   reads: ReadThrough[]
   /** Other people on this server who rated or reviewed it. */

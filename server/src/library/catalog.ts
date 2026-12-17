@@ -1,11 +1,9 @@
 import type { Sequelize, Transaction } from 'sequelize'
 import {
-  Contributor,
   Edition,
   EditionContributor,
   File,
   Holding,
-  Series,
   Work,
   WorkContributor,
   WorkSeries,
@@ -14,6 +12,7 @@ import {
   type HoldingKind
 } from '../model/index.js'
 import { pathHash } from './paths.js'
+import { findOrCreateContributor, findOrCreateSeries } from './people.js'
 
 export interface FileInput {
   path: string
@@ -68,15 +67,9 @@ export interface WorkInput {
 }
 
 /** Finds a contributor by exact name, or creates one. */
-async function contributor(name: string, transaction: Transaction) {
-  const [c] = await Contributor.findOrCreate({ where: { name: name.trim() }, defaults: { name: name.trim() }, transaction })
-  return c
-}
+const contributor = (name: string, transaction: Transaction) => findOrCreateContributor(name, transaction)
 
-async function series(name: string, transaction: Transaction) {
-  const [s] = await Series.findOrCreate({ where: { name: name.trim(), kind: 'series' }, defaults: { name: name.trim() }, transaction })
-  return s
-}
+const series = (name: string, transaction: Transaction) => findOrCreateSeries(name, transaction)
 
 /** Adds a work with its editions, holdings and files in one transaction. */
 export async function addWork(sequelize: Sequelize, input: WorkInput, outer?: Transaction) {
@@ -102,25 +95,38 @@ export async function addWork(sequelize: Sequelize, input: WorkInput, outer?: Tr
       const row = await series(s.name, transaction)
       await WorkSeries.create({ workId, seriesId: row.get('id'), position: s.position }, { transaction })
     }
-    for (const e of input.editions ?? []) {
-      const { contributors = [], holdings = [], ...fields } = e
-      const edition = await Edition.create({ ...fields, workId }, { transaction })
-      const editionId = edition.get('id') as string
-      for (const [position, c] of contributors.entries()) {
-        const person = await contributor(c.name, transaction)
-        await EditionContributor.create({ editionId, contributorId: person.get('id'), role: c.role, position }, { transaction })
-      }
-      for (const h of holdings) {
-        const { files = [], ...hFields } = h
-        const holding = await Holding.create({ ...hFields, editionId }, { transaction })
-        for (const f of files) {
-          await File.create({ ...f, holdingId: holding.get('id'), pathHash: pathHash(f.path) }, { transaction })
-        }
-      }
-    }
+    for (const e of input.editions ?? []) await createEdition(workId, e, transaction)
     return work
   }
   return outer ? run(outer) : sequelize.transaction(run)
+}
+
+async function createEdition(workId: string, e: EditionInput, transaction: Transaction) {
+  const { contributors = [], holdings = [], ...fields } = e
+  const edition = await Edition.create({ ...fields, workId }, { transaction })
+  const editionId = edition.get('id') as string
+  for (const [position, c] of contributors.entries()) {
+    const person = await contributor(c.name, transaction)
+    await EditionContributor.create({ editionId, contributorId: person.get('id'), role: c.role, position }, { transaction })
+  }
+  for (const h of holdings) {
+    const { files = [], ...hFields } = h
+    const holding = await Holding.create({ ...hFields, editionId }, { transaction })
+    for (const f of files) {
+      await File.create({ ...f, holdingId: holding.get('id'), pathHash: pathHash(f.path) }, { transaction })
+    }
+  }
+  return edition
+}
+
+/** Adds another edition (a format or copy) to a book that is already in the library. */
+export async function addEdition(sequelize: Sequelize, workId: string, input: EditionInput) {
+  return sequelize.transaction(async (transaction) => {
+    const edition = await createEdition(workId, input, transaction)
+    // The book changed: its cover address and sync clients go by this time.
+    await Work.update({ updatedAt: new Date() }, { where: { id: workId }, transaction, silent: false })
+    return edition
+  })
 }
 
 const LEADING_ARTICLES = /^(the|a|an)\s+/i

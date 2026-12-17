@@ -116,6 +116,10 @@ Under **Admin**, **Accounts**, add an account for each person:
 - **Getting new books**: see [Getting books](acquisition.md).
 - **Another database**: see [Configuration](configuration.md#database).
 
+## Checking the setup
+
+Admins can open **Manage, Doctor** to check everything the server needs around it in one go: the database and its schema, each library folder (can it be read and written, how much space is free), the inbox, cover and cache folders, ffmpeg, ffprobe and OCRmyPDF, comic archive support, every download client and indexer (each is tested), and background jobs that failed or have run for a long time. Each problem comes with a line on what to do about it. Read-only library folders are flagged as worth a look rather than a problem, since reading works without write access.
+
 ## Unraid
 
 A template is in the repository at `deploy/unraid/biblionox.xml`. Copy it to

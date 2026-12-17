@@ -3,7 +3,7 @@ import { BlocklistEntry, Download, IndexerConnection, WantedItem, type AcquireFo
 import type { PluginHost } from '../plugins/host.js'
 import { clientFor, recentReleases, type FoundRelease } from './connections.js'
 import { ACTIVE_DOWNLOAD, grab } from './engine.js'
-import { decide, matchScore, type Decision } from './release.js'
+import { decide, matchScore, waitMinutes, type Decision } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 
 /**
@@ -47,6 +47,8 @@ export async function feedSync(host: PluginHost) {
       if (!d.rejections.length && d.score >= (rules.minScore ?? 0)) decisions.push(d)
     }
     decisions.sort((a, b) => b.score - a.score)
+    // Within the profile's delay nothing is taken yet; a later feed check or search picks it up.
+    if (decisions[0] && waitMinutes(decisions[0], rules)) continue
     for (const d of decisions) {
       if (!(await clientFor(d.release.protocol))) continue
       await grab(host, { release: d.release, workId: w.get('workId') as string, format: kind, wantedId: w.get('id') as string, origin: w.get('requestId') ? 'request' : 'auto', score: d.score })

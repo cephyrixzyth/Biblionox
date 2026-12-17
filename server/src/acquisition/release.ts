@@ -159,6 +159,51 @@ export interface ProfileRules {
   minScore?: number
   /** Comics: accept packs that cover the wanted issue among others. On unless set to false. */
   allowPacks?: boolean
+  /** Named patterns matched against release names, each adding (or taking away) points, or rejecting. */
+  customFormats?: CustomFormat[]
+  /**
+   * Minutes to wait after a release is posted before grabbing it automatically, by protocol, so
+   * a better one has time to turn up. A release scoring at least bypassScore is grabbed at once.
+   */
+  delay?: { torrent?: number; usenet?: number; soulseek?: number; direct?: number; bypassScore?: number }
+}
+
+export interface CustomFormat {
+  name: string
+  /** A regular expression, matched without regard to case. */
+  pattern: string
+  score: number
+  /** Reject releases that match, rather than scoring them. */
+  reject?: boolean
+}
+
+const patterns = new Map<string, RegExp | null>()
+/** A custom format's pattern, compiled once. Null when it isn't a valid expression. */
+export function customPattern(pattern: string): RegExp | null {
+  if (!patterns.has(pattern)) {
+    let re: RegExp | null
+    try {
+      re = pattern.length <= 300 ? new RegExp(pattern, 'i') : null
+    } catch {
+      re = null
+    }
+    if (patterns.size > 500) patterns.clear()
+    patterns.set(pattern, re)
+  }
+  return patterns.get(pattern)!
+}
+
+/**
+ * Minutes left before an automatic grab may take this release, by the profile's delay for its
+ * protocol counted from when it was posted. 0 when it may go now.
+ */
+export function waitMinutes(d: Pick<Decision, 'release' | 'score'>, rules: ProfileRules, now = Date.now()): number {
+  const delay = rules.delay?.[d.release.protocol as keyof NonNullable<ProfileRules['delay']>] ?? 0
+  if (!delay || !d.release.publishedAt) return 0
+  if (rules.delay?.bypassScore !== undefined && d.score >= rules.delay.bypassScore) return 0
+  const posted = Date.parse(d.release.publishedAt)
+  if (!Number.isFinite(posted)) return 0
+  return Math.max(0, Math.ceil(delay - (now - posted) / 60_000))
 }
 
 export const DEFAULT_RULES: Record<AcquireFormat, ProfileRules> = {
@@ -233,6 +278,11 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
     else if (parsed.bitrateKbps && parsed.bitrateKbps >= 64) breakdown.bitrate = 5
   }
   if (parsed.retail) breakdown.retail = 10
+  for (const f of rules.customFormats ?? []) {
+    if (!customPattern(f.pattern)?.test(release.title)) continue
+    if (f.reject) rejections.push(`Matches "${f.name}"`)
+    else breakdown[f.name] = f.score
+  }
 
   const score = Object.values(breakdown).reduce((a, b) => a + b, 0)
   return { release, parsed, match: effective, score, rejections, breakdown }

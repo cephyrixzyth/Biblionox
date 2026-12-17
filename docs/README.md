@@ -22,6 +22,7 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 - [Podcasts](podcasts.md): following shows, auto-download, keep rules and OPML
 - [Periodicals and magazines](periodicals.md)
 - [Searchable copies of scanned PDFs](pdf-ocr.md)
+- [Hellfiles](hellfiles.md): converting ebooks and comics, unpacking downloads, transcripts and loudness
 - [Your reading journal and stats](journal.md)
 - [Search](search.md)
 - [Notifications](notifications.md): push, webhooks, ntfy and Apprise

@@ -78,6 +78,10 @@ Biblionox creates and updates its tables itself when it starts.
 
 See [Read-along](read-along.md) for the service's own settings.
 
+## Hellfiles
+
+`HELLFILES_URL`, `HELLFILES_API_TOKEN`, `HELLFILES_STAGING_DIR`, `HELLFILES_FORGE_URL`, `HELLFILES_FORGE_KEY` and `HELLFILES_TRANSCRIPTS_DIR` set the starting values of the Hellfiles bridge. See [Hellfiles](hellfiles.md).
+
 ## Reading extras
 
 | Variable | Default | What it does |

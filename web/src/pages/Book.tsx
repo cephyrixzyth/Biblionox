@@ -17,6 +17,7 @@ import { JournalPanel } from '../journal/JournalPanel'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
+import { NoctifluxPanel } from '../noctiflux/NoctifluxPanel'
 
 function names(e: EditionInfo, roles: string[]) {
   return e.contributors
@@ -101,6 +102,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
         </>
       )}
+      <NoctifluxPanel holdingId={holding.id} onChanged={onChange} />
     </div>
   )
 }

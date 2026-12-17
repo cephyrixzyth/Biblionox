@@ -5,6 +5,7 @@ import { StoresPage } from '../stores/StoresPage'
 import { TrackersPage } from '../trackers/TrackersPage'
 import { ActivityPage } from './ActivityPage'
 import { AnnotationsPage } from './AnnotationsPage'
+import { DoctorPage } from './DoctorPage'
 import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
@@ -17,6 +18,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   health: HealthPage,
   duplicates: DuplicatesPage,
   activity: ActivityPage,
+  doctor: DoctorPage,
   physical: PhysicalPage,
   annotations: AnnotationsPage,
   stores: StoresPage,

@@ -188,5 +188,21 @@
   "activity.book": "Abrir el libro",
   "activity.none": "Nada todavía.",
   "activity.more": "Ver más antiguos",
-  "activity.history": "Historial"
+  "activity.history": "Historial",
+  "doctor.help": "Comprueba lo que el servidor necesita a su alrededor: la base de datos, las carpetas de las bibliotecas y el espacio libre, ffmpeg y otras herramientas, los clientes de descarga e indexadores, y las tareas en segundo plano.",
+  "doctor.checking": "Comprobando…",
+  "doctor.allGood": "Todo parece estar bien.",
+  "doctor.problems_one": "{count} cosa necesita revisión.",
+  "doctor.problems": "{count} cosas necesitan revisión.",
+  "doctor.again": "Comprobar de nuevo",
+  "doctor.group.server": "Servidor",
+  "doctor.group.database": "Base de datos",
+  "doctor.group.folders": "Carpetas",
+  "doctor.group.tools": "Herramientas",
+  "doctor.group.connections": "Clientes de descarga e indexadores",
+  "doctor.group.jobs": "Tareas en segundo plano",
+  "doctor.status.ok": "Bien",
+  "doctor.status.warn": "Conviene revisar",
+  "doctor.status.fail": "Problema",
+  "doctor.status.info": "Nota"
 }

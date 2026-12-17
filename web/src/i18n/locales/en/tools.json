@@ -188,5 +188,21 @@
   "activity.book": "Open the book",
   "activity.none": "Nothing yet.",
   "activity.more": "Show older",
-  "activity.history": "History"
+  "activity.history": "History",
+  "doctor.help": "Checks what the server needs around it: the database, library folders and free space, ffmpeg and other tools, download clients and indexers, and background jobs.",
+  "doctor.checking": "Checking…",
+  "doctor.allGood": "Everything looks fine.",
+  "doctor.problems_one": "{count} thing needs a look.",
+  "doctor.problems": "{count} things need a look.",
+  "doctor.again": "Check again",
+  "doctor.group.server": "Server",
+  "doctor.group.database": "Database",
+  "doctor.group.folders": "Folders",
+  "doctor.group.tools": "Tools",
+  "doctor.group.connections": "Download clients and indexers",
+  "doctor.group.jobs": "Background jobs",
+  "doctor.status.ok": "Fine",
+  "doctor.status.warn": "Worth a look",
+  "doctor.status.fail": "Problem",
+  "doctor.status.info": "Note"
 }

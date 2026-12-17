@@ -6,6 +6,7 @@ import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
 import { resetOidcCache } from '../auth/oidc.js'
 import { cleanTags, setWorkTags, workTags } from '../library/tags.js'
+import { runDoctor } from '../housekeeping/doctor.js'
 import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
@@ -179,6 +180,15 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
         await lib.destroy({ transaction })
       })
       res.status(204).end()
+    })
+  )
+
+  // Doctor: checks the server's surroundings (database, folders, tools, connections, jobs).
+  r.get(
+    '/admin/doctor',
+    ...guard,
+    wrap(async (_req, res) => {
+      res.json({ checks: await runDoctor(Library.sequelize!, services.plugins), at: new Date().toISOString() })
     })
   )
 

@@ -36,6 +36,7 @@ import {
   CopyMinus,
   HeartPulse,
   History,
+  Stethoscope,
   Package,
   type LucideIcon
 } from 'lucide-react'
@@ -102,7 +103,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'inbox', label: 'nav.inbox', icon: Inbox, adminOnly: true },
       { id: 'duplicates', label: 'nav.duplicates', icon: CopyMinus, adminOnly: true },
       { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true },
-      { id: 'activity', label: 'nav.activity', icon: History, adminOnly: true }
+      { id: 'activity', label: 'nav.activity', icon: History, adminOnly: true },
+      { id: 'doctor', label: 'nav.doctor', icon: Stethoscope, adminOnly: true }
     ]
   },
   {

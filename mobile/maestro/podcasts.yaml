@@ -15,8 +15,9 @@ appId: com.biblionox.app
     centerElement: true
     timeout: 20000
 - tapOn: "Play Keeping watch"
-- extendedWaitUntil:
-    visible:
+# Below the controls on a small phone.
+- scrollUntilVisible:
+    element:
       id: transcript
     timeout: 20000
 - extendedWaitUntil:

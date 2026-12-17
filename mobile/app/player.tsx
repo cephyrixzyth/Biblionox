@@ -57,7 +57,9 @@ export default function Player() {
   const sleepLabel = sleep ? t('player.sleepSet', { time: formatTime(sleepRemaining(sleep, tl, position, speed)) }) : t('player.sleep')
 
   return (
-    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: p.bg, padding: space[5], gap: space[4] }}>
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: p.bg }}>
+      {/* Scrolls on a small phone, where the row of buttons wraps below the screen and was out of reach. */}
+      <ScrollView testID="player-scroll" contentContainerStyle={{ padding: space[5], gap: space[4] }}>
       <View style={{ alignItems: 'center', gap: space[3] }}>
         <Cover title={book.title} size={140} />
         <Title>{book.title}</Title>
@@ -92,6 +94,7 @@ export default function Player() {
         <Button kind="secondary" label={t('player.settings')} onPress={() => setPanel('settings')} testID="player-settings" />
         <CastButton size={28} color={p.accent} activeColor={p.accent} accessibilityLabel={t('player.cast')} />
       </View>
+      </ScrollView>
 
       <Modal visible={panel !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPanel(null)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: p.bg, padding: space[4], gap: space[3] }}>

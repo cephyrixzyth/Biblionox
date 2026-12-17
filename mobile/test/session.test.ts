@@ -1,3 +1,4 @@
+import { BiblionoxClient } from '@biblionox/api-client'
 import { checkServer, normaliseServer, signOnCode } from '../src/session'
 
 describe('server address', () => {
@@ -33,5 +34,30 @@ describe('single sign-on', () => {
   it('shows why the provider refused, and never goes on without a code', () => {
     expect(() => signOnCode('biblionox://sign-in?ssoError=This+account+is+turned+off')).toThrow('turned off')
     expect(() => signOnCode('biblionox://sign-in')).toThrow('too long')
+  })
+})
+
+describe('an ended session', () => {
+  const refused = () => new Response(JSON.stringify({ error: 'Sign in first' }), { status: 401, headers: { 'Content-Type': 'application/json', 'WWW-Authenticate': 'Bearer' } })
+
+  it('signs out when the server refuses the token the client holds', async () => {
+    const client = new BiblionoxClient('http://nas.local', 'old', (async () => refused()) as unknown as typeof fetch)
+    const signedOut = jest.fn()
+    client.onSignedOut = signedOut
+    await expect(client.about()).rejects.toThrow()
+    expect(signedOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the sign-in when a request sent before the stored token was read comes back refused', async () => {
+    let answer: (r: Response) => void = () => undefined
+    const client = new BiblionoxClient('http://nas.local', undefined, (() => new Promise<Response>((r) => (answer = r))) as unknown as typeof fetch)
+    const signedOut = jest.fn()
+    client.onSignedOut = signedOut
+    const early = client.about()
+    // The app reads the token from secure storage while the first request is out.
+    client.setToken('stored')
+    answer(refused())
+    await expect(early).rejects.toThrow()
+    expect(signedOut).not.toHaveBeenCalled()
   })
 })

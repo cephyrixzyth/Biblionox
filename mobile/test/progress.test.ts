@@ -53,6 +53,18 @@ describe('progress', () => {
     expect(pendingCount()).toBe(0)
   })
 
+  it('sends each waiting place once when two flushes start together', async () => {
+    const offline = fakeClient(true)
+    const s = progressSaver(offline.client, 'h4')
+    s.update({ fraction: 0.6 })
+    await s.flush()
+    expect(pendingCount()).toBe(1)
+    const online = fakeClient()
+    await Promise.all([flushQueue(online.client), flushQueue(online.client)])
+    expect(online.saved.filter((u) => u.holdingId === 'h4')).toHaveLength(1)
+    expect(pendingCount()).toBe(0)
+  })
+
   it('prefers whichever position is newer', () => {
     const { client } = fakeClient()
     progressSaver(client, 'h3').update({ fraction: 0.4, positionSec: 40 })

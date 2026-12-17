@@ -1,0 +1,15 @@
+# Opens a book from the library by searching for it: the sample library is taller than the
+# screen, so a book further down isn't there to tap. Pass BOOK, a word of the title.
+appId: com.biblionox.app
+---
+- tapOn:
+    id: tab-library
+- tapOn:
+    id: search
+- eraseText
+- inputText: ${BOOK}
+- hideKeyboard
+# The row, not the search field that now holds the same word.
+- tapOn:
+    id: "work-.*"
+    text: ".*${BOOK}.*"

@@ -761,13 +761,16 @@ export class BiblionoxClient {
 
   private async request<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
     const headers: Record<string, string> = {}
-    if (this.token) headers.Authorization = `Bearer ${this.token}`
+    // The token this request carries. A request sent before the stored token was read (or with an
+    // older sign-in) must not end the session the client holds by the time the answer comes back.
+    const sent = this.token
+    if (sent) headers.Authorization = `Bearer ${sent}`
     // A picture or other file goes as it is; anything else as JSON.
     const raw = typeof Blob !== 'undefined' && body instanceof Blob
     if (body !== undefined) headers['Content-Type'] = raw ? (body as Blob).type || 'application/octet-stream' : 'application/json'
     const res = await this.fetchImpl(new URL(path, this.baseUrl), { ...init, method, headers, body: body === undefined ? undefined : raw ? (body as Blob) : JSON.stringify(body) })
     if (!res.ok) {
-      if (res.status === 401 && this.token && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) this.onSignedOut?.()
+      if (res.status === 401 && sent && sent === this.token && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) this.onSignedOut?.()
       let message = `${method} ${path} failed with ${res.status}`
       try {
         const data = (await res.json()) as { error?: string }

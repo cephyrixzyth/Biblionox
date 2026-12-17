@@ -25,7 +25,7 @@ const result = await build({
   logLevel: 'warning'
 })
 const js = result.outputFiles[0].text
-const worker = readFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'), 'utf8')
+const worker = readFileSync(require.resolve('pdfjs-dist/legacy/build/pdf.worker.min.mjs'), 'utf8')
 // Inline scripts must not contain a closing script tag.
 const safe = (s) => s.replace(/<\/script/gi, '<\\/script')
 const scripts = `<script>window.__PDF_WORKER__=${safe(JSON.stringify(worker))}</script><script>${safe(js)}</script>`

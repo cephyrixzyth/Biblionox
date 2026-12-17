@@ -1,9 +1,10 @@
 # Saves a book, cuts the network, and reads it from the device. Android only (airplane mode).
 appId: com.biblionox.app
 ---
-- tapOn:
-    id: tab-library
-- tapOn: "The Lantern.*"
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Lantern
 - tapOn:
     id: "save-.*"
 - extendedWaitUntil:

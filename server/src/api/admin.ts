@@ -11,7 +11,7 @@ import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { ApiKey, Edition, Holding, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
+import { ApiKey, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
 import { adminOnly, publicUrl, wrap } from './util.js'
@@ -149,6 +149,12 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const lib = UUID.test(String(req.params.id)) ? await Library.findByPk(String(req.params.id)) : null
       if (!lib) return void res.status(404).json({ error: 'Library not found' })
+      // A second press, or the hourly scan already at it, gets the scan that is waiting or running.
+      // Two scans of one folder side by side both tried to add each new book, and one failed on every book.
+      const busy = (await Job.findAll({ attributes: ['id', 'payload'], where: { type: LIBRARY_SCAN_JOB, status: { [Op.in]: ['queued', 'running'] } } })).find(
+        (j) => (j.get('payload') as { libraryId?: string }).libraryId === lib.get('id')
+      )
+      if (busy) return void res.status(202).json({ jobId: busy.get('id'), already: true })
       res.status(202).json({ jobId: (await queue().enqueue(LIBRARY_SCAN_JOB, { libraryId: lib.get('id') })).get('id') })
     })
   )

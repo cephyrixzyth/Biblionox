@@ -10,6 +10,7 @@ import { migrator } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
 import { initModels, Library, User } from '../src/model/index.js'
 import { forgetRememberedLogins } from '../src/sync/auth.js'
+import { png, zip } from './helpers/archives.js'
 import { makeEpub } from './helpers/epub.js'
 
 const sequelize = createSequelize()
@@ -124,6 +125,31 @@ describe('OPDS 1.2', () => {
     expect([...all.text.matchAll(/<entry><title>([^<]+)/g)].map((m) => m[1])).toEqual(['Panel One'])
     expect(all.text).toContain(`href="${url.replace('/v1.2/catalog', '/files/')}`)
     expect((await request(app).get(url.replace(made.body.setup.opds12.split('/')[5], 'not-a-token'))).status).toBe(401)
+  })
+})
+
+describe('page streaming', () => {
+  it('lists the page count of a real CBZ and serves single pages', async () => {
+    const pages: Record<string, Uint8Array> = { 'p10.png': png(1, 2, 3), 'p2.png': png(4, 5, 6), 'p1.jpg': png(7, 8, 9), 'notes.txt': new TextEncoder().encode('hi') }
+    const cbz = path.join(dir, 'Panel Two.cbz')
+    writeFileSync(cbz, zip(pages))
+    const work = await addWork(sequelize, { title: 'Panel Two', editions: [{ format: 'comic', holdings: [{ kind: 'local', libraryId: comicsId, files: [{ path: cbz }] }] }] })
+    const feed = await request(app).get('/opds/v1.2/all').set('Authorization', basic)
+    expect(feed.text).toContain('xmlns:pse="http://vaemendis.net/opds-pse/ns"')
+    const link = /rel="http:\/\/vaemendis.net\/opds-pse\/stream" href="([^"]+)" type="image\/jpeg" pse:count="(\d+)"/.exec(feed.text)!
+    expect(link[2]).toBe('3')
+    // The fake CBZ gets no streaming link.
+    expect(feed.text.match(/opds-pse\/stream/g)).toHaveLength(1)
+    const url = (n: number) => link[1].replace(/&amp;/g, '&').replace('{pageNumber}', String(n)).replace('{maxWidth}', '800')
+    // Pages in natural order: p1, p2, p10.
+    const first = await request(app).get(url(0)).set('Authorization', basic).expect(200)
+    expect(first.headers['content-type']).toBe('image/jpeg')
+    expect(Buffer.compare(first.body, Buffer.from(pages['p1.jpg']))).toBe(0)
+    const third = await request(app).get(url(2)).set('Authorization', basic).expect(200)
+    expect(Buffer.compare(third.body, Buffer.from(pages['p10.png']))).toBe(0)
+    await request(app).get(url(3)).set('Authorization', basic).expect(404)
+    await request(app).get(url(0)).expect(401)
+    await work.destroy()
   })
 })
 

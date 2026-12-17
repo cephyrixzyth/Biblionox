@@ -54,3 +54,8 @@ main button.tools-link { border: 0; background: none; padding: 0; color: var(--a
 .doctor-warn .doctor-mark { background: #b7791f; }
 .doctor-fail .doctor-mark { background: #c0392b; }
 .doctor-fix { font-size: 14px; margin-top: 2px; }
+
+/* Print progress and wishlist */
+.print-progress { display: grid; gap: 6px; margin-top: 6px; }
+.print-photo input[type='file'] { display: block; max-width: 100%; }
+.wish-list { padding-left: 18px; display: grid; gap: 6px; }

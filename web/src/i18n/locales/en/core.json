@@ -1010,5 +1010,8 @@
   "feed.make": "Make a feed address",
   "feed.used": "A feed, last used {when}",
   "feed.unused": "A feed, not used yet",
-  "feed.stop": "Stop this feed"
+  "feed.stop": "Stop this feed",
+  "journal.wantPrint": "Want in print",
+  "journal.wantPrintOn": "On print wishlist",
+  "journal.wantPrintHelp": "Add to your wishlist of books to buy in print"
 }

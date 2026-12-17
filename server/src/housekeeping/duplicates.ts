@@ -446,7 +446,7 @@ async function rows(table: string, cols: string[], workIds: string[], transactio
 
 /** Reading states: the kept book's own wins, but a rating, review or favourite from the other isn't lost. */
 async function mergeUserStates(keep: string, drop: string[], transaction: Transaction) {
-  const cols = ['id', 'userId', 'workId', 'status', 'rating', 'review', 'favourite']
+  const cols = ['id', 'userId', 'workId', 'status', 'rating', 'review', 'favourite', 'wantPrint', 'wantPrintAt']
   const all = await rows('work_user_states', cols, [keep, ...drop], transaction)
   const kept = new Map(all.filter((r) => r.workId === keep).map((r) => [r.userId as string, r]))
   for (const r of all.filter((x) => x.workId !== keep)) {
@@ -455,6 +455,7 @@ async function mergeUserStates(keep: string, drop: string[], transaction: Transa
     const fill: Row = {}
     for (const c of ['status', 'rating', 'review'] as const) if (mine[c] == null && r[c] != null) fill[c] = r[c]
     if (r.favourite && !mine.favourite) fill.favourite = true
+    if (r.wantPrint && !mine.wantPrint) Object.assign(fill, { wantPrint: true, wantPrintAt: r.wantPrintAt })
     if (Object.keys(fill).length) await Work.sequelize!.getQueryInterface().bulkUpdate('work_user_states', fill, { id: mine.id }, { transaction })
   }
 }

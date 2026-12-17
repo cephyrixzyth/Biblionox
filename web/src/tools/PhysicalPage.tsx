@@ -1,3 +1,4 @@
+import { PrintProgress, PrintWishlist } from './PrintProgress'
 import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
 import { api, download, openHtml } from './api'
@@ -112,6 +113,8 @@ function CopyCard({ id, rooms, onChange }: { id: string; rooms: Room[]; onChange
       )}
       <button onClick={() => action.run(() => openHtml('/physical/labels', { copyIds: [id] }))}>{s('physical.labels')}</button>
       <Notice message={action.message} />
+      <h4>{s('print.title')}</h4>
+      <PrintProgress holdingId={id} />
     </article>
   )
 }
@@ -288,6 +291,9 @@ export function PhysicalPage() {
 
       {copyId && <CopyCard id={copyId} rooms={roomList} onChange={refresh} />}
 
+      <Section title={s('wish.title')}>
+        <PrintWishlist />
+      </Section>
       <Section title={s('physical.loans')}>
         {!loans.data?.loans.length && <p className="tools-muted">{s('physical.noLoans')}</p>}
         <ul className="tools-list">

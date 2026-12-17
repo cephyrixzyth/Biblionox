@@ -204,5 +204,19 @@
   "doctor.status.ok": "Bien",
   "doctor.status.warn": "Conviene revisar",
   "doctor.status.fail": "Problema",
-  "doctor.status.info": "Nota"
+  "doctor.status.info": "Nota",
+  "print.title": "Dónde voy",
+  "print.at": "Vas por la página {page} de {pages} ({percent} %).",
+  "print.page": "Página",
+  "print.pages": "Páginas del libro",
+  "print.save": "Guardar",
+  "print.saved": "Guardado.",
+  "print.photo": "Foto de la página",
+  "print.notFound": "No se encontró el número de página en la foto. Escríbelo.",
+  "print.found": "Se leyó la página {page} en la foto. Compruébala y guarda.",
+  "print.others": "Otros números en la foto:",
+  "wish.title": "Lista de deseos",
+  "wish.help": "Libros que quieres comprar en papel. Márcalos con Lo quiero en papel en su página. Al añadir un ejemplar en papel sale de la lista.",
+  "wish.none": "No hay nada en tu lista de deseos.",
+  "wish.remove": "Quitar"
 }

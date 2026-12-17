@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { isIncognito, setIncognito } from '../lib/incognito'
+import { api } from '../tools/api'
 import { duration, shortDate } from './format'
 import { Stars } from './Stars'
 
@@ -171,6 +172,23 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
         <button aria-pressed={journal.favourite} onClick={() => patch({ favourite: !journal.favourite })}>
           {journal.favourite ? t('journal.favourited') : t('journal.favourite')}
         </button>
+        {!work.editions.some((e) => e.format === 'physical') && (
+          <button
+            aria-pressed={!!journal.wantPrint}
+            title={t('journal.wantPrintHelp')}
+            onClick={async () => {
+              setError(null)
+              try {
+                await api(`/physical/wishlist/${work.id}`, 'PUT', { want: !journal.wantPrint })
+                setJournal((j) => (j ? { ...j, wantPrint: !j.wantPrint } : j))
+              } catch (err) {
+                setError((err as Error).message)
+              }
+            }}
+          >
+            {journal.wantPrint ? t('journal.wantPrintOn') : t('journal.wantPrint')}
+          </button>
+        )}
       </div>
       <form
         className="journal-review"

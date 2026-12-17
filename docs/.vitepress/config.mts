@@ -48,6 +48,7 @@ export default defineConfig({
           { text: 'Read-along', link: '/read-along' },
           { text: 'Podcasts', link: '/podcasts' },
           { text: 'Periodicals and magazines', link: '/periodicals' },
+          { text: 'Physical books', link: '/physical-books' },
           { text: 'Searchable copies of scanned PDFs', link: '/pdf-ocr' },
           { text: 'Getting books', link: '/acquisition' },
           { text: 'Comic and manga sources', link: '/comic-sources' },

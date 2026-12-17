@@ -204,5 +204,19 @@
   "doctor.status.ok": "Fine",
   "doctor.status.warn": "Worth a look",
   "doctor.status.fail": "Problem",
-  "doctor.status.info": "Note"
+  "doctor.status.info": "Note",
+  "print.title": "Where I am",
+  "print.at": "You're on page {page} of {pages} ({percent}%).",
+  "print.page": "Page",
+  "print.pages": "Pages in the book",
+  "print.save": "Save",
+  "print.saved": "Saved.",
+  "print.photo": "Snap the page",
+  "print.notFound": "No page number found on the photo. Type it instead.",
+  "print.found": "Read page {page} from the photo. Check it and save.",
+  "print.others": "Other numbers on the photo:",
+  "wish.title": "Wishlist",
+  "wish.help": "Books you want to buy in print. Mark one with Want in print on its page. Adding a print copy takes it off the list.",
+  "wish.none": "Nothing on your wishlist.",
+  "wish.remove": "Remove"
 }

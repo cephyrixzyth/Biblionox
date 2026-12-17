@@ -737,5 +737,8 @@
   "feed.make": "Crear una dirección de canal",
   "feed.used": "Un canal, usado por última vez {when}",
   "feed.unused": "Un canal, aún sin usar",
-  "feed.stop": "Detener este canal"
+  "feed.stop": "Detener este canal",
+  "journal.wantPrint": "Lo quiero en papel",
+  "journal.wantPrintOn": "En la lista de deseos",
+  "journal.wantPrintHelp": "Añadir a tu lista de libros para comprar en papel"
 }

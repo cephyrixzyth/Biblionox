@@ -9,6 +9,7 @@ import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
 import { BookHistory } from '../tools/ActivityPage'
+import { PrintProgress } from '../tools/PrintProgress'
 import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
@@ -81,7 +82,12 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   const further = furtherElsewhere(work, holding.id, p?.finished ? 1 : (p?.fraction ?? 0))
 
   if (holding.kind === 'physical') {
-    return <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+    return (
+      <>
+        <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+        <PrintProgress holdingId={holding.id} onSaved={onChange} />
+      </>
+    )
   }
   if (holding.kind === 'store') return <StoreHolding holding={holding} onRemoved={onChange} />
   if (!holding.files?.length) return <p className="muted">{t('work.noFiles')}</p>

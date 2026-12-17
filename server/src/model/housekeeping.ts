@@ -8,6 +8,7 @@ export class FileOperation extends Model<any, any> {}
 export class Room extends Model<any, any> {}
 export class Shelf extends Model<any, any> {}
 export class HealthIgnore extends Model<any, any> {}
+export class LibraryExclusion extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initHousekeepingModels(sequelize: Sequelize) {
@@ -83,6 +84,16 @@ export function initHousekeepingModels(sequelize: Sequelize) {
   HealthIgnore.init(
     { issue: { type: DataTypes.STRING(200), primaryKey: true }, createdAt: DataTypes.DATE },
     { sequelize, tableName: 'health_ignores', updatedAt: false }
+  )
+
+  LibraryExclusion.init(
+    {
+      pathHash: { type: DataTypes.STRING(64), primaryKey: true },
+      path: { type: DataTypes.TEXT, allowNull: false },
+      reason: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'duplicate' },
+      createdAt: DataTypes.DATE
+    },
+    { sequelize, tableName: 'library_exclusions', updatedAt: false }
   )
 
   Room.hasMany(Shelf, { foreignKey: { name: 'roomId', allowNull: false }, as: 'shelves' })

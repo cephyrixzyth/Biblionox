@@ -40,6 +40,7 @@ export default defineConfig({
           { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Search', link: '/search' },
+          { text: 'Duplicates', link: '/duplicates' },
           { text: 'Notifications', link: '/notifications' },
           { text: 'Phone app shortcuts and widgets', link: '/phone-shortcuts' },
           { text: 'E-readers and reading apps', link: '/devices' },

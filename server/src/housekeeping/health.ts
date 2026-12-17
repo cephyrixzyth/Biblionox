@@ -1,5 +1,4 @@
 import { existsSync, statSync } from 'node:fs'
-import path from 'node:path'
 import { Op } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
 import {
@@ -13,6 +12,7 @@ import {
   WorkContributor,
   WorkSeries
 } from '../model/index.js'
+import { findDuplicates } from './duplicates.js'
 import { imageSize } from './image-size.js'
 
 export const HEALTH_KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'missing-file', 'duplicate', 'series-gap'] as const
@@ -179,27 +179,20 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
   }
 
   if (want.has('duplicate')) {
-    const byHash = new Map<string, File[]>()
-    for (const f of files) {
-      const h = f.get('contentHash') as string | null
-      if (!h) continue
-      byHash.set(h, [...(byHash.get(h) ?? []), f])
-    }
-    const dupes = [...byHash.entries()].filter(([, fs]) => fs.length > 1)
-    const workIds = dupes.flatMap(([, fs]) => fs.map((f) => workOf(f.get('holdingId') as string)?.workId).filter((x): x is string => !!x))
-    const names = await titles(workIds)
-    for (const [hash, fs] of dupes) {
-      fs.sort((a, b) => +new Date(a.get('createdAt') as Date) - +new Date(b.get('createdAt') as Date))
-      const ws = [...new Set(fs.map((f) => workOf(f.get('holdingId') as string)?.workId).filter((x): x is string => !!x))]
+    // Grouped and merged on the Duplicates page; listed here so the count shows up with the rest.
+    for (const g of await findDuplicates()) {
+      const formats = [...new Set(g.copies.map((c) => c.fileType ?? c.format))]
       issues.push({
-        id: `duplicate:${hash}`,
+        id: g.id,
         kind: 'duplicate',
         severity: 'warning',
-        title: ws.map((w) => names.get(w)).filter(Boolean).join(' / ') || path.basename(fs[0].get('path') as string),
-        detail: `${fs.length} identical files: ${fs.map((f) => path.basename(f.get('path') as string)).join(', ')}`,
-        workIds: ws,
-        fileIds: fs.map((f) => f.get('id') as string),
-        fixes: ['remove-duplicate', 'ignore']
+        title: g.books[0].title,
+        detail:
+          g.reason === 'extra-copies'
+            ? `${g.copies.length} copies (${formats.join(', ')}). Open Duplicates to keep one`
+            : `In the library ${g.books.length} times (${formats.join(', ')}). Open Duplicates to merge them`,
+        workIds: g.books.map((b) => b.id),
+        fixes: ['ignore']
       })
     }
   }

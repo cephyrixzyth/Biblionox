@@ -2,6 +2,7 @@ import express, { type Router } from 'express'
 import path from 'node:path'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
+import { exclusions, findDuplicates, mergeWorks, removeCopies, trashDays } from '../housekeeping/duplicates.js'
 import { applyHealthFix, healthReport, HEALTH_KINDS, unignore, type HealthFix, type HealthKind } from '../housekeeping/health.js'
 import { acceptInboxItem, INBOX_SCAN_JOB, INBOX_SETTING, inboxFolder, inboxJson, matchInboxItem, rejectInboxItem } from '../housekeeping/inbox.js'
 import { batchJson, planRename, undoHistory, undoLatest } from '../housekeeping/rename.js'
@@ -9,7 +10,7 @@ import { DEFAULT_TEMPLATE, TEMPLATE_TOKENS } from '../housekeeping/template.js'
 import { CALIBRE_IMPORT_JOB, RENAME_APPLY_JOB } from '../housekeeping/jobs.js'
 import { writeOpfForWork } from '../importers/calibre.js'
 import { providerOrder } from '../library/providers.js'
-import { InboxItem, Job, Library, Setting, Work } from '../model/index.js'
+import { Edition, HealthIgnore, Holding, InboxItem, Job, Library, LibraryExclusion, Setting, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, wrap } from './util.js'
 
@@ -182,6 +183,68 @@ export function housekeepingRouter(services: V2Services): Router {
     ...guard,
     wrap(async (req, res) => {
       await unignore(String(req.params.issue))
+      res.status(204).end()
+    })
+  )
+
+  // Duplicates
+  r.get(
+    '/duplicates',
+    ...guard,
+    wrap(async (_req, res) => {
+      const groups = await findDuplicates()
+      res.json({ groups: groups.slice(0, 1000), total: groups.length, hidden: await LibraryExclusion.count(), trashDays: trashDays() })
+    })
+  )
+  r.post(
+    '/duplicates/merge',
+    ...guard,
+    wrap(async (req, res) => {
+      const body = (req.body ?? {}) as { keep?: string; workIds?: unknown; removeHoldingIds?: unknown; deleteFiles?: boolean }
+      const keep = typeof body.keep === 'string' ? body.keep : ''
+      const workIds = Array.isArray(body.workIds) ? body.workIds.filter((x): x is string => typeof x === 'string') : []
+      const remove = Array.isArray(body.removeHoldingIds) ? body.removeHoldingIds.filter((x): x is string => typeof x === 'string') : []
+      if (!keep) throw new Error('Choose the book to keep')
+      const all = [...new Set([keep, ...workIds])]
+      // Only copies of these books can be removed here.
+      const owned = new Set(
+        (await Holding.findAll({ attributes: ['id'], include: [{ model: Edition, as: 'edition', attributes: [], where: { workId: { [Op.in]: all } } }] })).map((h) => h.get('id') as string)
+      )
+      const stray = remove.find((id) => !owned.has(id))
+      if (stray) throw new Error('A copy to remove is not one of these books')
+      if (remove.length && remove.length >= owned.size) throw new Error('Keep at least one copy')
+      const { merged } = await mergeWorks(sequelize(), keep, all)
+      const gone = await removeCopies(sequelize(), remove, { deleteFiles: body.deleteFiles === true })
+      const parts = [merged ? `Merged ${merged + 1} books into one` : null]
+      if (gone.removed) parts.push(`removed ${gone.removed} cop${gone.removed === 1 ? 'y' : 'ies'}`)
+      if (gone.trashed) parts.push(`moved ${gone.trashed} file${gone.trashed === 1 ? '' : 's'} to the library's trash folder`)
+      else if (gone.hidden) parts.push('the files stay on disk and scans will skip them')
+      const text = parts.filter(Boolean).join(', ') || 'Nothing to change'
+      res.json({ message: text.charAt(0).toUpperCase() + text.slice(1), workId: keep, problems: gone.problems })
+    })
+  )
+  r.post(
+    '/duplicates/ignore',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = String(req.body?.id ?? '')
+      if (!id.startsWith('duplicate:')) throw new Error('Not a duplicate group')
+      await HealthIgnore.findOrCreate({ where: { issue: id }, defaults: { issue: id } })
+      res.json({ message: 'Marked as not duplicates' })
+    })
+  )
+  r.get(
+    '/duplicates/hidden',
+    ...guard,
+    wrap(async (_req, res) => {
+      res.json({ files: await exclusions() })
+    })
+  )
+  r.delete(
+    '/duplicates/hidden/:pathHash',
+    ...guard,
+    wrap(async (req, res) => {
+      await LibraryExclusion.destroy({ where: { pathHash: String(req.params.pathHash) } })
       res.status(204).end()
     })
   )

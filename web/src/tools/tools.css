@@ -39,3 +39,6 @@ main button.tools-link { border: 0; background: none; padding: 0; color: var(--a
 .meta-list > div { display: contents; }
 .meta-list dt { color: var(--muted, inherit); }
 .meta-list dd { margin: 0; }
+.dupes-books { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.dupes-book { display: flex; gap: 12px; align-items: center; }
+.dupes-book .cover { width: 48px; flex: none; }

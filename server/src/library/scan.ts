@@ -6,7 +6,7 @@ import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
-import { File, Holding, Job, Library, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
+import { File, Holding, Job, Library, LibraryExclusion, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { hashSoonForReaders } from '../sync/jobs.js'
 import { addWork, type WorkInput } from './catalog.js'
 import { classifyFile } from './library-types.js'
@@ -41,6 +41,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   // Episodes of subscribed shows are kept by the podcast feature, not as books.
   const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
   const inShowFolder = (p: string) => showFolders.some((f) => p === f || p.startsWith(f + path.sep))
+  const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
   for (const folder of folders) {
     const root = path.resolve(folder)
     if (!existsSync(root)) {
@@ -50,7 +51,10 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
     const groups = mediaGroups(root).filter(
       (g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media')
     )
-    for (const [i, g] of groups.entries()) {
+    for (const [i, raw] of groups.entries()) {
+      // Files taken out of the library on purpose (a removed duplicate) stay out.
+      const g = excluded.size ? { ...raw, files: raw.files.filter((f) => !excluded.has(pathHash(f))) } : raw
+      if (!g.files.length) continue
       // Any file of the group being known makes it a known book: its first file may be the new one.
       const hashes = g.files.map((f) => pathHash(f))
       const have: File[] = []

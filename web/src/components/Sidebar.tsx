@@ -33,6 +33,7 @@ import {
   UserRound,
   Users,
   Library as LibraryIcon,
+  CopyMinus,
   HeartPulse,
   Package,
   type LucideIcon
@@ -93,6 +94,16 @@ export const NAV_GROUPS: NavGroup[] = [
     ]
   },
   {
+    // Tidying the library: admins only, so the group doesn't show for anyone else.
+    id: 'manage',
+    label: 'navgroup.manage',
+    items: [
+      { id: 'inbox', label: 'nav.inbox', icon: Inbox, adminOnly: true },
+      { id: 'duplicates', label: 'nav.duplicates', icon: CopyMinus, adminOnly: true },
+      { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true }
+    ]
+  },
+  {
     id: 'settings',
     label: 'navgroup.settings',
     closed: true,
@@ -103,8 +114,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'notifications', label: 'nav.notifications', icon: Bell },
       { id: 'trackers', label: 'nav.trackers', icon: Plug },
       { id: 'admin', label: 'nav.admin', icon: ShieldCheck, adminOnly: true },
-      { id: 'inbox', label: 'nav.inbox', icon: Inbox, adminOnly: true },
-      { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true },
       { id: 'sources', label: 'nav.sources', icon: Gauge, adminOnly: true }
     ]
   }

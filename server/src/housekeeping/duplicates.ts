@@ -1,0 +1,615 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
+import { pathHash } from '../library/paths.js'
+import {
+  Contributor,
+  Edition,
+  File,
+  HealthIgnore,
+  Holding,
+  Library,
+  LibraryExclusion,
+  MetadataValue,
+  Work,
+  WorkContributor,
+  WorkSeries
+} from '../model/index.js'
+import { mediaGroups } from './inbox.js'
+
+/**
+ * Finding the same book more than once, and putting it back together.
+ *
+ * A library scan makes a new book for every file or folder it hasn't seen, so the ebook and
+ * audiobook of one title, or two downloads of the same audiobook, end up as separate books.
+ * Here they are found by title and author (or a shared ISBN/ASIN), merged into one book, and any
+ * extra copies of the same format taken out: either kept on disk but hidden from scans, or moved
+ * to a trash folder in the library that is emptied after TRASH_DAYS.
+ */
+
+export interface DuplicateCopy {
+  holdingId: string
+  workId: string
+  format: string
+  fileType: string | null
+  kind: string
+  library: string | null
+  folder: string | null
+  files: number
+  size: number
+  durationSec: number | null
+  readers: number
+  createdAt: string
+}
+
+export interface DuplicateBook {
+  id: string
+  title: string
+  subtitle: string | null
+  authors: string[]
+  series: string | null
+  isbn: string | null
+  hasDescription: boolean
+  readers: number
+  createdAt: string
+}
+
+export interface DuplicateGroup {
+  id: string
+  reason: 'same-file' | 'same-isbn' | 'same-title' | 'extra-copies'
+  books: DuplicateBook[]
+  copies: DuplicateCopy[]
+  /** The book the others are merged into unless someone picks another. */
+  keep: string
+  /** Extra copies of the same format and file type: all but the biggest. */
+  removeSuggested: string[]
+}
+
+export const TRASH_FOLDER = '.biblionox-trash'
+// Pictures and notes next to a book, not the book itself.
+const SIDECAR = /^(jpe?g|png|webp|gif|opf|nfo|txt|json|xml|cue|srt|vtt|lrc)$/
+const SKIP_LIBRARY_TYPES = new Set(['periodicals', 'podcasts'])
+
+const fold = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Title as compared: case, accents, punctuation, a leading article and edition labels don't count. */
+export function titleKey(title: string): string {
+  return fold(title)
+    .replace(/\s*[([{][^)\]}]*\b(unabridged|abridged|audio ?book|e-?book|epub|kindle|retail|dramati[sz]ed|full cast|edition)\b[^)\]}]*[)\]}]/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/^(the|a|an) /, '')
+}
+
+/** Person as compared: "Sanderson, Brandon" and "Brandon Sanderson" are the same. */
+export function personKey(name: string): string {
+  return fold(name)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .sort()
+    .join(' ')
+}
+
+/** ISBN-10 and ISBN-13 of one book give the same key. */
+export function isbnKey(raw: string | null | undefined): string | null {
+  const s = (raw ?? '').toUpperCase().replace(/[^0-9X]/g, '')
+  if (s.length === 13) return s
+  if (s.length !== 10) return null
+  const core = `978${s.slice(0, 9)}`
+  let sum = 0
+  for (let i = 0; i < 12; i++) sum += Number(core[i]) * (i % 2 ? 3 : 1)
+  return core + ((10 - (sum % 10)) % 10)
+}
+
+const groupId = (parts: string[]) => `duplicate:${createHash('sha1').update([...parts].sort().join(',')).digest('hex').slice(0, 20)}`
+
+async function inChunks<T>(ids: string[], load: (chunk: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; i < ids.length; i += 500) out.push(...(await load(ids.slice(i, i + 500))))
+  return out
+}
+
+class Unions {
+  private parent = new Map<string, string>()
+  find(x: string): string {
+    let p = this.parent.get(x) ?? x
+    if (p !== x) {
+      p = this.find(p)
+      this.parent.set(x, p)
+    }
+    return p
+  }
+  join(a: string, b: string) {
+    const ra = this.find(a)
+    const rb = this.find(b)
+    if (ra !== rb) this.parent.set(rb, ra)
+  }
+}
+
+/** Looks through the whole library for books that are there more than once. Ignored groups are left out. */
+export async function findDuplicates(): Promise<DuplicateGroup[]> {
+  const libraries = new Map((await Library.findAll({ attributes: ['id', 'name', 'type'] })).map((l) => [l.get('id') as string, l]))
+  const editions = await Edition.findAll({ attributes: ['id', 'workId', 'format', 'isbn', 'asin', 'language'] })
+  const holdings = await Holding.findAll({ attributes: ['id', 'editionId', 'libraryId', 'kind', 'folder', 'createdAt'] })
+  const editionById = new Map(editions.map((e) => [e.get('id') as string, e]))
+  const holdingsByWork = new Map<string, Holding[]>()
+  const skipWork = new Set<string>()
+  for (const h of holdings) {
+    const e = editionById.get(h.get('editionId') as string)
+    if (!e) continue
+    const workId = e.get('workId') as string
+    const type = libraries.get(h.get('libraryId') as string)?.get('type') as string | undefined
+    if (type && SKIP_LIBRARY_TYPES.has(type)) skipWork.add(workId)
+    holdingsByWork.set(workId, [...(holdingsByWork.get(workId) ?? []), h])
+  }
+
+  const works = (await Work.findAll({ attributes: ['id', 'title', 'language'] })).filter((w) => !skipWork.has(w.get('id') as string))
+  const credits = await WorkContributor.findAll({
+    attributes: ['workId', 'role'],
+    where: { role: { [Op.in]: ['author', 'writer'] } },
+    include: [{ model: Contributor, as: 'contributor', attributes: ['name'] }]
+  })
+  const authorsOf = new Map<string, Set<string>>()
+  for (const c of credits) {
+    const name = (c.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
+    if (!name) continue
+    const id = c.get('workId') as string
+    authorsOf.set(id, (authorsOf.get(id) ?? new Set()).add(personKey(name)))
+  }
+  const seriesOf = new Map<string, Map<string, string>>()
+  for (const s of await WorkSeries.findAll({ attributes: ['workId', 'seriesId', 'position'] })) {
+    const pos = s.get('position') as string | null
+    if (!pos) continue
+    const id = s.get('workId') as string
+    seriesOf.set(id, (seriesOf.get(id) ?? new Map()).set(s.get('seriesId') as string, pos.trim()))
+  }
+
+  // Two books with the same title are one book unless their authors, language or place in a series say otherwise.
+  const sameBook = (a: Work, b: Work) => {
+    const aa = authorsOf.get(a.get('id') as string)
+    const ab = authorsOf.get(b.get('id') as string)
+    if (aa?.size && ab?.size && ![...aa].some((x) => ab.has(x))) return false
+    const la = a.get('language') as string | null
+    const lb = b.get('language') as string | null
+    if (la && lb && la.slice(0, 2).toLowerCase() !== lb.slice(0, 2).toLowerCase()) return false
+    const sa = seriesOf.get(a.get('id') as string)
+    const sb = seriesOf.get(b.get('id') as string)
+    if (sa && sb) for (const [series, pos] of sa) if (sb.has(series) && Number.parseFloat(sb.get(series)!) !== Number.parseFloat(pos)) return false
+    return true
+  }
+
+  const unions = new Unions()
+  const reason = new Map<string, DuplicateGroup['reason']>()
+  const byTitle = new Map<string, Work[]>()
+  for (const w of works) {
+    const key = titleKey(w.get('title') as string)
+    if (!key) continue
+    byTitle.set(key, [...(byTitle.get(key) ?? []), w])
+  }
+  for (const list of byTitle.values()) {
+    if (list.length < 2 || list.length > 200) continue
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) if (sameBook(list[i], list[j])) unions.join(list[i].get('id') as string, list[j].get('id') as string)
+  }
+  // A shared ISBN or ASIN is the same book whatever the titles say. One used by many books is a placeholder.
+  const workIds = new Set(works.map((w) => w.get('id') as string))
+  const byCode = new Map<string, Set<string>>()
+  for (const e of editions) {
+    const workId = e.get('workId') as string
+    if (!workIds.has(workId)) continue
+    for (const code of [isbnKey(e.get('isbn') as string | null), (e.get('asin') as string | null)?.trim().toUpperCase() || null]) {
+      if (code) byCode.set(code, (byCode.get(code) ?? new Set()).add(workId))
+    }
+  }
+  for (const ids of byCode.values()) {
+    if (ids.size < 2 || ids.size > 5) continue
+    const [first, ...rest] = [...ids]
+    for (const id of rest) {
+      if (unions.find(first) !== unions.find(id)) reason.set(id, 'same-isbn')
+      unions.join(first, id)
+    }
+  }
+
+  // Byte-for-byte the same file (imports bring a content hash) is the same book.
+  const workOfHolding = new Map<string, string>()
+  for (const [workId, hs] of holdingsByWork) for (const h of hs) workOfHolding.set(h.get('id') as string, workId)
+  const byHash = new Map<string, Set<string>>()
+  for (const f of await File.findAll({ attributes: ['holdingId', 'contentHash'], where: { contentHash: { [Op.ne]: null } } })) {
+    const workId = workOfHolding.get(f.get('holdingId') as string)
+    if (workId && workIds.has(workId)) byHash.set(f.get('contentHash') as string, (byHash.get(f.get('contentHash') as string) ?? new Set()).add(workId))
+  }
+  for (const ids of byHash.values()) {
+    const [first, ...rest] = [...ids]
+    for (const id of rest) {
+      if (unions.find(first) !== unions.find(id)) reason.set(id, 'same-file')
+      unions.join(first, id)
+    }
+  }
+
+  const groups = new Map<string, string[]>()
+  for (const id of workIds) {
+    const root = unions.find(id)
+    groups.set(root, [...(groups.get(root) ?? []), id])
+  }
+
+  // Files only for the books that are in a group, or that hold more than one copy of a format.
+  const formatCount = (id: string) => {
+    const seen = new Set<string>()
+    for (const h of holdingsByWork.get(id) ?? []) {
+      const f = editionById.get(h.get('editionId') as string)?.get('format') as string
+      if (seen.has(f)) return true
+      seen.add(f)
+    }
+    return false
+  }
+  const candidates = [...groups.values()].filter((ids) => ids.length > 1 || formatCount(ids[0]))
+  if (!candidates.length) return []
+  const candidateHoldings = candidates.flat().flatMap((id) => (holdingsByWork.get(id) ?? []).map((h) => h.get('id') as string))
+  const files = await inChunks(candidateHoldings, (chunk) =>
+    File.findAll({ attributes: ['holdingId', 'path', 'size', 'durationSec'], where: { holdingId: { [Op.in]: chunk } } })
+  )
+  const filesOf = new Map<string, File[]>()
+  for (const f of files) filesOf.set(f.get('holdingId') as string, [...(filesOf.get(f.get('holdingId') as string) ?? []), f])
+  const readersRows = await inChunks(candidateHoldings, (chunk) =>
+    Work.sequelize!.query<{ holdingId: string; n: number }>(
+      `SELECT ${q('holdingId')}, COUNT(DISTINCT ${q('userId')}) AS ${q('n')} FROM ${q('progress_events')} WHERE ${q('holdingId')} IN (:chunk) GROUP BY ${q('holdingId')}`,
+      { replacements: { chunk }, type: QueryTypes.SELECT }
+    )
+  )
+  const readers = new Map(readersRows.map((r) => [r.holdingId, Number(r.n)]))
+  const detail = new Map(
+    (await inChunks(candidates.flat(), (chunk) => Work.findAll({ attributes: ['id', 'title', 'subtitle', 'description', 'createdAt'], where: { id: { [Op.in]: chunk } } }))).map((w) => [
+      w.get('id') as string,
+      w
+    ])
+  )
+  const authorNames = new Map<string, string[]>()
+  for (const c of credits) {
+    const name = (c.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
+    if (name) authorNames.set(c.get('workId') as string, [...(authorNames.get(c.get('workId') as string) ?? []), name])
+  }
+
+  const ignored = new Set((await HealthIgnore.findAll({ attributes: ['issue'], where: { issue: { [Op.like]: 'duplicate:%' } } })).map((i) => i.get('issue') as string))
+  const out: DuplicateGroup[] = []
+  for (const ids of candidates) {
+    const copies: DuplicateCopy[] = ids.flatMap((workId) =>
+      (holdingsByWork.get(workId) ?? []).map((h) => {
+        const hid = h.get('id') as string
+        const fs = filesOf.get(hid) ?? []
+        const main = fs.map((f) => path.extname(f.get('path') as string).slice(1).toLowerCase()).find((x) => x && !SIDECAR.test(x)) ?? null
+        const dur = fs.reduce((n, f) => n + (Number(f.get('durationSec')) || 0), 0)
+        return {
+          holdingId: hid,
+          workId,
+          format: editionById.get(h.get('editionId') as string)?.get('format') as string,
+          fileType: main,
+          kind: h.get('kind') as string,
+          library: (libraries.get(h.get('libraryId') as string)?.get('name') as string) ?? null,
+          folder: (h.get('folder') as string | null) ?? (fs[0] ? path.dirname(fs[0].get('path') as string) : null),
+          files: fs.length,
+          size: fs.reduce((n, f) => n + (Number(f.get('size')) || 0), 0),
+          durationSec: dur || null,
+          readers: readers.get(hid) ?? 0,
+          createdAt: new Date(h.get('createdAt') as Date).toISOString()
+        }
+      })
+    )
+    const books: DuplicateBook[] = ids.map((id) => {
+      const w = detail.get(id)!
+      const own = copies.filter((c) => c.workId === id)
+      const isbn = editions.find((e) => e.get('workId') === id && e.get('isbn'))?.get('isbn') as string | undefined
+      return {
+        id,
+        title: w.get('title') as string,
+        subtitle: (w.get('subtitle') as string | null) ?? null,
+        authors: authorNames.get(id) ?? [],
+        series: null,
+        isbn: isbn ?? null,
+        hasDescription: !!w.get('description'),
+        readers: own.reduce((n, c) => n + c.readers, 0),
+        createdAt: new Date(w.get('createdAt') as Date).toISOString()
+      }
+    })
+    // Keep the book people have read most, then the one with more copies and details, then the oldest.
+    const keep = [...books].sort(
+      (a, b) =>
+        b.readers - a.readers ||
+        copies.filter((c) => c.workId === b.id).length - copies.filter((c) => c.workId === a.id).length ||
+        Number(b.hasDescription) - Number(a.hasDescription) ||
+        a.createdAt.localeCompare(b.createdAt)
+    )[0].id
+    // Of files of one format and type, the biggest stays; paper copies are never suggested.
+    const removeSuggested: string[] = []
+    const byType = new Map<string, DuplicateCopy[]>()
+    for (const c of copies) if (c.kind === 'local' && c.fileType) byType.set(`${c.format}:${c.fileType}`, [...(byType.get(`${c.format}:${c.fileType}`) ?? []), c])
+    for (const list of byType.values()) {
+      if (list.length < 2) continue
+      const [, ...rest] = [...list].sort((a, b) => b.size - a.size || b.readers - a.readers || a.createdAt.localeCompare(b.createdAt))
+      removeSuggested.push(...rest.map((c) => c.holdingId))
+    }
+    if (ids.length === 1 && !removeSuggested.length) continue
+    const id = groupId(ids.length > 1 ? ids : copies.map((c) => c.holdingId))
+    if (ignored.has(id)) continue
+    const why: DuplicateGroup['reason'] = ids.length === 1 ? 'extra-copies' : ids.some((i) => reason.get(i) === 'same-file') ? 'same-file' : ids.some((i) => reason.get(i) === 'same-isbn') ? 'same-isbn' : 'same-title'
+    out.push({ id, reason: why, books, copies, keep, removeSuggested })
+  }
+  return out.sort((a, b) => a.books[0].title.localeCompare(b.books[0].title))
+}
+
+function q(name: string) {
+  return Work.sequelize!.getQueryInterface().quoteIdentifier(name)
+}
+
+/** Tables that point at a book, by workId. A test checks every such table in the database is listed. */
+export const WORK_TABLES = [
+  'annotations',
+  'book_requests',
+  'book_text',
+  'book_text_files',
+  'comic_chapters',
+  'downloads',
+  'editions',
+  'history_pending',
+  'inbox_items',
+  'listening_settings',
+  'narrations',
+  'periodical_issues',
+  'play_queue_items',
+  'playlist_items',
+  'readalongs',
+  'reading_shelf_items',
+  'reads',
+  'release_blocklist',
+  'store_titles',
+  'vocabulary_words',
+  'wanted_items',
+  'work_contributors',
+  'work_series',
+  'work_tags',
+  'work_user_states'
+] as const
+
+/** Rows that may only be there once per book: the merged book's own row wins. */
+const ONE_PER_BOOK: Record<string, string[]> = {
+  playlist_items: ['playlistId'],
+  reading_shelf_items: ['shelfId'],
+  work_tags: ['tag'],
+  wanted_items: ['format'],
+  work_user_states: ['userId'],
+  listening_settings: ['userId'],
+  work_contributors: ['contributorId', 'role'],
+  work_series: ['seriesId']
+}
+
+type Row = Record<string, unknown>
+
+async function rows(table: string, cols: string[], workIds: string[], transaction: Transaction): Promise<Row[]> {
+  return Work.sequelize!.query<Row>(`SELECT ${cols.map(q).join(', ')} FROM ${q(table)} WHERE ${q('workId')} IN (:workIds)`, {
+    replacements: { workIds },
+    type: QueryTypes.SELECT,
+    transaction
+  })
+}
+
+/** Reading states: the kept book's own wins, but a rating, review or favourite from the other isn't lost. */
+async function mergeUserStates(keep: string, drop: string[], transaction: Transaction) {
+  const cols = ['id', 'userId', 'workId', 'status', 'rating', 'review', 'favourite']
+  const all = await rows('work_user_states', cols, [keep, ...drop], transaction)
+  const kept = new Map(all.filter((r) => r.workId === keep).map((r) => [r.userId as string, r]))
+  for (const r of all.filter((x) => x.workId !== keep)) {
+    const mine = kept.get(r.userId as string)
+    if (!mine) continue
+    const fill: Row = {}
+    for (const c of ['status', 'rating', 'review'] as const) if (mine[c] == null && r[c] != null) fill[c] = r[c]
+    if (r.favourite && !mine.favourite) fill.favourite = true
+    if (Object.keys(fill).length) await Work.sequelize!.getQueryInterface().bulkUpdate('work_user_states', fill, { id: mine.id }, { transaction })
+  }
+}
+
+/**
+ * Merges books into one: their formats, copies, progress, highlights, shelves and history all
+ * move to the kept book, and the others are removed. Nothing on disk changes.
+ */
+export async function mergeWorks(sequelize: Sequelize, keep: string, others: string[], outer?: Transaction): Promise<{ merged: number }> {
+  const drop = [...new Set(others)].filter((id) => id !== keep)
+  if (!drop.length) return { merged: 0 }
+  const run = async (transaction: Transaction) => {
+    const qi = sequelize.getQueryInterface()
+    const kept = await Work.findByPk(keep, { transaction })
+    if (!kept) throw Object.assign(new Error('The book to keep is not in the library'), { name: 'NotFound' })
+    const gone = await Work.findAll({ where: { id: { [Op.in]: drop } }, transaction })
+    if (gone.length !== drop.length) throw Object.assign(new Error('One of the books is no longer in the library'), { name: 'NotFound' })
+
+    await mergeUserStates(keep, drop, transaction)
+    for (const [table, cols] of Object.entries(ONE_PER_BOOK)) {
+      const all = await rows(table, ['id', 'workId', ...cols], [keep, ...drop], transaction)
+      const key = (r: Row) => cols.map((c) => String(r[c])).join('\0')
+      const have = new Set(all.filter((r) => r.workId === keep).map(key))
+      const clash: unknown[] = []
+      for (const r of all.filter((x) => x.workId !== keep)) {
+        if (have.has(key(r))) clash.push(r.id)
+        else have.add(key(r))
+      }
+      for (let i = 0; i < clash.length; i += 500) await qi.bulkDelete(table, { id: { [Op.in]: clash.slice(i, i + 500) } }, { transaction })
+    }
+    // A periodical issue row is keyed by the book itself, so only one may move over.
+    const issueRows = await rows('periodical_issues', ['workId'], [keep, ...drop], transaction)
+    const spare = issueRows.some((r) => r.workId === keep) ? issueRows.map((r) => r.workId) : issueRows.slice(1).map((r) => r.workId)
+    const spareDrop = spare.filter((id) => id !== keep)
+    if (spareDrop.length) await qi.bulkDelete('periodical_issues', { workId: { [Op.in]: spareDrop } }, { transaction })
+    for (const table of WORK_TABLES) await qi.bulkUpdate(table, { workId: keep }, { workId: { [Op.in]: drop } }, { transaction })
+
+    // Details the kept book is missing come from the others; its own always win.
+    const fill: Row = {}
+    for (const c of ['subtitle', 'description', 'language'] as const) {
+      if (kept.get(c)) continue
+      const from = gone.find((g) => g.get(c))
+      if (from) fill[c] = from.get(c)
+    }
+    const ids = { ...gone.reduce<Row>((acc, g) => ({ ...acc, ...((g.get('externalIds') as Row | null) ?? {}) }), {}), ...((kept.get('externalIds') as Row | null) ?? {}) }
+    await kept.update({ ...fill, externalIds: ids, title: kept.get('title') }, { transaction })
+    // A person's own corrections move over; provider snapshots of the removed books go with them.
+    const keptFields = new Set(
+      (await MetadataValue.findAll({ attributes: ['field'], where: { entityType: 'work', entityId: keep, source: 'user' }, transaction })).map((m) => m.get('field') as string)
+    )
+    for (const m of await MetadataValue.findAll({ where: { entityType: 'work', entityId: { [Op.in]: drop }, source: 'user' }, transaction })) {
+      if (keptFields.has(m.get('field') as string)) continue
+      keptFields.add(m.get('field') as string)
+      await m.update({ entityId: keep }, { transaction })
+    }
+    await MetadataValue.destroy({ where: { entityType: 'work', entityId: { [Op.in]: drop } }, transaction })
+    await HealthIgnore.destroy({ where: { issue: { [Op.in]: drop.map((id) => `missing-metadata:${id}`) } }, transaction })
+    await Work.destroy({ where: { id: { [Op.in]: drop } }, transaction })
+    return { merged: drop.length }
+  }
+  return outer ? run(outer) : sequelize.transaction(run)
+}
+
+/** Reading data that follows a removed copy to the copy that stays, so nobody loses their place. */
+const FOLLOWS_COPY = ['progress_events', 'reading_sessions', 'annotations', 'play_queue_items'] as const
+
+export interface RemoveResult {
+  removed: number
+  trashed: number
+  hidden: number
+  problems: string[]
+}
+
+/** The library folder a path is in, if any. */
+function libraryRoot(p: string, folders: string[]): string | null {
+  const abs = path.resolve(p)
+  return folders.map((f) => path.resolve(f)).find((root) => abs.startsWith(root + path.sep)) ?? null
+}
+
+function moveInto(src: string, root: string, stamp: string) {
+  const dest = path.join(root, TRASH_FOLDER, stamp, path.relative(root, src))
+  mkdirSync(path.dirname(dest), { recursive: true })
+  const target = existsSync(dest) ? `${dest}.${Date.now()}` : dest
+  renameSync(src, target)
+}
+
+/** Removes empty folders from `dir` up to (not including) `root`. */
+function pruneEmpty(dir: string, root: string) {
+  let at = path.resolve(dir)
+  while (at.startsWith(root + path.sep)) {
+    try {
+      if (readdirSync(at).length) return
+      rmdirSync(at)
+    } catch {
+      return
+    }
+    at = path.dirname(at)
+  }
+}
+
+/**
+ * Takes copies out of the library. With `deleteFiles`, their files move to the library's trash
+ * folder (emptied after TRASH_DAYS); otherwise they stay where they are and scans skip them.
+ * Progress, highlights and the play queue move to a remaining copy of the same format.
+ */
+export async function removeCopies(sequelize: Sequelize, holdingIds: string[], options: { deleteFiles?: boolean } = {}): Promise<RemoveResult> {
+  const result: RemoveResult = { removed: 0, trashed: 0, hidden: 0, problems: [] }
+  const ids = [...new Set(holdingIds)]
+  if (!ids.length) return result
+  const qi = sequelize.getQueryInterface()
+  const libraries = new Map((await Library.findAll({ attributes: ['id', 'folders'] })).map((l) => [l.get('id') as string, (l.get('folders') as string[] | null) ?? []]))
+  const stamp = new Date().toISOString().slice(0, 10)
+  for (const holdingId of ids) {
+    const holding = await Holding.findByPk(holdingId, { include: [{ model: Edition, as: 'edition', attributes: ['id', 'workId', 'format'] }] })
+    if (!holding) continue
+    const edition = holding.get('edition') as Edition
+    const files = await File.findAll({ where: { holdingId } })
+    // Another copy of the same book and format, which keeps the reading data.
+    const siblings = await Holding.findAll({
+      attributes: ['id'],
+      where: { id: { [Op.notIn]: ids } },
+      include: [{ model: Edition, as: 'edition', attributes: [], where: { workId: edition.get('workId'), format: edition.get('format') } }]
+    })
+    const heir = siblings[0]?.get('id') as string | undefined
+
+    if (options.deleteFiles && files.length) {
+      const root = libraryRoot(files[0].get('path') as string, libraries.get(holding.get('libraryId') as string) ?? [])
+      if (!root) {
+        result.problems.push(`${path.basename(files[0].get('path') as string)}: not inside a library folder, so it was left on disk`)
+      } else {
+        try {
+          const own = new Set(files.map((f) => path.resolve(f.get('path') as string)))
+          const folder = holding.get('folder') ? path.resolve(holding.get('folder') as string) : null
+          // A folder of its own, with no other book in it, goes whole (cover and sidecar files too).
+          const wholeFolder =
+            folder && folder !== root && folder.startsWith(root + path.sep) && existsSync(folder) && statSync(folder).isDirectory() &&
+            mediaGroups(folder).every((g) => g.files.every((f) => own.has(path.resolve(f))))
+          if (wholeFolder) {
+            moveInto(folder, root, stamp)
+            pruneEmpty(path.dirname(folder), root)
+          } else {
+            for (const f of own) if (existsSync(f)) moveInto(f, root, stamp)
+            pruneEmpty(path.dirname([...own][0]), root)
+          }
+          result.trashed += files.length
+        } catch (err) {
+          result.problems.push(`${path.basename(files[0].get('path') as string)}: ${err instanceof Error ? err.message : String(err)}`)
+          continue
+        }
+      }
+    }
+    await sequelize.transaction(async (transaction) => {
+      if (heir) for (const table of FOLLOWS_COPY) await qi.bulkUpdate(table, { holdingId: heir }, { holdingId }, { transaction })
+      for (const f of files) {
+        const p = f.get('path') as string
+        if (existsSync(p)) {
+          await LibraryExclusion.findOrCreate({ where: { pathHash: pathHash(p) }, defaults: { pathHash: pathHash(p), path: p, reason: 'duplicate' }, transaction })
+          result.hidden++
+        }
+      }
+      await File.destroy({ where: { holdingId }, transaction })
+      await holding.destroy({ transaction })
+      if (!(await Holding.count({ where: { editionId: edition.get('id') }, transaction }))) await Edition.destroy({ where: { id: edition.get('id') }, transaction })
+    })
+    result.removed++
+  }
+  return result
+}
+
+/** Files that scans skip because they were removed from the library on purpose. */
+export async function exclusions() {
+  return (await LibraryExclusion.findAll({ order: [['createdAt', 'DESC']], limit: 2000 })).map((x) => ({
+    pathHash: x.get('pathHash') as string,
+    path: x.get('path') as string,
+    reason: x.get('reason') as string,
+    createdAt: x.get('createdAt') as Date
+  }))
+}
+
+/** Days removed files stay in a library's trash folder, from TRASH_DAYS. 0 never empties it. */
+export function trashDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.TRASH_DAYS
+  if (raw === undefined || raw.trim() === '') return 30
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 30
+}
+
+/** Empties days in every library's trash folder older than TRASH_DAYS. */
+export async function emptyOldTrash(env: NodeJS.ProcessEnv = process.env, now = new Date()): Promise<number> {
+  const days = trashDays(env)
+  if (!days) return 0
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10)
+  let emptied = 0
+  for (const l of await Library.findAll({ attributes: ['folders'] })) {
+    for (const folder of (l.get('folders') as string[] | null) ?? []) {
+      const trash = path.join(path.resolve(folder), TRASH_FOLDER)
+      if (!existsSync(trash)) continue
+      for (const day of readdirSync(trash)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= cutoff) continue
+        rmSync(path.join(trash, day), { recursive: true, force: true })
+        emptied++
+      }
+      if (!readdirSync(trash).length) rmdirSync(trash)
+    }
+  }
+  return emptied
+}

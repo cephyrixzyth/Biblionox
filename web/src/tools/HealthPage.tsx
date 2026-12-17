@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { href } from '../router'
 import { api } from './api'
 import { s, type ToolsKey } from './strings'
 import { Notice, RequireSignIn, useAction, useLoad } from './ui'
@@ -44,6 +45,7 @@ export function HealthPage() {
               <div>{i.detail}</div>
             </div>
             <div className="tools-actions">
+              {i.kind === 'duplicate' && <a href={href.page('duplicates')}>{s('health.reviewDuplicates')}</a>}
               {i.fixes.map((f) => (
                 <button
                   key={f}

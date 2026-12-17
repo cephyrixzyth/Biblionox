@@ -20,6 +20,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `JOB_CONCURRENCY` | `2` | How many background jobs (scans, conversions, downloads) run at once |
 | `LIBRARY_SCAN_MINUTES` | `60` | How often every library's folders are scanned for new, changed and missing files. `0` turns scheduled scans off (scan from the Libraries page instead); the shortest gap is 5 minutes |
 | `PROGRESS_HISTORY_DAYS` | `30` | Reading and listening places are saved every few seconds. After this many days only the first place and the last place of each day are kept for each book, which is all the statistics and journal need. `0` keeps everything |
+| `TRASH_DAYS` | `30` | Files deleted from the Duplicates page go to a `.biblionox-trash` folder inside their library folder first. After this many days they are deleted for good. `0` never empties the trash, so you can empty it yourself |
 | `CACHE_DIR` | a folder in the system temp folder | Converted files for e-readers and other things that can be made again |
 | `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |

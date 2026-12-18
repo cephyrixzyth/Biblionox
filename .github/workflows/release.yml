@@ -68,7 +68,7 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
       - uses: actions/upload-artifact@v4
         with:
-          name: digest-${{ matrix.image }}-${{ matrix.arch }}
+          name: digest-${{ matrix.arch }}-${{ matrix.image }}
           path: ${{ runner.temp }}/digests/*
           retention-days: 1
 
@@ -82,7 +82,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: digest-${{ matrix.image }}-*
+          pattern: digest-*-${{ matrix.image }}
           path: ${{ runner.temp }}/digests
           merge-multiple: true
       - uses: docker/setup-buildx-action@v3

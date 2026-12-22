@@ -68,7 +68,7 @@ describe('job queue', () => {
     const id = job.get('id') as string
     // Simulate a kill in the middle of "copy": the job is left running and locked by a dead worker.
     await first.drain().catch(() => {})
-    await Job.update({ status: 'running', lockedBy: 'dead-worker', lockedAt: new Date(Date.now() - 1000), stage: 1 }, { where: { id } })
+    await Job.update({ status: 'running', lockedBy: 'dead-worker', lockedAt: new Date(Date.now() - 1000), stage: 1, attempts: 1 }, { where: { id } })
 
     const second = new JobQueue()
     second.define('import', {
@@ -214,6 +214,75 @@ describe('job queue', () => {
     }
     expect(errors.map((e) => (e as Error).message)).toContain('database is away')
     expect(unhandled).toEqual([])
+  })
+  it('keeps one waiting run of a repeating job, whether the run works, fails or is cut short', async () => {
+    const waiting = async () => (await Job.findAll({ where: { type: 'round', status: 'queued' } })).length
+    let mode: 'ok' | 'throw' | 'hang' = 'ok'
+    const q = new JobQueue({ pollMs: 5 })
+    q.every('round', 60_000)
+    q.define('round', {
+      maxAttempts: 1,
+      stages: [
+        {
+          name: 'go',
+          run: async (ctx) => {
+            if (mode === 'throw') throw new Error('feed is down')
+            if (mode === 'hang') await new Promise<void>((r) => ctx.signal.addEventListener('abort', () => r()))
+          }
+        }
+      ]
+    })
+    // Two left over by an older version: startup keeps one.
+    await q.enqueue('round')
+    await q.enqueue('round', {}, { runAfter: new Date(Date.now() + 5000) })
+    await q.schedule('round', 0)
+    expect(await waiting()).toBe(1)
+    await q.drain()
+    expect(await waiting()).toBe(1)
+    const next = (await Job.findOne({ where: { type: 'round', status: 'queued' } }))!
+    expect(new Date(next.get('runAfter') as Date).getTime()).toBeGreaterThan(Date.now() + 50_000)
+
+    // A run that throws still leaves the next one waiting.
+    mode = 'throw'
+    await Job.update({ runAfter: new Date() }, { where: { id: next.get('id') } })
+    await q.drain()
+    expect((await reload(next.get('id') as string)).get('status')).toBe('failed')
+    expect(await waiting()).toBe(1)
+
+    // A run cut short by a shutdown goes back to waiting and no second one is added.
+    mode = 'hang'
+    await Job.update({ runAfter: new Date() }, { where: { type: 'round', status: 'queued' } })
+    await q.start()
+    await vi.waitFor(async () => expect(await Job.count({ where: { type: 'round', status: 'running' } })).toBe(1))
+    await q.stop()
+    expect(await waiting()).toBe(1)
+    expect(await Job.count({ where: { type: 'round', status: 'running' } })).toBe(0)
+
+    // A one-off run with a payload is not part of the schedule.
+    mode = 'ok'
+    await Job.destroy({ where: {} })
+    await q.enqueue('round', { accountId: 'a' })
+    await q.drain()
+    expect(await waiting()).toBe(0)
+  })
+  it('lets a repeating job ask for its next run sooner', async () => {
+    const q = new JobQueue()
+    q.every('index', 3_600_000)
+    q.define('index', { stages: [{ name: 'go', run: async (ctx) => ctx.runAgainIn(1000) }] })
+    await q.enqueue('index')
+    await q.drain()
+    const next = (await Job.findOne({ where: { type: 'index', status: 'queued' } }))!
+    expect(new Date(next.get('runAfter') as Date).getTime()).toBeLessThan(Date.now() + 5000)
+  })
+  it('gives up on a job that was left running by a dead server more often than it may be tried', async () => {
+    const q = new JobQueue()
+    let ran = 0
+    q.define('crasher', { maxAttempts: 2, stages: [{ name: 'go', run: async () => { ran++ } }] })
+    const job = await q.enqueue('crasher')
+    await Job.update({ attempts: 2 }, { where: { id: job.get('id') } })
+    await q.drain()
+    expect(ran).toBe(0)
+    expect((await reload(job.get('id') as string)).get('status')).toBe('failed')
   })
   it('thins old reading history to one place a day, keeping the first, the newest and recent ones', async () => {
     const day = 86_400_000

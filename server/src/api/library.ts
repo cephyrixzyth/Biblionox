@@ -320,7 +320,7 @@ export function libraryRouter(): Router {
       // this address it would run as the app itself, so it is locked down and never run.
       if (/html|svg|xml|javascript/i.test(String(res.getHeader('Content-Type') ?? ''))) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
       // Only paths stored in the library are served; range requests are handled by sendFile.
-      res.sendFile(p, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, max-age=3600' } })
+      res.sendFile(p, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=3600' } })
     })
   )
 
@@ -437,10 +437,12 @@ export function libraryRouter(): Router {
       const access = await requestAccess(req)
       const works = await loadForList(await filterVisibleWorkIds(access, [...new Set(links.map((l) => l.workId))].slice(0, 500)))
       const pos = new Map(links.map((l) => [l.workId, parseFloat(l.position ?? '')]))
-      // Series in reading order; an author's books by title.
+      // Series in reading order; an author's books by title. Book 0 (a prequel) comes first,
+      // and books with no number last.
+      const place = (n: number | undefined) => (n === undefined || Number.isNaN(n) ? Number.MAX_SAFE_INTEGER : n)
       works.sort((a, b) =>
         kind === 'series'
-          ? (pos.get(a.get('id') as string) || Number.MAX_SAFE_INTEGER) - (pos.get(b.get('id') as string) || Number.MAX_SAFE_INTEGER)
+          ? place(pos.get(a.get('id') as string)) - place(pos.get(b.get('id') as string))
           : String(a.get('sortTitle') ?? '').localeCompare(String(b.get('sortTitle') ?? ''))
       )
       res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string, access) })

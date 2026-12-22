@@ -21,7 +21,8 @@ FROM node:22-trixie-slim
 ENV NODE_ENV=production \
     PORT=3333 \
     DB_DIALECT=sqlite \
-    DB_STORAGE=/data/biblionox.db
+    DB_STORAGE=/data/biblionox.db \
+    CACHE_DIR=/data/cache
 # ffmpeg checks and converts downloaded audiobooks (acquisition imports).
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

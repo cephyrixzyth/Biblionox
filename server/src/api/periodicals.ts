@@ -35,7 +35,7 @@ export function periodicalsRouter(): Router {
         const cover = await findPeriodicalCover(workId, libraryId)
         if (cover) {
           res.setHeader('X-Content-Type-Options', 'nosniff')
-          res.sendFile(cover, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, no-store' } })
+          res.sendFile(cover, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, no-store' } })
           return
         }
       }

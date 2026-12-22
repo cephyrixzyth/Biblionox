@@ -30,7 +30,12 @@ export function retryAfter(req: Request, account: string): number {
 
 export function recordFailure(req: Request, account: string) {
   const now = Date.now()
-  if (failures.size > 10_000) failures.clear()
+  // Drop keys whose tries have all aged out. Clearing the whole map instead would let a flood
+  // of made-up account names wipe the count for a real one.
+  if (failures.size > 10_000) {
+    for (const [key, list] of failures) if (!list.some((t) => now - t < WINDOW_MS)) failures.delete(key)
+    if (failures.size > 50_000) failures.clear()
+  }
   for (const key of [`a:${account.toLowerCase()}`, `i:${clientIp(req)}`]) failures.set(key, [...recent(key, now), now])
 }
 

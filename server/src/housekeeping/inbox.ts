@@ -6,6 +6,7 @@ import type { JobQueue } from '../jobs/queue.js'
 import { addWork } from '../library/catalog.js'
 import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
+import { hiddenName } from '../library/library-types.js'
 import { pathHash } from '../library/paths.js'
 import { File, InboxItem, Library, LIBRARY_FORMATS, Setting, type Format, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -156,7 +157,7 @@ export function mediaGroups(root: string): Group[] {
       return
     }
     const media = entries
-      .filter((e) => e.isFile() && !e.name.startsWith('.'))
+      .filter((e) => e.isFile() && !hiddenName(e.name, false))
       .map((e) => ({ name: e.name, format: formatOf(path.extname(e.name).toLowerCase()) }))
       .filter((e): e is { name: string; format: Format } => !!e.format)
     const audio = media.filter((m) => m.format === 'audiobook')
@@ -166,7 +167,7 @@ export function mediaGroups(root: string): Group[] {
     } else {
       for (const m of media) out.push({ path: path.join(dir, m.name), format: m.format, files: [path.join(dir, m.name)], dir })
     }
-    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) walk(path.join(dir, e.name), depth + 1)
+    for (const e of entries) if (e.isDirectory() && !hiddenName(e.name, true)) walk(path.join(dir, e.name), depth + 1)
   }
   walk(root, 0)
   return out

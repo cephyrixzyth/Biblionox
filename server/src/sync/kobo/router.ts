@@ -586,7 +586,7 @@ export function koboRouter(sequelize: Sequelize): Router {
     const found = book ? await coverFor(book.path) : null
     if (found) {
       res.setHeader('Cache-Control', 'private, max-age=86400')
-      return void res.type(found.type).sendFile(found.path)
+      return void res.type(found.type).sendFile(found.path, { dotfiles: 'allow' })
     }
     if (!book && proxyOn(req)) {
       const rest = req.path.split('/').slice(2).join('/')

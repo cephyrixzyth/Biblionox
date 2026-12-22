@@ -214,7 +214,7 @@ export async function fileForReading(client: BiblionoxClient, original: FileInfo
       if (part.exists) part.delete()
       await File.downloadFileAsync(client.fileUrl(file), part, { idempotent: true })
       if (target.exists) target.delete()
-      part.move(target)
+      await part.move(target)
       return new File(dir, `${file.id}${extension(file.name)}`)
     })().finally(() => fetching.delete(file.id))
     fetching.set(file.id, running)

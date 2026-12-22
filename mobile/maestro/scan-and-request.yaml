@@ -9,7 +9,13 @@ appId: com.biblionox.app
 - tapOn:
     id: isbn
 - inputText: "9791285719367"
-- hideKeyboard
+# On iOS hideKeyboard swipes from the middle of the screen, which can land on a field and open the
+# keyboard again. The buttons tapped next are above the keyboard there, so it can stay open.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: look-up
 - extendedWaitUntil:
@@ -23,7 +29,8 @@ appId: com.biblionox.app
 - tapOn:
     id: manual-title
 - inputText: Field Notes
-- hideKeyboard
+# The return key closes the keyboard.
+- pressKey: Enter
 - scrollUntilVisible:
     element:
       id: add-manual
@@ -41,7 +48,11 @@ appId: com.biblionox.app
 - tapOn:
     id: request-search
 - inputText: The Sea Road
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: request-title
 - extendedWaitUntil:

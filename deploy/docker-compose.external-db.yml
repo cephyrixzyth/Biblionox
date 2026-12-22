@@ -1,0 +1,23 @@
+# Biblionox with a database server you already run (PostgreSQL, MySQL, MariaDB or SQL Server).
+# Fill in DATABASE_URL, or use DB_DIALECT, DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD instead.
+# Biblionox makes its own tables, and the database too if the account may create one.
+# Start with `docker compose -f docker-compose.external-db.yml up -d`. Docs: docs/configuration.md#database
+services:
+  biblionox:
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
+    container_name: biblionox
+    restart: unless-stopped
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+      # postgres://, mysql://, mariadb:// or mssql://  Add ?ssl=true to connect over TLS.
+      DATABASE_URL: postgres://biblionox:change-me-too@192.0.2.10:5432/biblionox
+    volumes:
+      - ./data:/data
+      - ./plugins:/app/plugins
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox

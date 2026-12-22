@@ -114,7 +114,7 @@ Under **Admin**, **Accounts**, add an account for each person:
 - **Install the web app**: in Chrome, Edge or Safari, use "Install" or "Add to Home Screen".
 - **Read-along**: needs the separate alignment service; see [Read-along](read-along.md).
 - **Getting new books**: see [Getting books](acquisition.md).
-- **Another database**: see [Configuration](configuration.md#database).
+- **Another database**: SQLite is built in. PostgreSQL, MySQL, MariaDB and SQL Server each have a ready-made compose file in `deploy/`, and `deploy/docker-compose.external-db.yml` uses a database server you already run. You can also start on SQLite and move later. See [Configuration](configuration.md#database).
 
 ## Checking the setup
 

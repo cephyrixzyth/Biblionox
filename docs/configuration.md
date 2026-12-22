@@ -39,23 +39,55 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 
 ## Database
 
-SQLite is the default and is fine for large libraries. To use a database server instead, set
-`DB_DIALECT` and its connection settings. A ready-made PostgreSQL setup is in
-`deploy/docker-compose.postgres.yml`.
+Biblionox keeps everything it knows in one database, and you choose which:
+
+| Database | When to pick it | Ready-made setup |
+| --- | --- | --- |
+| SQLite | The default. One file in the data folder, nothing to run, fine for large libraries | `deploy/docker-compose.yml` |
+| PostgreSQL | You want the database on its own server, or already run PostgreSQL | `deploy/docker-compose.postgres.yml` |
+| MySQL | You already run MySQL | `deploy/docker-compose.mysql.yml` |
+| MariaDB | You already run MariaDB | `deploy/docker-compose.mariadb.yml` |
+| Microsoft SQL Server | You already run SQL Server | `deploy/docker-compose.mssql.yml` |
+
+All five are tested on every change. To use a database server you already run, start from
+`deploy/docker-compose.external-db.yml` and point it at your server, either with one address or
+with the separate settings:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| `DATABASE_URL` | none | The whole connection in one line: `postgres://user:password@host:5432/biblionox` (also `mysql://`, `mariadb://`, `mssql://`). Add `?ssl=true` for TLS, and `&sslverify=false` if the server's certificate is self-signed. When set, it is used in place of the settings below |
 | `DB_DIALECT` | `sqlite` | `sqlite`, `postgres`, `mysql`, `mariadb` or `mssql` |
 | `DB_STORAGE` | `/data/biblionox.db` | SQLite only: the database file |
 | `DB_HOST` | `localhost` | Database server |
 | `DB_PORT` | the database's usual port | Database server port |
-| `DB_NAME` | `biblionox` | Database name. Create it before the first start |
+| `DB_NAME` | `biblionox` | Database name. Created on the first start when the user is allowed to create databases; otherwise create it yourself first |
 | `DB_USER` | `biblionox` | Database user |
 | `DB_PASSWORD` | none | Database password |
 | `DB_SSL` | `false` | Connect over TLS. MySQL 8 accounts that use its default sign-in method need it |
 | `DB_SSL_VERIFY` | `true` | Check the database server's certificate when `DB_SSL` is on |
+| `DB_WAIT_SECONDS` | `60` | How long to wait at startup for the database server to answer |
 
-Biblionox creates and updates its tables itself when it starts.
+Biblionox creates and updates its tables itself when it starts. On Unraid, the same settings are
+fields of the Biblionox template (some under **Show more settings**).
+
+### Moving to another database
+
+A library that started on SQLite can move to a database server later, or between any two of the
+five, with everything in it: books, accounts, progress, highlights and settings.
+
+1. Back up first, and stop Biblionox.
+2. Point the settings above at the new, empty database.
+3. Run the copy, naming the database to copy from: the SQLite file, or an address.
+
+```sh
+docker compose run --rm biblionox node server/dist/cli/copy-database.js /data/biblionox.db
+```
+
+4. Start Biblionox. Keep `SECRETS_KEY` as it was.
+
+The database copied from is only read, so you can go back to it by putting the old settings
+back. To copy from a database server, give its address in place of the file, such as
+`mysql://user:password@host:3306/biblionox`.
 
 ## Upgrading from Listening Room
 

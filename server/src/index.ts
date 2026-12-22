@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
-import { createSequelize } from './db/index.js'
+import { connectDatabase } from './db/index.js'
 import { migrateUp } from './db/migrate.js'
 import { upgradeFromListeningRoom } from './importers/upgrade.js'
 import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
@@ -33,8 +33,7 @@ import { scheduleReferenceFeeds } from './importers/reference-schedule.js'
 import { DiscoveryService } from './discovery/service.js'
 import { defineDiscoveryJobs, scheduleDiscovery } from './discovery/jobs.js'
 
-const sequelize = createSequelize()
-await sequelize.authenticate()
+const sequelize = await connectDatabase()
 initModels(sequelize)
 const applied = await migrateUp(sequelize)
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`)

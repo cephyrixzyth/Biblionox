@@ -50,8 +50,9 @@ Run `mkdir data plugins` first (the container runs as user 1000), then `docker c
 Open `http://<your server>:3333`, create the first admin, and add each mounted folder as a
 library under **Admin**.
 
-SQLite is built in. PostgreSQL, MySQL, MariaDB and SQL Server work too: set `DB_DIALECT`,
-`DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`.
+SQLite is built in. PostgreSQL, MySQL, MariaDB and SQL Server work too, including one you
+already run: set `DATABASE_URL`, or `DB_DIALECT`, `DB_HOST`, `DB_NAME`, `DB_USER` and
+`DB_PASSWORD`. A library can be moved from one database to another later.
 
 ## Tags
 

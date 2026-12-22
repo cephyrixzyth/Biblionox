@@ -21,13 +21,14 @@ export function forgetRememberedLogins() {
   remembered.clear()
 }
 
-class TooManyTries extends Error {
+export class TooManyTries extends Error {
   constructor(readonly wait: number) {
     super('Too many tries')
   }
 }
 
-async function basicUser(req: Request, header: string): Promise<User | null> {
+/** Who an HTTP Basic header signs in, with the sign-in page's limit on wrong tries. */
+export async function basicUser(req: Request, header: string): Promise<User | null> {
   let decoded: string
   try {
     decoded = Buffer.from(header.slice(6), 'base64').toString('utf8')

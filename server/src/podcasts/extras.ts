@@ -7,6 +7,7 @@ import { APP_NAME } from '../meta.js'
 import type { PodcastEpisode } from '../model/index.js'
 import { cacheDir } from '../sync/kepub.js'
 import { parseDuration } from './feed.js'
+import { guardedFetch } from '../net/guard.js'
 
 export interface EpisodeChapter {
   title: string
@@ -145,7 +146,7 @@ async function fetchCached(url: string): Promise<string> {
   const kept = await stat(file).catch(() => null)
   if (kept && Date.now() - kept.mtimeMs < DAY) return readFile(file, 'utf8')
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': APP_NAME }, signal: AbortSignal.timeout(30_000) })
+    const res = await guardedFetch(url, { headers: { 'User-Agent': APP_NAME }, signal: AbortSignal.timeout(30_000) })
     if (!res.ok || !res.body) throw new Error(`The show's site answered ${res.status}`)
     const parts: Uint8Array[] = []
     let size = 0

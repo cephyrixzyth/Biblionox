@@ -94,7 +94,7 @@ const plugin: Plugin = {
         const params = new URLSearchParams({ q: terms, maxResults: '10' })
         const key = api.settings().apiKey
         if (typeof key === 'string' && key) params.set('key', key)
-        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`)
+        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, { signal: AbortSignal.timeout(20_000) })
         if (!res.ok) throw new Error(`Google Books answered ${res.status}`)
         const body = (await res.json()) as { items?: Volume[] }
         return (body.items ?? []).map((v) => toCandidate(v, query)).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
@@ -108,7 +108,7 @@ const plugin: Plugin = {
         const out: DiscoveryItem[] = []
         for (const author of q.authors.slice(0, 15)) {
           const params = new URLSearchParams({ q: `inauthor:"${author}"`, filter: 'paid-ebooks', country: q.country, maxResults: '40', key })
-          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`)
+          const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, { signal: AbortSignal.timeout(20_000) })
           if (!res.ok) {
             api.log('warn', `Deal search for ${author} failed: Google Books answered ${res.status}`)
             continue
@@ -121,7 +121,7 @@ const plugin: Plugin = {
       async test() {
         const key = api.settings().apiKey
         if (typeof key !== 'string' || !key) return { ok: false, message: 'Deals need an API key' }
-        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:9780141439518&key=${encodeURIComponent(key)}`)
+        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:9780141439518&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(20_000) })
         return res.ok ? { ok: true } : { ok: false, message: `Google Books answered ${res.status}` }
       }
     })

@@ -159,11 +159,15 @@ function DuplicateBooks() {
     action.run(async () => {
       if (!window.confirm(s('dupes.allConfirm', { count: groups.length }))) return
       let done = 0
-      for (const g of groups) {
-        await merge({ keep: g.keep, workIds: g.books.map((b) => b.id), removeHoldingIds: g.removeSuggested, deleteFiles: false })
-        done++
+      try {
+        for (const g of groups) {
+          await merge({ keep: g.keep, workIds: g.books.map((b) => b.id), removeHoldingIds: g.removeSuggested, deleteFiles: false })
+          done++
+        }
+      } finally {
+        // If one fails part-way, the list still drops the ones already merged.
+        reload()
       }
-      reload()
       return s('dupes.allDone', { count: done })
     })
 

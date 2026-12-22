@@ -68,7 +68,8 @@ export function plainText(html: string | undefined | null): string | undefined {
 export const USER_AGENT = 'Biblionox (self-hosted library)'
 
 export async function getJson<T>(url: string, init: RequestInit = {}, what = 'The service'): Promise<T> {
-  const res = await fetch(url, { ...init, headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(init.headers ?? {}) } })
+  // Its own time limit, well under the host's: a slow site fails this call, not every call the plugin has going.
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...init, headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(init.headers ?? {}) } })
   if (!res.ok) throw new Error(`${what} answered ${res.status}`)
   return (await res.json()) as T
 }

@@ -1,5 +1,6 @@
-import { copyFileSync, linkSync, mkdirSync, statSync } from 'node:fs'
+import { linkSync, mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { copyIntoPlace } from '../library/place.js'
 import { Op, type Sequelize } from 'sequelize'
 import type { ComicInfo } from '../comics/comicinfo.js'
 import { offload } from '../jobs/offload.js'
@@ -84,7 +85,7 @@ export async function fileFromPack(sequelize: Sequelize, library: Library, match
   try {
     linkSync(match.file, to)
   } catch {
-    copyFileSync(match.file, to)
+    await copyIntoPlace(match.file, to)
   }
   await sequelize.transaction(async (transaction) => {
     const edition = await Edition.create({ workId: work.get('id'), format: 'comic' }, { transaction })

@@ -1,5 +1,6 @@
-import { closeSync, copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, rmSync, statSync, writeSync } from 'node:fs'
+import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, rmSync, statSync, writeSync } from 'node:fs'
 import path from 'node:path'
+import { copyIntoPlace } from '../library/place.js'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { randomUUID } from 'node:crypto'
@@ -129,7 +130,7 @@ export async function addFreeBook(sequelize: Sequelize, item: DiscoveryItem, opt
       for (const [n, t] of tracks.entries()) placed.push({ ...t, trackIndex: n + 1 })
     } else {
       const to = freeName(folder, `${safeSegment(item.title) || 'Book'}.${d.type}`)
-      copyFileSync(tmp, to)
+      await copyIntoPlace(tmp, to)
       placed.push({ path: to, size: statSync(to).size })
     }
 

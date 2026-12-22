@@ -1,4 +1,4 @@
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -11,6 +11,7 @@ import { probe } from '../acquisition/media.js'
 import { decrypt, encrypt } from '../acquisition/secrets.js'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment } from '../housekeeping/template.js'
 import { pathHash } from '../library/paths.js'
+import { moveIntoPlace } from '../library/place.js'
 import { Edition, File, Holding, Setting, StoreAccount, StoreTitle, Work, type StoreErrorKind, type StoreTitleInfo } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { assertReady, callStore, StoreError } from './accounts.js'
@@ -264,30 +265,30 @@ export async function stageFile(sequelize: Sequelize, host: PluginHost | undefin
     })
   )
   mkdirSync(folder, { recursive: true })
-  const move = (from: string, to: string) => {
-    try {
-      renameSync(from, to)
-    } catch {
-      // Another drive: copy, then the work folder is removed below.
-      copyFileSync(from, to)
-    }
-  }
   const plan = await openPlan(state)
   const placed: { path: string; size: number; durationSec?: number; chapters?: { title: string; start: number; end: number }[] }[] = []
+  /** What was moved into the library, and where it came from, in case filing fails further down. */
+  const moved: { from: string; to: string }[] = []
+  // The library is usually on another drive than the work folder, so this move is a long copy:
+  // it must not hold up the server, and the book only takes its name once it is whole.
+  const move = async (from: string, to: string) => {
+    await moveIntoPlace(from, to)
+    moved.push({ from, to })
+  }
   for (const out of state.outputs ?? []) {
     const ext = path.extname(out).slice(1)
     const to = freeName(folder, `${safeSegment(title.get('title') as string) || 'Book'}.${ext}`)
-    move(out, to)
+    await move(out, to)
     const durationSec = format === 'audiobook' ? (await probe(to))?.durationSec : undefined
     const chapters = plan.chapters?.length ? plan.chapters.map((c) => ({ title: c.title, start: c.startMs / 1000, end: (c.startMs + c.lengthMs) / 1000 })) : undefined
     placed.push({ path: to, size: statSync(to).size, durationSec, chapters })
   }
   if (state.pdf && existsSync(state.pdf)) {
     const to = freeName(folder, `${safeSegment(title.get('title') as string) || 'Book'}.pdf`)
-    move(state.pdf, to)
+    await move(state.pdf, to)
     placed.push({ path: to, size: statSync(to).size })
   }
-  const holding = await sequelize.transaction(async (transaction) => {
+  const record = sequelize.transaction(async (transaction) => {
     let editionId: string | null = null
     const storeHolding = title.get('storeHoldingId') ? await Holding.findByPk(title.get('storeHoldingId') as string, { transaction }) : null
     if (storeHolding) editionId = storeHolding.get('editionId') as string
@@ -315,6 +316,12 @@ export async function stageFile(sequelize: Sequelize, host: PluginHost | undefin
       )
     }
     return h
+  })
+  const holding = await record.catch(async (err) => {
+    // Not recorded: the files go back to the work folder, so the next try starts from the same
+    // place and the library is not left with a book it doesn't know about.
+    for (const m of moved.reverse()) await moveIntoPlace(m.to, m.from).catch(() => undefined)
+    throw err
   })
   await setTitle(title, { status: 'imported', progress: 1, localHoldingId: holding.get('id'), downloadedAt: new Date(), error: null, errorKind: null, retryAfter: null })
   if (title.get('workId')) await Work.update({ status: 'available' }, { where: { id: title.get('workId') } })

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
-import { copyFile, link, rm } from 'node:fs/promises'
+import { link } from 'node:fs/promises'
 import path from 'node:path'
+import { copyIntoPlace } from '../library/place.js'
 import { Op, type Sequelize } from 'sequelize'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment, type TemplateValues } from '../housekeeping/template.js'
 import { pathHash } from '../library/paths.js'
@@ -226,13 +227,8 @@ async function place(from: string, to: string): Promise<'hardlink' | 'copy'> {
     await link(from, to)
     return 'hardlink'
   } catch {
-    // Copied without holding up the server; a half-made copy is removed so it is never taken for the book.
-    try {
-      await copyFile(from, to)
-    } catch (err) {
-      await rm(to, { force: true }).catch(() => undefined)
-      throw err
-    }
+    // Copied without holding up the server; the book only takes its name once the copy is whole.
+    await copyIntoPlace(from, to)
     return 'copy'
   }
 }

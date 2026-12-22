@@ -8,10 +8,10 @@ import { remoteJobId } from '../readalong/jobs.js'
 import { audioFilesOf, inputKeyFor, loadPayload, pickInputs } from '../readalong/store.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, wrap } from './util.js'
+import { UUID } from '../ids.js'
 
 export const READALONG_JOB = 'readalong.align'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type ReadAlongState = 'queued' | 'aligning' | 'paused' | 'failed' | 'cancelled' | 'ready' | 'stale'
 

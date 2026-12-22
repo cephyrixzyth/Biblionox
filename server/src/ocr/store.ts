@@ -4,12 +4,13 @@ import path from 'node:path'
 import type { Transaction } from 'sequelize'
 import { File, Job, Setting } from '../model/index.js'
 import type { Section } from '../search/text.js'
+import { UUID } from '../ids.js'
+export { UUID }
 
 export const PDF_OCR_JOB = 'pdf.ocr'
 export const MAX_PDF_BYTES = 100 * 1024 * 1024
 export const MAX_OCR_TEXT = 4 * 1024 * 1024
 export const MAX_OCR_PAGES = 300
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const pdfOcrDirectory = () => path.resolve(process.env.PDF_OCR_DIR || 'data/ocr')
 export const pdfOcrSetting = (fileId: string) => `pdf.ocr.${fileId}`
 

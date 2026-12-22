@@ -1,9 +1,13 @@
 import path from 'node:path'
 import type { Format, LibraryType } from '../model/index.js'
+import { AUDIO_EXT, COMIC_EXT, EBOOK_EXT } from './media-types.js'
 
-const AUDIO = ['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.wma', '.aiff', '.webm', '.mka']
-const EBOOK = ['.epub', '.kepub', '.pdf', '.mobi', '.azw3', '.fb2', '.cbz', '.txt']
-const COMIC = ['.cbz', '.cbr', '.cb7', '.cbt', '.pdf', '.epub']
+const dotted = (list: string[]) => list.map((e) => `.${e}`)
+const AUDIO = dotted(AUDIO_EXT)
+// What each kind of library takes is wider than what an extension says by itself: a books
+// library takes a CBZ as a book, and a comics library takes a PDF or EPUB as a comic.
+const EBOOK = [...dotted(EBOOK_EXT), '.cbz']
+const COMIC = [...dotted(COMIC_EXT), '.pdf', '.epub']
 const SIDECAR = ['.opf', '.nfo', '.json', '.xml', '.jpg', '.jpeg', '.png', '.webp']
 
 export interface LibraryTypeRules {

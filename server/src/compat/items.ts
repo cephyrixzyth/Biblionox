@@ -15,8 +15,8 @@ import {
   WorkContributor,
   WorkSeries
 } from '../model/index.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (s: string) => UUID.test(s)
 
 const LEGACY = 'listening-room'

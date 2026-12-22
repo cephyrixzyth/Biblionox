@@ -8,8 +8,8 @@ import { deliverToChannel, prefsOf, publish } from '../notify/index.js'
 import { isPushToken, pushMode } from '../notify/push.js'
 import { sendingEnabled } from '../sync/send.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const USER_CHANNELS = 'notifications.userChannels'
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })

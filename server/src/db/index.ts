@@ -1,5 +1,6 @@
 import { Sequelize } from 'sequelize'
 import { readDbConfig, type DbConfig } from './config.js'
+import { UUID } from '../ids.js'
 
 function dialectOptions(config: DbConfig): Record<string, unknown> | undefined {
   const rejectUnauthorized = config.sslVerify !== false
@@ -16,7 +17,6 @@ function dialectOptions(config: DbConfig): Record<string, unknown> | undefined {
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Sequelize writes every text value as Unicode (N'…') on SQL Server. Ids are kept in CHAR columns,

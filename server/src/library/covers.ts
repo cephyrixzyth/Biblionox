@@ -11,6 +11,7 @@ import { epubCover } from '../sync/covers.js'
 import { cacheDir } from '../sync/kepub.js'
 import { USER_SOURCE } from './metadata.js'
 import { fetchCoverImage } from './write-files.js'
+import { TAGGED_AUDIO } from './media-types.js'
 
 /**
  * Cover art for a work, found once and kept in the cache until the work's files or chosen cover
@@ -25,7 +26,7 @@ const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp']
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
 /** Names people and other apps give the cover picture in a book's folder, best first. */
 const COVER_NAMES = ['cover', 'folder', 'front', 'poster', 'book', 'thumb', 'thumbnail']
-const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'flac', 'ogg', 'opus'])
+const AUDIO = TAGGED_AUDIO
 const MAX_ARCHIVE = 400 * 1024 * 1024
 const MAX_PICTURE = 15 * 1024 * 1024
 /** Widths the apps ask for; anything else is served at full size. */

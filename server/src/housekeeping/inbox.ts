@@ -14,25 +14,9 @@ import type { PluginHost } from '../plugins/host.js'
 import { parseOpf } from '../importers/opf.js'
 import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
+import { formatOfFile, mimeOf } from '../library/media-types.js'
 
-const AUDIO = new Set(['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav'])
-const COMIC = new Set(['.cbz', '.cbr', '.cb7', '.cbt'])
-const EBOOK = new Set(['.epub', '.kepub', '.pdf', '.mobi', '.azw3', '.fb2', '.txt'])
 
-const MIME: Record<string, string> = {
-  '.epub': 'application/epub+zip',
-  '.pdf': 'application/pdf',
-  '.mobi': 'application/x-mobipocket-ebook',
-  '.azw3': 'application/vnd.amazon.ebook',
-  '.cbz': 'application/vnd.comicbook+zip',
-  '.cbr': 'application/vnd.comicbook-rar',
-  '.mp3': 'audio/mpeg',
-  '.m4b': 'audio/mp4',
-  '.m4a': 'audio/mp4',
-  '.flac': 'audio/flac',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/opus'
-}
 
 export const INBOX_SETTING = 'inbox.folder'
 export const INBOX_SCAN_JOB = 'inbox.scan'
@@ -57,7 +41,6 @@ export interface Detected {
   files: { path: string; size: number; mime?: string; trackIndex?: number }[]
 }
 
-const formatOf = (ext: string): Format | null => (AUDIO.has(ext) ? 'audiobook' : COMIC.has(ext) ? 'comic' : EBOOK.has(ext) ? 'ebook' : null)
 
 /**
  * Guesses title, author and series from a file or folder name. Understands
@@ -161,7 +144,7 @@ export async function mediaGroups(root: string, signal?: AbortSignal): Promise<G
     }
     const media = entries
       .filter((e) => e.isFile() && !hiddenName(e.name, false))
-      .map((e) => ({ name: e.name, format: formatOf(path.extname(e.name).toLowerCase()) }))
+      .map((e) => ({ name: e.name, format: formatOfFile(e.name) }))
       .filter((e): e is { name: string; format: Format } => !!e.format)
     const audio = media.filter((m) => m.format === 'audiobook')
     const others = media.filter((m) => m.format !== 'audiobook')
@@ -188,7 +171,7 @@ export function detectGroup(group: Group, root: string): Detected {
   }
   const files = group.files.map((f, i) => {
     const st = statSync(f)
-    return { path: f, size: st.size, mime: MIME[path.extname(f).toLowerCase()], trackIndex: group.files.length > 1 ? i + 1 : undefined }
+    return { path: f, size: st.size, mime: mimeOf(f), trackIndex: group.files.length > 1 ? i + 1 : undefined }
   })
   return { ...guess, ...(fromSidecar ?? {}), authors: fromSidecar?.authors?.length ? fromSidecar.authors : guess.authors, from: fromSidecar ? 'sidecar' : 'filename', files } as Detected
 }

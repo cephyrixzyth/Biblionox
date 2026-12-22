@@ -9,8 +9,8 @@ import type { JobQueue } from '../jobs/queue.js'
 import { FULL_TEXT_SETTING, fullTextEnabled, indexSoon, SEARCH_INDEX_JOB } from '../search/indexer.js'
 import { queryTerms, snippet } from '../search/text.js'
 import { loadForList, worksJson } from './library.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 
 const q = (n: string) => Work.sequelize!.getQueryInterface().quoteIdentifier(n)

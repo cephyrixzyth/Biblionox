@@ -118,7 +118,8 @@ export async function deliverToChannel(channelId: string, message: Message) {
   const channel = await NotificationChannel.findByPk(channelId)
   if (!channel || !channel.get('enabled')) return
   try {
-    await sendThrough(channel.get('kind') as ChannelKind, channel.get('config') as Record<string, string>, message)
+    const owner = await User.findByPk(channel.get('userId') as string, { attributes: ['role'] })
+    await sendThrough(channel.get('kind') as ChannelKind, channel.get('config') as Record<string, string>, message, { allowPrivate: owner?.get('role') === 'admin' })
     channel.set({ lastSentAt: new Date(), lastError: null })
     await channel.save()
   } catch (err) {

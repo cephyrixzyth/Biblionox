@@ -23,6 +23,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `TRASH_DAYS` | `30` | Files deleted from the Duplicates page go to a `.biblionox-trash` folder inside their library folder first. After this many days they are deleted for good. `0` never empties the trash, so you can empty it yourself |
 | `ACTIVITY_DAYS` | `365` | How long the activity log (Manage, Activity) keeps entries. `0` keeps them all |
 | `CACHE_DIR` | a folder in the system temp folder (`/data/cache` in the Docker image) | Converted files for e-readers and other things that can be made again |
+| `ALLOW_PRIVATE_FETCH` | off | The server refuses to fetch podcast feeds, episodes, free books, covers and non-admin notification addresses that point inside your own network. Set to `on` if one of yours really lives there |
 | `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |

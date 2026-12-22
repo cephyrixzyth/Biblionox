@@ -7,6 +7,7 @@ import { safeSegment } from '../housekeeping/template.js'
 import { APP_NAME } from '../meta.js'
 import { Podcast, PodcastEpisode } from '../model/index.js'
 import { podcastLibrary } from './shows.js'
+import { guardedFetch } from '../net/guard.js'
 
 /** Largest episode file accepted, in bytes. Video episodes of long shows can be several GB. */
 export const MAX_EPISODE_BYTES = 8 * 1024 * 1024 * 1024
@@ -98,7 +99,7 @@ export async function downloadEpisode(episodeId: string, signal?: AbortSignal): 
   let timer = setTimeout(() => stall.abort(), STALL_MS)
   const signals = signal ? AbortSignal.any([signal, stall.signal]) : stall.signal
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': `${APP_NAME} podcast fetcher` }, redirect: 'follow', signal: signals })
+    const res = await guardedFetch(url, { headers: { 'User-Agent': `${APP_NAME} podcast fetcher` }, signal: signals })
     if (!res.ok || !res.body) throw new Error(`The episode server answered ${res.status}`)
     const length = Number(res.headers.get('content-length'))
     if (length > MAX_EPISODE_BYTES) throw new Error('The episode file is larger than 8 GB')

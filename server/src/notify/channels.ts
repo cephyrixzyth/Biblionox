@@ -3,6 +3,7 @@ import { decrypt, encrypt, MASK } from '../acquisition/secrets.js'
 import type { ChannelKind } from '../model/index.js'
 import { sendMail } from '../sync/send.js'
 import type { NotifyEvent } from './events.js'
+import { assertPublicUrl } from '../net/guard.js'
 
 export interface Message {
   event: NotifyEvent
@@ -69,7 +70,10 @@ async function open(kind: ChannelKind, stored: Record<string, string>) {
   return out
 }
 
-async function post(url: string, body: unknown, headers: Record<string, string> = {}) {
+async function post(url: string, body: unknown, headers: Record<string, string> = {}, allowPrivate = false) {
+  // An admin may point a channel at something on the home network (their own ntfy, say); other
+  // people's channels may only reach the internet.
+  await assertPublicUrl(url, { allowPrivate })
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': 'Biblionox', ...headers },
@@ -84,7 +88,8 @@ const trimSlash = (u: string) => u.replace(/\/+$/, '')
 const PRIORITY = { info: 3, warning: 4, error: 5 } as const
 
 /** Sends one message through one channel. Throws when the far end refuses it. */
-export async function sendThrough(kind: ChannelKind, stored: Record<string, string>, m: Message): Promise<void> {
+export async function sendThrough(kind: ChannelKind, stored: Record<string, string>, m: Message, options: { allowPrivate?: boolean } = {}): Promise<void> {
+  const send = (url: string, body: unknown, headers: Record<string, string> = {}) => post(url, body, headers, options.allowPrivate)
   const c = await open(kind, stored)
   const text = m.body ?? ''
   switch (kind) {
@@ -93,10 +98,10 @@ export async function sendThrough(kind: ChannelKind, stored: Record<string, stri
       const headers: Record<string, string> = {}
       // Lets the receiver check the message came from this server.
       if (c.secret) headers['x-biblionox-signature'] = `sha256=${createHmac('sha256', c.secret).update(payload).digest('hex')}`
-      return post(c.url, payload, headers)
+      return send(c.url, payload, headers)
     }
     case 'ntfy':
-      return post(
+      return send(
         trimSlash(c.server),
         { topic: c.topic, title: m.title, message: text || m.title, priority: PRIORITY[m.level], tags: m.level === 'info' ? ['books'] : ['warning'], ...(m.url ? { click: m.url } : {}) },
         c.token ? { authorization: `Bearer ${c.token}` } : {}
@@ -104,15 +109,15 @@ export async function sendThrough(kind: ChannelKind, stored: Record<string, stri
     case 'apprise': {
       const type = m.level === 'error' ? 'failure' : m.level
       const body = { title: m.title, body: text || m.title, type, ...(c.urls ? { urls: c.urls } : {}) }
-      return post(`${trimSlash(c.url)}/notify${c.key ? `/${encodeURIComponent(c.key)}` : ''}`, body)
+      return send(`${trimSlash(c.url)}/notify${c.key ? `/${encodeURIComponent(c.key)}` : ''}`, body)
     }
     case 'discord':
-      return post(c.url, {
+      return send(c.url, {
         username: 'Biblionox',
         embeds: [{ title: m.title.slice(0, 256), description: text.slice(0, 4000) || undefined, url: m.url ?? undefined, color: m.level === 'error' ? 0xd04040 : m.level === 'warning' ? 0xe0a020 : 0x6a5acd, timestamp: m.at }]
       })
     case 'gotify':
-      return post(
+      return send(
         `${trimSlash(c.server)}/message`,
         { title: m.title, message: text || m.title, priority: m.level === 'info' ? 4 : 8, ...(m.url ? { extras: { 'client::notification': { click: { url: m.url } } } } : {}) },
         { 'x-gotify-key': c.token }

@@ -12,6 +12,7 @@ import { findOrCreateWork } from '../acquisition/wanted.js'
 import { pathHash } from '../library/paths.js'
 import { Edition, File, Holding, type Library } from '../model/index.js'
 import { cacheDir } from '../sync/kepub.js'
+import { guardedFetch } from '../net/guard.js'
 
 const LIMITS = { epub: 150 * 1024 * 1024, pdf: 300 * 1024 * 1024, 'zip-mp3': 2 * 1024 * 1024 * 1024 }
 const AUDIO = /\.(mp3|m4a|m4b|ogg|opus|flac)$/i
@@ -19,7 +20,7 @@ const AUDIO = /\.(mp3|m4a|m4b|ogg|opus|flac)$/i
 /** Downloads a URL into a file, stopping past the size limit. */
 export async function download(url: string, to: string, limit: number) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Only web addresses can be downloaded')
-  const res = await fetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' }, redirect: 'follow' })
+  const res = await guardedFetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } })
   if (!res.ok || !res.body) throw new Error(`The site answered ${res.status}`)
   const declared = Number(res.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > limit) throw new Error('The file is larger than allowed')

@@ -11,6 +11,7 @@ import { epubCover } from '../sync/covers.js'
 import { effectiveBook, type BookMeta } from './book-metadata.js'
 import { copyMp4WithTags } from './mp4-tags.js'
 import { loadWork } from './work-query.js'
+import { guardedFetch } from '../net/guard.js'
 
 export type WriteOutcome = 'written' | 'unchanged' | 'skipped' | 'failed'
 
@@ -39,7 +40,7 @@ const MAX_COVER = 10 * 1024 * 1024
 export async function fetchCoverImage(url: string | undefined): Promise<CoverImage | null> {
   if (!url || !/^https?:\/\//i.test(url)) return null
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    const res = await guardedFetch(url, { signal: AbortSignal.timeout(30_000) })
     if (!res.ok || !res.body || Number(res.headers.get('content-length') ?? 0) > MAX_COVER) return null
     const parts: Uint8Array[] = []
     let size = 0

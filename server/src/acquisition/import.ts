@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { copyFile, link, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { Op, type Sequelize } from 'sequelize'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment, type TemplateValues } from '../housekeeping/template.js'
@@ -233,12 +234,18 @@ export function freeName(dir: string, name: string) {
 }
 
 /** Hard links keep a torrent seeding from the same data; across drives it falls back to a copy. */
-function place(from: string, to: string): 'hardlink' | 'copy' {
+async function place(from: string, to: string): Promise<'hardlink' | 'copy'> {
   try {
-    linkSync(from, to)
+    await link(from, to)
     return 'hardlink'
   } catch {
-    copyFileSync(from, to)
+    // Copied without holding up the server; a half-made copy is removed so it is never taken for the book.
+    try {
+      await copyFile(from, to)
+    } catch (err) {
+      await rm(to, { force: true }).catch(() => undefined)
+      throw err
+    }
     return 'copy'
   }
 }
@@ -341,7 +348,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
       // Single-file books take the title as their name; audio tracks keep theirs.
       const name = files.length === 1 ? `${safeSegment(book.title) || 'Book'}.${ext(f)}` : path.basename(f)
       const to = freeName(folder, name)
-      if (place(f, to) === 'copy') method = 'copy'
+      if ((await place(f, to)) === 'copy') method = 'copy'
       placed.push({ path: to, size: statSync(to).size, durationSec: durations.get(f), trackIndex: files.length > 1 ? i + 1 : undefined })
     }
     report.method = method

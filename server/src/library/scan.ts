@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import { refreshPlannerStats } from '../db/stats.js'
@@ -35,7 +36,7 @@ export interface ScanReport {
  * renamed. Files the library knows already are skipped, so a scan can run again at any time.
  * New downloads and loose files go through the inbox instead, which files them by template.
  */
-export async function scanLibrary(sequelize: Sequelize, libraryId: string, onProgress?: (done: number, total: number) => Promise<void> | void): Promise<ScanReport> {
+export async function scanLibrary(sequelize: Sequelize, libraryId: string, onProgress?: (done: number, total: number) => Promise<void> | void, signal?: AbortSignal): Promise<ScanReport> {
   const library = await Library.findByPk(libraryId)
   if (!library) throw new Error('Library not found')
   const type = library.get('type') as LibraryType
@@ -54,10 +55,12 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
       continue
     }
-    const groups = mediaGroups(root).filter(
+    const groups = (await mediaGroups(root, signal)).filter(
       (g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media')
     )
     for (const [i, raw] of groups.entries()) {
+      // Paused, cancelled or shutting down: stop here. What was added stays, and the next scan carries on.
+      if (signal?.aborted) return report
       // Files taken out of the library on purpose (a removed duplicate) stay out.
       const g = excluded.size ? { ...raw, files: raw.files.filter((f) => !excluded.has(pathHash(f))) } : raw
       if (!g.files.length) continue
@@ -120,7 +123,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       if (onProgress && i % 50 === 0) await onProgress(i, groups.length)
     }
   }
-  report.missing = await countMissing(libraryId, folders)
+  report.missing = await countMissing(libraryId, folders, signal)
   if (report.added) await refreshPlannerStats(sequelize)
   return report
 }
@@ -147,14 +150,16 @@ async function addNewFiles(g: { files: string[] } & Parameters<typeof detectGrou
  * empty or not there is far more often a drive that isn't mounted than a library that was
  * deleted, and removing the books would take their progress and highlights with them.
  */
-async function countMissing(libraryId: string, folders: string[]): Promise<number> {
+async function countMissing(libraryId: string, folders: string[], signal?: AbortSignal): Promise<number> {
   const mounted = folders.map((f) => path.resolve(f)).filter((f) => existsSync(f))
   if (!mounted.length) return 0
   const files = await File.findAll({ attributes: ['path'], include: [{ model: Holding, as: 'holding', attributes: [], where: { libraryId } }], raw: true })
+  const paths = files.map((f) => path.resolve((f as unknown as { path: string }).path)).filter((p) => mounted.some((m) => p.startsWith(m + path.sep)))
   let missing = 0
-  for (const f of files) {
-    const p = path.resolve((f as unknown as { path: string }).path)
-    if (mounted.some((m) => p.startsWith(m + path.sep)) && !existsSync(p)) missing++
+  // A few at a time, off the main thread: one check per file adds up on a big library.
+  for (let at = 0; at < paths.length && !signal?.aborted; at += 32) {
+    const there = await Promise.all(paths.slice(at, at + 32).map((p) => access(p).then(() => true, () => false)))
+    missing += there.filter((ok) => !ok).length
   }
   return missing
 }
@@ -177,7 +182,7 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
       {
         name: 'scan',
         async run(ctx) {
-          ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId)
+          ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId, undefined, ctx.signal)
           // Audiobooks need their lengths and chapters before the players can find their way around.
           for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.

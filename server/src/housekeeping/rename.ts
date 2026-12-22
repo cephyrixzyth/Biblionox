@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, cpSync, rmSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, rmdirSync, realpathSync } from 'node:fs'
+import { cp, mkdir, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { Op, type Sequelize } from 'sequelize'
 import { pathHash } from '../library/paths.js'
@@ -189,15 +190,29 @@ export async function planRename(scope: PlanScope): Promise<RenamePlan> {
   return { template, moves, unchanged, conflicts: moves.filter((m) => m.conflict).length }
 }
 
-function moveOnDisk(from: string, to: string) {
-  mkdirSync(path.dirname(to), { recursive: true })
+/** The name a copy across drives is built under, so a half-made copy is never taken for the book. */
+const partial = (to: string) => `${to}.biblionox-partial`
+
+/** Moves without holding up the server: a move across drives can copy for minutes. */
+async function moveOnDisk(from: string, to: string) {
+  await mkdir(path.dirname(to), { recursive: true })
   try {
-    renameSync(from, to)
+    await rename(from, to)
   } catch (err) {
-    // Across drives a rename fails; copy then delete instead.
+    // Across drives a rename fails; copy then delete instead. The copy only takes its real
+    // name once it is whole, so after a crash "to exists" always means "fully copied".
     if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
-    cpSync(from, to, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true })
-    rmSync(from, { recursive: true, force: true })
+    if (existsSync(to)) throw Object.assign(new Error(`Something is already at ${to}`), { code: 'EEXIST' })
+    const tmp = partial(to)
+    await rm(tmp, { recursive: true, force: true })
+    try {
+      await cp(from, tmp, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true })
+    } catch (copyErr) {
+      await rm(tmp, { recursive: true, force: true }).catch(() => undefined)
+      throw copyErr
+    }
+    await rename(tmp, to)
+    await rm(from, { recursive: true, force: true })
   }
 }
 
@@ -234,8 +249,11 @@ async function roots(): Promise<string[]> {
 }
 
 /** Rewrites file paths and the holding folder after a move, in either direction. */
-async function updateRecords(ops: DiskOp[], sequelize: Sequelize, reverse: boolean) {
+async function updateRecords(ops: DiskOp[], sequelize: Sequelize, reverse: boolean, batchId?: string) {
   await sequelize.transaction(async (transaction) => {
+    // The action is marked finished in the same step as the new paths, so after a crash its
+    // status says for certain which paths the database holds.
+    if (batchId) await FileBatch.update(reverse ? { status: 'undone', undoneAt: new Date() } : { status: 'applied' }, { where: { id: batchId }, transaction })
     for (const op of ops) {
       const [from, to, folder] = reverse ? [op.to, op.from, op.fromFolder] : [op.from, op.to, op.toFolder]
       if (op.fileId) {
@@ -255,19 +273,19 @@ async function updateRecords(ops: DiskOp[], sequelize: Sequelize, reverse: boole
 }
 
 /** Runs disk moves; if one fails, puts the earlier ones back and rethrows. */
-function runMoves(ops: DiskOp[], reverse: boolean, stop: string[]) {
+async function runMoves(ops: DiskOp[], reverse: boolean, stop: string[]) {
   const done: DiskOp[] = []
   try {
     for (const op of ops) {
       const [from, to] = reverse ? [op.to, op.from] : [op.from, op.to]
-      moveOnDisk(from, to)
+      await moveOnDisk(from, to)
       done.push(op)
     }
   } catch (err) {
     for (const op of done.reverse()) {
       const [from, to] = reverse ? [op.to, op.from] : [op.from, op.to]
       try {
-        moveOnDisk(to, from)
+        await moveOnDisk(to, from)
       } catch {
         // Best effort; the error below names the move that failed.
       }
@@ -297,7 +315,9 @@ export interface ApplyOptions {
 
 /**
  * Carries out a plan's moves (conflicts are skipped) and records them as one undoable action.
- * Disk moves happen first; if any fails, the ones before it are put back and nothing is recorded.
+ * The moves are written down first, as a "pending" action, so a server that stops half way
+ * can put the files back when it next starts (recoverFileMoves). If a move fails, the ones
+ * before it are put back and nothing is kept.
  */
 export async function applyMoves(sequelize: Sequelize, moves: PlannedMove[], options: ApplyOptions = {}) {
   const ops: DiskOp[] = []
@@ -313,17 +333,10 @@ export async function applyMoves(sequelize: Sequelize, moves: PlannedMove[], opt
   }
   if (!ops.length) return null
   const stop = await roots()
-  runMoves(ops, false, stop)
-  try {
-    await updateRecords(ops, sequelize, false)
-  } catch (err) {
-    runMoves([...ops].reverse(), true, stop)
-    throw err
-  }
   const batch = await FileBatch.create({
     kind: options.kind ?? 'rename',
     label: options.label ?? `Renamed ${moves.length} book${moves.length === 1 ? '' : 's'}`,
-    status: 'applied',
+    status: 'pending',
     ref: options.ref,
     count: new Set(ops.map((o) => o.holdingId)).size
   })
@@ -342,12 +355,30 @@ export async function applyMoves(sequelize: Sequelize, moves: PlannedMove[], opt
       }))
     )
   }
+  const forget = async () => {
+    await FileOperation.destroy({ where: { batchId } })
+    await FileBatch.destroy({ where: { id: batchId } })
+  }
+  try {
+    await runMoves(ops, false, stop)
+  } catch (err) {
+    await forget()
+    throw err
+  }
+  try {
+    await updateRecords(ops, sequelize, false, batchId)
+  } catch (err) {
+    await runMoves([...ops].reverse(), true, stop)
+    await forget()
+    throw err
+  }
+  await batch.reload()
   await trimLog()
   return batch
 }
 
 export async function undoHistory() {
-  return FileBatch.findAll({ order: [['createdAt', 'DESC']], limit: UNDO_DEPTH })
+  return FileBatch.findAll({ where: { status: { [Op.ne]: 'pending' } }, order: [['createdAt', 'DESC']], limit: UNDO_DEPTH })
 }
 
 /**
@@ -373,23 +404,107 @@ export async function undoLatest(sequelize: Sequelize, expectedBatchId?: string)
   const occupied = ops.find((o) => existsSync(o.from))
   if (occupied) throw new Error(`Can't undo: something new is at ${path.basename(occupied.from)}`)
   const stop = await roots()
-  runMoves(ops, true, stop)
+  const batchId = batch.get('id') as string
+  // Claimed in one step, so two undo clicks can't both move the files.
+  const [claimed] = await FileBatch.update({ status: 'undoing' }, { where: { id: batchId, status: 'applied' } })
+  if (!claimed) throw new Error('That action is already being undone')
   try {
-    await updateRecords(ops, sequelize, true)
+    await runMoves(ops, true, stop)
   } catch (err) {
-    runMoves([...ops].reverse(), false, stop)
+    await FileBatch.update({ status: 'applied' }, { where: { id: batchId } })
     throw err
   }
-  if (batch.get('kind') === 'inbox' && batch.get('ref')) {
-    // Undoing an inbox accept also takes the book back out of the library.
-    const item = await InboxItem.findByPk(batch.get('ref') as string)
-    const workId = item?.get('workId') as string | undefined
-    if (item) await item.update({ status: 'new', workId: null })
+  try {
+    await updateRecords(ops, sequelize, true, batchId)
+  } catch (err) {
+    await runMoves([...ops].reverse(), false, stop)
+    await FileBatch.update({ status: 'applied' }, { where: { id: batchId } })
+    throw err
+  }
+  if (batch.get('kind') === 'inbox' && batch.get('ref')) await returnToInbox(batch.get('ref') as string, ops)
+  await batch.reload()
+  return batch
+}
+
+/**
+ * Undoing an inbox accept also takes the book back out of the library. If the book has since
+ * gained another copy (a merge, a second format), only the copy that came from the inbox goes.
+ */
+async function returnToInbox(itemId: string, ops: DiskOp[]) {
+  const item = await InboxItem.findByPk(itemId)
+  const workId = item?.get('workId') as string | undefined
+  if (item) await item.update({ status: 'new', workId: null })
+  if (!workId) return
+  const mine = [...new Set(ops.map((o) => o.holdingId))]
+  const others = await Holding.count({ where: { id: { [Op.notIn]: mine } }, include: [{ model: Edition, as: 'edition', required: true, where: { workId } }] })
+  if (others) {
+    await File.destroy({ where: { holdingId: { [Op.in]: mine } } })
+    await Holding.destroy({ where: { id: { [Op.in]: mine } } })
+  } else await Work.destroy({ where: { id: workId } })
+}
+
+/** Where one recorded move stands on disk after a crash. Tidies a half-made copy across drives on the way. */
+async function settle(op: DiskOp, reverse: boolean): Promise<'moved' | 'not-moved' | 'lost'> {
+  const [from, to] = reverse ? [op.to, op.from] : [op.from, op.to]
+  await rm(partial(to), { recursive: true, force: true }).catch(() => undefined)
+  if (existsSync(to)) {
+    // Both there: the copy was whole and the original was being removed. Finish removing it.
+    if (existsSync(from)) await rm(from, { recursive: true, force: true })
+    return 'moved'
+  }
+  return existsSync(from) ? 'not-moved' : 'lost'
+}
+
+/**
+ * Called at startup. A rename, inbox accept or undo that the server stopped in the middle of
+ * left files moved while the database still has their old places. The files are put back where
+ * the database says they are. Returns how many actions were put right.
+ */
+export async function recoverFileMoves(): Promise<number> {
+  const batches = await FileBatch.findAll({ where: { status: { [Op.in]: ['pending', 'undoing'] } }, order: [['createdAt', 'ASC']] })
+  const stop = batches.length ? await roots() : []
+  for (const batch of batches) {
+    const undoing = batch.get('status') === 'undoing'
+    const rows = await FileOperation.findAll({ where: { batchId: batch.get('id') }, order: [['seq', 'DESC']] })
+    for (const r of rows) {
+      const op: DiskOp = {
+        seq: r.get('seq') as number,
+        holdingId: r.get('holdingId') as string,
+        fileId: r.get('fileId') as string | null,
+        from: r.get('fromPath') as string,
+        to: r.get('toPath') as string,
+        fromFolder: r.get('fromFolder') as string,
+        toFolder: r.get('toFolder') as string
+      }
+      try {
+        // A stopped apply goes back to "from"; a stopped undo goes back to "to".
+        if ((await settle(op, undoing)) === 'moved') {
+          await moveOnDisk(undoing ? op.from : op.to, undoing ? op.to : op.from)
+          pruneEmpty(path.dirname(undoing ? op.from : op.to), stop)
+        }
+      } catch {
+        // Whatever can't be put back shows up as a missing file on the Health page.
+      }
+    }
+    if (undoing) await batch.update({ status: 'applied' })
+    else {
+      if (batch.get('kind') === 'inbox' && batch.get('ref')) {
+        const item = await InboxItem.findByPk(batch.get('ref') as string)
+        const workId = item?.get('workId') as string | undefined
+        if (item) await item.update({ status: 'new', workId: null })
+        if (workId) await Work.destroy({ where: { id: workId } })
+      }
+      await FileOperation.destroy({ where: { batchId: batch.get('id') } })
+      await batch.destroy()
+    }
+  }
+  // An accept that stopped before any file moved.
+  for (const item of await InboxItem.findAll({ where: { status: 'accepting' } })) {
+    const workId = item.get('workId') as string | undefined
+    await item.update({ status: 'new', workId: null })
     if (workId) await Work.destroy({ where: { id: workId } })
   }
-  batch.set({ status: 'undone', undoneAt: new Date() })
-  await batch.save()
-  return batch
+  return batches.length
 }
 
 export const batchJson = (b: FileBatch) => ({

@@ -2,8 +2,28 @@ import type { User } from '../model/index.js'
 import { decrypt } from '../acquisition/secrets.js'
 import { useRecoveryCode, verifyTotp } from './totp.js'
 
-/** Checks an authenticator code or a recovery code, and uses it up. Returns which kind worked. */
-export async function checkSecondFactor(user: User, code: string): Promise<'totp' | 'recovery' | null> {
+const checking = new Map<string, Promise<unknown>>()
+
+/**
+ * Checks an authenticator code or a recovery code, and uses it up. Returns which kind worked.
+ * One check at a time per person: two sign-ins sent together with the same code would otherwise
+ * both read it as unused and both get in.
+ */
+export function checkSecondFactor(user: User, code: string): Promise<'totp' | 'recovery' | null> {
+  const id = user.get('id') as string
+  const run = (checking.get(id) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    // Read again inside the turn, to see what the check before this one used up.
+    await user.reload()
+    return checkOnce(user, code)
+  })
+  checking.set(id, run)
+  void run.catch(() => undefined).finally(() => {
+    if (checking.get(id) === run) checking.delete(id)
+  })
+  return run
+}
+
+async function checkOnce(user: User, code: string): Promise<'totp' | 'recovery' | null> {
   const stored = user.get('totpSecret') as string | null
   if (!stored || !user.get('totpEnabledAt')) return null
   const given = code.trim()

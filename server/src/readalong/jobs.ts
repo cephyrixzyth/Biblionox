@@ -32,9 +32,18 @@ async function requestFor(row: ReadAlong) {
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
+    const done = () => {
+      clearTimeout(t)
+      // Taken off again each time: a long alignment asks thousands of times.
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const t = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
   })
+
+/** How many checks in a row may fail before the job gives up: the service or the network may be away for a while. */
+const MAX_MISSED_CHECKS = 30
 
 /**
  * "readalong.align": sends the book to the alignment service, follows its progress and stores the
@@ -73,13 +82,23 @@ export function defineReadAlongJobs(queue: JobQueue, aligner: AlignerClient | nu
           const row = await load(ctx.payload.readAlongId)
           const id = ctx.state.remoteId ?? remoteJobId(row)
           let resubmitted = false
+          let missed = 0
           for (;;) {
             if (ctx.signal.aborted) {
               // Cancelling here cancels there too; a pause or shutdown leaves the service working.
               if (ctx.signal.reason === 'cancel') await client.cancel(id)
               return
             }
-            let st: AlignJobStatus | null = await client.status(id)
+            let st: AlignJobStatus | null
+            try {
+              st = await client.status(id)
+              missed = 0
+            } catch (err) {
+              // Hours of work are not thrown away over one unanswered question.
+              if (++missed > MAX_MISSED_CHECKS) throw err
+              await sleep(ctx.payload.pollMs ?? 5000, ctx.signal)
+              continue
+            }
             // Unknown to the service (it restarted) or ended badly before: send it again once. The
             // service skips the stages it already finished.
             if (!st || (!resubmitted && (st.status === 'failed' || st.status === 'cancelled'))) {

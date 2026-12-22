@@ -25,6 +25,7 @@ import { callTracker, featuresOf, optionsFor, trackerManifest } from './accounts
 import { queuePending } from './history.js'
 import { journalReads, journalState, setJournalState, toDate, upsertJournalRead } from './journal.js'
 import { norm } from '../plugins/builtin/meta-util.js'
+import { inTurn } from '../jobs/turns.js'
 
 /** A search result at least this sure links a book without asking. */
 export const LINK_THRESHOLD = 0.85
@@ -471,7 +472,12 @@ async function highlights(host: PluginHost, account: TrackerAccount, result: Syn
 /* ------------------------------------------------------------------ one account */
 
 /** Syncs one account: read the service's list back, send what changed here, then highlights. */
-export async function syncAccount(host: PluginHost, accountId: string, opts: { full?: boolean } = {}): Promise<SyncResult> {
+export function syncAccount(host: PluginHost, accountId: string, opts: { full?: boolean } = {}): Promise<SyncResult> {
+  // The hourly round and a sync asked for by hand can meet on one account.
+  return inTurn(`tracker:${accountId}`, () => syncOne(host, accountId, opts))
+}
+
+async function syncOne(host: PluginHost, accountId: string, opts: { full?: boolean }): Promise<SyncResult> {
   const account = await TrackerAccount.findByPk(accountId)
   if (!account) throw new Error('Account not found')
   if (account.get('status') !== 'linked') throw new Error('Link the account first')

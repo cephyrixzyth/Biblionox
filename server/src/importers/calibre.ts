@@ -178,6 +178,12 @@ export async function importCalibreLibrary(sequelize: Sequelize, root: string, l
       continue
     }
     const folder = path.join(root, b.path)
+    // The book's folder comes from calibre's database; one that points outside the library is not followed.
+    const inside = path.relative(path.resolve(root), path.resolve(folder))
+    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) {
+      report.missingFiles++
+      continue
+    }
     const byFormat = new Map<Format, { path: string; size?: number; mime?: string }[]>()
     for (const f of b.formats) {
       const format = FORMAT_OF[f.format]
@@ -206,7 +212,7 @@ export async function importCalibreLibrary(sequelize: Sequelize, root: string, l
       language: b.language,
       holdings: [{ kind: 'local', libraryId, folder, files }]
     }))
-    await sequelize.transaction(async (t) => {
+    const work = await sequelize.transaction(async (t) => {
       const externalIds = Object.fromEntries(Object.entries(b.identifiers).filter(([k]) => !['isbn', 'amazon', 'asin', 'mobi_asin'].includes(k)))
       if (b.uuid) externalIds.calibre = b.uuid
       const work = await addWork(
@@ -224,8 +230,8 @@ export async function importCalibreLibrary(sequelize: Sequelize, root: string, l
         t
       )
       await ImportMap.create({ source: SOURCE, sourceType: 'book', sourceId: key(b), targetType: 'work', targetId: work.get('id') }, { transaction: t })
+      return work.get('id') as string
     })
-    const work = (await ImportMap.findOne({ where: { source: SOURCE, sourceType: 'book', sourceId: key(b) } }))!.get('targetId') as string
     if (b.tags.length) await recordProvider('work', work, CALIBRE_PROVIDER, 'subjects', b.tags)
     report.created++
   }

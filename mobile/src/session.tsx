@@ -202,10 +202,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // The server stops pushing to this phone while the token still works.
-    await unregisterPush(client)
+    // Neither call may hold the sign-out up: with no connection they could wait a minute or more,
+    // and the button looked as if it did nothing.
+    const soon = (work: Promise<unknown>) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const wait = new Promise((done) => (timer = setTimeout(done, 5000)))
+      return Promise.race([work.catch(() => undefined), wait]).finally(() => clearTimeout(timer))
+    }
+    await soon(unregisterPush(client))
     // Ends the session on the server too, when it can be reached.
-    await client.logout().catch(() => undefined)
-    await SecureStore.deleteItemAsync(TOKEN_KEY)
+    await soon(client.logout())
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined)
     kv.remove(USER_KEY)
     client.setToken(undefined)
     setUser(null)

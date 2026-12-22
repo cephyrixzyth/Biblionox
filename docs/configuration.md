@@ -26,6 +26,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `ALLOW_PRIVATE_FETCH` | off | The server refuses to fetch podcast feeds, episodes, free books, covers and non-admin notification addresses that point inside your own network. Set to `on` if one of yours really lives there |
 | `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
+| `PLUGIN_ISOLATION` | on | Your own plugins run in a separate, locked-down process (see [plugins](acquisition.md)). `off` runs them inside the server instead |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |
 | `BIBLIONOX_SOURCE_URL` | none | Link to the source code you run. The AGPL asks you to offer it when others use a modified server over a network |
 | `PUSH_NOTIFICATIONS` | `on` | Push to the phone apps. `private` sends only “You have a new notification”, so no book titles leave the server; `off` stops push. See [Notifications](/notifications) |

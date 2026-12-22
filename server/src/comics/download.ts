@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { PageImage } from '@biblionox/sdk'
-import { zipSync, type Zippable } from 'fflate'
 import { Op, type Sequelize } from 'sequelize'
 import { freeName } from '../acquisition/import.js'
 import { safeSegment } from '../housekeeping/template.js'
 import { addWork } from '../library/catalog.js'
+import { offload } from '../jobs/offload.js'
 import { pathHash } from '../library/paths.js'
 import {
   ComicChapter,
@@ -276,16 +276,14 @@ async function fileChapter(sequelize: Sequelize, chapterId: string, state: Chapt
     manga,
     arc: await arcOf(workId)
   })
-  const entries: Zippable = { 'ComicInfo.xml': new TextEncoder().encode(buildComicInfo(comicInfo)) }
-  for (const p of pages) entries[path.basename(p)] = [readFileSync(p), { level: 0 }]
-  const cbz = zipSync(entries)
 
   const folder = path.join(root, safeSegment(seriesName) || 'Series')
   mkdirSync(folder, { recursive: true })
   const group = chapter.get('scanlator') ? ` [${safeSegment(chapter.get('scanlator') as string)}]` : ''
   const fileLabel = numberText ? `${chapter.get('volume') ? `Vol. ${chapter.get('volume')} ` : ''}Ch. ${paddedNumber(numberText)}` : safeSegment(chapter.get('name') as string)
   const target = freeName(folder, `${safeSegment(seriesName) || 'Series'} - ${fileLabel}${group}.cbz`)
-  writeFileSync(target, cbz)
+  // Packed on the helper thread: a chapter can be hundreds of megabytes of pages.
+  await offload('comics/pack', 'packCbz', [target, buildComicInfo(comicInfo), pages])
 
   const uploaded = chapter.get('uploadedAt') as Date | null
   const holding = await sequelize.transaction(async (transaction) => {

@@ -1,4 +1,6 @@
+import { fork } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import * as nodeModule from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,9 +11,18 @@ import { compiled } from './compiled.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const RUNTIME = compiled(here, 'worker-runtime')
+const PROCESS_RUNTIME = compiled(here, 'process-runtime')
+
+/** What the host needs from wherever a plugin runs: a worker thread or a process of its own. */
+interface Runner {
+  postMessage(message: unknown): void
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event: 'message' | 'error' | 'exit', handler: (arg: any) => void): void
+  terminate(): Promise<unknown>
+}
 
 interface Loaded {
-  worker: Worker
+  worker: Runner
   points: ExtensionPoint[]
   pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>
 }
@@ -27,12 +38,13 @@ export interface HostOptions {
   builtins?: BuiltinPlugin[]
   /** Per-call timeout in milliseconds. */
   timeoutMs?: number
+  /**
+   * Whether plugins that did not ship with the server run in a locked-down process of their own
+   * (the default). Off, they run in a worker thread like the built-in ones, with nothing but
+   * fetch closed to them.
+   */
+  isolate?: boolean
   log?: (pluginId: string, level: string, message: string) => void
-}
-
-export interface ScopeContext {
-  libraryId?: string
-  userId?: string
 }
 
 /**
@@ -125,36 +137,24 @@ export class PluginHost {
     await this.unload(id)
   }
 
-  /** Turns a plugin on or off for one library or user, with its own settings. */
-  async setScope(id: string, scope: string, enabled: boolean, settings: Record<string, unknown> = {}) {
-    const existing = await PluginScope.findOne({ where: { pluginId: id, scope } })
+  /** Saves a plugin's settings. */
+  async setSettings(id: string, settings: Record<string, unknown> = {}) {
+    const existing = await PluginScope.findOne({ where: { pluginId: id, scope: 'global' } })
     if (existing) {
-      existing.set({ enabled, settings })
+      existing.set({ enabled: true, settings })
       await existing.save()
-    } else await PluginScope.create({ pluginId: id, scope, enabled, settings })
-    this.loaded.get(id)?.worker.postMessage({ kind: 'settings', settings: await this.settingsFor(id, {}) })
+    } else await PluginScope.create({ pluginId: id, scope: 'global', enabled: true, settings })
+    this.loaded.get(id)?.worker.postMessage({ kind: 'settings', settings: await this.settingsFor(id) })
   }
 
-  /** Enabled globally, and not switched off for this library or user. */
-  async isEnabledFor(id: string, ctx: ScopeContext = {}) {
-    const rec = await PluginRecord.findByPk(id)
-    if (!rec?.get('enabled')) return false
-    for (const scope of [ctx.libraryId && `library:${ctx.libraryId}`, ctx.userId && `user:${ctx.userId}`].filter(Boolean) as string[]) {
-      const s = await PluginScope.findOne({ where: { pluginId: id, scope } })
-      if (s && !s.get('enabled')) return false
-    }
-    return true
+  async isEnabled(id: string) {
+    return Boolean((await PluginRecord.findByPk(id))?.get('enabled'))
   }
 
-  /** Plugins enabled for the context that provide an extension point. */
-  async providers(point: ExtensionPoint, ctx: ScopeContext = {}) {
+  /** Enabled plugins that provide an extension point. */
+  async providers(point: ExtensionPoint) {
     const recs = await PluginRecord.findAll({ where: { enabled: true }, order: [['id', 'ASC']] })
-    const ids: string[] = []
-    for (const r of recs) {
-      const m = r.get('manifest') as PluginManifest
-      if (m.provides.includes(point) && (await this.isEnabledFor(r.get('id') as string, ctx))) ids.push(r.get('id') as string)
-    }
-    return ids
+    return recs.filter((r) => (r.get('manifest') as PluginManifest).provides.includes(point)).map((r) => r.get('id') as string)
   }
 
   /** The manifest of an installed plugin, or null. */
@@ -163,9 +163,9 @@ export class PluginHost {
     return rec ? (rec.get('manifest') as PluginManifest) : null
   }
 
-  async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = [], ctx: ScopeContext = {}): Promise<T> {
+  async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = []): Promise<T> {
     if (!EXTENSION_METHODS[point]?.includes(method)) throw new Error(`${point} has no method ${method}`)
-    if (!(await this.isEnabledFor(id, ctx))) throw new Error(`Plugin ${id} is not enabled here`)
+    if (!(await this.isEnabled(id))) throw new Error(`Plugin ${id} is not enabled`)
     const loaded = await this.load(id)
     if (!loaded.points.includes(point)) throw new Error(`Plugin ${id} did not register ${point}`)
     const callId = this.nextCall++
@@ -202,13 +202,12 @@ export class PluginHost {
     for (const id of [...this.loaded.keys()]) await this.unload(id)
   }
 
-  private async settingsFor(id: string, ctx: ScopeContext) {
+  private async settingsFor(id: string) {
     const rec = await PluginRecord.findByPk(id)
     const schema = (rec?.get('manifest') as PluginManifest | undefined)?.settings
     const defaults = Object.fromEntries(Object.entries(schema?.properties ?? {}).map(([k, v]) => [k, v.default]))
-    const global = await PluginScope.findOne({ where: { pluginId: id, scope: 'global' } })
-    const lib = ctx.libraryId ? await PluginScope.findOne({ where: { pluginId: id, scope: `library:${ctx.libraryId}` } }) : null
-    return { ...defaults, ...((global?.get('settings') as object) ?? {}), ...((lib?.get('settings') as object) ?? {}) }
+    const saved = await PluginScope.findOne({ where: { pluginId: id, scope: 'global' } })
+    return { ...defaults, ...((saved?.get('settings') as object) ?? {}) }
   }
 
   private loading = new Map<string, Promise<Loaded>>()
@@ -229,11 +228,11 @@ export class PluginHost {
     const rec = await PluginRecord.findByPk(id)
     const entry = this.entries.get(id)
     if (!rec || !entry) throw new Error(`Plugin ${id} is not installed`)
-    const worker = new Worker(RUNTIME, {
-      workerData: { entry, permissions: rec.get('grantedPermissions') as string[], settings: await this.settingsFor(id, {}) },
-      resourceLimits: { maxOldGenerationSizeMb: 256 },
-      env: {} // Plugins don't see the server's environment, where database passwords live.
-    })
+    const data = { entry, permissions: (rec.get('grantedPermissions') as string[]) ?? [], settings: await this.settingsFor(id) }
+    const worker: Runner =
+      rec.get('origin') !== 'builtin' && this.options.isolate !== false
+        ? this.isolated(id, data)
+        : this.threaded(data)
     const loaded: Loaded = { worker, points: [], pending: new Map() }
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Plugin ${id} took too long to start`)), 10_000)
@@ -262,6 +261,9 @@ export class PluginHost {
         void this.stop(id, loaded, `crashed: ${err.message}`)
       })
       worker.on('exit', () => {
+        // One that goes away while starting has failed to start.
+        clearTimeout(timer)
+        reject(new Error(`Plugin ${id} stopped while starting`))
         // Calls still waiting when the worker goes away are answered now, not at their timeout.
         void this.stop(id, loaded)
       })
@@ -271,6 +273,52 @@ export class PluginHost {
     })
     this.loaded.set(id, loaded)
     return loaded
+  }
+
+  /** Starts a built-in plugin in a worker thread. */
+  private threaded(data: { entry: string; permissions: string[]; settings: Record<string, unknown> }): Runner {
+    const worker = new Worker(RUNTIME, {
+      workerData: data,
+      resourceLimits: { maxOldGenerationSizeMb: 256 },
+      env: {} // Plugins don't see the server's environment, where database passwords live.
+    })
+    return { postMessage: (message) => worker.postMessage(message), on: (event, handler) => void worker.on(event, handler), terminate: () => worker.terminate() }
+  }
+
+  /**
+   * Starts a plugin in its own process with Node's permission model on: it can read its own
+   * folder and nothing else, write nothing, start no programs or threads, and sees none of the
+   * server's environment. files:read and files:write, when the admin granted them, open reading
+   * and writing of files. The network is closed inside the process (see process-runtime).
+   */
+  private isolated(id: string, data: { entry: string; permissions: string[]; settings: Record<string, unknown> }): Runner {
+    if (typeof (nodeModule as { registerHooks?: unknown }).registerHooks !== 'function') {
+      throw new Error(`Plugin ${id} needs Node 22.15 or newer to run safely; this server runs ${process.version}`)
+    }
+    // The plugin's own folder: the one under the plugins folder that holds its entry.
+    const inFolder = path.relative(this.options.folder, data.entry)
+    const folder = (inFolder.startsWith('..') || path.isAbsolute(inFolder) ? path.dirname(data.entry) : path.join(this.options.folder, inFolder.split(path.sep)[0])) + path.sep
+    const execArgv = ['--permission', `--allow-fs-read=${path.dirname(PROCESS_RUNTIME)}${path.sep}`, `--allow-fs-read=${folder}`, '--max-old-space-size=256', '--no-warnings']
+    if (data.permissions.includes('files:read')) execArgv.push('--allow-fs-read=*')
+    if (data.permissions.includes('files:write')) execArgv.push('--allow-fs-write=*')
+    const child = fork(PROCESS_RUNTIME, [], { env: {}, execArgv, serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'], cwd: folder })
+    child.stderr?.on('data', (chunk: Buffer) => this.options.log?.(id, 'error', chunk.toString('utf8').trim().slice(0, 2000)))
+    const gone = new Promise<void>((resolve) => {
+      child.once('exit', () => resolve())
+      // One that never started has no exit to wait for.
+      child.once('error', () => child.pid === undefined && resolve())
+    })
+    child.send({ kind: 'start', data }, () => undefined)
+    return {
+      postMessage: (message) => {
+        if (child.connected) child.send(message as object, () => undefined)
+      },
+      on: (event, handler) => void child.on(event, handler),
+      terminate: async () => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+        await gone
+      }
+    }
   }
 
   private async record(manifest: PluginManifest, origin: 'builtin' | 'folder' | 'url', sourceUrl: string | null, enable: boolean) {

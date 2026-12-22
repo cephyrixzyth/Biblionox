@@ -15,7 +15,8 @@ import { Edition, File, Holding, Setting, StoreAccount, StoreTitle, Work, type S
 import type { PluginHost } from '../plugins/host.js'
 import { assertReady, callStore, StoreError } from './accounts.js'
 import { formatOf } from './sync.js'
-import { finishAudio, finishEbook } from './unlock.js'
+import { offload } from '../jobs/offload.js'
+import { finishAudio } from './unlock.js'
 import { mimeOf } from '../library/media-types.js'
 
 export const DAILY_CAP_SETTING = 'stores.dailyCap'
@@ -214,7 +215,8 @@ export async function stageUnlock(titleId: string, state: DownloadState) {
   if (!files.length) throw new Error('Nothing was downloaded')
   if (formatOf(title.get('kind') as string) === 'ebook') {
     const out = path.join(dir, 'book.epub')
-    finishEbook({ file: files[0], unlock: plan.unlock, out })
+    // Unpacks and repacks the whole book, so it runs on the helper thread.
+    await offload('stores/unlock', 'finishEbook', [{ file: files[0], unlock: plan.unlock, out }])
     state.outputs = [out]
     return
   }

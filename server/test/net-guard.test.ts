@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { assertPublicUrl, guardedFetch, isInnerAddress } from '../src/net/guard.js'
+import { assertPublicUrl, guardedFetch, isInnerAddress, publicLookup } from '../src/net/guard.js'
 
 const server = createServer((req, res) => {
   if (req.url === '/hop') return void res.writeHead(302, { location: 'http://169.254.169.254/latest' }).end()
@@ -39,17 +39,20 @@ describe('address guard', () => {
   it('checks every hop of a redirect', async () => {
     process.env.ALLOW_PRIVATE_FETCH = ''
     const seen: string[] = []
-    const real = globalThis.fetch
-    globalThis.fetch = (async (u: string) => {
+    const hop = (async (u: string) => {
       seen.push(u)
       return new Response(null, { status: 302, headers: { location: 'http://192.168.1.1/admin' } }) // leak-scan:allow
     }) as typeof fetch
-    try {
-      await expect(guardedFetch('http://93.184.216.34/start')).rejects.toThrow(/192\.168\.1\.1 is an address inside/)
-      expect(seen).toEqual(['http://93.184.216.34/start'])
-    } finally {
-      globalThis.fetch = real
-    }
+    await expect(guardedFetch('http://93.184.216.34/start', {}, { fetch: hop })).rejects.toThrow(/192\.168\.1\.1 is an address inside/)
+    expect(seen).toEqual(['http://93.184.216.34/start'])
+  })
+
+  it('refuses, at the moment of connecting, a name that points inside', async () => {
+    // What guardedFetch connects through: the address is checked by the same lookup that the
+    // connection uses, so a name can't pass the check and then lead somewhere else.
+    const answer = await new Promise<{ err: Error | null; address?: unknown }>((resolve) => publicLookup('localhost', { all: true }, (err, address) => resolve({ err, address })))
+    expect(answer.err?.message).toMatch(/inside this network/)
+    expect(answer.address).toBeUndefined()
   })
 
   it('lets everything through when ALLOW_PRIVATE_FETCH is on', async () => {

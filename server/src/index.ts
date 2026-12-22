@@ -39,6 +39,7 @@ const applied = await migrateUp(sequelize)
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`)
 await upgradeFromListeningRoom(sequelize)
 const plugins = new PluginHost({
+  isolate: !/^(off|false|0|no)$/i.test(process.env.PLUGIN_ISOLATION ?? ''),
   folder: process.env.PLUGINS_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../plugins'),
   builtins: BUILTIN_PLUGINS,
   log: (id, level, message) => console.log(`[plugin ${id}] ${level}: ${message}`)

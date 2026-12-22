@@ -1,5 +1,7 @@
+import { lookup as lookupCb, type LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
+import { Agent, fetch as pinnedFetch } from 'undici'
 
 // Addresses that come from outside (a podcast feed, a free-book site, a metadata source, a
 // person's own notification address) are fetched by the server, from inside the home network.
@@ -64,15 +66,40 @@ export async function assertPublicUrl(url: string | URL, options: { allowPrivate
 }
 
 /**
- * fetch for an address from outside: every hop is checked, redirects included, so a public
- * address can't hand the server on to an inner one. (A name that changes what it points at
- * between the check and the fetch is not caught; that needs a hostile DNS server.)
+ * Looks a name up for a connection, and refuses it when any answer is an inner address. The
+ * connection is made to the very address checked here, so a name that answers with a public
+ * address for the check and an inner one a moment later gets nowhere.
  */
-export async function guardedFetch(url: string | URL, init: RequestInit = {}, options: { allowPrivate?: boolean; maxHops?: number } = {}): Promise<Response> {
+export function publicLookup(hostname: string, options: object, callback: (err: NodeJS.ErrnoException | null, address?: string | LookupAddress[], family?: number) => void) {
+  lookupCb(hostname, options, (err, address, family) => {
+    if (err) return callback(err)
+    const all = Array.isArray(address) ? address.map((a) => a.address) : [address as string]
+    if (all.some(isInnerAddress)) return callback(new InnerAddressError(hostname))
+    callback(null, address, family)
+  })
+}
+
+const pinned = new Agent({ connect: { lookup: publicLookup as never } })
+
+/**
+ * fetch for an address from outside: every hop is checked, redirects included, so a public
+ * address can't hand the server on to an inner one, and each connection goes to the address
+ * that was checked.
+ */
+export async function guardedFetch(url: string | URL, init: RequestInit = {}, options: { allowPrivate?: boolean; maxHops?: number; /** Stands in for the network in tests. */ fetch?: typeof fetch } = {}): Promise<Response> {
   let current = new URL(url).toString()
   for (let hop = 0; hop <= (options.maxHops ?? 5); hop++) {
     await assertPublicUrl(current, options)
-    const res = await fetch(current, { ...init, redirect: 'manual' })
+    const open = options.allowPrivate || privateFetchAllowed()
+    const res = options.fetch
+      ? await options.fetch(current, { ...init, redirect: 'manual' })
+      : open
+      ? await fetch(current, { ...init, redirect: 'manual' })
+      : ((await pinnedFetch(current, { ...(init as object), redirect: 'manual', dispatcher: pinned }).catch((err: unknown) => {
+          // undici wraps the refusal from the lookup; hand back the plain reason.
+          const cause = (err as { cause?: unknown })?.cause
+          throw cause instanceof InnerAddressError ? cause : err
+        })) as unknown as Response)
     if (![301, 302, 303, 307, 308].includes(res.status)) return res
     const to = res.headers.get('location')
     if (!to) return res

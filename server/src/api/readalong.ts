@@ -3,7 +3,8 @@ import { canSeeFile, canSeeWork, requestAccess, requireDownload } from '../auth/
 import { requireUser } from '../auth/index.js'
 import { File, Job, ReadAlong, Work } from '../model/index.js'
 import type { AlignerClient } from '../readalong/client.js'
-import { planOverlayEpub, readEpub, writeOverlayEpub } from '../readalong/export.js'
+import { type OverlayPlan, readEpub, writeOverlayEpub } from '../readalong/export.js'
+import { offload } from '../jobs/offload.js'
 import { remoteJobId } from '../readalong/jobs.js'
 import { audioFilesOf, inputKeyFor, loadPayload, pickInputs } from '../readalong/store.js'
 import type { V2Services } from './v2.js'
@@ -178,11 +179,12 @@ export function readAlongRouter(services: V2Services & { aligner?: AlignerClient
         return void res.status(404).json({ error: 'Not found' })
       }
       if ((await currentInputKey(row)) !== row.get('inputKey')) return void res.status(409).json({ error: 'The input files changed. Run alignment again before exporting.' })
-      const plan = planOverlayEpub(
+      // Unpacking the book and adding the sentence marks is heavy, so it runs on the helper thread.
+      const plan = await offload<OverlayPlan>('readalong/export', 'planOverlayEpub', [
         await readEpub(text.get('path') as string),
         payload,
         audio.map((a, i) => ({ path: a!.get('path') as string, name: `${String(i + 1).padStart(4, '0')}${(/\.[^.\\/]+$/.exec(a!.get('path') as string)?.[0] ?? '.mp3').toLowerCase()}` }))
-      )
+      ])
       const work = await Work.findByPk(row.get('workId') as string)
       const name = `${String(work?.get('title') ?? 'Book').replace(/[^\p{L}\p{N} ,.'-]+/gu, '').trim() || 'Book'} (read-along).epub`
       res.setHeader('Content-Type', 'application/epub+zip')

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { XMLParser } from 'fast-xml-parser'
 import { APP_NAME } from '../meta.js'
+import { assertPublicUrl } from '../net/guard.js'
 
 /** What a feed says about the show. */
 export interface FeedShow {
@@ -281,6 +282,8 @@ export async function fetchFeed(url: string, cache: { etag?: string | null; last
     if (cache.lastModified) headers['If-Modified-Since'] = cache.lastModified
     const timeout = AbortSignal.timeout(FEED_TIMEOUT_MS)
     let res: Response
+    // Checked on every hop: a feed address, or a redirect from one, may not lead inside the home network.
+    await assertPublicUrl(current)
     try {
       res = await fetch(current, { headers, redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
     } catch (err) {

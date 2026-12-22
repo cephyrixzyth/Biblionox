@@ -4,8 +4,8 @@ import { requireUser } from '../auth/index.js'
 import { findPeriodicalCover, listPeriodicalIssues } from '../library/periodicals.js'
 import { Library } from '../model/index.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function periodicalsRouter(): Router {
   const r = express.Router()
@@ -35,7 +35,7 @@ export function periodicalsRouter(): Router {
         const cover = await findPeriodicalCover(workId, libraryId)
         if (cover) {
           res.setHeader('X-Content-Type-Options', 'nosniff')
-          res.sendFile(cover, { dotfiles: 'deny', headers: { 'Cache-Control': 'private, no-store' } })
+          res.sendFile(cover, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, no-store' } })
           return
         }
       }

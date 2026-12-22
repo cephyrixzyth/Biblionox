@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import { Op } from 'sequelize'
 import { ActivityEvent } from '../model/index.js'
+import { UUID } from '../ids.js'
 
 /**
  * The activity log: who changed what in the library. Changes made through the API are written
@@ -36,7 +37,6 @@ const SHARED = [
 // Never these: previews and lookups that change nothing.
 const NOT = /\/(preview|lookup|test|search)$|^\/physical\/labels/
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** The book a request is about, if it says. */
 function workOf(req: Request): string | null {

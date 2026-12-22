@@ -20,7 +20,7 @@ export function initHousekeepingModels(sequelize: Sequelize) {
       id: uuidKey,
       path: { type: DataTypes.TEXT, allowNull: false },
       pathHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
-      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'new', validate: { isIn: [['new', 'accepted', 'rejected']] } },
+      status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'new', validate: { isIn: [['new', 'accepting', 'accepted', 'rejected']] } },
       format: { type: DataTypes.STRING(20), allowNull: false },
       detected: jsonColumn('detected', {}),
       candidates: jsonColumn('candidates', []),

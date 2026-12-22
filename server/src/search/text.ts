@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { XMLParser } from 'fast-xml-parser'
 import { strFromU8, unzipSync } from 'fflate'
+import { offload } from '../jobs/offload.js'
 
 /** Lower case without accents, with runs of space made one, so a plain LIKE matches on every database. */
 export function normalise(text: string): string {
@@ -58,6 +60,11 @@ export function htmlToText(html: string): { text: string; heading: string | null
 
 const xml = () => new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '', parseTagValue: false, trimValues: true, removeNSPrefix: true })
 const list = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v])
+
+/** The same, from a file. Unpacks the whole book, so it is run on the helper thread (see offload). */
+export function epubSectionsOf(file: string): Section[] {
+  return epubSections(new Uint8Array(readFileSync(file)))
+}
 
 /** An EPUB's sections in reading order. */
 export function epubSections(data: Uint8Array): Section[] {
@@ -123,8 +130,8 @@ const storable = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u00
 /** Reads a book file's text, section by section. */
 export async function readSections(file: string): Promise<Section[]> {
   const ext = extOf(file)
+  if (ext === 'epub' || ext === 'kepub') return offload<Section[]>('search/text', 'epubSectionsOf', [file])
   const data = await readFile(file)
-  if (ext === 'epub' || ext === 'kepub') return epubSections(data)
   const source = decodeText(data)
   if (ext === 'fb2') return fb2Sections(source)
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') {

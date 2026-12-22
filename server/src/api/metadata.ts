@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import type { MetadataCandidate, MetadataQuery } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
@@ -11,9 +11,9 @@ import { forgetUploadedCover, saveUploadedCover } from '../library/covers.js'
 import { clearOverride, setOverride, USER_SOURCE } from '../library/metadata.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
-import { wrap as answer } from './util.js'
+import { wrap as answer, adminOnly } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KINDS = ['book', 'audiobook', 'comic', 'manga'] as const
 
 /** A book that isn't there is a 404 here, whichever helper noticed. */
@@ -27,19 +27,13 @@ const wrap = (fn: Parameters<typeof answer>[0]) =>
     }
   })
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })
-  if (req.user.get('kidsMode')) return void res.status(403).json({ error: 'Turn off kids mode first' })
-  next()
-}
-
 const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
 /** Book details: what each provider said, edits, matching by hand, and writing into files. */
 export function metadataRouter(services: V2Services): Router {
   const r = express.Router()
   r.use(express.json({ limit: '2mb' }))
-  const guard = [requireUser, requireAdmin]
+  const guard = [requireUser, adminOnly]
   const workId = (req: Request) => {
     const id = String(req.params.id)
     if (!UUID.test(id)) throw new Error('Work not found')

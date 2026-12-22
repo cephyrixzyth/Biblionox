@@ -6,8 +6,8 @@ import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/wor
 import { SHELF_KINDS, ReadingShelf, ReadingShelfItem, Work, type ShelfKind } from '../model/index.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })

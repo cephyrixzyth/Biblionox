@@ -10,8 +10,8 @@ import { applyPending, importHistory } from '../trackers/history.js'
 import { TRACKER_SYNC_JOB } from '../trackers/jobs.js'
 import type { V2Services } from './v2.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 class NotFound extends Error {
   name = 'NotFound'

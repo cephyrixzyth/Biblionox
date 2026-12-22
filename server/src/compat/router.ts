@@ -226,7 +226,7 @@ export function compatRouter(): Router {
       const file = files.find((f) => f.get('id') === req.params.fileId)
       if (!file) return void res.status(404).send('File not found')
       // Only files that belong to this item are ever served; range requests are handled by sendFile.
-      res.sendFile(file.get('path') as string, { dotfiles: 'deny' })
+      res.sendFile(file.get('path') as string, { dotfiles: 'allow' })
     })
   )
 
@@ -237,7 +237,7 @@ export function compatRouter(): Router {
       const work = workId && (await loadWork(workId))
       const ebook = work && partsOf(work).ebook
       if (!ebook) return void res.status(404).send('No ebook')
-      res.sendFile(ebook.file.get('path') as string, { dotfiles: 'deny' })
+      res.sendFile(ebook.file.get('path') as string, { dotfiles: 'allow' })
     })
   )
 

@@ -6,8 +6,8 @@ import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, 
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
 import { Edition, GOAL_METRICS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 const me = (req: Request) => req.user!.get('id') as string

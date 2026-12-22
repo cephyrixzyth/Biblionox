@@ -29,6 +29,7 @@ export async function queueChapters(queue: JobQueue, chapterIds: string[]) {
 }
 
 export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: PluginHost | undefined, options: { reschedule?: boolean } = {}) {
+  if (options.reschedule !== false) queue.every(COMIC_CHECK_JOB, CHECK_ROUND_EVERY)
   queue.define<{ followId?: string }, { checked?: number; found?: number; queued?: number; errors?: string[] }>(COMIC_CHECK_JOB, {
     maxAttempts: 1,
     stages: [
@@ -36,31 +37,27 @@ export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
         name: 'check',
         async run(ctx) {
           const scheduled = !ctx.payload.followId
-          try {
-            const follows = ctx.payload.followId
-              ? await ComicFollow.findAll({ where: { id: ctx.payload.followId } })
-              : await ComicFollow.findAll({ where: { [Op.or]: [{ nextCheckAt: null }, { nextCheckAt: { [Op.lte]: new Date() } }] }, order: [['nextCheckAt', 'ASC']], limit: 200 })
-            let found = 0
-            let queued = 0
-            const errors: string[] = []
-            const news: string[] = []
-            for (const f of follows) {
-              if (ctx.signal.aborted) break
-              try {
-                const r = await checkFollow(need(host), f.get('id') as string)
-                found += r.found
-                if (r.found) news.push(`${f.get('title')}: ${r.found} new`)
-                queued += (await queueChapters(queue, r.ready)).length
-              } catch (err) {
-                errors.push(`${f.get('title')}: ${(err as Error).message}`)
-                if (!scheduled) throw err
-              }
+          const follows = ctx.payload.followId
+            ? await ComicFollow.findAll({ where: { id: ctx.payload.followId } })
+            : await ComicFollow.findAll({ where: { [Op.or]: [{ nextCheckAt: null }, { nextCheckAt: { [Op.lte]: new Date() } }] }, order: [['nextCheckAt', 'ASC']], limit: 200 })
+          let found = 0
+          let queued = 0
+          const errors: string[] = []
+          const news: string[] = []
+          for (const f of follows) {
+            if (ctx.signal.aborted) break
+            try {
+              const r = await checkFollow(need(host), f.get('id') as string)
+              found += r.found
+              if (r.found) news.push(`${f.get('title')}: ${r.found} new`)
+              queued += (await queueChapters(queue, r.ready)).length
+            } catch (err) {
+              errors.push(`${f.get('title')}: ${(err as Error).message}`)
+              if (!scheduled) throw err
             }
-            Object.assign(ctx.state, { checked: follows.length, found, queued, errors })
-            if (scheduled && news.length) await notify(host, { event: 'comics.new-chapters', title: 'New chapters', body: news.slice(0, 10).join('\n'), link: '#/following' })
-          } finally {
-            if (scheduled && options.reschedule !== false) await queue.enqueue(COMIC_CHECK_JOB, {}, { runAfter: new Date(Date.now() + CHECK_ROUND_EVERY) })
           }
+          Object.assign(ctx.state, { checked: follows.length, found, queued, errors })
+          if (scheduled && news.length) await notify(host, { event: 'comics.new-chapters', title: 'New chapters', body: news.slice(0, 10).join('\n'), link: '#/following' })
         }
       }
     ]
@@ -106,6 +103,5 @@ export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
 
 /** Makes sure the regular check round is waiting; called at startup. */
 export async function scheduleComicChecks(queue: JobQueue) {
-  const waiting = await Job.count({ where: { type: COMIC_CHECK_JOB, status: { [Op.in]: ['queued', 'paused'] } } })
-  if (!waiting) await queue.enqueue(COMIC_CHECK_JOB, {}, { runAfter: new Date(Date.now() + 4 * 60_000) })
+  await queue.schedule(COMIC_CHECK_JOB, 4 * 60_000)
 }

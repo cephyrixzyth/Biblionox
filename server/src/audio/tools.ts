@@ -8,6 +8,7 @@ import { tool, toM4b } from '../acquisition/media.js'
 import { safeSegment } from '../housekeeping/template.js'
 import { pathHash } from '../library/paths.js'
 import { Edition, File, Holding, Work } from '../model/index.js'
+import { mimeOf } from '../library/media-types.js'
 
 export interface Chapter {
   title: string
@@ -196,7 +197,6 @@ function putAside(files: string[], folder: string, keep: boolean): string | null
   return dir
 }
 
-const MIME: Record<string, string> = { '.m4b': 'audio/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac' }
 
 async function replaceFiles(sequelize: Sequelize, holding: Holding, old: File[], made: { path: string; durationSec: number | null; chapters: Chapter[]; trackIndex: number }[]) {
   await sequelize.transaction(async (transaction) => {
@@ -209,7 +209,7 @@ async function replaceFiles(sequelize: Sequelize, holding: Holding, old: File[],
           pathHash: pathHash(m.path),
           size: statSync(m.path).size,
           mtime: new Date(),
-          mime: MIME[path.extname(m.path).toLowerCase()] ?? 'audio/mpeg',
+          mime: mimeOf(m.path) ?? 'audio/mpeg',
           trackIndex: m.trackIndex,
           durationSec: m.durationSec,
           chapters: m.chapters

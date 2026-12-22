@@ -6,6 +6,7 @@ import { migrateUp } from './db/migrate.js'
 import { upgradeFromListeningRoom } from './importers/upgrade.js'
 import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
 import { defineHousekeepingJobs, scheduleDbStats } from './housekeeping/jobs.js'
+import { recoverFileMoves } from './housekeeping/rename.js'
 import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
 import { providerOrder } from './library/providers.js'
@@ -70,6 +71,12 @@ watchFailedJobs(queue)
 defineTrackerJobs(queue, plugins)
 const discovery = new DiscoveryService(plugins)
 defineDiscoveryJobs(queue, sequelize, discovery)
+// A rename or inbox accept the last run stopped in the middle of is put back before any job touches files.
+const recovered = await recoverFileMoves().catch((err) => {
+  console.error('Could not put back file moves the last run left half done', err)
+  return 0
+})
+if (recovered) console.log(`Put back ${recovered} file action${recovered === 1 ? '' : 's'} the last run left half done`)
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)

@@ -16,6 +16,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { assertReady, callStore, StoreError } from './accounts.js'
 import { formatOf } from './sync.js'
 import { finishAudio, finishEbook } from './unlock.js'
+import { mimeOf } from '../library/media-types.js'
 
 export const DAILY_CAP_SETTING = 'stores.dailyCap'
 export const AUDIO_FORMAT_SETTING = 'stores.audioFormat'
@@ -232,7 +233,6 @@ export async function stageUnlock(titleId: string, state: DownloadState) {
   state.outputs = [out]
 }
 
-const MIME: Record<string, string> = { epub: 'application/epub+zip', m4b: 'audio/mp4', mp3: 'audio/mpeg', pdf: 'application/pdf' }
 
 /** Stage 4: files the book into the library and records the local copy next to the store copy. */
 export async function stageFile(sequelize: Sequelize, host: PluginHost | undefined, titleId: string, state: DownloadState) {
@@ -304,7 +304,7 @@ export async function stageFile(sequelize: Sequelize, host: PluginHost | undefin
           path: p.path,
           pathHash: pathHash(p.path),
           size: p.size,
-          mime: MIME[path.extname(p.path).slice(1)],
+          mime: mimeOf(p.path),
           durationSec: p.durationSec,
           chapters: p.chapters ?? [],
           mtime: new Date()

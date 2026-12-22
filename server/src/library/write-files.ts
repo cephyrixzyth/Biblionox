@@ -11,6 +11,9 @@ import { epubCover } from '../sync/covers.js'
 import { effectiveBook, type BookMeta } from './book-metadata.js'
 import { copyMp4WithTags } from './mp4-tags.js'
 import { loadWork } from './work-query.js'
+import { offload } from '../jobs/offload.js'
+import { guardedFetch } from '../net/guard.js'
+import { TAGGED_AUDIO } from './media-types.js'
 
 export type WriteOutcome = 'written' | 'unchanged' | 'skipped' | 'failed'
 
@@ -22,7 +25,7 @@ export interface FileWriteResult {
 }
 
 const ext = (p: string) => path.extname(p).slice(1).toLowerCase()
-const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'ogg', 'opus', 'flac'])
+const AUDIO = TAGGED_AUDIO
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -39,7 +42,7 @@ const MAX_COVER = 10 * 1024 * 1024
 export async function fetchCoverImage(url: string | undefined): Promise<CoverImage | null> {
   if (!url || !/^https?:\/\//i.test(url)) return null
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    const res = await guardedFetch(url, { signal: AbortSignal.timeout(30_000) })
     if (!res.ok || !res.body || Number(res.headers.get('content-length') ?? 0) > MAX_COVER) return null
     const parts: Uint8Array[] = []
     let size = 0
@@ -197,6 +200,23 @@ export function writeEpub(bytes: Uint8Array, m: BookMeta): Uint8Array | null {
 }
 
 /* ------------------------------------------------------------------ CBZ */
+
+/** For offload(): an EPUB file with the book's details written in (null when nothing changes), and whether it has a cover. */
+export function rewriteEpubFile(file: string, m: BookMeta): { out: Uint8Array | null; hasCover: boolean } {
+  const before = new Uint8Array(readFileSync(file))
+  const out = writeEpub(before, m)
+  return { out, hasCover: !!epubCover(out ?? before) }
+}
+
+/** For offload(): adds a cover to the rewritten bytes, or to the file as it is. */
+export function addCoverToEpub(file: string, rewritten: Uint8Array | null, cover: CoverImage): Uint8Array | null {
+  return addEpubCover(rewritten ?? new Uint8Array(readFileSync(file)), cover)
+}
+
+/** For offload(): a CBZ file with the book's details written in, or null when nothing changes. */
+export function rewriteCbzFile(file: string, m: BookMeta): Uint8Array | null {
+  return writeCbz(new Uint8Array(readFileSync(file)), m)
+}
 
 export function comicInfoFor(m: BookMeta, existing: ComicInfo | null): ComicInfo {
   const by = (roles: string[]) => [...new Set(m.credits.filter((c) => roles.includes(c.role)).map((c) => c.name))].join(', ') || undefined
@@ -382,10 +402,11 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
           }
           const e = ext(p)
           if (e === 'epub' || e === 'kepub') {
-            const before = new Uint8Array(readFileSync(p))
-            let out = writeEpub(before, meta)
-            const image = meta.coverUrl && !epubCover(out ?? before) ? await cover() : null
-            if (image) out = addEpubCover(out ?? before, image) ?? out
+            // Unpacking and repacking a whole book is done on the helper thread.
+            const first = await offload<{ out: Uint8Array | null; hasCover: boolean }>('library/write-files', 'rewriteEpubFile', [p, meta])
+            let out = first.out
+            const image = meta.coverUrl && !first.hasCover ? await cover() : null
+            if (image) out = (await offload<Uint8Array | null>('library/write-files', 'addCoverToEpub', [p, out, image])) ?? out
             if (!out) r.outcome = 'unchanged'
             else {
               replaceFile(p, out)
@@ -393,7 +414,7 @@ export async function writeWorkFiles(workId: string, providerOrder: string[]): P
               r.outcome = 'written'
             }
           } else if (e === 'cbz') {
-            const out = writeCbz(readFileSync(p), meta)
+            const out = await offload<Uint8Array | null>('library/write-files', 'rewriteCbzFile', [p, meta])
             if (!out) r.outcome = 'unchanged'
             else {
               replaceFile(p, out)

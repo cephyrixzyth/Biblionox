@@ -117,6 +117,7 @@ async function indexOrRecord(sequelize: Sequelize, file: File, signal: AbortSign
  * Runs every six hours, and again straight away while files are still waiting.
  */
 export function defineSearchJobs(queue: JobQueue, sequelize: Sequelize, options: { reschedule?: boolean } = {}) {
+  if (options.reschedule !== false) queue.every(SEARCH_INDEX_JOB, EVERY)
   queue.define<Record<string, never>, { indexed?: number; failed?: number; more?: boolean }>(SEARCH_INDEX_JOB, {
     maxAttempts: 1,
     stages: [
@@ -143,7 +144,7 @@ export function defineSearchJobs(queue: JobQueue, sequelize: Sequelize, options:
             Object.assign(ctx.state, { indexed, failed, more })
             wait = more ? 1_000 : EVERY
           } finally {
-            if (options.reschedule !== false) await queue.enqueue(SEARCH_INDEX_JOB, {}, { runAfter: new Date(Date.now() + wait) })
+            ctx.runAgainIn(wait)
           }
         }
       }
@@ -153,8 +154,7 @@ export function defineSearchJobs(queue: JobQueue, sequelize: Sequelize, options:
 
 /** Makes sure one indexing run is waiting; called at startup. */
 export async function scheduleSearchIndex(queue: JobQueue) {
-  const waiting = await Job.count({ where: { type: SEARCH_INDEX_JOB, status: ['queued', 'running', 'paused'] } })
-  if (!waiting) await queue.enqueue(SEARCH_INDEX_JOB, {}, { runAfter: new Date(Date.now() + 45_000) })
+  await queue.schedule(SEARCH_INDEX_JOB, 45_000)
 }
 
 /** Asks for a run now (after a scan, or from the admin page) unless one is already due. */

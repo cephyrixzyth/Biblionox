@@ -23,6 +23,7 @@ import { kepubFor } from '../kepub.js'
 import { sendFile } from '../opds.js'
 import { publicBase } from '../api.js'
 import { fallbackResources, storeBase } from './resources.js'
+import { UUID } from '../../ids.js'
 
 /**
  * Kobo sync. The Kobo's api_endpoint points at /kobo/<device token>; the Kobo then pulls the
@@ -131,7 +132,6 @@ interface Eligible {
   createdAt: Date
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export class KoboLibrary {
   constructor(private sequelize: Sequelize) {}
@@ -586,7 +586,7 @@ export function koboRouter(sequelize: Sequelize): Router {
     const found = book ? await coverFor(book.path) : null
     if (found) {
       res.setHeader('Cache-Control', 'private, max-age=86400')
-      return void res.type(found.type).sendFile(found.path)
+      return void res.type(found.type).sendFile(found.path, { dotfiles: 'allow' })
     }
     if (!book && proxyOn(req)) {
       const rest = req.path.split('/').slice(2).join('/')

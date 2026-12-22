@@ -7,10 +7,10 @@ import { pathHash } from '../library/paths.js'
 import { recordProgress, type ProgressInput } from '../library/progress.js'
 import { accessFor, holdingAllowed, type Access } from '../auth/access.js'
 import { File, ImportMap, Library, User, Work } from '../model/index.js'
+import { UUID } from '../ids.js'
 
 const SOURCE = 'audiobookshelf'
 const AUDIO = new Set(['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.aiff', '.wma'])
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 type Row = Record<string, unknown>
 type Status = 'ready' | 'already-imported' | 'unmapped-library' | 'unavailable-file' | 'file-conflict' | 'unsupported'

@@ -10,8 +10,8 @@ import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/
 import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
 import { memberOnly, wrap } from './util.js'
 import type { V2Services } from './v2.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FONT_MAX = 5 * 1024 * 1024
 const FONTS_PER_PERSON = 20
 const FONT_MIME: Record<string, string> = { woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' }

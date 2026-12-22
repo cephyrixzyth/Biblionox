@@ -387,7 +387,7 @@ export function opdsRouter(sequelize: Sequelize): Router {
       const cover = epub ? await coverFor(epub) : null
       if (!cover) return void res.status(404).send('No cover')
       res.setHeader('Cache-Control', 'private, max-age=86400')
-      res.type(cover.type).sendFile(cover.path)
+      res.type(cover.type).sendFile(cover.path, { dotfiles: 'allow' })
     })
   )
 

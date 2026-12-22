@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { PageImage } from '@biblionox/sdk'
-import { zipSync, type Zippable } from 'fflate'
 import { Op, type Sequelize } from 'sequelize'
 import { freeName } from '../acquisition/import.js'
 import { safeSegment } from '../housekeeping/template.js'
 import { addWork } from '../library/catalog.js'
+import { offload } from '../jobs/offload.js'
 import { pathHash } from '../library/paths.js'
 import {
   ComicChapter,
@@ -138,7 +138,7 @@ async function pagesOf(host: PluginHost, chapterId: string, state: ChapterJobSta
   if (!pages.length) throw new Error('The source listed no pages for this chapter')
   const dir = workDirFor(chapterId)
   mkdirSync(dir, { recursive: true })
-  const done = new Map(readdirSync(dir).map((f) => [f.split('.')[0], path.join(dir, f)]))
+  const done = new Map(readdirSync(dir).filter((f) => !f.endsWith('.part')).map((f) => [f.split('.')[0], path.join(dir, f)]))
   const files: string[] = []
   for (const [i, page] of pages.entries()) {
     const stem = String(i + 1).padStart(4, '0')
@@ -149,7 +149,9 @@ async function pagesOf(host: PluginHost, chapterId: string, state: ChapterJobSta
     }
     const { data, ext } = await fetchPage(page, signal)
     const out = path.join(dir, `${stem}.${ext}`)
-    writeFileSync(out, data)
+    // Under another name until it is whole: a page cut short by a restart must not count as downloaded.
+    writeFileSync(`${out}.part`, data)
+    renameSync(`${out}.part`, out)
     files.push(out)
   }
   state.pages = files
@@ -276,16 +278,14 @@ async function fileChapter(sequelize: Sequelize, chapterId: string, state: Chapt
     manga,
     arc: await arcOf(workId)
   })
-  const entries: Zippable = { 'ComicInfo.xml': new TextEncoder().encode(buildComicInfo(comicInfo)) }
-  for (const p of pages) entries[path.basename(p)] = [readFileSync(p), { level: 0 }]
-  const cbz = zipSync(entries)
 
   const folder = path.join(root, safeSegment(seriesName) || 'Series')
   mkdirSync(folder, { recursive: true })
   const group = chapter.get('scanlator') ? ` [${safeSegment(chapter.get('scanlator') as string)}]` : ''
   const fileLabel = numberText ? `${chapter.get('volume') ? `Vol. ${chapter.get('volume')} ` : ''}Ch. ${paddedNumber(numberText)}` : safeSegment(chapter.get('name') as string)
   const target = freeName(folder, `${safeSegment(seriesName) || 'Series'} - ${fileLabel}${group}.cbz`)
-  writeFileSync(target, cbz)
+  // Packed on the helper thread: a chapter can be hundreds of megabytes of pages.
+  await offload('comics/pack', 'packCbz', [target, buildComicInfo(comicInfo), pages])
 
   const uploaded = chapter.get('uploadedAt') as Date | null
   const holding = await sequelize.transaction(async (transaction) => {
@@ -299,6 +299,10 @@ async function fileChapter(sequelize: Sequelize, chapterId: string, state: Chapt
       { transaction }
     )
     return h
+  }).catch((err: unknown) => {
+    // Not recorded, so not left behind: the next try would otherwise file a second copy beside it.
+    rmSync(target, { force: true })
+    throw err
   })
   work.set('status', 'available')
   await work.save()

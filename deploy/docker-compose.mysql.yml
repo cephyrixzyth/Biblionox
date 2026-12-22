@@ -1,0 +1,45 @@
+# Biblionox with MySQL. Use this if you want MySQL to hold the library.
+# Start with `docker compose -f docker-compose.mysql.yml up -d`. Docs: docs/install.md
+services:
+  biblionox:
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
+    container_name: biblionox
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+      DB_DIALECT: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: biblionox
+      DB_USER: biblionox
+      DB_PASSWORD: change-me-too
+      # MySQL 8 accounts sign in over TLS; the bundled server's certificate is self-signed.
+      DB_SSL: "true"
+      DB_SSL_VERIFY: "false"
+    volumes:
+      - ./data:/data
+      - ./plugins:/app/plugins
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: biblionox
+      MYSQL_USER: biblionox
+      MYSQL_PASSWORD: change-me-too
+      MYSQL_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - ./mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ubiblionox -pchange-me-too --silent"]
+      interval: 5s
+      retries: 40

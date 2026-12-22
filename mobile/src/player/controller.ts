@@ -16,7 +16,7 @@ import {
 import { useSyncExternalStore } from 'react'
 import { Equalizer, PlayerQueue, TrackPlayer, type TrackItem } from 'react-native-nitro-player'
 import { localFile } from '../downloads'
-import { episodeSaver, localPosition, progressSaver, type ProgressSaver } from '../progress'
+import { bestPosition, episodeSaver, localPosition, progressSaver, type ProgressSaver } from '../progress'
 import { kv } from '../storage'
 import { audioBook, audioHoldings, episodeTimeline, resumeTarget, trackId, type AudioBook } from './book'
 import { listenForShake } from './shake'
@@ -53,6 +53,8 @@ let saver: ProgressSaver | null = null
 let trackStart = 0
 /** Set while this app itself starts a book, so a car-started track isn't mistaken for one. */
 let starting: { holdingId: string; until: number } | null = null
+/** Above zero while the player is being moved to another track or book. */
+let switching = 0
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
 let stopShake: (() => void) | null = null
 let pausedAt: number | null = null
@@ -128,8 +130,20 @@ export async function ensurePlaylist(c: BiblionoxClient, book: AudioBook): Promi
   return id
 }
 
-/** Plays a book from a position in seconds (default: where it was left). */
-export async function playBook(c: BiblionoxClient, book: AudioBook, from?: number) {
+let startingBook: Promise<unknown> = Promise.resolve()
+
+/**
+ * Plays a book from a position in seconds (default: where it was left). Starts are taken one at
+ * a time, in the order they were asked for: two taps in a row used to run side by side and could
+ * leave the screen showing one book while the other played.
+ */
+export function playBook(c: BiblionoxClient, book: AudioBook, from?: number): Promise<void> {
+  const mine = startingBook.then(() => startBook(c, book, from))
+  startingBook = mine.catch(() => undefined)
+  return mine
+}
+
+async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   attach(c)
   await saver?.flush()
   const playlistId = await ensurePlaylist(c, book)
@@ -143,9 +157,14 @@ export async function playBook(c: BiblionoxClient, book: AudioBook, from?: numbe
   pausedAt = null
   const cached = { ...state.settings, ...kv.get<Partial<ListeningSettings>>(SETTINGS_KEY + book.workId, {}) }
   set({ book, position: start, buffering: true, settings: cached, speed: cached.speed })
-  await PlayerQueue.loadPlaylist(playlistId, at.index)
-  await TrackPlayer.playSong(trackId(book.holdingId, book.timeline.tracks[at.index].file.id), playlistId)
-  if (at.offset > 0.5) await TrackPlayer.seek(at.offset)
+  switching++
+  try {
+    await PlayerQueue.loadPlaylist(playlistId, at.index)
+    await TrackPlayer.playSong(trackId(book.holdingId, book.timeline.tracks[at.index].file.id), playlistId)
+    if (at.offset > 0.5) await TrackPlayer.seek(at.offset)
+  } finally {
+    switching--
+  }
   await TrackPlayer.setPlaybackSpeed(state.speed)
   await TrackPlayer.play()
   void applyBoost(cached.volumeBoost)
@@ -275,8 +294,10 @@ export async function playWorkCopy(next: NextUp) {
   const work = await c.work(next.workId)
   const holding = audioHoldings(work).find((h) => h.id === next.holdingId) ?? audioHoldings(work)[0]
   if (!holding) return
+  // The newer of the server's place and this phone's: the phone may hold one saved while offline.
   const p = work.progress?.[holding.id]
-  await playBook(c, audioBook(work, holding), p && !p.finished ? (p.positionSec ?? 0) : 0)
+  const place = bestPosition(holding.id, p)
+  await playBook(c, audioBook(work, holding), p?.finished && place.positionSec === p.positionSec ? 0 : (place.positionSec ?? 0))
 }
 
 /** The last track ran out: mark the book finished, then go on to Up next. */
@@ -305,9 +326,16 @@ export async function seekBook(seconds: number) {
   if (start !== trackStart) {
     starting = { holdingId: book.holdingId, until: Date.now() + 4000 }
     trackStart = start
-    await TrackPlayer.skipToIndex(at.index)
+    switching++
+    try {
+      await TrackPlayer.skipToIndex(at.index)
+      await TrackPlayer.seek(at.offset)
+    } finally {
+      switching--
+    }
+  } else {
+    await TrackPlayer.seek(at.offset)
   }
-  await TrackPlayer.seek(at.offset)
   set({ position: target })
   record(target)
 }
@@ -362,6 +390,11 @@ function record(position: number) {
 function onProgress(offset: number, length = 0) {
   let book = state.book
   if (!book) return
+  // While another track or book is being started, the times still arriving belong to the one
+  // being left; counted from the new start they would save a place nobody was at.
+  if (switching) return
+  // The timer is also checked here: a phone can hold back timers while the screen is off.
+  if (state.sleep?.kind === 'minutes' && Date.now() >= state.sleep.until) return sleepNow()
   // Feeds often give an episode's length wrong or not at all; the audio itself knows.
   if (book.episode && length > 0 && Math.abs(length - book.timeline.duration) > 1) {
     book = { ...book, timeline: episodeTimeline(book.timeline.tracks[0].file, length, book.episode.chapters) }

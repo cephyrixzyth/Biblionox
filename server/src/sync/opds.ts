@@ -4,7 +4,7 @@ import { Op, type Sequelize } from 'sequelize'
 import { Contributor, Edition, File, Holding, Library, Series } from '../model/index.js'
 import { comicPage, comicPageCount } from '../comics/pages.js'
 import { coverFor } from './covers.js'
-import { cachedAccess, canSeeFile } from '../auth/access.js'
+import { cachedAccess, canSeeFile, canSeeWork } from '../auth/access.js'
 import { readerAuth } from './auth.js'
 
 /** An id no library has, for a filter that must match nothing. */
@@ -376,6 +376,9 @@ export function opdsRouter(sequelize: Sequelize): Router {
     '/covers/:workId',
     wrap(async (req, res) => {
       const libs = filterFor(req).libraryIds
+      // Covers follow the same rules as the books: age limits and hidden tags included.
+      const access = cachedAccess(req)
+      if (access && !(await canSeeWork(access, String(req.params.workId)))) return void res.status(404).send('No cover')
       const editions = await Edition.findAll({
         where: { workId: String(req.params.workId), format: 'ebook' },
         include: [{ model: Holding, as: 'holdings', where: { kind: 'local', ...(libs ? { libraryId: { [Op.in]: libs } } : {}) }, include: [{ model: File, as: 'files' }] }]

@@ -1,0 +1,42 @@
+# Biblionox with MariaDB. Use this if you want MariaDB to hold the library.
+# Start with `docker compose -f docker-compose.mariadb.yml up -d`. Docs: docs/install.md
+services:
+  biblionox:
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
+    container_name: biblionox
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+      DB_DIALECT: mariadb
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: biblionox
+      DB_USER: biblionox
+      DB_PASSWORD: change-me-too
+    volumes:
+      - ./data:/data
+      - ./plugins:/app/plugins
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: biblionox
+      MARIADB_USER: biblionox
+      MARIADB_PASSWORD: change-me-too
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - ./mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 40

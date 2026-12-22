@@ -1,6 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { moveIntoPlace } from '../library/place.js'
 import type { Sequelize } from 'sequelize'
 import { freeName, targetLibrary, templateValues } from '../acquisition/import.js'
 import { probe, tool, toM4b } from '../acquisition/media.js'
@@ -161,12 +162,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           }
           mkdirSync(folder, { recursive: true })
           const to = freeName(folder, `${safeSegment(work.get('title') as string) || 'Audiobook'} (read aloud).m4b`)
-          try {
-            renameSync(made, to)
-          } catch {
-            // Across drives: copy; the working folder is removed below.
-            copyFileSync(made, to)
-          }
+          await moveIntoPlace(made, to)
           const durationSec = (await probe(to))?.durationSec ?? null
           const holding = await sequelize.transaction(async (transaction) => {
             const edition = await Edition.create({ workId: work.get('id'), format: 'audiobook', language: work.get('language') ?? null, durationSec }, { transaction })

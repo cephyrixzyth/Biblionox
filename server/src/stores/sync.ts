@@ -113,7 +113,9 @@ export interface SyncResult {
 
 /** Reads the account's whole library from the store and brings the title list up to date. */
 export async function syncAccount(sequelize: Sequelize, host: PluginHost, account: StoreAccount, signal?: AbortSignal): Promise<SyncResult> {
-  const started = new Date()
+  // To the whole second: some databases keep times to the second, and a title seen in the first
+  // moments of this sync must not look older than its start.
+  const started = new Date(Math.floor(Date.now() / 1000) * 1000)
   const added: string[] = []
   let seen = 0
   let cursor: string | undefined

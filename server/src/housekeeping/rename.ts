@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, rmdirSync, realpathSync } from 'node:fs'
-import { cp, mkdir, rename, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { Op, type Sequelize } from 'sequelize'
 import { pathHash } from '../library/paths.js'
+import { moveIntoPlace, partialName } from '../library/place.js'
 import {
   Contributor,
   Edition,
@@ -190,31 +191,7 @@ export async function planRename(scope: PlanScope): Promise<RenamePlan> {
   return { template, moves, unchanged, conflicts: moves.filter((m) => m.conflict).length }
 }
 
-/** The name a copy across drives is built under, so a half-made copy is never taken for the book. */
-const partial = (to: string) => `${to}.biblionox-partial`
-
-/** Moves without holding up the server: a move across drives can copy for minutes. */
-async function moveOnDisk(from: string, to: string) {
-  await mkdir(path.dirname(to), { recursive: true })
-  try {
-    await rename(from, to)
-  } catch (err) {
-    // Across drives a rename fails; copy then delete instead. The copy only takes its real
-    // name once it is whole, so after a crash "to exists" always means "fully copied".
-    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err
-    if (existsSync(to)) throw Object.assign(new Error(`Something is already at ${to}`), { code: 'EEXIST' })
-    const tmp = partial(to)
-    await rm(tmp, { recursive: true, force: true })
-    try {
-      await cp(from, tmp, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true })
-    } catch (copyErr) {
-      await rm(tmp, { recursive: true, force: true }).catch(() => undefined)
-      throw copyErr
-    }
-    await rename(tmp, to)
-    await rm(from, { recursive: true, force: true })
-  }
-}
+const moveOnDisk = moveIntoPlace
 
 /** Removes folders left empty by a move, up to (not including) the stop folder. */
 function pruneEmpty(dir: string, stop: string[]) {
@@ -446,7 +423,7 @@ async function returnToInbox(itemId: string, ops: DiskOp[]) {
 /** Where one recorded move stands on disk after a crash. Tidies a half-made copy across drives on the way. */
 async function settle(op: DiskOp, reverse: boolean): Promise<'moved' | 'not-moved' | 'lost'> {
   const [from, to] = reverse ? [op.to, op.from] : [op.from, op.to]
-  await rm(partial(to), { recursive: true, force: true }).catch(() => undefined)
+  await rm(partialName(to), { recursive: true, force: true }).catch(() => undefined)
   if (existsSync(to)) {
     // Both there: the copy was whole and the original was being removed. Finish removing it.
     if (existsSync(from)) await rm(from, { recursive: true, force: true })

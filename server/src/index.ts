@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApp } from './app.js'
-import { createSequelize } from './db/index.js'
+import { connectDatabase } from './db/index.js'
 import { migrateUp } from './db/migrate.js'
 import { upgradeFromListeningRoom } from './importers/upgrade.js'
 import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
@@ -33,13 +33,13 @@ import { scheduleReferenceFeeds } from './importers/reference-schedule.js'
 import { DiscoveryService } from './discovery/service.js'
 import { defineDiscoveryJobs, scheduleDiscovery } from './discovery/jobs.js'
 
-const sequelize = createSequelize()
-await sequelize.authenticate()
+const sequelize = await connectDatabase()
 initModels(sequelize)
 const applied = await migrateUp(sequelize)
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`)
 await upgradeFromListeningRoom(sequelize)
 const plugins = new PluginHost({
+  isolate: !/^(off|false|0|no)$/i.test(process.env.PLUGIN_ISOLATION ?? ''),
   folder: process.env.PLUGINS_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../plugins'),
   builtins: BUILTIN_PLUGINS,
   log: (id, level, message) => console.log(`[plugin ${id}] ${level}: ${message}`)

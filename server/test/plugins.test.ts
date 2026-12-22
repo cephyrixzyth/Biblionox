@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -42,7 +42,30 @@ beforeAll(async () => {
   writePlugin('test.hang', ['notifier'], [], `export default { register(api) { api.register('notifier', { notify() { return new Promise(() => {}) } }) } }`)
   writePlugin('test.offline', ['notifier'], [], `export default { register(api) { api.register('notifier', { async notify() { await fetch('https://example.com'); } }) } }`)
   writePlugin('test.env', ['notifier'], [], `export default { register(api) { api.register('notifier', { async notify() { return Object.keys(process.env).length } }) } }`)
-  writePlugin('test.thread', ['notifier'], [], `import { threadId } from 'node:worker_threads'\nexport default { register(api) { api.register('notifier', { async notify() { return threadId } }) } }`)
+  writePlugin('test.thread', ['notifier'], [], `export default { register(api) { api.register('notifier', { async notify() { return process.pid } }) } }`)
+  // Tries each thing a plugin has no business doing, and says how each went.
+  const prober = `
+    const attempt = async (fn) => { try { await fn(); return 'allowed' } catch (err) { return String(err.message) } }
+    export default { register(api) { api.register('notifier', { async notify(target) {
+      const fs = await import('node:fs')
+      return {
+        ownFolder: await attempt(() => fs.readFileSync(new URL('./manifest.json', import.meta.url))),
+        readOutside: await attempt(() => fs.readFileSync(target.file)),
+        writeOutside: await attempt(() => fs.writeFileSync(target.file + '.written', 'x')),
+        writeOwn: await attempt(() => fs.writeFileSync(new URL('./note.txt', import.meta.url), 'x')),
+        socket: await attempt(() => import('node:net')),
+        socketAgain: await attempt(() => process.getBuiltinModule('node:http')),
+        program: await attempt(() => import('node:child_process')),
+        thread: await attempt(() => import('node:worker_threads')),
+        internals: await attempt(() => process.binding('fs')),
+        signal: await attempt(() => process.kill(target.pid, 0)),
+        loader: await attempt(() => import('node:module')),
+        fetch: await attempt(() => fetch('http://127.0.0.1:9/')),
+        env: Object.keys(process.env).length
+      }
+    } }) } }`
+  writePlugin('test.prober', ['notifier'], [], prober)
+  writePlugin('test.prober-files', ['notifier'], ['files:read', 'network'], prober)
   writePlugin('test.quit', ['notifier'], [], `export default { register(api) { api.register('notifier', { notify() { process.exit(1) } }) } }`)
   writePlugin('test.primary', ['metadata-provider'], [], provider([{ title: 'Harbor Signal', authors: ['Ada Example'], confidence: 0.95 }]))
   writePlugin('test.enricher', ['metadata-provider'], [], provider([{ title: 'Harbor Signal', description: 'Long text', confidence: 0.95 }]))
@@ -67,18 +90,12 @@ describe('plugin host', () => {
     const result = await host.invoke<{ text: string }>('example.hello-notifier', 'notifier', 'notify', [{ title: 'New book', body: 'Added' }])
     expect(result.text).toBe('[hello] New book')
     expect(logs.some((l) => l.includes('[hello] New book: Added'))).toBe(true)
-    await host.setScope('example.hello-notifier', 'global', true, { prefix: '[hi]' })
+    await host.setSettings('example.hello-notifier', { prefix: '[hi]' })
     expect((await host.invoke<{ text: string }>('example.hello-notifier', 'notifier', 'notify', [{ title: 'Again', body: '' }])).text).toBe('[hi] Again')
   })
 
   it('only calls methods the extension point defines', async () => {
     await expect(host.invoke('example.hello-notifier', 'notifier', 'exec', [])).rejects.toThrow(/no method/)
-  })
-
-  it('can be switched off for one library', async () => {
-    await host.setScope('example.hello-notifier', 'library:lib-1', false)
-    expect(await host.isEnabledFor('example.hello-notifier', { libraryId: 'lib-1' })).toBe(false)
-    expect(await host.isEnabledFor('example.hello-notifier', { libraryId: 'lib-2' })).toBe(true)
   })
 
   it('contains crashes, hangs and missing permissions', async () => {
@@ -98,6 +115,28 @@ describe('plugin host', () => {
     const began = Date.now()
     await expect(host.invoke('test.quit', 'notifier', 'notify', [{}])).rejects.toThrow(/stopped/)
     expect(Date.now() - began).toBeLessThan(1400)
+  })
+
+  it('keeps a plugin from outside to its own folder, with no programs, threads or connections', async () => {
+    const secret = path.join(mkdtempSync(path.join(tmpdir(), 'bnx-plugin-outside-')), 'secret.txt')
+    writeFileSync(secret, 'the database password')
+    await host.enable('test.prober', [])
+    const closed = await host.invoke<Record<string, string | number>>('test.prober', 'notifier', 'notify', [{ file: secret, pid: process.pid }])
+    expect(closed.ownFolder).toBe('allowed')
+    for (const what of ['readOutside', 'writeOutside', 'writeOwn']) expect(closed[what], what).toMatch(/restricted/)
+    for (const what of ['socket', 'socketAgain', 'fetch']) expect(closed[what], what).toMatch(/network permission/)
+    for (const what of ['program', 'thread', 'internals', 'signal', 'loader']) expect(closed[what], what).toMatch(/Plugins cannot use/)
+    expect(closed.env).toBe(0)
+    expect(existsSync(`${secret}.written`)).toBe(false)
+
+    // What the admin grants opens exactly that: here reading files and the network, still no writing or programs.
+    await host.enable('test.prober-files', ['files:read', 'network'])
+    const open = await host.invoke<Record<string, string | number>>('test.prober-files', 'notifier', 'notify', [{ file: secret, pid: process.pid }])
+    expect(open.readOutside).toBe('allowed')
+    expect(open.socket).toBe('allowed')
+    expect(open.socketAgain).toBe('allowed')
+    for (const what of ['writeOutside', 'writeOwn']) expect(open[what], what).toMatch(/restricted/)
+    for (const what of ['program', 'thread', 'internals', 'signal', 'loader']) expect(open[what], what).toMatch(/Plugins cannot use/)
   })
 
   it('refuses to enable without the requested permissions, and turns off an upgrade that asks for more', async () => {

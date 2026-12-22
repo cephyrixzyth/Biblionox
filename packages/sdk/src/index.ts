@@ -23,10 +23,15 @@ export const EXTENSION_POINTS = [
 export type ExtensionPoint = (typeof EXTENSION_POINTS)[number]
 
 /**
- * What a plugin says it needs, shown to the admin before it is turned on. This is a statement
- * of intent, not a sandbox: a plugin runs as code inside the server (in a worker thread, without
- * the server's environment variables) and can reach whatever the server's own account can.
- * Only "network" is enforced, by closing off fetch. Install plugins only from people you trust.
+ * What a plugin needs, shown to the admin before it is turned on. A plugin from the plugins
+ * folder or a URL runs in its own process and is held to what was granted:
+ *   - network: without it no connection can be opened (fetch, sockets, http, dns);
+ *   - files:read / files:write: without them only the plugin's own folder can be read, and
+ *     nothing written;
+ *   - starting programs, worker threads and native add-ons is never possible, and the server's
+ *     environment variables are not passed in.
+ * The other permissions say what the plugin means to do through the host. The limits rest on
+ * Node's permission model: a guard against overreach, not proof against hostile code.
  */
 export const PERMISSIONS = [
   'network',

@@ -77,7 +77,11 @@ export function planOverlayEpub(original: Uint8Array, payload: ReadAlongPayload,
 
   // One overlay per chapter that has sentences, named after the chapter.
   const byHref = new Map<string, SyncMap['sentences']>()
-  for (const s of map.sentences) byHref.set(s.href, [...(byHref.get(s.href) ?? []), s])
+  for (const s of map.sentences) {
+    const list = byHref.get(s.href)
+    if (list) list.push(s)
+    else byHref.set(s.href, [s])
+  }
   const audioEntry = audio.map((a) => inOpf(`Audio/${a.name}`))
   const overlays: { id: string; href: string; smilPath: string; duration: number }[] = []
   let n = 0
@@ -147,13 +151,29 @@ export async function writeOverlayEpub(plan: OverlayPlan, out: Writable): Promis
   let waiting: Promise<void> | null = null
   const zip = new Zip((err, chunk, final) => {
     if (err) failed = err
-    else if (chunk.length && !out.write(chunk) && !waiting) waiting = new Promise((r) => out.once('drain', () => ((waiting = null), r())))
-    if (final) out.end()
+    else if (chunk.length && !out.destroyed && !out.write(chunk) && !waiting) {
+      waiting = new Promise((r) => {
+        const go = () => {
+          out.off('drain', go)
+          out.off('close', go)
+          waiting = null
+          r()
+        }
+        out.once('drain', go)
+        // The reader went away: stop waiting for room that will never come.
+        out.once('close', go)
+      })
+    }
+    if (final && !out.destroyed) out.end()
   })
+  const gone = () => {
+    if (out.destroyed) failed ??= new Error('The download was stopped')
+  }
   const add = async (entry: ZipPassThrough | ZipDeflate, data: Uint8Array) => {
     zip.add(entry)
     entry.push(data, true)
     if (waiting) await waiting
+    gone()
   }
   await add(new ZipPassThrough('mimetype'), strToU8('application/epub+zip'))
   const meta = [...plan.copy.keys(), ...plan.text.keys()].filter((n) => n.startsWith('META-INF/'))
@@ -168,6 +188,7 @@ export async function writeOverlayEpub(plan: OverlayPlan, out: Writable): Promis
     for await (const chunk of createReadStream(a.path)) {
       entry.push(chunk as Uint8Array)
       if (waiting) await waiting
+      gone()
       if (failed) throw failed
     }
     entry.push(new Uint8Array(0), true)

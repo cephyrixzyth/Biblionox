@@ -1,0 +1,36 @@
+# Biblionox with Microsoft SQL Server. Biblionox creates its database on the first start.
+# The password must meet SQL Server's rules: 8 or more characters with upper and lower case, a digit or a symbol.
+# Start with `docker compose -f docker-compose.mssql.yml up -d`. Docs: docs/install.md
+services:
+  biblionox:
+    image: ${BIBLIONOX_IMAGE:-ghcr.io/cephyrixzyth/biblionox:latest}
+    container_name: biblionox
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "3333:3333"
+    environment:
+      PUBLIC_URL: http://localhost:3333
+      SECRETS_KEY: change-me-to-a-long-random-string
+      TZ: Etc/UTC
+      DB_DIALECT: mssql
+      DB_HOST: db
+      DB_PORT: "1433"
+      DB_NAME: biblionox
+      DB_USER: sa
+      DB_PASSWORD: Change-Me-Too-1
+    volumes:
+      - ./data:/data
+      - ./plugins:/app/plugins
+      - /path/to/books:/books
+      - /path/to/audiobooks:/audiobooks
+      - /path/to/inbox:/inbox
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Change-Me-Too-1
+    volumes:
+      - ./mssql:/var/opt/mssql

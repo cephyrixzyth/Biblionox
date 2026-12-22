@@ -58,12 +58,20 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find }: { wor
   const [stay, setStay] = useState(false)
 
   useEffect(() => {
-    client.work(workId).then(setWork, (e: Error) => setError(e.message))
+    // An answer for a book that has since been left is dropped.
+    let current = true
+    client.work(workId).then(
+      (w) => current && setWork(w),
+      (e: Error) => current && setError(e.message)
+    )
     // Read-along is optional: without it (or offline) the book still opens.
     client.readAlongs(workId).then(
-      (r) => setReadAlongs(r.readAlongs),
-      () => setReadAlongs([])
+      (r) => current && setReadAlongs(r.readAlongs),
+      () => current && setReadAlongs([])
     )
+    return () => {
+      current = false
+    }
   }, [client, workId])
 
   if (error) return <p className="error">{t('error.generic', { message: error })}</p>
@@ -84,10 +92,9 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find }: { wor
   // Prefer whichever is newer: the server's position or one this browser saved while offline.
   const server = work.progress?.[holdingId]
   const local = localPosition(holdingId)
-  const saved = {
-    locator: local?.locator && (!server || (local.fraction ?? 0) >= server.fraction) ? local.locator : (server?.locator ?? null),
-    fraction: server?.fraction ?? local?.fraction ?? 0
-  }
+  // A place only this browser has (saved offline, or not sent yet) carries a later time than the server's.
+  const localIsNewer = !!local && Number.isFinite(local.fraction) && (!server || (!!local.at && Date.parse(local.at) > Date.parse(server.at)))
+  const saved = localIsNewer ? { locator: local!.locator ?? null, fraction: local!.fraction } : { locator: server?.locator ?? null, fraction: server?.fraction ?? 0 }
   // Someone who listened further on the phone can carry on from there; the other copy's place is a share of the book.
   const start = jump ?? saved
   const further = !find && !jump && !stay ? furtherElsewhere(work, holdingId, saved.fraction) : null

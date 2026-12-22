@@ -1,5 +1,5 @@
 import type { MetadataCandidate, MetadataQuery } from '@biblionox/sdk'
-import type { PluginHost, ScopeContext } from '../plugins/host.js'
+import type { PluginHost } from '../plugins/host.js'
 
 /** Below this, a match goes to the review queue instead of being applied. */
 export const REVIEW_THRESHOLD = 0.8
@@ -15,9 +15,9 @@ export interface MatchResult {
  * Asks the primary provider first and the enrichers after it. A provider that fails is reported
  * and skipped, so one outage never stops matching.
  */
-export async function matchBook(host: PluginHost, query: MetadataQuery, providerOrder: string[], ctx: ScopeContext = {}): Promise<MatchResult> {
+export async function matchBook(host: PluginHost, query: MetadataQuery, providerOrder: string[]): Promise<MatchResult> {
   const available: string[] = []
-  for (const id of await host.providers('metadata-provider', ctx)) {
+  for (const id of await host.providers('metadata-provider')) {
     // A provider that names its kinds is only asked about those (no audiobook source for a comic).
     const kinds = (await host.manifestOf(id))?.metadataKinds
     if (!query.kind || !kinds?.length || kinds.includes(query.kind)) available.push(id)
@@ -27,7 +27,7 @@ export async function matchBook(host: PluginHost, query: MetadataQuery, provider
   const errors: MatchResult['errors'] = []
   for (const provider of order) {
     try {
-      const found = await host.invoke<MetadataCandidate[]>(provider, 'metadata-provider', 'search', [query], ctx)
+      const found = await host.invoke<MetadataCandidate[]>(provider, 'metadata-provider', 'search', [query])
       candidates.push(...found.map((c) => ({ ...c, provider })))
     } catch (err) {
       errors.push({ provider, error: err instanceof Error ? err.message : String(err) })

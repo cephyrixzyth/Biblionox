@@ -1,5 +1,8 @@
 import type { AlignJobStatus, AlignRequest, AlignResult } from '@biblionox/sdk'
 
+/** Every call is a short question or answer; a service that stops answering must not hold a job forever. */
+const CALL_TIMEOUT_MS = 120_000
+
 /** Talks to the alignment service over its small HTTP contract. */
 export class AlignerClient {
   constructor(
@@ -17,7 +20,7 @@ export class AlignerClient {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    const res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    const res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
     if (res.status === 404 && allow404) return null
     if (!res.ok) {
       let message = `Alignment service: ${method} ${path} failed with ${res.status}`

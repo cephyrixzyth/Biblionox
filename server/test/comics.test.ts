@@ -457,9 +457,9 @@ describe('comic packs', () => {
       return file
     }
     const files = [issue(1, false), issue(2, true), issue(3, false), issue(9, false)]
-    expect(files.map(numberOfFile)).toEqual([1, 2, 3, 9])
-    expect(pickPackFile(files, '2')).toBe(files[1])
-    expect(pickPackFile(files, '7')).toBeUndefined()
+    expect(await Promise.all(files.map(numberOfFile))).toEqual([1, 2, 3, 9])
+    expect(await pickPackFile(files, '2')).toBe(files[1])
+    expect(await pickPackFile(files, '7')).toBeUndefined()
 
     const works = []
     for (const n of [1, 2, 3]) works.push(await addWork(sequelize, { title: `Tidewater #${n}`, series: [{ name: 'Tidewater', position: String(n) }] }))

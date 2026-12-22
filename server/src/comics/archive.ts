@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { cbzImageCount } from '../acquisition/media.js'
+import { offload } from '../jobs/offload.js'
 import { compiled } from '../plugins/compiled.js'
 
 const WORKER = compiled(path.dirname(fileURLToPath(import.meta.url)), 'archive-worker')
@@ -110,7 +110,7 @@ export async function readableCbz(source: string): Promise<string> {
 /** Number of pages in a CBR/CB7/CBT, or null when it can't be read. Converts it (into the cache) to count. */
 export async function archivePageCount(source: string): Promise<number | null> {
   try {
-    return cbzImageCount(await readableCbz(source))
+    return await offload<number | null>('acquisition/media', 'cbzImageCount', [await readableCbz(source)])
   } catch {
     return null
   }

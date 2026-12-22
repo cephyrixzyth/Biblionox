@@ -154,9 +154,10 @@ export function v2Router(services: V2Services): Router {
     wrap(async (req, res) => {
       if (!services.plugins) throw new Error('Plugins are not available')
       const scope = String(req.params.scope)
-      if (!/^(global|library:[\w-]+|user:[\w-]+)$/.test(scope)) throw new Error('Scope must be global, library:<id> or user:<id>')
-      await services.plugins.setScope(String(req.params.id), scope, req.body?.enabled !== false, req.body?.settings ?? {})
-      res.json({ scope, enabled: req.body?.enabled !== false })
+      // A plugin has one set of settings; switching it on and off is done with enable and disable.
+      if (scope !== 'global') throw new Error('Plugin settings are saved under the scope "global"')
+      await services.plugins.setSettings(String(req.params.id), req.body?.settings ?? {})
+      res.json({ scope, enabled: true })
     })
   )
 

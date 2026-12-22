@@ -4,8 +4,8 @@ import { requireUser } from '../auth/index.js'
 import { findPeriodicalCover, listPeriodicalIssues } from '../library/periodicals.js'
 import { Library } from '../model/index.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function periodicalsRouter(): Router {
   const r = express.Router()

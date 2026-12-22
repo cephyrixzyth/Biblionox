@@ -2,8 +2,8 @@ import { Op, type Order, type WhereOptions } from 'sequelize'
 import { FORMATS, Work, type Format } from '../model/index.js'
 import { visibleWorks, type Access } from '../auth/access.js'
 import { inLibrary } from './in-library.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // unread, reading and finished come from progress unless the person set a status themselves;
 // want, paused and dnf are only ever set by hand.

@@ -4,25 +4,10 @@ import path from 'node:path'
 import { ORIGINALS_DIR } from '../audio/tools.js'
 import { pathHash } from '../library/paths.js'
 import { File } from '../model/index.js'
+import { mimeOf } from '../library/media-types.js'
 
-const MIME: Record<string, string> = {
-  epub: 'application/epub+zip',
-  pdf: 'application/pdf',
-  mobi: 'application/x-mobipocket-ebook',
-  azw3: 'application/vnd.amazon.ebook',
-  cbz: 'application/vnd.comicbook+zip',
-  cbr: 'application/vnd.comicbook-rar',
-  cb7: 'application/x-cb7',
-  mp3: 'audio/mpeg',
-  m4b: 'audio/mp4',
-  m4a: 'audio/mp4',
-  aac: 'audio/aac',
-  flac: 'audio/flac',
-  ogg: 'audio/ogg',
-  opus: 'audio/ogg'
-}
 
-export const mimeFor = (file: string) => MIME[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream'
+export const mimeFor = (file: string) => mimeOf(file) ?? 'application/octet-stream'
 
 /** Moves a file, copying when the two places are on different disks. */
 export async function moveFile(from: string, to: string) {

@@ -11,8 +11,8 @@ import { existsSync } from 'node:fs'
 import { cancelRun, filesForAction, runJson, runsFor, savedBytes, startRun } from '../noctiflux/runs.js'
 import { wrap } from './util.js'
 import type { Sequelize } from 'sequelize'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.user?.get('role') !== 'admin') return void res.status(403).json({ error: 'Admins only' })

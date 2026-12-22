@@ -13,6 +13,7 @@ import { copyMp4WithTags } from './mp4-tags.js'
 import { loadWork } from './work-query.js'
 import { offload } from '../jobs/offload.js'
 import { guardedFetch } from '../net/guard.js'
+import { TAGGED_AUDIO } from './media-types.js'
 
 export type WriteOutcome = 'written' | 'unchanged' | 'skipped' | 'failed'
 
@@ -24,7 +25,7 @@ export interface FileWriteResult {
 }
 
 const ext = (p: string) => path.extname(p).slice(1).toLowerCase()
-const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'ogg', 'opus', 'flac'])
+const AUDIO = TAGGED_AUDIO
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 

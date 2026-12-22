@@ -28,25 +28,11 @@ import { cbzImageCount, decodeEdges, epubMetadata, probe, tool, toM4b } from './
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
+import { mimeOf } from '../library/media-types.js'
 
 export const MP3_TO_M4B_SETTING = 'acquisition.mp3ToM4b'
 export const M4B_BITRATE_SETTING = 'acquisition.m4bBitrate'
 
-const MIME: Record<string, string> = {
-  epub: 'application/epub+zip',
-  kepub: 'application/epub+zip',
-  pdf: 'application/pdf',
-  mobi: 'application/x-mobipocket-ebook',
-  azw3: 'application/vnd.amazon.ebook',
-  cbz: 'application/vnd.comicbook+zip',
-  cbr: 'application/vnd.comicbook-rar',
-  mp3: 'audio/mpeg',
-  m4b: 'audio/mp4',
-  m4a: 'audio/mp4',
-  flac: 'audio/flac',
-  ogg: 'audio/ogg',
-  opus: 'audio/opus'
-}
 
 export interface Check {
   name: 'files' | 'title' | 'language' | 'runtime' | 'decode' | 'archive'
@@ -362,7 +348,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     const h = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder, editionId: edition.get('id') }, { transaction })
     for (const p of placed) {
       await File.create(
-        { holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime: MIME[ext(p.path)], durationSec: p.durationSec, trackIndex: p.trackIndex, mtime: new Date() },
+        { holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime: mimeOf(p.path), durationSec: p.durationSec, trackIndex: p.trackIndex, mtime: new Date() },
         { transaction }
       )
     }

@@ -22,29 +22,11 @@ import {
   WorkContributor,
   WorkSeries
 } from '../model/index.js'
+import { UUID } from '../ids.js'
+import { mimeOf } from '../library/media-types.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 
-const MIME: Record<string, string> = {
-  epub: 'application/epub+zip',
-  pdf: 'application/pdf',
-  cbz: 'application/vnd.comicbook+zip',
-  cbr: 'application/vnd.comicbook-rar',
-  cb7: 'application/x-cb7',
-  cbt: 'application/x-cbt',
-  mp3: 'audio/mpeg',
-  m4b: 'audio/mp4',
-  m4a: 'audio/mp4',
-  ogg: 'audio/ogg',
-  opus: 'audio/ogg',
-  flac: 'audio/flac',
-  wav: 'audio/wav',
-  aac: 'audio/aac',
-  mobi: 'application/x-mobipocket-ebook',
-  azw3: 'application/vnd.amazon.ebook',
-  fb2: 'application/x-fictionbook+xml'
-}
 const ext = (p: string) => p.split('.').pop()?.toLowerCase() ?? ''
 
 const workInclude = [
@@ -87,7 +69,7 @@ function fileJson(f: File) {
     id: f.get('id'),
     name: p.split(/[\\/]/).pop(),
     format: ext(p),
-    mime: (f.get('mime') as string) ?? MIME[ext(p)] ?? 'application/octet-stream',
+    mime: (f.get('mime') as string) ?? mimeOf(p) ?? 'application/octet-stream',
     size: Number(f.get('size') ?? 0) || null,
     trackIndex: f.get('trackIndex'),
     durationSec: f.get('durationSec'),
@@ -314,7 +296,7 @@ export function libraryRouter(): Router {
         if (!access.canDownload) return void res.status(403).json({ error: 'Downloads are turned off for this account' })
         res.attachment(p.split(/[\\/]/).pop())
       }
-      const type = (file.get('mime') as string) ?? MIME[ext(p)]
+      const type = (file.get('mime') as string) ?? mimeOf(p)
       if (type) res.type(type)
       // A web page or drawing kept in a library folder could carry script. Opened straight from
       // this address it would run as the app itself, so it is locked down and never run.

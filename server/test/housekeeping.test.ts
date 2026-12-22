@@ -191,7 +191,8 @@ describe('inbox, rename and undo', () => {
     mkdirSync(path.join(root, 'Elsewhere', 'The Lantern Orchard'), { recursive: true })
     const preview = await request(app).post('/api/v2/rename/preview').set(admin.auth).send({ libraryId, template: 'Elsewhere/{title}' })
     expect(preview.body.conflicts).toBe(1)
-    expect(preview.body.moves[0].conflict).toMatch(/already exists/)
+    // By title: the order two books come back in differs between databases.
+    expect(preview.body.moves.find((m: { title: string }) => m.title === 'The Lantern Orchard').conflict).toMatch(/already exists/)
   })
 })
 

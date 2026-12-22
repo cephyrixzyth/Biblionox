@@ -1,4 +1,4 @@
-import { createProgressQueue, type BiblionoxClient, type PodcastEpisode, type ProgressInfo, type ProgressSaver } from '@biblionox/api-client'
+import { createProgressQueue, worthRetrying, type BiblionoxClient, type PodcastEpisode, type ProgressInfo, type ProgressSaver } from '@biblionox/api-client'
 import { episodeKey } from './player/book'
 import { deviceName } from './session'
 import { kv } from './storage'
@@ -40,8 +40,9 @@ export async function flushEpisodes(client: BiblionoxClient): Promise<void> {
       const { progress } = await client.podcastEpisode(id)
       if (!progress || progress.updatedAt < place.at) await client.saveEpisodeProgress(id, { positionSec: place.positionSec, durationSec: place.durationSec, finished: place.finished, device: deviceName() })
     } catch (e) {
-      // Gone from the server: nothing left to send. Anything else waits for the next try.
-      if ((e as { status?: number }).status !== 404) continue
+      // Gone from the server, or refused in a way that won't change: nothing left to send.
+      // A lost connection, a sign-in that ran out or a busy server waits for the next try.
+      if (worthRetrying(e)) continue
     }
     const left = readEpisodes()
     if (left[id]?.at === place.at) {

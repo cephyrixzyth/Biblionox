@@ -29,13 +29,32 @@ export interface ActiveDownload {
 
 type Index = Record<string, SavedBook>
 
-let index: Index = kv.get<Index>(INDEX_KEY, {})
+/**
+ * Saved addresses are full paths, and on an iPhone the app's own folder gets a new path when
+ * the app is updated. So each address is worked out again from where the files are kept now.
+ */
+function rebased(saved: Index): Index {
+  try {
+    for (const b of Object.values(saved)) {
+      for (const f of b.files) {
+        const name = decodeURIComponent(f.uri.split('/').pop() ?? '')
+        if (name) f.uri = new File(folder(b.holdingId), name).uri
+      }
+    }
+  } catch {
+    // Left as saved.
+  }
+  return saved
+}
+
+let index: Index = rebased(kv.get<Index>(INDEX_KEY, {}))
 const active = new Map<string, ActiveDownload & { abort: AbortController }>()
 const listeners = new Set<() => void>()
 let snapshot = { index, active: [] as ActiveDownload[] }
 
-function changed() {
-  kv.set(INDEX_KEY, index)
+/** `persist` is false for a progress tick: the list of saved books hasn't changed, and writing all of it out many times a second made big downloads stutter. */
+function changed(persist = true) {
+  if (persist) kv.set(INDEX_KEY, index)
   snapshot = { index, active: [...active.values()].map(({ holdingId, fraction, error }) => ({ holdingId, fraction, error })) }
   for (const l of listeners) l()
 }
@@ -83,7 +102,7 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
   if (active.has(holding.id)) throw new Error('Already saving')
   const abort = new AbortController()
   active.set(holding.id, { holdingId: holding.id, fraction: 0, error: null, abort })
-  changed()
+  changed(false)
   const dir = folder(holding.id)
   try {
     if (!dir.exists) dir.create({ intermediates: true })
@@ -101,7 +120,7 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
             const a = active.get(holding.id)
             if (!a) return
             a.fraction = total ? Math.min(1, (done + bytesWritten) / total) : saved.length / files.length
-            changed()
+            changed(false)
           }
         })
       }
@@ -125,7 +144,13 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
     const a = active.get(holding.id)
     if (a) a.error = (e as Error).message
     active.delete(holding.id)
-    changed()
+    // A stopped or failed save leaves nothing behind, unless the book was already saved before.
+    try {
+      if (!index[holding.id] && dir.exists) dir.delete()
+    } catch {
+      // Cleared with the app's storage at the latest.
+    }
+    changed(false)
     throw e
   }
 }

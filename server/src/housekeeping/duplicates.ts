@@ -608,7 +608,7 @@ export async function removeCopies(sequelize: Sequelize, holdingIds: string[], o
         }
       }
     }
-    await sequelize.transaction(async (transaction) => {
+    const forget = sequelize.transaction(async (transaction) => {
       if (heir) for (const table of FOLLOWS_COPY) await qi.bulkUpdate(table, { holdingId: heir }, { holdingId }, { transaction })
       for (const f of files) {
         const p = f.get('path') as string
@@ -621,6 +621,15 @@ export async function removeCopies(sequelize: Sequelize, holdingIds: string[], o
       await holding.destroy({ transaction })
       if (!(await Holding.count({ where: { editionId: edition.get('id') }, transaction }))) await Edition.destroy({ where: { id: edition.get('id') }, transaction })
     })
+    try {
+      await forget
+    } catch (err) {
+      // The files may already be in the trash folder. Say so and carry on with the other copies:
+      // the library still lists this one, Health shows it as missing, and removing it again finishes the job.
+      console.error('remove copies: could not take the copy out of the library', err)
+      result.problems.push(`${files[0] ? path.basename(files[0].get('path') as string) : holdingId}: could not be taken out of the library${options.deleteFiles ? ' (its files may already be in the trash folder)' : ''}. Try again.`)
+      continue
+    }
     result.removed++
   }
   return result

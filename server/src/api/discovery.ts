@@ -163,7 +163,7 @@ export function discoveryRouter(options: DiscoveryRouterOptions): Router {
           } else if (p.type === 'boolean') next[k] = v === true || v === 'true'
           else next[k] = String(v).slice(0, 4000)
         }
-        await options.plugins.setScope(rec.get('id') as string, 'global', true, next)
+        await options.plugins.setSettings(rec.get('id') as string, next)
         // New settings: ask again rather than wait for the cache to run out.
         options.discovery?.forget(rec.get('id') as string)
       }

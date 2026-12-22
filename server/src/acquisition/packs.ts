@@ -1,13 +1,13 @@
 import { copyFileSync, linkSync, mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { Op, type Sequelize } from 'sequelize'
-import { comicInfoFromCbz } from '../comics/comicinfo.js'
+import type { ComicInfo } from '../comics/comicinfo.js'
+import { offload } from '../jobs/offload.js'
 import { readChapterNumber } from '../comics/numbers.js'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment } from '../housekeeping/template.js'
 import { pathHash } from '../library/paths.js'
 import { Edition, File, Holding, Library, WantedItem, Work, WorkSeries } from '../model/index.js'
 import { freeName } from './import.js'
-import { cbzImageCount } from './media.js'
 import { bookOf, loadWork } from './wanted.js'
 
 /**
@@ -19,18 +19,19 @@ import { bookOf, loadWork } from './wanted.js'
 const ext = (f: string) => path.extname(f).slice(1).toLowerCase()
 
 /** The issue or volume number of a comic file: its ComicInfo.xml first, then its name. */
-export function numberOfFile(file: string): number | undefined {
-  const tagged = ext(file) === 'cbz' ? comicInfoFromCbz(file)?.Number : undefined
+export async function numberOfFile(file: string): Promise<number | undefined> {
+  const tagged = ext(file) === 'cbz' ? (await offload<ComicInfo | null>('comics/comicinfo', 'comicInfoFromCbz', [file]))?.Number : undefined
   if (tagged && Number.isFinite(Number(tagged))) return Number(tagged)
   const name = path.basename(file, path.extname(file)).replace(/\((?:19|20)\d{2}\)/g, ' ')
   return readChapterNumber(name).number
 }
 
 /** The file in the pack for the issue at this position, if the pack has exactly one. */
-export function pickPackFile(files: string[], position: string | undefined): string | undefined {
+export async function pickPackFile(files: string[], position: string | undefined): Promise<string | undefined> {
   const want = Number(position)
   if (!position || !Number.isFinite(want)) return undefined
-  const hits = files.filter((f) => numberOfFile(f) === want)
+  const hits: string[] = []
+  for (const f of files) if ((await numberOfFile(f)) === want) hits.push(f)
   return hits.length === 1 ? hits[0] : undefined
 }
 
@@ -55,7 +56,7 @@ export async function packMatches(work: Work, files: string[]): Promise<PackMatc
   const out: PackMatch[] = []
   const used = new Set<string>()
   for (const file of files) {
-    const n = numberOfFile(file)
+    const n = await numberOfFile(file)
     const workId = n === undefined ? undefined : byNumber.get(n)
     const w = workId ? wantedByWork.get(workId) : undefined
     if (w && !used.has(workId!)) {
@@ -68,7 +69,7 @@ export async function packMatches(work: Work, files: string[]): Promise<PackMatc
 
 /** Files one matched issue of a pack: hard-linked into the library like the main import. */
 export async function fileFromPack(sequelize: Sequelize, library: Library, match: PackMatch): Promise<string | null> {
-  if (ext(match.file) === 'cbz' && !cbzImageCount(match.file)) return null
+  if (ext(match.file) === 'cbz' && !(await offload<number | null>('acquisition/media', 'cbzImageCount', [match.file]))) return null
   const work = await loadWork(match.wanted.get('workId') as string)
   if (!work) return null
   const book = bookOf(work)

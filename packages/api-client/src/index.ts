@@ -584,8 +584,86 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'social.recommendation'
+  | 'social.together'
   | 'server.message'
   | 'test'
+
+/** A book as the social pages show it. */
+export interface SocialBook {
+  id: string
+  title: string
+  authors: string[]
+  coverUrl: string
+}
+
+export interface SocialFeedItem {
+  kind: 'started' | 'finished' | 'rated' | 'reviewed' | 'achievements'
+  at: string
+  userId: string
+  username: string
+  mine: boolean
+  work?: SocialBook
+  rating?: number | null
+  review?: string | null
+  reviewSpoilers?: boolean
+  /** For "achievements": the keys earned together. */
+  achievements?: string[]
+}
+
+export interface SocialRecommendation {
+  id: string
+  /** Who sent it, or for one you sent, who it went to. */
+  username: string
+  note: string | null
+  at: string
+  work: SocialBook
+}
+
+export interface TogetherMember {
+  userId: string
+  username: string
+  me: boolean
+  joined: boolean
+  /** 0 to 1; null until the person joins. */
+  fraction: number | null
+  finished: boolean
+}
+
+export interface TogetherGroup {
+  id: string
+  name: string | null
+  work: SocialBook
+  createdAt: string
+  /** Whether you started it. */
+  mine: boolean
+  joined: boolean
+  members: TogetherMember[]
+}
+
+export interface TogetherNote {
+  id: string
+  username: string | null
+  mine: boolean
+  fraction: number
+  at: string
+  /** Written further on than you have read: the words are held back. */
+  locked: boolean
+  text: string | null
+}
+
+export interface TogetherDetail extends TogetherGroup {
+  place: { fraction: number; finished: boolean }
+  notes: TogetherNote[]
+}
+
+export interface AchievementProgress {
+  key: string
+  metric: string
+  target: number
+  progress: number
+  earnedAt: string | null
+}
 
 export interface AppNotification {
   id: string
@@ -994,6 +1072,82 @@ export class BiblionoxClient {
   }
 
   /** Time per day over the last `days` days, in your time zone, with streaks and top books. */
+  /** Whether sharing is on for this server, and whether you share your own reading. */
+  social(): Promise<{ enabled: boolean; share: boolean }> {
+    return this.request('GET', '/api/v2/social')
+  }
+
+  setSharing(share: boolean): Promise<{ enabled: boolean; share: boolean }> {
+    return this.request('PATCH', '/api/v2/social', { share })
+  }
+
+  /** Admins: turns sharing between people on or off for the whole server. */
+  setSocialEnabled(enabled: boolean): Promise<{ enabled: boolean }> {
+    return this.request('PUT', '/api/v2/admin/social', { enabled })
+  }
+
+  socialPeople(): Promise<{ people: { id: string; username: string }[] }> {
+    return this.request('GET', '/api/v2/social/people')
+  }
+
+  socialFeed(params: { before?: string; limit?: number } = {}): Promise<{ items: SocialFeedItem[]; next: string | null }> {
+    return this.request('GET', `/api/v2/social/feed${query(params)}`)
+  }
+
+  recommendations(): Promise<{ received: SocialRecommendation[]; sent: SocialRecommendation[] }> {
+    return this.request('GET', '/api/v2/social/recommendations')
+  }
+
+  recommend(workId: string, toUserIds: string[], note?: string): Promise<{ sent: number }> {
+    return this.request('POST', '/api/v2/social/recommendations', { workId, toUserIds, note })
+  }
+
+  /** Puts away one sent to you, or takes back one you sent. */
+  removeRecommendation(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/recommendations/${encodeURIComponent(id)}`)
+  }
+
+  readingTogether(): Promise<{ groups: (TogetherGroup & { notes: number })[] }> {
+    return this.request('GET', '/api/v2/social/together')
+  }
+
+  startReadingTogether(input: { workId: string; name?: string; userIds: string[] }): Promise<TogetherDetail> {
+    return this.request('POST', '/api/v2/social/together', input)
+  }
+
+  readingGroup(id: string): Promise<TogetherDetail> {
+    return this.request('GET', `/api/v2/social/together/${encodeURIComponent(id)}`)
+  }
+
+  joinReadingGroup(id: string): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/join`)
+  }
+
+  leaveReadingGroup(id: string): Promise<void> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/leave`)
+  }
+
+  inviteToReadingGroup(id: string, userIds: string[]): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/invite`, { userIds })
+  }
+
+  endReadingGroup(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/together/${encodeURIComponent(id)}`)
+  }
+
+  addGroupNote(id: string, text: string, fraction?: number): Promise<{ id: string }> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/notes`, { text, fraction })
+  }
+
+  removeGroupNote(noteId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/together/notes/${encodeURIComponent(noteId)}`)
+  }
+
+  /** Your achievements with how far along each is; `fresh` lists the ones earned by this very look. */
+  achievements(tz?: string): Promise<{ achievements: AchievementProgress[]; fresh: string[] }> {
+    return this.request('GET', `/api/v2/achievements${query({ tz })}`)
+  }
+
   readingStats(params: { days?: number; tz?: string } = {}): Promise<ReadingStats> {
     return this.request('GET', `/api/v2/journal/stats${query(params)}`)
   }

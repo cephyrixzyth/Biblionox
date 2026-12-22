@@ -13,8 +13,17 @@ export type Route =
   | { name: 'year'; year: number }
   | { name: 'page'; page: string }
 
+/** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
+function decode(part: string) {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode)
   switch (parts[0]) {
     case undefined:
     case '':

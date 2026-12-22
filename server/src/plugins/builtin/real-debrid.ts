@@ -45,7 +45,8 @@ interface Info {
   links: string[]
 }
 
-export const folderName = (name: string) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 150) || 'download' // eslint-disable-line no-control-regex
+// The name comes from the torrent, so it is not allowed to be ".." or to start with a dot.
+export const folderName = (name: string) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[.\s]+/, '').trim().slice(0, 150) || 'download' // eslint-disable-line no-control-regex
 
 async function fetchFiles(settings: ConnectionSettings, info: Info, dir: string) {
   mkdirSync(dir, { recursive: true })

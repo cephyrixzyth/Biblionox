@@ -172,3 +172,20 @@ describe('progress', () => {
     expect(JSON.parse(localStorage.getItem('biblionox.progressQueue')!)).toEqual([])
   })
 })
+
+describe('lists that load more', () => {
+  it('adds the next page without repeating what a double click asked for twice', async () => {
+    const { addPage } = await import('../src/lib/pages')
+    const first = [{ id: 'a' }, { id: 'b' }]
+    expect(addPage(first, [{ id: 'b' }, { id: 'c' }]).map((x) => x.id)).toEqual(['a', 'b', 'c'])
+    expect(addPage(first, [])).toEqual(first)
+  })
+})
+
+describe('addresses typed by hand', () => {
+  it('opens a search even when the address holds a stray percent sign', async () => {
+    const { parseRoute } = await import('../src/router')
+    expect(parseRoute('#/search/100%')).toEqual({ name: 'search', q: '100%' })
+    expect(parseRoute('#/search/caf%C3%A9')).toEqual({ name: 'search', q: 'café' })
+  })
+})

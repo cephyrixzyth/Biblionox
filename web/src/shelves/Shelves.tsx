@@ -1,3 +1,4 @@
+import { addPage } from '../lib/pages'
 import type { LibrarySummary, ShelfPage, ShelfSummary, WorkRules, WorkSummary } from '@biblionox/api-client'
 import { Sparkles } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -304,7 +305,7 @@ export function Shelf({ id }: { id: string }) {
         ))}
       </ul>
       {works.length < shelf.total && (
-        <button className="more" onClick={() => client.shelf(id, { limit: PAGE, offset: works.length }).then((s) => setWorks((old) => [...old, ...s.works]), (e: Error) => setError(e.message))}>
+        <button className="more" onClick={() => client.shelf(id, { limit: PAGE, offset: works.length }).then((s) => setWorks((old) => addPage(old, s.works)), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>
       )}

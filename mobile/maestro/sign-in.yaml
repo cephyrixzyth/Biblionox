@@ -26,16 +26,21 @@ appId: com.biblionox.app
       - eraseText: 40
       - inputText: turn the page
       - pressKey: Enter
-      # iOS may offer to save the password after signing in, some seconds later on a slow simulator,
-      # and that covers the home screen. So wait for either before looking for the offer.
-      - extendedWaitUntil:
-          visible: "Not Now|Continue"
-          timeout: 45000
+      # iOS may offer to save the password after signing in. The offer covers the home screen some
+      # seconds after it opens, later still on a slow simulator, so give it time to show up.
       - runFlow:
           when:
-            visible: Not Now
+            platform: iOS
           commands:
-            - tapOn: Not Now
+            - extendedWaitUntil:
+                visible: Not Now
+                timeout: 45000
+                optional: true
+            - runFlow:
+                when:
+                  visible: Not Now
+                commands:
+                  - tapOn: Not Now
       - extendedWaitUntil:
           visible: Continue
           timeout: 30000

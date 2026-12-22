@@ -212,7 +212,7 @@ export function FollowingPage() {
   if (id)
     return (
       <RequireSignIn>
-        <SeriesDetail id={id} />
+        <SeriesDetail key={id} id={id} />
       </RequireSignIn>
     )
   return (

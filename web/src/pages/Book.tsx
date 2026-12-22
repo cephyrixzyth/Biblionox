@@ -18,6 +18,7 @@ import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
+import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
@@ -234,6 +235,7 @@ export function Book({ id }: { id: string }) {
         <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
         <JournalPanel work={work} />
+        <BookSocial workId={work.id} />
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />
         {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}

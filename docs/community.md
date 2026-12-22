@@ -1,0 +1,57 @@
+# Community and achievements
+
+Community is for the people who share one Biblionox server: a household, a few friends, a
+reading group. Nothing on these pages leaves the server.
+
+## Sharing your reading
+
+Open **Community** and tick **Share my reading with people on this server**. It is off until you
+turn it on. While it is on, the others see on the **Activity** tab:
+
+- the books you start and finish,
+- your ratings and reviews (a review marked *Has spoilers* stays folded),
+- the achievements you earn.
+
+Three rules always hold:
+
+- A book you ticked **Keep this book private** on is never shown, whatever you do with it.
+- Nobody sees a book they aren't allowed to open. Library limits, age ratings and hidden tags
+  apply to the activity list, recommendations and shared reads the same as to the library.
+- Turning sharing off hides everything of yours at once, including what you did before.
+
+An admin can turn sharing off for the whole server with **Sharing is on for this server** on the
+same page. Achievements keep working either way.
+
+## Recommending a book
+
+On a book's page choose **Recommend**, pick who it is for and add a note if you like. They get a
+notification and find it under **Community**, **Recommended**, where they can put it away. You
+can take a recommendation back from the same tab.
+
+If the person may not see that book, it simply never reaches them. You aren't told, so a
+recommendation can't be used to find out what someone else's limits are.
+
+## Reading together
+
+On a book's page choose **Read together** and invite people. Everyone who joins sees how far
+the others have got. Being invited shows nothing about you: your place in the book only shows
+once you join.
+
+Notes are pinned to a place in the book, by default where you are now. The others can open a
+note once they have read that far, so a faster reader can't spoil the rest. Until then they see
+only that a note is waiting, and where.
+
+Anyone can leave. The person who started a shared read can end it for everyone.
+
+## Achievements
+
+**Achievements** are earned from your [reading journal](./journal): books finished, hours read
+and listened to, days in a row, reviews written, and a few habits such as finishing an
+audiobook, reading after midnight or reaching your yearly goal. Each one shows how far along you
+are, and once earned it is yours to keep.
+
+## Kids mode
+
+In kids mode a person keeps their own achievements and can see books recommended to them (only
+ones they may open). The activity list, shared reads, recommending and the sharing setting are
+shut until kids mode is turned off.

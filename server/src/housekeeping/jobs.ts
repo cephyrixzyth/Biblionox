@@ -5,6 +5,7 @@ import { AuthSession, Job, ProgressEvent } from '../model/index.js'
 import { importCalibreLibrary, type CalibreImportReport } from '../importers/calibre.js'
 import { Work } from '../model/index.js'
 import { tidyActivity } from '../activity/log.js'
+import { evaluateRecentReaders } from '../social/achievements.js'
 import { emptyOldTrash } from './duplicates.js'
 import { applyMoves, planRename } from './rename.js'
 
@@ -116,6 +117,7 @@ export function defineHousekeepingJobs(queue: JobQueue) {
           await thinProgressHistory()
           await emptyOldTrash()
           await tidyActivity()
+          await evaluateRecentReaders()
           await refreshPlannerStats(Work.sequelize!)
         }
       }

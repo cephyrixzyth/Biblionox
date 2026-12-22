@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { forgetPerson } from '../social/together.js'
 import path from 'node:path'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
@@ -296,6 +297,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       // Store accounts aren't tied to the account in the database, so unlink them first: otherwise
       // their saved sign-ins would stay behind and keep syncing for nobody.
       for (const account of await StoreAccount.findAll({ where: { userId: user.get('id') } })) await unlink(services.plugins, account)
+      await forgetPerson(user.get('id') as string)
       await user.destroy()
       res.status(204).end()
     })

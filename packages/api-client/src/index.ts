@@ -277,6 +277,8 @@ export interface InkStroke {
   width: number
   tool: 'pen' | 'marker'
   points: number[]
+  /** How hard the pen pressed at each point, 0 to 1, when the pen reports it. The line is wider where it pressed harder. */
+  pressure?: number[]
 }
 
 /** Where a mark sits on a PDF page, in PDF points from the top-left corner of the page as shown. */

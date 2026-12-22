@@ -573,3 +573,4 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .mark-editor textarea { width: 100%; }
 .eink .markup-bar, .eink .mark-editor { border: 2px solid #000; }
 .reader-panel .note > .row { align-items: baseline; }
+.pdf-mark-host { display: contents; }

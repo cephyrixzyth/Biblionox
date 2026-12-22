@@ -77,6 +77,97 @@ test('opens a PDF at a saved page', async ({ page }) => {
   await waitFor(page, (m) => m.type === 'relocate' && m.page === 1, n)
 })
 
+test('marks up a PDF: shows saved marks, draws, pins a note and highlights selected words', async ({ page }) => {
+  const base = { workId: 'w', holdingId: 'h', text: null, note: null, color: null, createdAt: '', updatedAt: '' }
+  const line = { color: '#1f1f1f', width: 2, tool: 'pen' as const, points: [40, 200, 120, 220] }
+  const saved = [
+    { ...base, id: 'hl', locator: 'page:1', kind: 'highlight' as const, text: 'Harbor', data: { rects: [[40, 44, 140, 20] as [number, number, number, number]] } },
+    { ...base, id: 'pin', locator: 'page:1', kind: 'note' as const, note: 'Tide tables', data: { at: [200, 150] as [number, number] } },
+    { ...base, id: 'ink1', locator: 'page:1', kind: 'drawing' as const, data: { strokes: [line] } },
+    { ...base, id: 'other', locator: 'page:2', kind: 'highlight' as const, data: { rects: [[40, 44, 60, 20] as [number, number, number, number]] } }
+  ]
+  await openReader(page)
+  await giveBook(page, pdf(), { format: 'pdf', name: 'harbor.pdf', locator: 'page:1', fraction: 0, marks: saved })
+  await waitFor(page, (m) => m.type === 'opened')
+  // The page shows what was saved on it, and only that.
+  const first = await waitFor(page, (m) => m.type === 'ink' && m.page === 1)
+  expect(first).toMatchObject({ strokes: [line], changed: false, canUndo: false })
+  await expect(page.locator('.pdf-marks.under rect')).toHaveCount(1)
+  await expect(page.locator('.pdf-marks.ink path:not([d=""])')).toHaveCount(1)
+  await expect(page.locator('.pdf-pin')).toHaveCount(1)
+
+  // Tapping the pin or the highlight tells the app which one, and doesn't turn the page.
+  let n = (await messages(page)).length
+  await page.locator('.pdf-pin').click()
+  await waitFor(page, (m) => m.type === 'markTap' && m.id === 'pin', n)
+  const sheet = (await page.locator('.pdf-page').boundingBox())!
+  const scale = sheet.width / 300
+  await page.mouse.click(sheet.x + 60 * scale, sheet.y + 54 * scale)
+  await waitFor(page, (m) => m.type === 'markTap' && m.id === 'hl', n)
+
+  // With the pen in hand a drag draws a line, in page units, instead of turning the page.
+  await send(page, { type: 'markTool', tool: 'pen', color: '#d33a2c', width: 4, fingerDraws: true })
+  n = (await messages(page)).length
+  await page.mouse.move(sheet.x + 30 * scale, sheet.y + 300 * scale)
+  await page.mouse.down()
+  await page.mouse.move(sheet.x + 150 * scale, sheet.y + 320 * scale, { steps: 6 })
+  await page.mouse.move(sheet.x + 270 * scale, sheet.y + 300 * scale, { steps: 6 })
+  await page.mouse.up()
+  const drawn = await waitFor(page, (m) => m.type === 'ink' && m.changed, n)
+  if (drawn.type !== 'ink') throw new Error('no drawing')
+  expect(drawn).toMatchObject({ page: 1, size: [300, 400], canUndo: true, canRedo: false })
+  expect(drawn.strokes).toHaveLength(2)
+  expect(drawn.strokes[1]).toMatchObject({ color: '#d33a2c', width: 4, tool: 'pen' })
+  expect(drawn.strokes[1].points[0]).toBeCloseTo(30, 0)
+  expect(drawn.strokes[1].points.at(-2)).toBeCloseTo(270, 0)
+  expect((await messages(page)).slice(n).some((m) => m.type === 'relocate')).toBe(false)
+
+  // Undo takes the line back, redo returns it, and the eraser removes the saved one.
+  n = (await messages(page)).length
+  await send(page, { type: 'markStep', dir: 'undo' })
+  expect(await waitFor(page, (m) => m.type === 'ink' && m.changed && m.strokes.length === 1, n)).toMatchObject({ canUndo: false, canRedo: true })
+  await send(page, { type: 'markStep', dir: 'redo' })
+  await waitFor(page, (m) => m.type === 'ink' && m.changed && m.strokes.length === 2, n)
+  await send(page, { type: 'markTool', tool: 'eraser', color: '#d33a2c', width: 4, fingerDraws: true })
+  n = (await messages(page)).length
+  await page.mouse.click(sheet.x + 80 * scale, sheet.y + 210 * scale)
+  const erased = await waitFor(page, (m) => m.type === 'ink' && m.changed, n)
+  expect(erased.type === 'ink' && erased.strokes.map((s) => s.color)).toEqual(['#d33a2c'])
+
+  // The note tool reports the spot that was tapped.
+  await send(page, { type: 'markTool', tool: 'note', color: '#d33a2c', width: 4, fingerDraws: true })
+  n = (await messages(page)).length
+  await page.mouse.click(sheet.x + 100 * scale, sheet.y + 250 * scale)
+  const spot = await waitFor(page, (m) => m.type === 'markPoint', n)
+  if (spot.type !== 'markPoint') throw new Error('no spot')
+  expect(spot.page).toBe(1)
+  expect(spot.at[0]).toBeCloseTo(100, 0)
+  expect(spot.at[1]).toBeCloseTo(250, 0)
+
+  // Back to reading: selected words are offered for highlighting, with where they sit on the page.
+  await send(page, { type: 'markTool', tool: 'none', color: '#d33a2c', width: 4, fingerDraws: true })
+  n = (await messages(page)).length
+  await page.locator('.textLayer span', { hasText: 'Harbor page one' }).selectText()
+  await waitFor(page, (m) => m.type === 'selection' && m.text === 'Harbor page one', n)
+  await send(page, { type: 'highlightSelection' })
+  const made = await waitFor(page, (m) => m.type === 'highlighted', n)
+  if (made.type !== 'highlighted') throw new Error('no highlight')
+  expect(made).toMatchObject({ locator: 'page:1', text: 'Harbor page one', data: { size: [300, 400] } })
+  expect(made.data?.rects).toHaveLength(1)
+  expect(made.data!.rects![0][0]).toBeCloseTo(40, -1)
+
+  // The app answers with the new list, and the page shows it; the drawing stays as it was.
+  await send(page, { type: 'marks', marks: [...saved.filter((a) => a.kind !== 'drawing'), { ...base, id: 'new', locator: 'page:1', kind: 'highlight', data: made.data }] })
+  await expect(page.locator('.pdf-marks.under rect')).toHaveCount(2)
+  await expect(page.locator('.pdf-marks.ink path:not([d=""])')).toHaveCount(1)
+  // The next page has its own marks.
+  n = (await messages(page)).length
+  await send(page, { type: 'turn', dir: 'next' })
+  expect(await waitFor(page, (m) => m.type === 'ink' && m.page === 2, n)).toMatchObject({ strokes: [], changed: false })
+  await expect(page.locator('.pdf-marks.under rect')).toHaveCount(1)
+  await expect(page.locator('.pdf-pin')).toHaveCount(0)
+})
+
 test('pages through a comic in natural order, and right to left', async ({ page }) => {
   await openReader(page)
   await giveBook(page, cbz(), { format: 'comic', name: 'tides.cbz', locator: null, fraction: 0 })

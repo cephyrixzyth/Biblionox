@@ -23,7 +23,7 @@ const numbers = (v: unknown, length?: number) => {
  * from the top-left corner of the page as shown, so they hold at any zoom and on any screen:
  *  - highlight: { rects: [[x, y, width, height], ...] }
  *  - note:      { at: [x, y] }
- *  - drawing:   { strokes: [{ color, width, tool, points: [x, y, x, y, ...] }, ...] }
+ *  - drawing:   { strokes: [{ color, width, tool, points: [x, y, x, y, ...], pressure: [0..1 per point] }, ...] }
  * Each may also carry size: [width, height], the page size the positions were measured on.
  * Returns the JSON to store, or null when there is nothing to keep.
  */
@@ -56,7 +56,13 @@ export function cleanAnnotationData(kind: AnnotationKind, raw: unknown): string 
       const points = numbers(stroke.points)
       if (points.length < 2 || points.length % 2) bad('a stroke needs x, y pairs')
       const color = typeof stroke.color === 'string' && COLOR.test(stroke.color) ? stroke.color.toLowerCase() : bad('a stroke needs a #rrggbb colour')
-      return { color, width: Math.min(100, Math.max(0.1, num(stroke.width))), tool: stroke.tool === 'marker' ? 'marker' : 'pen', points }
+      const out: Record<string, unknown> = { color, width: Math.min(100, Math.max(0.1, num(stroke.width))), tool: stroke.tool === 'marker' ? 'marker' : 'pen', points }
+      if (stroke.pressure !== undefined) {
+        const pressure = numbers(stroke.pressure, points.length / 2)
+        if (pressure.some((p) => p < 0 || p > 1)) bad('pressure runs from 0 to 1')
+        out.pressure = (stroke.pressure as number[]).map((p) => Math.round(p * 100) / 100)
+      }
+      return out
     })
   }
   const text = JSON.stringify(out)

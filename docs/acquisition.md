@@ -126,7 +126,19 @@ The types are in `packages/sdk/src/acquisition.ts`. Put your plugin in the
 local `plugins/` folder (gitignored) or install it from a URL; it starts off
 until an admin approves its permissions.
 
-A plugin is code that runs inside the server. The permissions it lists tell
-you what it means to do, and without `network` it cannot use `fetch`, but they
-are not a sandbox: a plugin can reach the same files and network the server
-can. Install plugins only from people you trust, as you would any program.
+A plugin you add yourself runs in a process of its own, apart from the server,
+and is held to what an admin granted it:
+
+- It can read its own folder and nothing else, and write nothing. `files:read`
+  opens reading files and `files:write` opens writing them.
+- Without `network` it cannot open connections of any kind.
+- It can never start other programs, and it does not see the server's
+  settings, such as the database password or `SECRETS_KEY`.
+
+This rests on Node's permission model, which guards against a plugin
+overreaching but is not proof against one written to break out, so still
+install plugins only from people you trust. A plugin with `network` can reach
+anything the server can reach, your home network included. The plugins that
+ship with Biblionox are part of the server and are not confined this way.
+`PLUGIN_ISOLATION=off` runs your own plugins the old way, inside the server
+with only `fetch` closed, if one of them cannot work otherwise.

@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, FlatList, Modal, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { fileForReading, savedWork } from '../../src/downloads'
@@ -44,6 +44,8 @@ export default function Reader() {
   const saver = useMemo(() => progressSaver(client, holdingId), [client, holdingId])
   const readyRef = useRef(false)
   const sentRef = useRef(false)
+  /** Counts page loads, so a book still downloading for an earlier load isn't sent into a later one. */
+  const loadRef = useRef(0)
 
   const post = (msg: ToReader) => web.current?.injectJavaScript(`window.reader.receive(${JSON.stringify(msg)});true;`)
 
@@ -100,14 +102,25 @@ export default function Reader() {
     }
   }, [client, workId, holdingId, fileId, saver])
 
+  // Putting the app away saves the place at once: the phone may close the app before the next timed save.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void saver.flush()
+    })
+    return () => sub.remove()
+  }, [saver])
+
   const format = found ? readerFormat(found.file.format, found.file.mime) : null
 
   // Hand the book to the page once both are ready.
   const sendBook = async () => {
     if (!found || !format || !readyRef.current || sentRef.current) return
     sentRef.current = true
+    const load = loadRef.current
     const file = await fileForReading(client, found.file)
     const data = await file.base64()
+    // The page reloaded meanwhile and asked again: that newer send carries the book.
+    if (load !== loadRef.current) return
     for (const piece of chunk(data)) post({ type: 'chunk', data: piece })
     const start = bestPosition(holdingId, found.progress)
     post({
@@ -140,6 +153,7 @@ export default function Reader() {
     switch (msg.type) {
       case 'ready':
         readyRef.current = true
+        loadRef.current++
         // A reloaded page needs the book again.
         sentRef.current = false
         setOpened(false)

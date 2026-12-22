@@ -21,6 +21,7 @@ import { chooseReleases, mergePrefs, type ChapterRow } from './groups.js'
 import { readChapterNumber } from './numbers.js'
 import { nextCheckAt, radarFor, type Radar } from './radar.js'
 import { callSource } from './sources.js'
+import { inTurn } from '../jobs/turns.js'
 
 export const GROUPS_SETTING = 'comics.groups'
 
@@ -189,7 +190,12 @@ function toRow(c: SourceChapter) {
  * and scanlator rules, refreshes the series details now and then, and plans the next check.
  * Returns the chapters that are ready to download.
  */
-export async function checkFollow(host: PluginHost, followId: string, now = new Date()): Promise<{ found: number; ready: string[] }> {
+export function checkFollow(host: PluginHost, followId: string, now = new Date()): Promise<{ found: number; ready: string[] }> {
+  // The hourly round and "check now" can meet on one series.
+  return inTurn(`follow:${followId}`, () => checkOne(host, followId, now))
+}
+
+async function checkOne(host: PluginHost, followId: string, now: Date): Promise<{ found: number; ready: string[] }> {
   const follow = await ComicFollow.findByPk(followId)
   if (!follow) throw new Error('Followed series not found')
   const connection = await SourceConnection.findByPk(follow.get('connectionId') as string)

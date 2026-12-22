@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
-import { copyFile, link, rm } from 'node:fs/promises'
+import { link } from 'node:fs/promises'
 import path from 'node:path'
+import { copyIntoPlace } from '../library/place.js'
 import { Op, type Sequelize } from 'sequelize'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment, type TemplateValues } from '../housekeeping/template.js'
 import { pathHash } from '../library/paths.js'
@@ -24,7 +25,8 @@ import type { PluginHost } from '../plugins/host.js'
 import { mapPath } from './connections.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
 import { archivePageCount, needsConversion } from '../comics/archive.js'
-import { cbzImageCount, decodeEdges, epubMetadata, probe, tool, toM4b } from './media.js'
+import { offload } from '../jobs/offload.js'
+import { decodeEdges, type epubMetadata, probe, tool, toM4b } from './media.js'
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
@@ -116,7 +118,7 @@ export async function runChecks(
   if (!files.length) return { checks, durations }
 
   if (format === 'ebook' && ['epub', 'kepub'].includes(ext(files[0]))) {
-    const opf = epubMetadata(files[0])
+    const opf = await offload<ReturnType<typeof epubMetadata>>('acquisition/media', 'epubMetadata', [files[0]])
     if (!opf) checks.push({ name: 'title', ok: false, detail: 'The EPUB could not be opened' })
     else {
       const named = [opf.title, ...(opf.authors ?? [])].filter(Boolean).join(' ')
@@ -171,7 +173,7 @@ export async function runChecks(
       checks.push({ name: 'decode', ok: !problem, detail: problem ?? 'Start and end of every file decode cleanly' })
     }
   } else if (format === 'comic' && ext(files[0]) === 'cbz') {
-    const images = cbzImageCount(files[0])
+    const images = await offload<number | null>('acquisition/media', 'cbzImageCount', [files[0]])
     checks.push({ name: 'archive', ok: !!images, detail: images === null ? 'The CBZ could not be opened' : `${images} pages` })
   } else if (format === 'comic' && needsConversion(files[0])) {
     const images = await archivePageCount(files[0])
@@ -225,13 +227,8 @@ async function place(from: string, to: string): Promise<'hardlink' | 'copy'> {
     await link(from, to)
     return 'hardlink'
   } catch {
-    // Copied without holding up the server; a half-made copy is removed so it is never taken for the book.
-    try {
-      await copyFile(from, to)
-    } catch (err) {
-      await rm(to, { force: true }).catch(() => undefined)
-      throw err
-    }
+    // Copied without holding up the server; the book only takes its name once the copy is whole.
+    await copyIntoPlace(from, to)
     return 'copy'
   }
 }
@@ -287,7 +284,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
   if (format === 'comic') {
     const comics = all.filter((f) => FILE_TYPES[ext(f)] === 'comic' && rules.formats.includes(ext(f)))
     if (comics.length > 1) {
-      const chosen = pickPackFile(comics, book.position)
+      const chosen = await pickPackFile(comics, book.position)
       if (chosen) files = [chosen]
       extras = await packMatches(work, comics.filter((f) => f !== files[0]))
     }

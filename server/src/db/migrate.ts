@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize'
+import { Sequelize, type QueryInterface } from 'sequelize'
 import { SequelizeStorage, Umzug } from 'umzug'
 import * as m0001 from './migrations/0001-library-model.js'
 import * as m0002 from './migrations/0002-import-map.js'
@@ -91,15 +91,52 @@ const MIGRATIONS = [
   { name: '0079-print-wishlist', ...m0079 }
 ]
 
-export function migrator(sequelize: Sequelize) {
+/**
+ * A schema change is not undone when the server stops halfway through a migration, on any of
+ * the databases. Started again as it is, that migration would stop at the first table or column
+ * it had already made, every time. So on a database that already holds tables, each step first
+ * looks whether its table, column or index is there, and leaves it alone if so.
+ */
+function resumable(qi: QueryInterface): QueryInterface {
+  const steps: Partial<Record<keyof QueryInterface, (...args: never[]) => Promise<unknown>>> = {
+    async createTable(name: string, ...rest: unknown[]) {
+      if (await qi.tableExists(name)) return
+      return (qi.createTable as (...a: unknown[]) => Promise<void>).call(qi, name, ...rest)
+    },
+    async addColumn(table: string, column: string, ...rest: unknown[]) {
+      if (column in (await qi.describeTable(table))) return
+      return (qi.addColumn as (...a: unknown[]) => Promise<void>).call(qi, table, column, ...rest)
+    },
+    async addIndex(table: string, fields: unknown, options?: { name?: string }) {
+      const wanted = Array.isArray(fields) && fields.every((f) => typeof f === 'string') ? (fields as string[]).join('\0') : null
+      const existing = (await qi.showIndex(table).catch(() => [])) as { name?: string; fields?: { attribute?: string }[] }[]
+      const there = existing.some((i) => (options?.name ? i.name === options.name : wanted !== null && (i.fields ?? []).map((f) => f.attribute).join('\0') === wanted))
+      if (there) return
+      return (qi.addIndex as (...a: unknown[]) => Promise<void>).call(qi, table, fields, options)
+    }
+  }
+  return new Proxy(qi, {
+    get(target, prop) {
+      const step = steps[prop as keyof QueryInterface]
+      if (step) return step
+      const value = Reflect.get(target, prop, target) as unknown
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value
+    }
+  })
+}
+
+export function migrator(sequelize: Sequelize, options: { resume?: boolean } = {}) {
+  const qi = sequelize.getQueryInterface()
   return new Umzug({
     migrations: MIGRATIONS,
-    context: sequelize.getQueryInterface(),
+    context: options.resume ? resumable(qi) : qi,
     storage: new SequelizeStorage({ sequelize, tableName: 'schema_migrations' }),
     logger: undefined
   })
 }
 
 export async function migrateUp(sequelize: Sequelize): Promise<string[]> {
-  return (await migrator(sequelize).up()).map((m) => m.name)
+  // A new, empty database has nothing half-made, and skips the extra looking.
+  const empty = (await sequelize.getQueryInterface().showAllTables()).length === 0
+  return (await migrator(sequelize, { resume: !empty }).up()).map((m) => m.name)
 }

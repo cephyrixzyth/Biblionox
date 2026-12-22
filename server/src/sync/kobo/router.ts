@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import express, { type Request, type Response, type Router } from 'express'
-import { Op, QueryTypes, type Sequelize } from 'sequelize'
+import { Op, QueryTypes, UniqueConstraintError, type Sequelize } from 'sequelize'
 import { addMeasuredTime } from '../../journal/track.js'
 import { latestEvents, recordProgress } from '../../library/progress.js'
 import {
@@ -17,6 +17,7 @@ import {
   WorkSeries
 } from '../../model/index.js'
 import { readerAuth } from '../auth.js'
+import { sha256 } from '../devices.js'
 import { cachedAccess, visibleWorkSql, type Access } from '../../auth/access.js'
 import { coverFor } from '../covers.js'
 import { kepubFor } from '../kepub.js'
@@ -42,6 +43,10 @@ interface SyncToken {
   statesAt: string
   /** The store's own token, passed back to it on the next sync. */
   store?: string
+  /** The library's mark when the last sync found nothing left to send. */
+  seen?: string
+  /** While a long sync is being sent in batches: the last book sent, so the next batch starts after it. */
+  after?: string
 }
 
 function readToken(req: Request): SyncToken | null {
@@ -132,36 +137,142 @@ interface Eligible {
   createdAt: Date
 }
 
+/** Lists split into pieces small enough for every database's limit on values in one statement. */
+function chunks<T>(list: T[], size = 500): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
+  return out
+}
 
 export class KoboLibrary {
   constructor(private sequelize: Sequelize) {}
 
-  /** Every book this device should have: local EPUBs in the chosen libraries. */
-  async eligible(settings: Settings, holdingId?: string, access?: Access): Promise<Map<string, Eligible>> {
-    const qi = this.sequelize.getQueryInterface()
-    const q = (s: string) => qi.quoteIdentifier(s)
-    let libs = settings.libraryIds?.length ? ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ''
-    // One book's metadata or download only needs that book checked, not the whole library listed.
-    if (holdingId) libs += ` AND h.${q('id')} = ${this.sequelize.escape(holdingId)}`
+  private q = (name: string) => this.sequelize.getQueryInterface().quoteIdentifier(name)
+  /** False, as this database writes it. */
+  private get no() {
+    return this.sequelize.getDialect() === 'postgres' ? 'false' : '0'
+  }
+
+  /** The tables and conditions that pick the books a device should have: local EPUBs in the chosen libraries. */
+  private eligibleSql(settings: Settings, access?: Access) {
+    const q = this.q
+    let where = `h.${q('kind')} = 'local' AND e.${q('format')} = 'ebook' AND LOWER(f.${q('path')}) LIKE '%.epub'`
+    if (settings.libraryIds?.length) where += ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})`
     // Only what the device's owner may see.
-    if (access?.libraryIds) libs += access.libraryIds.length ? ` AND h.${q('libraryId')} IN (${access.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ' AND 1 = 0'
+    if (access?.libraryIds) where += access.libraryIds.length ? ` AND h.${q('libraryId')} IN (${access.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ' AND 1 = 0'
     const visible = access ? visibleWorkSql(access, `w.${q('id')}`, `w.${q('ageRating')}`) : null
-    if (visible) libs += ` AND ${visible}`
-    const rows = await this.sequelize.query<Record<string, unknown>>(
-      `SELECT h.${q('id')} AS ${q('holdingId')}, e.${q('workId')} AS ${q('workId')}, f.${q('path')} AS ${q('path')}, ` +
-        `h.${q('updatedAt')} AS ${q('hU')}, e.${q('updatedAt')} AS ${q('eU')}, w.${q('updatedAt')} AS ${q('wU')}, h.${q('createdAt')} AS ${q('hC')} ` +
-        `FROM ${q('holdings')} h JOIN ${q('editions')} e ON e.${q('id')} = h.${q('editionId')} JOIN ${q('works')} w ON w.${q('id')} = e.${q('workId')} ` +
-        `JOIN ${q('files')} f ON f.${q('holdingId')} = h.${q('id')} ` +
-        `WHERE h.${q('kind')} = 'local' AND e.${q('format')} = 'ebook' AND LOWER(f.${q('path')}) LIKE '%.epub'${libs} ` +
-        `ORDER BY h.${q('createdAt')}, h.${q('id')}`,
-      { type: QueryTypes.SELECT }
-    )
+    if (visible) where += ` AND ${visible}`
+    const from =
+      `${q('holdings')} h JOIN ${q('editions')} e ON e.${q('id')} = h.${q('editionId')} JOIN ${q('works')} w ON w.${q('id')} = e.${q('workId')} ` +
+      `JOIN ${q('files')} f ON f.${q('holdingId')} = h.${q('id')}`
+    const columns =
+      `h.${q('id')} AS ${q('holdingId')}, e.${q('workId')} AS ${q('workId')}, f.${q('path')} AS ${q('path')}, ` +
+      `h.${q('updatedAt')} AS ${q('hU')}, e.${q('updatedAt')} AS ${q('eU')}, w.${q('updatedAt')} AS ${q('wU')}, h.${q('createdAt')} AS ${q('hC')}`
+    return { columns, from, where }
+  }
+
+  private books(rows: Record<string, unknown>[]): Map<string, Eligible> {
     const out = new Map<string, Eligible>()
     for (const r of rows) {
       const holdingId = String(r.holdingId)
       if (out.has(holdingId)) continue
       const times = [r.hU, r.eU, r.wU].map((t) => new Date(t as string).getTime())
       out.set(holdingId, { holdingId, workId: String(r.workId), path: String(r.path), changedAt: new Date(Math.max(...times)), createdAt: new Date(r.hC as string) })
+    }
+    return out
+  }
+
+  /** Every book this device should have, or just the ones named. */
+  async eligible(settings: Settings, holdingId?: string | string[], access?: Access): Promise<Map<string, Eligible>> {
+    const q = this.q
+    const { columns, from, where } = this.eligibleSql(settings, access)
+    // One book's metadata or download only needs that book checked, not the whole library listed.
+    const ids = holdingId === undefined ? null : [holdingId].flat()
+    if (ids && !ids.length) return new Map()
+    const only = ids ? ` AND h.${q('id')} IN (${ids.map((id) => this.sequelize.escape(id)).join(', ')})` : ''
+    const rows = await this.sequelize.query<Record<string, unknown>>(`SELECT ${columns} FROM ${from} WHERE ${where}${only} ORDER BY h.${q('createdAt')}, h.${q('id')}`, {
+      type: QueryTypes.SELECT
+    })
+    return this.books(rows)
+  }
+
+  /**
+   * The next books to send to a device: ones it doesn't have yet, and ones that changed since
+   * they were sent. The database picks them, so a sync costs the same on a large library as on
+   * a small one. `isNew` says which kind each is; `more` says whether another batch waits.
+   */
+  async pending(deviceId: string, settings: Settings, access: Access | undefined, limit: number, after?: string) {
+    const q = this.q
+    const mssql = this.sequelize.getDialect() === 'mssql'
+    const since = (col: string) => `${col} > s.${q('syncedAt')}`
+    let where = `h.${q('kind')} = 'local'`
+    if (after) where += ` AND h.${q('id')} > ${this.sequelize.escape(after)}`
+    if (settings.libraryIds?.length) where += ` AND h.${q('libraryId')} IN (${settings.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})`
+    if (access?.libraryIds) where += access.libraryIds.length ? ` AND h.${q('libraryId')} IN (${access.libraryIds.map((l) => this.sequelize.escape(l)).join(', ')})` : ' AND 1 = 0'
+    const visible = access ? visibleWorkSql(access, `w.${q('id')}`, `w.${q('ageRating')}`) : null
+    // Holdings are walked in id order and the walk stops at a full batch, which is why the other
+    // tables are only looked into per holding. The Kobo sorts books itself, so the order is free.
+    // The checks are counts, not EXISTS: MySQL and MariaDB turn EXISTS into a join and then start
+    // from the wrong table, reading all of it.
+    const sql =
+      `SELECT ${mssql ? `TOP ${limit + 1} ` : ''}h.${q('id')} AS ${q('holdingId')}, s.${q('id')} AS ${q('syncedId')} ` +
+      `FROM ${q('holdings')} h LEFT JOIN ${q('kobo_synced_books')} s ON s.${q('holdingId')} = h.${q('id')} AND s.${q('deviceId')} = ${this.sequelize.escape(deviceId)} ` +
+      `WHERE ${where} AND (s.${q('id')} IS NULL OR s.${q('archived')} = ${this.no}) ` +
+      `AND (SELECT COUNT(*) FROM ${q('editions')} e JOIN ${q('works')} w ON w.${q('id')} = e.${q('workId')} WHERE e.${q('id')} = h.${q('editionId')} AND e.${q('format')} = 'ebook'` +
+      `${visible ? ` AND ${visible}` : ''} AND (s.${q('id')} IS NULL OR ${since(`h.${q('updatedAt')}`)} OR ${since(`e.${q('updatedAt')}`)} OR ${since(`w.${q('updatedAt')}`)})) > 0 ` +
+      `AND (SELECT COUNT(*) FROM ${q('files')} f WHERE f.${q('holdingId')} = h.${q('id')} AND LOWER(f.${q('path')}) LIKE '%.epub') > 0 ` +
+      `ORDER BY h.${q('id')}${mssql ? '' : ` LIMIT ${limit + 1}`}`
+    const rows = await this.sequelize.query<Record<string, unknown>>(sql, { type: QueryTypes.SELECT })
+    const picked = rows.slice(0, limit)
+    const details = await this.eligible(settings, picked.map((r) => String(r.holdingId)), access)
+    const books = picked.flatMap((r) => {
+      const book = details.get(String(r.holdingId))
+      return book ? [{ ...book, syncedId: r.syncedId ? String(r.syncedId) : null }] : []
+    })
+    return { books, more: rows.length > limit, last: picked.length ? String(picked.at(-1)!.holdingId) : undefined }
+  }
+
+  /**
+   * A short mark of everything that decides which books a device gets: the library's books and
+   * files, the device's settings and what its owner may see. Two syncs with the same mark have
+   * nothing to send each other, so the everyday sync can skip going through the library.
+   * `settled` is false while the newest change is only a moment old: times are kept to the
+   * second on some databases, so another change could still land on the same mark.
+   */
+  async mark(settings: Settings, access?: Access): Promise<{ value: string; settled: boolean }> {
+    const q = this.q
+    const parts: unknown[] = [settings, access ?? null]
+    let newest = 0
+    const tables: [string, string][] = [['holdings', 'updatedAt'], ['editions', 'updatedAt'], ['works', 'updatedAt'], ['files', 'updatedAt']]
+    if (access?.hiddenTags.length) tables.push(['work_tags', 'createdAt'])
+    for (const [table, column] of tables) {
+      const [row] = await this.sequelize.query<{ n: number | string; m: string | Date | null }>(`SELECT COUNT(*) AS ${q('n')}, MAX(${q(column)}) AS ${q('m')} FROM ${q(table)}`, { type: QueryTypes.SELECT })
+      const at = row?.m ? new Date(row.m).getTime() : 0
+      newest = Math.max(newest, at)
+      parts.push([table, Number(row?.n ?? 0), at])
+    }
+    return { value: sha256(JSON.stringify(parts)), settled: Date.now() - newest > 3000 }
+  }
+
+  /** Books a device was sent that are no longer for it: gone from the library, or from the device's libraries. */
+  async removed(deviceId: string, settings: Settings, access?: Access): Promise<{ id: string; holdingId: string; createdAt: Date }[]> {
+    const q = this.q
+    const { from, where } = this.eligibleSql(settings, access)
+    const rows = await this.sequelize.query<Record<string, unknown>>(
+      `SELECT s.${q('id')} AS ${q('id')}, s.${q('holdingId')} AS ${q('holdingId')}, s.${q('createdAt')} AS ${q('createdAt')} FROM ${q('kobo_synced_books')} s ` +
+        `WHERE s.${q('deviceId')} = ${this.sequelize.escape(deviceId)} AND s.${q('archived')} = ${this.no} ` +
+        `AND NOT EXISTS (SELECT 1 FROM ${from} WHERE h.${q('id')} = s.${q('holdingId')} AND ${where})`,
+      { type: QueryTypes.SELECT }
+    )
+    return rows.map((r) => ({ id: String(r.id), holdingId: String(r.holdingId), createdAt: new Date(r.createdAt as string) }))
+  }
+
+  /** Which of these books the device has (and has not removed). */
+  async onDevice(deviceId: string, holdingIds: string[]): Promise<Set<string>> {
+    const out = new Set<string>()
+    for (const ids of chunks([...new Set(holdingIds)])) {
+      const rows = await KoboSyncedBook.findAll({ where: { deviceId, archived: false, holdingId: { [Op.in]: ids } }, attributes: ['holdingId'], raw: true })
+      for (const r of rows) out.add(String((r as unknown as { holdingId: string }).holdingId))
     }
     return out
   }
@@ -276,9 +387,10 @@ const isKoboLocator = (locator: unknown) => typeof locator === 'string' && locat
  * Kobo reading states, so the Kobo opens the book near where you left off elsewhere. The
  * Kobo's own location is dropped when that happens, because it points at the old place.
  */
-async function adoptOtherProgress(userId: string, holdingIds: Set<string>, since: Date) {
-  if (!holdingIds.size) return
+async function adoptOtherProgress(userId: string, since: Date, wanted: (holdingIds: string[]) => Promise<Set<string>>) {
   const events = await latestEvents(userId, { since })
+  if (!events.length) return
+  const holdingIds = await wanted(events.map((e) => e.get('holdingId') as string))
   const seen = new Set<string>()
   for (const e of events) {
     const holdingId = e.get('holdingId') as string
@@ -308,8 +420,9 @@ async function adoptOtherProgress(userId: string, holdingIds: Set<string>, since
 export function koboRouter(sequelize: Sequelize): Router {
   const lib = new KoboLibrary(sequelize)
   const r = express.Router({ mergeParams: true })
-  r.use(express.raw({ type: () => true, limit: '5mb' }))
+  // Sign-in first, so only a known device can send a large body.
   r.use(readerAuth('kobo'))
+  r.use(express.raw({ type: () => true, limit: '5mb' }))
 
   const urlBase = (req: Request) => `${publicBase(req)}/kobo/${encodeURIComponent(String(req.params.deviceToken))}`
   const wrap =
@@ -374,37 +487,45 @@ export function koboRouter(sequelize: Sequelize): Router {
       // A Kobo without our token has been reset or is new: send it everything again.
       if (!incoming) await KoboSyncedBook.destroy({ where: { deviceId, archived: false } })
 
-      const eligible = await lib.eligible(settings, undefined, cachedAccess(req))
-      const synced = new Map((await KoboSyncedBook.findAll({ where: { deviceId } })).map((s) => [s.get('holdingId') as string, s]))
+      const access = cachedAccess(req)
       const results: Record<string, unknown>[] = []
       const now = new Date()
 
-      // Books that left the library (or the device's libraries) are removed from the Kobo.
-      for (const [holdingId, row] of synced) {
-        if (eligible.has(holdingId) || row.get('archived')) continue
-        results.push({ ChangedEntitlement: { BookEntitlement: entitlement(holdingId, row.get('createdAt') as Date, now, true) } })
-        await row.destroy()
-        synced.delete(holdingId)
+      // A long sync goes over in batches. Each batch starts after the last book of the one before;
+      // the pass after the last batch starts from the top again and catches anything that changed
+      // meanwhile, so the library is only gone through in full once per sync, not once per batch.
+      const midway = UUID.test(token.after ?? '') ? token.after : undefined
+      // Nothing about the library changed since a sync that sent everything: skip going through it.
+      const mark = midway ? null : await lib.mark(settings, access)
+      const unchanged = Boolean(mark && token.seen === mark.value)
+      if (!midway && !unchanged) {
+        // Books that left the library (or the device's libraries) are removed from the Kobo.
+        const gone = await lib.removed(deviceId, settings, access)
+        for (const row of gone) results.push({ ChangedEntitlement: { BookEntitlement: entitlement(row.holdingId, row.createdAt, now, true) } })
+        for (const ids of chunks(gone.map((g) => g.id))) await KoboSyncedBook.destroy({ where: { id: { [Op.in]: ids } } })
       }
 
-      const pending = [...eligible.values()].filter((b) => {
-        const row = synced.get(b.holdingId)
-        if (!row) return true
-        return !row.get('archived') && b.changedAt.getTime() > (row.get('syncedAt') as Date).getTime()
-      })
-      const batch = pending.slice(0, BATCH)
+      const next = unchanged ? { books: [], more: false, last: undefined } : await lib.pending(deviceId, settings, access, BATCH, midway)
+      const batch = next.books
+      // More in this pass, or a pass from the top still to come.
+      const more = next.more || Boolean(midway)
+      token.after = next.more ? next.last : undefined
+      token.seen = mark && !next.more && (unchanged || mark.settled) ? mark.value : undefined
+      const inBatch = new Set(batch.map((b) => b.holdingId))
       const sentStates = new Set<string>()
       const statesSince = new Date(token.statesAt)
+      /** Of these books, the ones the Kobo has or is being sent now. */
+      const onKobo = async (holdingIds: string[]) => new Set([...(await lib.onDevice(deviceId, holdingIds)), ...holdingIds.filter((h) => inBatch.has(h))])
 
-      await adoptOtherProgress(userId, new Set([...synced.keys(), ...batch.map((b) => b.holdingId)]), statesSince)
+      await adoptOtherProgress(userId, statesSince, onKobo)
 
       // Read and saved for the whole batch at once: a query per book made a first sync slow.
       const works = await lib.works(batch.map((b) => b.workId))
       const stateRows = await KoboReadingState.findAll({ where: { userId, holdingId: { [Op.in]: batch.map((b) => b.holdingId) } } })
       const stateOf = new Map(stateRows.map((s) => [s.get('holdingId') as string, s]))
       const added: { deviceId: string; holdingId: string; syncedAt: Date; archived: boolean }[] = []
+      const resent: string[] = []
       for (const book of batch) {
-        const isNew = !synced.has(book.holdingId)
         const entry: Record<string, unknown> = {
           BookEntitlement: entitlement(book.holdingId, book.createdAt, book.changedAt),
           BookMetadata: await metadata(works.get(book.workId), book, urlBase(req), settings.kepub !== false)
@@ -414,22 +535,30 @@ export function koboRouter(sequelize: Sequelize): Router {
           entry.ReadingState = stateJson(state)
           sentStates.add(book.holdingId)
         }
-        results.push(isNew ? { NewEntitlement: entry } : { ChangedEntitlement: entry })
-        const row = synced.get(book.holdingId)
-        if (row) await row.update({ syncedAt: now })
+        results.push(book.syncedId ? { ChangedEntitlement: entry } : { NewEntitlement: entry })
+        if (book.syncedId) resent.push(book.syncedId)
         else added.push({ deviceId, holdingId: book.holdingId, syncedAt: now, archived: false })
       }
-      if (added.length) await KoboSyncedBook.bulkCreate(added)
-      const more = pending.length > batch.length
+      if (resent.length) await KoboSyncedBook.update({ syncedAt: now }, { where: { id: { [Op.in]: resent } } })
+      // Two syncs of one device at once would both add the same book; the second add is dropped.
+      if (added.length) {
+        try {
+          await KoboSyncedBook.bulkCreate(added)
+        } catch (err) {
+          if (!(err instanceof UniqueConstraintError)) throw err
+          for (const row of added) await KoboSyncedBook.findOrCreate({ where: { deviceId, holdingId: row.holdingId }, defaults: row }).catch(() => undefined)
+        }
+      }
 
       // Reading states that changed since the last sync, for books the Kobo already has.
       const states = await KoboReadingState.findAll({ where: { userId, updatedAt: { [Op.gt]: statesSince } }, order: [['updatedAt', 'ASC']] })
+      const has = await onKobo(states.map((s) => s.get('holdingId') as string))
       let statesAt = statesSince
       for (const s of states) {
         const holdingId = s.get('holdingId') as string
         const at = s.get('updatedAt') as Date
         if (at > statesAt) statesAt = at
-        if (sentStates.has(holdingId) || !synced.has(holdingId) || synced.get(holdingId)?.get('archived')) continue
+        if (sentStates.has(holdingId) || !has.has(holdingId)) continue
         results.push({ ChangedReadingState: { ReadingState: stateJson(s) } })
       }
       token.statesAt = statesAt.toISOString()
@@ -498,8 +627,9 @@ export function koboRouter(sequelize: Sequelize): Router {
 
       const bookmark = incoming.CurrentBookmark as Record<string, unknown> | undefined
       if (bookmark) {
-        if (bookmark.ProgressPercent != null) changes.progressPercent = Number(bookmark.ProgressPercent)
-        if (bookmark.ContentSourceProgressPercent != null) changes.contentSourceProgressPercent = Number(bookmark.ContentSourceProgressPercent)
+        const percent = (v: unknown) => (Number.isFinite(Number(v)) ? Math.min(100, Math.max(0, Number(v))) : undefined)
+        if (bookmark.ProgressPercent != null && percent(bookmark.ProgressPercent) !== undefined) changes.progressPercent = percent(bookmark.ProgressPercent)
+        if (bookmark.ContentSourceProgressPercent != null && percent(bookmark.ContentSourceProgressPercent) !== undefined) changes.contentSourceProgressPercent = percent(bookmark.ContentSourceProgressPercent)
         const loc = bookmark.Location as Record<string, unknown> | undefined
         if (loc) Object.assign(changes, { locationValue: loc.Value ?? null, locationType: loc.Type ?? null, locationSource: loc.Source ?? null })
         result.CurrentBookmarkResult = { Result: 'Success' }

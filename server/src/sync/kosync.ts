@@ -153,7 +153,8 @@ export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
         await recordProgress({
           userId,
           holdingId,
-          fraction: percentage,
+          // KOReader sends a share between 0 and 1; anything else is held to that range.
+          fraction: Math.min(1, Math.max(0, percentage)),
           locator: JSON.stringify({ type: 'koreader', progress: String(progress) }),
           finished: percentage >= 1,
           device: String(device).slice(0, 120)

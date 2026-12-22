@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
-import { progressSaver } from '../lib/progress'
+import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
@@ -31,7 +31,10 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState(find?.words ?? '')
   const [hits, setHits] = useState<number[] | null>(null)
+  const drawing = useRef<Promise<unknown>>(Promise.resolve())
+  const searchRun = useRef(0)
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
+  useSaveOnLeave(saver)
 
   useEffect(() => {
     let cancelled = false
@@ -62,6 +65,8 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
     let cancelled = false
     ;(async () => {
       const p = await doc.getPage(page)
+      // One drawing on the canvas at a time: starting while the last one is still stopping fails and leaves the old page up.
+      await drawing.current
       if (cancelled) return
       const base = p.getViewport({ scale: 1 })
       const fit = Math.min((box.current!.clientWidth - 16) / base.width, (box.current!.clientHeight - 16) / base.height)
@@ -74,7 +79,8 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
       c.style.width = `${vp.width / dpr}px`
       c.style.height = `${vp.height / dpr}px`
       task = p.render({ canvas: c, viewport: vp })
-      await task.promise.catch(() => undefined)
+      drawing.current = task.promise.catch(() => undefined)
+      await drawing.current
     })()
     saver.update({ fraction: doc.numPages ? page / doc.numPages : 0, locator: `page:${page}`, finished: page === doc.numPages })
     return () => {
@@ -103,9 +109,12 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
     if (!doc || !query.trim()) return
     const needle = query.toLowerCase()
     const found: number[] = []
+    // A new search takes over from one still running.
+    const run = ++searchRun.current
     setHits([])
     for (let i = 1; i <= doc.numPages; i++) {
       const text = await (await doc.getPage(i)).getTextContent()
+      if (run !== searchRun.current) return
       if (text.items.some((it) => 'str' in it && it.str.toLowerCase().includes(needle))) {
         found.push(i)
         setHits([...found])
@@ -126,7 +135,7 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
           className="row"
           onSubmit={(e) => {
             e.preventDefault()
-            void search()
+            void search().catch((err: Error) => setError(err.message))
           }}
         >
           <input type="search" aria-label={t('reader.search')} placeholder={t('reader.search')} value={query} onChange={(e) => setQuery(e.target.value)} />

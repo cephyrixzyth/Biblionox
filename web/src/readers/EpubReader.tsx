@@ -9,7 +9,7 @@ import { AnnotationStore } from '../lib/annotations'
 import { fontFaceCss, loadFonts, type LoadedFont } from '../lib/fonts'
 import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { loadFile } from '../lib/offline'
-import { progressSaver } from '../lib/progress'
+import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { usePlayer } from '../player/Player'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
@@ -47,7 +47,8 @@ export function loadSettings(): EpubSettings {
 const GENERIC = ['serif', 'sans-serif', 'monospace']
 
 export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }, fontFaces = ''): string {
-  const family = GENERIC.includes(s.font) ? s.font : `"${s.font.replace(/"/g, '')}", serif`
+  // A font's name comes from an uploaded file; nothing in it may end the quoted name early.
+  const family = GENERIC.includes(s.font) ? s.font : `"${s.font.replace(/["\\\n\r\f]/g, '')}", serif`
   const font = s.font === 'publisher' ? '' : `font-family: ${family} !important;`
   return `
     ${fontFaces}
@@ -91,8 +92,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const [query, setQuery] = useState(find?.words ?? '')
   const store = useMemo(() => new AnnotationStore(client, work.id), [client, work.id])
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
+  useSaveOnLeave(saver)
   const annotationsRef = useRef<Annotation[]>([])
   const goneToFirst = useRef(false)
+  const searchRun = useRef(0)
   annotationsRef.current = annotations
   const prefs = useReaderPrefs()
   const [fonts, setFonts] = useState<LoadedFont[]>([])
@@ -143,6 +146,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       host.current.append(view)
       viewRef.current = view
       await view.open(new File([blob], file.name))
+      if (cancelled) return
       setToc(view.book.toc ?? [])
       applySettings(view, settings)
       view.addEventListener('relocate', (e) => {
@@ -327,33 +331,44 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   async function highlightSelection() {
     const view = viewRef.current
     if (!view) return
-    for (const { doc, index } of view.renderer.getContents()) {
-      const sel = doc.getSelection()
-      if (!sel || sel.isCollapsed || !sel.rangeCount) continue
-      const range = sel.getRangeAt(0)
-      const cfi = view.getCFI(index, range)
-      const a = await store.add({ holdingId: holding.id, locator: cfi, kind: 'highlight', text: range.toString().slice(0, 2000), color: HIGHLIGHT })
-      sel.removeAllRanges()
-      setAnnotations((l) => [...l, a])
-      await view.addAnnotation({ value: cfi, color: HIGHLIGHT })
-      setPanel('notes')
-      return
+    try {
+      for (const { doc, index } of view.renderer.getContents()) {
+        const sel = doc.getSelection()
+        if (!sel || sel.isCollapsed || !sel.rangeCount) continue
+        const range = sel.getRangeAt(0)
+        const cfi = view.getCFI(index, range)
+        const a = await store.add({ holdingId: holding.id, locator: cfi, kind: 'highlight', text: range.toString().slice(0, 2000), color: HIGHLIGHT })
+        sel.removeAllRanges()
+        setAnnotations((l) => [...l, a])
+        await view.addAnnotation({ value: cfi, color: HIGHLIGHT })
+        setPanel('notes')
+        return
+      }
+    } catch (e) {
+      // Said on the page: a highlight that silently wasn't kept is worse than an error.
+      setError((e as Error).message)
     }
   }
 
   async function removeAnnotation(a: Annotation) {
-    await store.remove(a.id)
-    await viewRef.current?.deleteAnnotation({ value: a.locator })
-    setAnnotations((l) => l.filter((x) => x.id !== a.id))
+    try {
+      await store.remove(a.id)
+      await viewRef.current?.deleteAnnotation({ value: a.locator })
+      setAnnotations((l) => l.filter((x) => x.id !== a.id))
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   async function runSearch(words = query, goToFirst = false) {
     const view = viewRef.current
     if (!view || !words.trim()) return
     const found: { cfi: string; text: string }[] = []
+    // A new search takes over from one still running, so their results never mix.
+    const run = ++searchRun.current
     setResults([])
     for await (const r of view.search({ query: words })) {
-      if (r === 'done') break
+      if (r === 'done' || run !== searchRun.current) break
       for (const s of r.subitems ?? []) found.push({ cfi: s.cfi, text: `${s.excerpt.pre}${s.excerpt.match}${s.excerpt.post}` })
       if (goToFirst && found.length && !goneToFirst.current) {
         goneToFirst.current = true

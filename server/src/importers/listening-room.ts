@@ -292,7 +292,7 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
             await recordProgress({
               userId,
               holdingId: holdings.audio,
-              fraction: finished ? 1 : duration ? current / duration : 0,
+              fraction: finished ? 1 : duration ? Math.min(1, current / duration) : 0,
               positionSec: current,
               finished,
               device: 'import',
@@ -300,7 +300,7 @@ export async function importListeningRoom(target: Sequelize, options: ImportOpti
             }, t, { journal: false })
           }
         }
-        const ebookFraction = Number(p.ebookProgress) || 0
+        const ebookFraction = Math.min(1, Math.max(0, Number(p.ebookProgress) || 0))
         if (holdings.ebook && (ebookFraction > 0 || p.ebookLocation)) {
           report.progress++
           if (!options.dryRun) {

@@ -2,8 +2,17 @@
 # screen, so a book further down isn't there to tap. Pass BOOK, a word of the title.
 appId: com.biblionox.app
 ---
-- tapOn:
-    id: tab-library
+# A slow simulator can drop a tap made just as a flow starts, which left the Home tab showing;
+# so the tab is tapped again until the library is there.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: tab-library
+      - extendedWaitUntil:
+          visible:
+            id: search
+          timeout: 15000
 - tapOn:
     id: search
 - eraseText

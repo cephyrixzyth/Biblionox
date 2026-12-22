@@ -12,7 +12,7 @@ import { createSequelize } from '../src/db/index.js'
 import { migrator } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
 import { latestProgress, recordProgress } from '../src/library/progress.js'
-import { File, Holding, initModels, KoboReadingState, Library, ReadingSession, User } from '../src/model/index.js'
+import { Edition, File, Holding, initModels, KoboReadingState, Library, ReadingSession, User, Work } from '../src/model/index.js'
 import { makeEpub } from './helpers/epub.js'
 
 const sequelize = createSequelize()
@@ -257,7 +257,43 @@ describe('Kobo sync', () => {
     expect(first.headers['x-kobo-sync']).toBe('continue')
     expect(first.body.length).toBe(100)
     const second = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', first.headers['x-kobo-synctoken'])
-    expect(second.headers['x-kobo-sync']).toBeUndefined()
     expect(second.body.length).toBe(3)
-  })
+    // After the last batch the Kobo is asked back once more, for anything that changed meanwhile.
+    expect(second.headers['x-kobo-sync']).toBe('continue')
+    const last = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', second.headers['x-kobo-synctoken'])
+    expect(last.headers['x-kobo-sync']).toBeUndefined()
+    expect(last.body).toEqual([])
+    // Every book went across once, none twice.
+    const sent = [...first.body, ...second.body].map((e: { NewEntitlement: { BookEntitlement: { Id: string } } }) => e.NewEntitlement.BookEntitlement.Id)
+    expect(new Set(sent).size).toBe(103)
+
+    // A book whose details change later is sent again as a change, and only that book.
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    const edition = await Edition.findOne({ include: [{ model: Holding, as: 'holdings', where: { id: ids['Filler 050'] } }] })
+    await Work.update({ description: 'Now with a description' }, { where: { id: edition!.get('workId') as string } })
+    const third = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', last.headers['x-kobo-synctoken'])
+    expect(third.body.map((e: Record<string, unknown>) => Object.keys(e)[0])).toEqual(['ChangedEntitlement'])
+    expect(third.body[0].ChangedEntitlement.BookMetadata.Description).toBe('Now with a description')
+    const fourth = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', third.headers['x-kobo-synctoken'])
+    expect(fourth.body).toEqual([])
+
+    // Once the library has been quiet for a moment, a sync that sent everything remembers that,
+    // and the next one doesn't go through the library again. A later change is still picked up.
+    const seen = (res: { headers: Record<string, string> }) => JSON.parse(Buffer.from(res.headers['x-kobo-synctoken'], 'base64').toString()).seen
+    await new Promise((resolve) => setTimeout(resolve, 3200))
+    const quiet = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', fourth.headers['x-kobo-synctoken'])
+    expect(seen(quiet)).toBeTruthy()
+    let queries: string[] = []
+    sequelize.options.logging = (sql: string) => void queries.push(sql)
+    const again = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', quiet.headers['x-kobo-synctoken'])
+    sequelize.options.logging = false
+    expect(again.body).toEqual([])
+    expect(seen(again)).toBe(seen(quiet))
+    expect(queries.some((sql) => sql.includes('kobo_synced_books'))).toBe(false)
+    queries = []
+    await Work.update({ description: 'Changed once more' }, { where: { id: edition!.get('workId') as string } })
+    const fifth = await request(app).get(`${kobo}/v1/library/sync`).set('x-kobo-synctoken', again.headers['x-kobo-synctoken'])
+    expect(fifth.body.length).toBe(1)
+    expect(fifth.body[0].ChangedEntitlement.BookMetadata.Description).toBe('Changed once more')
+  }, 30_000)
 })

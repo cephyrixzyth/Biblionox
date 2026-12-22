@@ -487,6 +487,39 @@ export interface ReadingFeatures {
   translate: { languages: { code: string; name: string }[] } | null
   /** Null when no speech server is set up; the browser's own voices still work. */
   speech: { voices: string[] } | null
+  /** Whether the server owner set up an AI service for recaps and book guides. */
+  guide?: boolean
+}
+
+/** Where a reader is in an ebook: the open section and how far into it, or a fraction of the whole book. */
+export interface GuidePlace {
+  href?: string | null
+  within?: number | null
+  fraction?: number | null
+}
+
+export interface GuideEntryInfo {
+  name: string
+  kind: 'character' | 'place' | 'group' | 'term'
+  aliases: string[]
+  /** What the book has shown so far, oldest first; the first note and the latest ones. */
+  notes: { chapter: string | null; note: string }[]
+  /** Notes left out between the first and the latest. */
+  earlierNotes: number
+}
+
+/** The story so far and the guide to a book, as far as the reader's place and no further. */
+export interface BookGuideInfo {
+  configured: boolean
+  /** False when the book's text has not been read (or can't be). */
+  available: boolean
+  state?: 'none' | 'early' | 'ready' | 'working' | 'behind' | 'failed'
+  /** Parts before the reader's place that are not written yet. */
+  waiting?: number
+  covers?: { chapter: string | null; fraction: number } | null
+  recap?: { story: string; recent: { chapter: string | null; summary: string }[] } | null
+  entries?: GuideEntryInfo[]
+  error?: string | null
 }
 
 export interface DictionaryEntry {
@@ -1304,6 +1337,16 @@ export class BiblionoxClient {
 
   readingFeatures(): Promise<ReadingFeatures> {
     return this.request('GET', '/api/v2/reading/features')
+  }
+
+  /** The recap and guide for a reader at this place; never starts any writing. */
+  bookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
+    return this.request('GET', `/api/v2/files/${fileId}/guide${query({ href: place.href ?? undefined, within: place.within ?? undefined, fraction: place.fraction ?? undefined })}`)
+  }
+
+  /** Asks for the recap and guide to be written up to this place. */
+  writeBookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
+    return this.request('POST', `/api/v2/files/${fileId}/guide`, place)
   }
 
   define(word: string, lang?: string | null): Promise<{ word: string; entries: DictionaryEntry[]; online: boolean }> {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
-import { progressSaver } from '../lib/progress'
+import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { contentBox, fractionOf, pageNames, spreadOf, spreads, type ComicLayout } from './comic'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, useReaderKeys } from './keys'
@@ -68,7 +68,10 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
+  const cropping = useRef(new Set<number>())
+  const made = useRef<string[]>([])
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
+  useSaveOnLeave(saver)
 
   useEffect(() => {
     let cancelled = false
@@ -105,9 +108,25 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
   // Trim borders of the pages on screen (and the next spread, so turning is instant).
   useEffect(() => {
     if (!settings.crop || settings.layout === 'webtoon') return
-    const wanted = [...(groups[current] ?? []), ...(groups[current + 1] ?? [])].filter((i) => !(i in cropUrls))
-    for (const i of wanted) void cropped(pages[i]).then((u) => setCropUrls((c) => ({ ...c, [i]: u })))
+    // Each page is trimmed once: ones already being worked on are not started again.
+    const wanted = [...(groups[current] ?? []), ...(groups[current + 1] ?? [])].filter((i) => !(i in cropUrls) && !cropping.current.has(i))
+    for (const i of wanted) {
+      cropping.current.add(i)
+      const source = pages[i]
+      void cropped(source)
+        .catch(() => source) // A page that can't be decoded is shown as it is.
+        .then((u) => {
+          if (u !== source) made.current.push(u)
+          setCropUrls((c) => ({ ...c, [i]: u }))
+        })
+    }
   }, [settings.crop, settings.layout, current, groups, pages, cropUrls])
+
+  // The trimmed pictures are freed with the reader.
+  useEffect(() => {
+    const urls = made.current
+    return () => urls.forEach((u) => URL.revokeObjectURL(u))
+  }, [])
 
   const go = useCallback(
     (d: number) => {

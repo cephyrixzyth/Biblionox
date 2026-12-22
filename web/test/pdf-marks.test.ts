@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hitRects, hitStroke, inkKey, marksOnPage, mergeRects, pageFromLocator, simplify, strokePath, strokesOf } from '../src/readers/pdf-marks'
+import { finishStroke, hitRects, hitStroke, inkKey, marksOnPage, mergeRects, pageFromLocator, simplify, strokeOutline, strokePath, strokesOf } from '../src/readers/pdf-marks'
 
 describe('PDF marks', () => {
   it('reads the page from a locator', () => {
@@ -23,6 +23,17 @@ describe('PDF marks', () => {
     expect(strokePath([0, 0, 10, 0])).toBe('M0 0L10 0')
     expect(strokePath([0, 0, 10, 0, 10, 10])).toBe('M0 0Q10 0 10 5L10 10')
     expect(strokePath([])).toBe('')
+  })
+
+  it('keeps how hard the pen pressed only where it varied', () => {
+    const line = [0, 0, 5, 0, 10, 0, 10, 10]
+    expect(finishStroke(line, [0.2, 0.3, 0.6, 0.9])).toEqual({ points: [0, 0, 10, 0, 10, 10], pressure: [0.2, 0.6, 0.9] })
+    expect(finishStroke(line, [0.5, 0.5, 0.52, 0.5])).toEqual({ points: [0, 0, 10, 0, 10, 10] })
+    expect(finishStroke(line, null)).toEqual({ points: [0, 0, 10, 0, 10, 10] })
+    // Wider where the pen pressed harder: a closed outline, 0.6 thick at the light end and 3.4 at the heavy one.
+    const outline = strokeOutline([0, 0, 10, 0], [0, 1], 2)
+    expect(outline).toBe('M0 0.3L10 1.7A1.7 1.7 0 0 0 10 -1.7L0 -0.3A0.3 0.3 0 0 0 0 0.3Z')
+    expect(strokeOutline([5, 5], [0.5], 2)).toContain('a1 1')
   })
 
   it('erases what the eraser touches and nothing else', () => {

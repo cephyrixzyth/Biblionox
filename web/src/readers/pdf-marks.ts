@@ -36,12 +36,12 @@ function segmentDistance(px: number, py: number, ax: number, ay: number, bx: num
 }
 
 /**
- * Drops the points a line doesn't need (Ramer-Douglas-Peucker). A pen reports hundreds of
- * points a second; a tenth of them draw the same line.
+ * Which points a line needs (Ramer-Douglas-Peucker). A pen reports hundreds of points a second;
+ * a tenth of them draw the same line.
  */
-export function simplify(points: number[], tolerance = 0.25): number[] {
+export function keptPoints(points: number[], tolerance = 0.25): number[] {
   const n = points.length / 2
-  if (n <= 2) return points.map(round)
+  if (n <= 2) return [...Array(n).keys()]
   const keep = new Uint8Array(n)
   keep[0] = keep[n - 1] = 1
   const stack: [number, number][] = [[0, n - 1]]
@@ -62,8 +62,37 @@ export function simplify(points: number[], tolerance = 0.25): number[] {
     }
   }
   const out: number[] = []
-  for (let i = 0; i < n; i++) if (keep[i]) out.push(round(points[i * 2]), round(points[i * 2 + 1]))
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(i)
   return out
+}
+
+/** Drops the points a line doesn't need. */
+export function simplify(points: number[], tolerance = 0.25): number[] {
+  return keptPoints(points, tolerance).flatMap((i) => [round(points[i * 2]), round(points[i * 2 + 1])])
+}
+
+/**
+ * A finished line from what the pen reported: thinned, with how hard the pen pressed at each
+ * point that is kept. Pressure that barely changed (a mouse, a finger, a plain stylus) is left out.
+ */
+export function finishStroke(points: number[], pressure: number[] | null, tolerance = 0.25): { points: number[]; pressure?: number[] } {
+  const kept = keptPoints(points, tolerance)
+  const out = { points: kept.flatMap((i) => [round(points[i * 2]), round(points[i * 2 + 1])]) }
+  if (!pressure || pressure.length * 2 !== points.length) return out
+  const pressed = kept.map((i) => Math.round(Math.min(1, Math.max(0, pressure[i])) * 100) / 100)
+  return Math.max(...pressed) - Math.min(...pressed) < 0.08 ? out : { ...out, pressure: pressed }
+}
+
+/** The curve through the points after the first, bending at each point and passing through the midpoints. */
+function through(points: number[]): string {
+  const n = points.length / 2
+  let d = ''
+  for (let i = 1; i < n - 1; i++) {
+    const x = points[i * 2]
+    const y = points[i * 2 + 1]
+    d += `Q${x} ${y} ${round((x + points[i * 2 + 2]) / 2)} ${round((y + points[i * 2 + 3]) / 2)}`
+  }
+  return n > 1 ? `${d}L${points[n * 2 - 2]} ${points[n * 2 - 1]}` : d
 }
 
 /** An SVG path through the points, curved through the midpoints so handwriting looks written, not plotted. */
@@ -72,13 +101,38 @@ export function strokePath(points: number[]): string {
   if (!n) return ''
   // A tap: a zero-length line, which round line caps draw as a dot.
   if (n === 1) return `M${points[0]} ${points[1]}l0 0`
-  let d = `M${points[0]} ${points[1]}`
-  for (let i = 1; i < n - 1; i++) {
+  return `M${points[0]} ${points[1]}${through(points)}`
+}
+
+/**
+ * The outline of a line that is wider where the pen pressed harder, to be filled: up one side,
+ * round the end, back down the other.
+ */
+export function strokeOutline(points: number[], pressure: number[], width: number): string {
+  const n = points.length / 2
+  if (!n) return ''
+  const half = (i: number) => round(Math.max(0.15, (width / 2) * (0.3 + 1.4 * (pressure[i] ?? 0.5))))
+  if (n === 1) {
+    const h = half(0)
+    return `M${round(points[0] - h)} ${points[1]}a${h} ${h} 0 1 0 ${2 * h} 0a${h} ${h} 0 1 0 ${-2 * h} 0Z`
+  }
+  const left: number[] = []
+  const right: number[] = []
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1)
+    const b = Math.min(n - 1, i + 1)
+    const dx = points[b * 2] - points[a * 2]
+    const dy = points[b * 2 + 1] - points[a * 2 + 1]
+    const len = Math.hypot(dx, dy) || 1
+    const h = half(i)
     const x = points[i * 2]
     const y = points[i * 2 + 1]
-    d += `Q${x} ${y} ${round((x + points[i * 2 + 2]) / 2)} ${round((y + points[i * 2 + 3]) / 2)}`
+    left.push(round(x - (dy / len) * h), round(y + (dx / len) * h))
+    right.unshift(round(x + (dy / len) * h), round(y - (dx / len) * h))
   }
-  return `${d}L${points[n * 2 - 2]} ${points[n * 2 - 1]}`
+  const end = half(n - 1)
+  const start = half(0)
+  return `M${left[0]} ${left[1]}${through(left)}A${end} ${end} 0 0 0 ${right[0]} ${right[1]}${through(right)}A${start} ${start} 0 0 0 ${left[0]} ${left[1]}Z`
 }
 
 /** Whether a point is within reach of a stroke: what the eraser asks. */

@@ -2,7 +2,7 @@ import type { BookCandidate, CodeLookup } from '@biblionox/api-client'
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Keyboard, ScrollView, View } from 'react-native'
 import { t } from '../src/i18n'
 import { useSession } from '../src/session'
 import { radius, space } from '../src/theme'
@@ -24,6 +24,8 @@ export default function Scan() {
   const look = async (raw: string) => {
     const value = raw.trim()
     if (!value || busy) return
+    // The result opens below, where the keyboard would cover it.
+    Keyboard.dismiss()
     setBusy(true)
     setMessage(null)
     try {
@@ -66,7 +68,7 @@ export default function Scan() {
   const place = copy ? [copy.room, copy.shelf].filter(Boolean).join(', ') : ''
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Body muted>{t('scan.intro')}</Body>
       {permission?.granted ? (
         <View style={{ height: 240, borderRadius: radius.lg, overflow: 'hidden' }}>

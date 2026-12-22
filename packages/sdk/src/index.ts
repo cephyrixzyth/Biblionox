@@ -22,6 +22,12 @@ export const EXTENSION_POINTS = [
 ] as const
 export type ExtensionPoint = (typeof EXTENSION_POINTS)[number]
 
+/**
+ * What a plugin says it needs, shown to the admin before it is turned on. This is a statement
+ * of intent, not a sandbox: a plugin runs as code inside the server (in a worker thread, without
+ * the server's environment variables) and can reach whatever the server's own account can.
+ * Only "network" is enforced, by closing off fetch. Install plugins only from people you trust.
+ */
 export const PERMISSIONS = [
   'network',
   'library:read',

@@ -173,8 +173,9 @@ export class PluginHost {
       const timer = setTimeout(() => {
         loaded.pending.delete(callId)
         reject(new Error(`Plugin ${id} timed out`))
-        // A hung plugin is restarted on the next call.
-        void this.unload(id)
+        // A hung plugin is restarted on the next call. Only this worker is stopped: by now a
+        // fresh one may already be running under the same id.
+        void this.stop(id, loaded)
       }, this.options.timeoutMs ?? 30_000)
       loaded.pending.set(callId, { resolve: resolve as (v: unknown) => void, reject, timer })
       loaded.worker.postMessage({ kind: 'invoke', id: callId, point, method, args })
@@ -182,13 +183,18 @@ export class PluginHost {
   }
 
   async unload(id: string) {
-    const l = this.loaded.get(id)
-    if (!l) return
-    this.loaded.delete(id)
+    // One that is still starting is waited for, so it can't appear after it was unloaded.
+    const l = this.loaded.get(id) ?? (await this.loading.get(id)?.catch(() => undefined))
+    if (l) await this.stop(id, l)
+  }
+
+  private async stop(id: string, l: Loaded, why = 'stopped') {
+    if (this.loaded.get(id) === l) this.loaded.delete(id)
     for (const p of l.pending.values()) {
       clearTimeout(p.timer)
-      p.reject(new Error(`Plugin ${id} stopped`))
+      p.reject(new Error(`Plugin ${id} ${why}`))
     }
+    l.pending.clear()
     await l.worker.terminate()
   }
 
@@ -205,9 +211,21 @@ export class PluginHost {
     return { ...defaults, ...((global?.get('settings') as object) ?? {}), ...((lib?.get('settings') as object) ?? {}) }
   }
 
-  private async load(id: string): Promise<Loaded> {
+  private loading = new Map<string, Promise<Loaded>>()
+
+  /** The plugin's running worker. Calls that arrive while it starts share the one start. */
+  private load(id: string): Promise<Loaded> {
     const existing = this.loaded.get(id)
-    if (existing) return existing
+    if (existing) return Promise.resolve(existing)
+    let starting = this.loading.get(id)
+    if (!starting) {
+      starting = this.start(id).finally(() => this.loading.delete(id))
+      this.loading.set(id, starting)
+    }
+    return starting
+  }
+
+  private async start(id: string): Promise<Loaded> {
     const rec = await PluginRecord.findByPk(id)
     const entry = this.entries.get(id)
     if (!rec || !entry) throw new Error(`Plugin ${id} is not installed`)
@@ -241,11 +259,11 @@ export class PluginHost {
       worker.on('error', (err) => {
         clearTimeout(timer)
         reject(err)
-        for (const p of loaded.pending.values()) p.reject(new Error(`Plugin ${id} crashed: ${err.message}`))
-        this.loaded.delete(id)
+        void this.stop(id, loaded, `crashed: ${err.message}`)
       })
       worker.on('exit', () => {
-        if (this.loaded.get(id) === loaded) this.loaded.delete(id)
+        // Calls still waiting when the worker goes away are answered now, not at their timeout.
+        void this.stop(id, loaded)
       })
     }).catch(async (err) => {
       await worker.terminate()

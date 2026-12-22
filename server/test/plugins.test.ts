@@ -42,6 +42,8 @@ beforeAll(async () => {
   writePlugin('test.hang', ['notifier'], [], `export default { register(api) { api.register('notifier', { notify() { return new Promise(() => {}) } }) } }`)
   writePlugin('test.offline', ['notifier'], [], `export default { register(api) { api.register('notifier', { async notify() { await fetch('https://example.com'); } }) } }`)
   writePlugin('test.env', ['notifier'], [], `export default { register(api) { api.register('notifier', { async notify() { return Object.keys(process.env).length } }) } }`)
+  writePlugin('test.thread', ['notifier'], [], `import { threadId } from 'node:worker_threads'\nexport default { register(api) { api.register('notifier', { async notify() { return threadId } }) } }`)
+  writePlugin('test.quit', ['notifier'], [], `export default { register(api) { api.register('notifier', { notify() { process.exit(1) } }) } }`)
   writePlugin('test.primary', ['metadata-provider'], [], provider([{ title: 'Harbor Signal', authors: ['Ada Example'], confidence: 0.95 }]))
   writePlugin('test.enricher', ['metadata-provider'], [], provider([{ title: 'Harbor Signal', description: 'Long text', confidence: 0.95 }]))
   writePlugin('test.down', ['metadata-provider'], [], `export default { register(api) { api.register('metadata-provider', { async search() { throw new Error('service unavailable') } }) } }`)
@@ -87,6 +89,15 @@ describe('plugin host', () => {
     expect(await host.invoke('test.env', 'notifier', 'notify', [{}])).toBe(0)
     // The host still works after all of that.
     expect((await host.invoke<{ text: string }>('example.hello-notifier', 'notifier', 'notify', [{ title: 'Still', body: 'fine' }])).text).toContain('Still')
+  })
+
+  it('starts one worker when two calls arrive before a plugin has loaded, and answers at once when it quits', async () => {
+    for (const id of ['test.thread', 'test.quit']) await host.enable(id, [])
+    const [x, y] = await Promise.all([host.invoke('test.thread', 'notifier', 'notify', [{}]), host.invoke('test.thread', 'notifier', 'notify', [{}])])
+    expect(x).toBe(y)
+    const began = Date.now()
+    await expect(host.invoke('test.quit', 'notifier', 'notify', [{}])).rejects.toThrow(/stopped/)
+    expect(Date.now() - began).toBeLessThan(1400)
   })
 
   it('refuses to enable without the requested permissions, and turns off an upgrade that asks for more', async () => {

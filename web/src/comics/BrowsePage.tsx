@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { storedUser } from '../session'
 import { api } from '../tools/api'
 import { Notice, RequireSignIn, useAction, useLoad } from '../tools/ui'
@@ -109,18 +109,26 @@ function Browser({ sources }: { sources: SourceConn[] }) {
     setCatalogue(cats[0]?.id ?? '')
   }, [catalogues.data])
 
+  // Each request takes a number. An answer is dropped once a later request has started, so a
+  // slow source can't put its series under another source, catalogue or search.
+  const asked = useRef(0)
   const load = (next: number, m = mode) =>
     action.run(async () => {
       if (!source || !catalogue) return
+      const mine = ++asked.current
       const params = new URLSearchParams({ catalogue, mode: m, page: String(next), ...(m === 'search' ? { q: query } : {}) })
       const r = await api<{ items: SeriesItem[]; hasMore: boolean }>(`/comics/sources/${source.id}/browse?${params}`)
-      setItems((prev) => (next === 1 ? r.items : [...prev, ...r.items]))
+      if (mine !== asked.current) return
+      // Sources often repeat a series on the next page.
+      setItems((prev) => (next === 1 ? r.items : [...prev, ...r.items.filter((x) => !prev.some((p) => p.key === x.key))]))
       setHasMore(r.hasMore)
       setPage(next)
     })
 
   useEffect(() => {
+    asked.current++
     setItems([])
+    setHasMore(false)
     setPicked(null)
     if (catalogue && mode !== 'search') void load(1)
   }, [catalogue])
@@ -132,7 +140,14 @@ function Browser({ sources }: { sources: SourceConn[] }) {
       <div className="tools-row comics-browse-bar">
         <label>
           {c('browse.source')}
-          <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+          <select
+            value={sourceId}
+            onChange={(e) => {
+              // The catalogue list still shown belongs to the old source until the new one answers.
+              setCatalogue('')
+              setSourceId(e.target.value)
+            }}
+          >
             {usable.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}

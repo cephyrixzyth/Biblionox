@@ -30,13 +30,23 @@ export function VocabularyPage() {
   }, [client, state, q])
 
   async function setWordState(w: VocabularyWord, s: WordState) {
-    const updated = await client.updateWord(w.id, { state: s })
-    setWords((l) => l?.map((x) => (x.id === w.id ? updated : x)) ?? null)
+    setError(null)
+    try {
+      const updated = await client.updateWord(w.id, { state: s })
+      setWords((l) => l?.map((x) => (x.id === w.id ? updated : x)) ?? null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   async function remove(w: VocabularyWord) {
-    await client.deleteWord(w.id)
-    setWords((l) => l?.filter((x) => x.id !== w.id) ?? null)
+    setError(null)
+    try {
+      await client.deleteWord(w.id)
+      setWords((l) => l?.filter((x) => x.id !== w.id) ?? null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   const exportState = skipKnown ? 'new,learning' : undefined

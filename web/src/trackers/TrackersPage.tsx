@@ -359,7 +359,9 @@ function FinishLink({ account, step, onDone }: { account: Account; step: Step; o
           e.preventDefault()
           void action.run(async () => {
             const r = await api<{ account: Account; step: Step }>(`/trackers/accounts/${account.id}/finish`, 'POST', { pastedUrl: pasted.trim() })
-            if (r.step.kind === 'done') onDone()
+            // A service that wants another step says what; only a finished link is called done.
+            if (r.step.kind !== 'done') return r.step.message
+            onDone()
             return tr('link.done', { name: r.account.service })
           })
         }}

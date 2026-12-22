@@ -230,14 +230,24 @@ export function Shelf({ id }: { id: string }) {
 
   async function remove() {
     if (!window.confirm(t('shelves.removeConfirm', { name: shelf!.name }))) return
-    await client.deleteShelf(id)
-    navigate(href.page('shelves'))
+    setError(null)
+    try {
+      await client.deleteShelf(id)
+      navigate(href.page('shelves'))
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   async function takeOff(work: WorkSummary) {
-    await client.removeFromShelf(id, work.id)
-    setWorks((list) => list.filter((w) => w.id !== work.id))
-    setShelf((s) => (s ? { ...s, total: s.total - 1 } : s))
+    setError(null)
+    try {
+      await client.removeFromShelf(id, work.id)
+      setWorks((list) => list.filter((w) => w.id !== work.id))
+      setShelf((s) => (s ? { ...s, total: s.total - 1 } : s))
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
   return (

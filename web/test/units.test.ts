@@ -129,6 +129,30 @@ describe('annotations', () => {
     expect(await again.list()).toEqual([])
   })
 
+  it('sends notes kept in the browser once the server answers again', async () => {
+    localStorage.clear()
+    let up = false
+    const sent: unknown[] = []
+    const { c } = client((m, _p, body) => {
+      if (!up) return new Response('', { status: 503 })
+      if (m === 'POST') {
+        sent.push(body)
+        return Response.json({ id: 'server-1', ...(body as object) })
+      }
+      return Response.json({ annotations: [] })
+    })
+    const store = new AnnotationStore(c, 'w1')
+    await store.list()
+    const a = await store.add({ locator: 'page:3', kind: 'highlight', text: 'hi' })
+    expect(a.id).not.toBe('server-1')
+    up = true
+    const list = await new AnnotationStore(c, 'w1').list()
+    expect(list.map((x) => x.id)).toEqual(['server-1'])
+    expect(sent).toHaveLength(1)
+    // Nothing is left behind to be sent twice.
+    expect(await new AnnotationStore(c, 'w1').list()).toEqual([])
+  })
+
   it('surfaces permission errors instead of hiding them', async () => {
     const { c } = client(() => Response.json({ error: 'Forbidden' }, { status: 403 }))
     await expect(new AnnotationStore(c, 'w1').list()).rejects.toBeInstanceOf(ApiError)

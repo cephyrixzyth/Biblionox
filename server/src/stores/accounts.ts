@@ -111,16 +111,35 @@ export async function classify(account: StoreAccount, err: unknown): Promise<Sto
  * are saved; errors come back as StoreError.
  */
 export async function callStore<T extends { credentials?: StoreCredentials }>(host: PluginHost, account: StoreAccount, method: string, args: unknown[] = []): Promise<T> {
-  const ctx = await contextFor(account)
-  let result: T
-  try {
-    result = await host.invoke<T>(account.get('pluginId') as string, 'store', method, [ctx, ...args])
-  } catch (err) {
-    throw await classify(account, err)
-  }
-  if (result?.credentials) await saveCredentials(account, result.credentials)
-  return result
+  // One call per account at a time. A store hands back a new sign-in when the old one runs out,
+  // and with two calls at once the later save could put back the one the store just retired.
+  const id = account.get('id') as string
+  const before = turns.get(id) ?? Promise.resolve()
+  const mine = before.then(async () => {
+    // Another call may have saved a newer sign-in while this one waited.
+    await account.reload().catch(() => undefined)
+    const ctx = await contextFor(account)
+    let result: T
+    try {
+      result = await host.invoke<T>(account.get('pluginId') as string, 'store', method, [ctx, ...args])
+    } catch (err) {
+      throw await classify(account, err)
+    }
+    if (result?.credentials) await saveCredentials(account, result.credentials)
+    return result
+  })
+  const settled = mine.then(
+    () => undefined,
+    () => undefined
+  )
+  turns.set(id, settled)
+  void settled.then(() => {
+    if (turns.get(id) === settled) turns.delete(id)
+  })
+  return mine
 }
+
+const turns = new Map<string, Promise<void>>()
 
 /** The step as the API shows it: never the plugin's private state or credentials. */
 export const stepJson = (s: SignInStep) => ({ kind: s.kind, url: s.url ?? null, code: s.code ?? null, message: s.message ?? null, pollAfter: s.pollAfter ?? null })

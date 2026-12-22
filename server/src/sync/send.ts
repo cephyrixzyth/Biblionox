@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import nodemailer, { type Transporter } from 'nodemailer'
@@ -44,7 +44,16 @@ export async function convert(source: string, format: SendFormat): Promise<strin
   } catch {
     // Not converted yet.
   }
-  await run(command, [source, target], { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+  // Made under another name and moved into place, so a conversion that stopped half way is
+  // never taken for a finished one. The converter reads the format from the ending, so it stays.
+  const making = path.join(dir, `${path.basename(target, `.${format}`)}.${process.pid}-${Date.now()}.making.${format}`)
+  try {
+    await run(command, [source, making], { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+    await rename(making, target)
+  } catch (err) {
+    await rm(making, { force: true }).catch(() => undefined)
+    throw err
+  }
   return target
 }
 

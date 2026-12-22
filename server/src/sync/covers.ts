@@ -1,4 +1,5 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
 import { sha256 } from './devices.js'
@@ -60,19 +61,32 @@ export async function coverFor(epubPath: string): Promise<{ path: string; type: 
   } catch {
     // Not looked at yet.
   }
-  await mkdir(dir, { recursive: true })
-  let cover: ReturnType<typeof epubCover> = null
-  try {
-    cover = epubCover(new Uint8Array(await readFile(epubPath)))
-  } catch {
-    cover = null
+  // A Kobo asks for the same cover in several sizes at once: they share one reading of the book,
+  // and the picture only takes its name once it is whole, so none of them is sent half a file.
+  let job = reading.get(key)
+  if (!job) {
+    job = (async () => {
+      await mkdir(dir, { recursive: true })
+      let cover: ReturnType<typeof epubCover> = null
+      try {
+        cover = epubCover(new Uint8Array(await readFile(epubPath)))
+      } catch {
+        cover = null
+      }
+      if (!cover) {
+        await writeFile(none, '')
+        return null
+      }
+      const ext = Object.entries(IMAGE_TYPES).find(([, t]) => t === cover!.type)?.[0] ?? 'jpg'
+      const p = path.join(dir, `${key}.${ext}`)
+      const tmp = `${p}.${randomUUID()}.tmp`
+      await writeFile(tmp, cover.data)
+      await rename(tmp, p)
+      return { path: p, type: IMAGE_TYPES[ext] }
+    })().finally(() => reading.delete(key))
+    reading.set(key, job)
   }
-  if (!cover) {
-    await writeFile(none, '')
-    return null
-  }
-  const ext = Object.entries(IMAGE_TYPES).find(([, t]) => t === cover!.type)?.[0] ?? 'jpg'
-  const p = path.join(dir, `${key}.${ext}`)
-  await writeFile(p, cover.data)
-  return { path: p, type: IMAGE_TYPES[ext] }
+  return job
 }
+
+const reading = new Map<string, Promise<{ path: string; type: string } | null>>()

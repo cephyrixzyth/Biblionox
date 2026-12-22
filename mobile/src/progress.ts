@@ -1,12 +1,11 @@
 import { createProgressQueue, worthRetrying, type BiblionoxClient, type PodcastEpisode, type ProgressInfo, type ProgressSaver } from '@biblionox/api-client'
+import { EPISODE_KEY, LOCAL_KEY, QUEUE_KEY } from './places'
 import { episodeKey } from './player/book'
 import { deviceName } from './session'
 import { kv } from './storage'
 
-const LOCAL_KEY = 'progress.local.'
-
 // The queue itself is shared with the web app; this is where the phone keeps it.
-const queue = createProgressQueue({ store: kv, queueKey: 'progress.queue', localPrefix: LOCAL_KEY, deviceName })
+const queue = createProgressQueue({ store: kv, queueKey: QUEUE_KEY, localPrefix: LOCAL_KEY, deviceName })
 
 export const { localPosition, progressSaver } = queue
 export type { ProgressSaver }
@@ -29,7 +28,6 @@ export async function flushQueue(client: BiblionoxClient): Promise<void> {
   await queue.flushQueue(client)
 }
 
-const EPISODE_KEY = 'progress.episodes'
 type EpisodePlace = { positionSec: number; durationSec: number | null; finished: boolean; at: string }
 const readEpisodes = () => kv.get<Record<string, EpisodePlace>>(EPISODE_KEY, {})
 

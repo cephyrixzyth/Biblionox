@@ -1016,5 +1016,13 @@
   "feed.stop": "Stop this feed",
   "journal.wantPrint": "Want in print",
   "journal.wantPrintOn": "On print wishlist",
-  "journal.wantPrintHelp": "Add to your wishlist of books to buy in print"
+  "journal.wantPrintHelp": "Add to your wishlist of books to buy in print",
+  "admin.outside": "Other apps and AI assistants",
+  "admin.outsideHelp": "Ways in for apps made for other servers, and for AI assistants. Each signs in with a Biblionox account or an API key from the Account page, and sees only what that person may see. Turn off the ones you don't use.",
+  "admin.outside.comics": "Comic reader apps",
+  "admin.outside.comicsHelp": "Apps made for a self-hosted comic server can browse and read your comics and manga, and keep your place. Server address to enter in the app:",
+  "admin.outside.managers": "Book manager tools",
+  "admin.outside.managersHelp": "Dashboards, phone remotes and indexer managers made for the *arr book managers can show the wanted list and downloads, ask for books and keep indexers in step. Add /audiobooks or /comics to the address for those formats. Server address:",
+  "admin.outside.assistants": "AI assistants (MCP)",
+  "admin.outside.assistantsHelp": "An AI assistant can look things up in the library and keep the reading journal of the person whose API key it uses. Server address:"
 }

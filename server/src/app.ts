@@ -39,6 +39,7 @@ import { compatRouter } from './compat/router.js'
 import { APP_NAME, SOURCE_URL_ENV } from './meta.js'
 import type { PdfOcrOptions } from './ocr/jobs.js'
 import { mountDeviceSync } from './sync/index.js'
+import { mountOutsideAccess } from './outside/index.js'
 
 export interface AppOptions extends V2Services {
   /** Folder holding the built web app; served with a fallback to index.html. */
@@ -98,6 +99,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     res.json({ ...spec, servers: [{ url: `${publicUrl(req)}` }] })
   })
   mountDeviceSync(app, sequelize, options)
+  mountOutsideAccess(app, options)
   const discovery = options.discovery ?? (options.plugins ? new DiscoveryService(options.plugins) : undefined)
   app.use('/api/v2', noctifluxRouter({ sequelize, queue: options.queue }))
   app.use('/api/v2', discoveryRouter({ sequelize, queue: options.queue, discovery, plugins: options.plugins }))

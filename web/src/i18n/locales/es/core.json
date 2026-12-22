@@ -743,5 +743,13 @@
   "feed.stop": "Detener este canal",
   "journal.wantPrint": "Lo quiero en papel",
   "journal.wantPrintOn": "En la lista de deseos",
-  "journal.wantPrintHelp": "Añadir a tu lista de libros para comprar en papel"
+  "journal.wantPrintHelp": "Añadir a tu lista de libros para comprar en papel",
+  "admin.outside": "Otras aplicaciones y asistentes de IA",
+  "admin.outsideHelp": "Vías de entrada para aplicaciones hechas para otros servidores y para asistentes de IA. Cada una inicia sesión con una cuenta de Biblionox o con una clave de API de la página Cuenta, y solo ve lo que esa persona puede ver. Desactiva las que no uses.",
+  "admin.outside.comics": "Aplicaciones de lectura de cómics",
+  "admin.outside.comicsHelp": "Las aplicaciones hechas para un servidor de cómics propio pueden explorar y leer tus cómics y manga, y recordar por dónde vas. Dirección del servidor que debes escribir en la aplicación:",
+  "admin.outside.managers": "Herramientas de gestión de libros",
+  "admin.outside.managersHelp": "Los paneles, los mandos para el móvil y los gestores de indexadores hechos para los gestores de libros *arr pueden mostrar la lista de buscados y las descargas, pedir libros y mantener los indexadores al día. Añade /audiobooks o /comics a la dirección para esos formatos. Dirección del servidor:",
+  "admin.outside.assistants": "Asistentes de IA (MCP)",
+  "admin.outside.assistantsHelp": "Un asistente de IA puede consultar la biblioteca y llevar el diario de lectura de la persona cuya clave de API utiliza. Dirección del servidor:"
 }

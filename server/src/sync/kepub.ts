@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
+import { offload } from '../jobs/offload.js'
 import { sha256 } from './devices.js'
 
 /**
@@ -152,6 +154,11 @@ function addStyle(html: string): string {
   return html.replace(/<\/head\s*>/i, `<style type="text/css">${KOBO_STYLE}</style></head>`)
 }
 
+/** The same, from a file. Unpacks and repacks the whole book, so it is run on the helper thread (see offload). */
+export function kepubFromFile(epubPath: string): Uint8Array {
+  return epubToKepub(new Uint8Array(readFileSync(epubPath)))
+}
+
 /** Converts EPUB bytes to KEPUB bytes. */
 export function epubToKepub(epub: Uint8Array): Uint8Array {
   const files = unzipSync(epub)
@@ -212,7 +219,8 @@ export async function kepubFor(epubPath: string): Promise<string> {
   if (!job) {
     job = (async () => {
       await mkdir(dir, { recursive: true })
-      const bytes = epubToKepub(new Uint8Array(await readFile(epubPath)))
+      // On a big EPUB this takes seconds; done in place it held up every other request.
+      const bytes = await offload<Uint8Array>('sync/kepub', 'kepubFromFile', [epubPath])
       const tmp = `${target}.${randomUUID()}.tmp`
       await writeFile(tmp, bytes)
       await rename(tmp, target)

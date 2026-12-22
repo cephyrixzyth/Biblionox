@@ -1,4 +1,5 @@
-import { createProgressQueue } from '@biblionox/api-client'
+import { createProgressQueue, type ProgressSaver } from '@biblionox/api-client'
+import { useEffect } from 'react'
 import { deviceName } from '../session'
 import { isIncognito } from './incognito'
 
@@ -24,3 +25,21 @@ const queue = createProgressQueue({
 })
 
 export const { localPosition, flushQueue, progressSaver } = queue
+
+/**
+ * Sends the place at once when the tab is closed or put in the background. Places are saved a
+ * few seconds apart, so without this the last pages before closing only reached the server the
+ * next time the book was opened in this browser.
+ */
+export function useSaveOnLeave(saver: ProgressSaver) {
+  useEffect(() => {
+    const save = () => void saver.flush()
+    const hidden = () => document.visibilityState === 'hidden' && save()
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [saver])
+}

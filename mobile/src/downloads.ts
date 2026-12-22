@@ -160,6 +160,8 @@ export function cancelSave(holdingId: string) {
 }
 
 export function removeHolding(holdingId: string) {
+  // A save still running would otherwise finish and put the book back.
+  active.get(holdingId)?.abort.abort()
   const dir = folder(holdingId)
   if (dir.exists) dir.delete()
   const { [holdingId]: _gone, ...rest } = index
@@ -192,6 +194,8 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 ** 3).toFixed(2)} GB`
 }
 
+const fetching = new Map<string, Promise<File>>()
+
 /** A copy of a file the reader can open: the saved one, or a fresh download into the cache. */
 export async function fileForReading(client: BiblionoxClient, original: FileInfo): Promise<File> {
   const file = forReading(original)
@@ -201,5 +205,19 @@ export async function fileForReading(client: BiblionoxClient, original: FileInfo
   if (!dir.exists) dir.create({ intermediates: true })
   const target = new File(dir, `${file.id}${extension(file.name)}`)
   if (target.exists && (!file.size || target.size === file.size)) return target
-  return File.downloadFileAsync(client.fileUrl(file), target, { idempotent: true })
+  // One download per file at a time, into a name of its own: a download that was cut short
+  // must not be taken for the whole book the next time it is opened.
+  let running = fetching.get(file.id)
+  if (!running) {
+    const part = new File(dir, `${file.id}.part`)
+    running = (async () => {
+      if (part.exists) part.delete()
+      await File.downloadFileAsync(client.fileUrl(file), part, { idempotent: true })
+      if (target.exists) target.delete()
+      part.move(target)
+      return new File(dir, `${file.id}${extension(file.name)}`)
+    })().finally(() => fetching.delete(file.id))
+    fetching.set(file.id, running)
+  }
+  return running
 }

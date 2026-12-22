@@ -25,7 +25,8 @@ async function invite(group: ReadingGroup, from: User, userIds: string[]) {
   const people = ids.length ? await User.findAll({ where: { id: { [Op.in]: ids }, disabled: false } }) : []
   if (people.length !== ids.length) throw bad("One of those people isn't on this server")
   const title = ((await Work.findByPk(workId, { attributes: ['title'] }))?.get('title') as string) ?? ''
-  for (const person of people) {
+  // In the order asked for, which is the order they are then listed in.
+  for (const person of ids.map((id) => people.find((p) => p.get('id') === id)!)) {
     const userId = person.get('id') as string
     if (await ReadingGroupMember.findOne({ where: { groupId, userId } })) continue
     await ReadingGroupMember.create({ groupId, userId, invitedBy: fromId, joinedAt: null })

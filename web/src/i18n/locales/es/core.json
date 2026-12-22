@@ -104,6 +104,8 @@
   "ocr.revert": "Usar el PDF original en el lector web",
   "reader.unsupported": "Este formato aún no se puede leer en el navegador.",
   "player.play": "Reproducir",
+  "player.cantPlay": "No se puede reproducir ahora. Puede que falte el archivo o que el servidor del programa no responda.",
+  "player.boostStreamed": "No disponible mientras el episodio se transmite desde el sitio del programa. Descarga el episodio para amplificarlo.",
   "player.pause": "Pausa",
   "player.back": "Atrás {seconds} segundos",
   "player.forward": "Adelante {seconds} segundos",

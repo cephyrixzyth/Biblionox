@@ -46,6 +46,10 @@ type SettingsPatch = Partial<Record<keyof ListeningSettings, number | boolean | 
 interface PlayerApi {
   session: Session | null
   playing: boolean
+  /** The audio could not be loaded or played. */
+  playError: boolean
+  /** Volume boost can't be used on what is playing (an episode streamed from the show's own site). */
+  boostUnavailable: boolean
   position: number
   /** Length of what's playing, from the catalogue or else from the audio itself. */
   duration: number
@@ -98,7 +102,14 @@ function playable(work: WorkDetail, holdingId?: string | null) {
 /** One audio element for the whole app, so playback carries on while you browse. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { client } = useApp()
-  const audio = useRef<HTMLAudioElement>(null)
+  // Two audio elements. Volume boost wires one into the Web Audio API for good, and audio routed
+  // that way is silent when it comes from another site without that site's say-so, as a streamed
+  // podcast episode does. So streamed episodes play on the second, untouched element.
+  const local = useRef<HTMLAudioElement>(null)
+  const direct = useRef<HTMLAudioElement>(null)
+  /** The element in use now. */
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const [playError, setPlayError] = useState(false)
   const [base, setSession] = useState<Session | null>(null)
   const [chapters, setChapters] = useState<{ id: string; list: EpisodeChapter[] } | null>(null)
   const [track, setTrack] = useState(0)
@@ -141,9 +152,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const loadTrack = useCallback(
     (s: Session, index: number, offset: number, play: boolean) => {
-      const el = audio.current
+      const el = s.episode && !s.episode.downloaded ? direct.current : local.current
       if (!el) return
+      const old = audio.current
+      audio.current = el
+      if (old && old !== el) {
+        old.pause()
+        old.removeAttribute('src')
+        old.load()
+      }
       setTrack(index)
+      setPlayError(false)
       pendingOffset.current = offset
       switching.current = true
       el.src = mediaUrl(client, s.timeline.tracks[index].file)
@@ -228,7 +247,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Volume boost goes through the Web Audio API, which can go past the element's maximum of 1.
   useEffect(() => {
-    const el = audio.current
+    const el = local.current
     if (!el || (settings.volumeBoost <= 1 && !graph.current)) return
     if (!graph.current) {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -338,6 +357,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const api: PlayerApi = {
     session,
     playing,
+    playError,
+    boostUnavailable: !!session?.episode && !session.episode.downloaded,
     position,
     duration,
     rate,
@@ -375,17 +396,41 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     pausesReady
   }
 
-  // Lock-screen and headset controls.
+  // Lock-screen and headset controls. The handlers are set once per book and reach the newest
+  // state through a ref; before, all of this was redone on every render, several times a second.
+  const controls = useRef({ api, back: settings.skipBack, forward: settings.skipForward, playNext })
+  controls.current = { api, back: settings.skipBack, forward: settings.skipForward, playNext }
+  const mediaTitle = session?.title
+  const mediaArtist = session?.subtitle
+  const mediaArt = session?.episode?.imageUrl ?? session?.episode?.podcastImageUrl
   useEffect(() => {
-    if (!session || !('mediaSession' in navigator)) return
-    const art = session.episode?.imageUrl ?? session.episode?.podcastImageUrl
-    navigator.mediaSession.metadata = new MediaMetadata({ title: session.title, artist: session.subtitle, ...(art ? { artwork: [{ src: art }] } : {}) })
-    navigator.mediaSession.setActionHandler('play', () => api.toggle())
+    if (mediaTitle === undefined || !('mediaSession' in navigator)) return
+    navigator.mediaSession.metadata = new MediaMetadata({ title: mediaTitle, artist: mediaArtist, ...(mediaArt ? { artwork: [{ src: mediaArt }] } : {}) })
+    navigator.mediaSession.setActionHandler('play', () => controls.current.api.toggle())
     navigator.mediaSession.setActionHandler('pause', () => audio.current?.pause())
-    navigator.mediaSession.setActionHandler('seekbackward', () => api.skip(-settings.skipBack))
-    navigator.mediaSession.setActionHandler('seekforward', () => api.skip(settings.skipForward))
-    navigator.mediaSession.setActionHandler('nexttrack', queue.length ? () => void playNext() : null)
-  })
+    navigator.mediaSession.setActionHandler('seekbackward', () => controls.current.api.skip(-controls.current.back))
+    navigator.mediaSession.setActionHandler('seekforward', () => controls.current.api.skip(controls.current.forward))
+  }, [mediaTitle, mediaArtist, mediaArt])
+  const hasNext = queue.length > 0
+  useEffect(() => {
+    if (mediaTitle === undefined || !('mediaSession' in navigator)) return
+    navigator.mediaSession.setActionHandler('nexttrack', hasNext ? () => void controls.current.playNext() : null)
+  }, [mediaTitle, hasNext])
+
+  // Closing the tab or switching away on a phone: save the place now, not at the next ten-second mark.
+  useEffect(() => {
+    if (!saver) return
+    const save = () => void saver.flush()
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') save()
+    }
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [saver])
 
   function onTime() {
     if (!session || !audio.current || switching.current) return
@@ -424,25 +469,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <PlayerContext.Provider value={api}>
       {children}
-      <audio
-        ref={audio}
-        preload="auto"
-        onLoadedMetadata={() => {
-          if (audio.current && Number.isFinite(audio.current.duration)) setMediaDuration(audio.current.duration)
-          if (audio.current && pendingOffset.current) audio.current.currentTime = pendingOffset.current
-          if (audio.current) audio.current.playbackRate = rate
-          pendingOffset.current = 0
-          switching.current = false
-        }}
-        onTimeUpdate={onTime}
-        onPlay={() => setPlaying(true)}
-        onPause={() => {
-          setPlaying(false)
-          pausedAt.current = Date.now()
-          void saver?.flush()
-        }}
-        onEnded={() => void onEnded()}
-      />
+      {[local, direct].map((ref, i) => (
+        <audio
+          key={i}
+          ref={ref}
+          preload="auto"
+          onLoadedMetadata={(e) => {
+            if (e.currentTarget !== audio.current) return
+            if (audio.current && Number.isFinite(audio.current.duration)) setMediaDuration(audio.current.duration)
+            if (audio.current && pendingOffset.current) audio.current.currentTime = pendingOffset.current
+            if (audio.current) audio.current.playbackRate = rate
+            pendingOffset.current = 0
+            switching.current = false
+          }}
+          onTimeUpdate={(e) => e.currentTarget === audio.current && onTime()}
+          onPlay={(e) => e.currentTarget === audio.current && setPlaying(true)}
+          onPause={(e) => {
+            // The element just put aside (see loadTrack) pauses too; that isn't the player pausing.
+            if (e.currentTarget !== audio.current) return
+            setPlaying(false)
+            pausedAt.current = Date.now()
+            void saver?.flush()
+          }}
+          onEnded={(e) => e.currentTarget === audio.current && void onEnded()}
+          onError={(e) => {
+            if (e.currentTarget !== audio.current || !e.currentTarget.getAttribute('src')) return
+            // A file that is gone, a feed's server that is down: say so, not a play button that does nothing.
+            switching.current = false
+            setPlaying(false)
+            setPlayError(true)
+          }}
+        />
+      ))}
     </PlayerContext.Provider>
   )
 }
@@ -471,6 +529,11 @@ export function MiniPlayer() {
         <strong>{p.session.title}</strong>
         <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>
       </a>
+      {p.playError && (
+        <p className="error" role="alert">
+          {t('player.cantPlay')}
+        </p>
+      )}
       <div className="mp-controls">
         <button onClick={() => p.skip(-p.settings.skipBack)} aria-label={t('player.back', { seconds: String(p.settings.skipBack) })}>
           ↺{p.settings.skipBack}
@@ -788,7 +851,7 @@ function SettingsPanel() {
         <legend>{t('player.thisBook')}</legend>
         <label>
           {t('player.boost')}
-          <select value={s.volumeBoost} onChange={(e) => void p.saveSettings({ volumeBoost: Number(e.target.value) }, 'book')}>
+          <select value={p.boostUnavailable ? 1 : s.volumeBoost} disabled={p.boostUnavailable} title={p.boostUnavailable ? t('player.boostStreamed') : undefined} onChange={(e) => void p.saveSettings({ volumeBoost: Number(e.target.value) }, 'book')}>
             {BOOSTS.map((b) => (
               <option key={b} value={b}>
                 {b === 1 ? t('player.boostOff') : `${b}×`}

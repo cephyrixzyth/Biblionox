@@ -104,6 +104,8 @@
   "ocr.revert": "Use original PDF in the web reader",
   "reader.unsupported": "This format can't be read in the browser yet.",
   "player.play": "Play",
+  "player.cantPlay": "This can't be played right now. The file may be missing, or the show's server isn't answering.",
+  "player.boostStreamed": "Not available while an episode is streamed from the show's site. Download the episode to boost it.",
   "player.pause": "Pause",
   "player.back": "Back {seconds} seconds",
   "player.forward": "Forward {seconds} seconds",

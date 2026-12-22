@@ -82,5 +82,27 @@ describe(`library with ${WORKS} books`, () => {
   it('opds search', () => time('OPDS, search', DEVICE, () => `/opds/t/${opds}/v1.2/search?q=harbor`))
   it('kobo book', () => time('Kobo, one book\'s details', DEVICE, () => `/kobo/${kobo}/v1/library/${scale.ebookHoldingIds[100]}/metadata`))
   it('kobo sync', () => time('Kobo, library sync (one batch)', 2 * DEVICE, () => `/kobo/${kobo}/v1/library/sync`))
+  it('kobo whole library', async () => {
+    // A new Kobo takes the whole library, batch after batch; the last batches must cost what the first did.
+    const second = (await createDevice((await userWithToken('perf-kobo-owner')).id, 'kobo', 'Perf Kobo 2', { storeProxy: false })).token
+    let token = ''
+    let books = 0
+    const times: number[] = []
+    for (let i = 0; i < WORKS; i++) {
+      const t = performance.now()
+      const res = await fetch(`${base}/kobo/${second}/v1/library/sync`, { headers: token ? { 'x-kobo-synctoken': token } : {} })
+      books += ((await res.json()) as unknown[]).length
+      times.push(performance.now() - t)
+      token = res.headers.get('x-kobo-synctoken') ?? ''
+      if (res.headers.get('x-kobo-sync') !== 'continue') break
+    }
+    expect(books).toBe(scale.ebookHoldingIds.length)
+    const lastTen = times.slice(-10).sort((a, b) => a - b)
+    const medianMs = Math.round(lastTen[Math.floor(lastTen.length / 2)])
+    results.push({ name: `Kobo, last batches of a first sync (${times.length} batches)`, medianMs, maxMs: Math.round(lastTen.at(-1)!), budgetMs: DEVICE })
+    expect(medianMs).toBeLessThanOrEqual(DEVICE)
+    // Then the everyday sync: nothing new to send.
+    await time('Kobo, sync with nothing new', DEVICE, () => `/kobo/${second}/v1/library/sync`, () => ({ 'x-kobo-synctoken': token }))
+  })
   it('health', () => time('Health report (admin)', ADMIN, () => '/api/v2/health'))
 })

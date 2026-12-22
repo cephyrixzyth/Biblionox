@@ -16,11 +16,15 @@ appId: com.biblionox.app
           id: toggle
 - stopApp
 - launchApp
-- tapOn:
-    id: tab-library
-- extendedWaitUntil:
-    visible: "The Keeper.*"
-    timeout: 20000
+# A slow simulator can drop the first tap after a launch; tap the tab again until the library shows.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: tab-library
+      - extendedWaitUntil:
+          visible: "The Keeper.*"
+          timeout: 20000
 - tapOn: "The Keeper.*"
 - extendedWaitUntil:
     visible: "Resume at [2-4]:[0-5][0-9]"

@@ -1,4 +1,6 @@
 // Runs one plugin inside a worker thread. The host talks to it only through messages.
+// A worker thread keeps a plugin's crashes, memory use and hangs away from the server, but it is
+// not a security boundary: plugin code can still import Node's own modules. Plugins are trusted code.
 import { pathToFileURL } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
 import type { ExtensionPoint, Plugin, PluginApi } from '@biblionox/sdk'

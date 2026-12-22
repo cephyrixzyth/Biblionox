@@ -125,3 +125,8 @@ Every call gets the connection's settings as its first argument.
 The types are in `packages/sdk/src/acquisition.ts`. Put your plugin in the
 local `plugins/` folder (gitignored) or install it from a URL; it starts off
 until an admin approves its permissions.
+
+A plugin is code that runs inside the server. The permissions it lists tell
+you what it means to do, and without `network` it cannot use `fetch`, but they
+are not a sandbox: a plugin can reach the same files and network the server
+can. Install plugins only from people you trust, as you would any program.

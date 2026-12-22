@@ -6,8 +6,8 @@ import { bookChapters, saveChapters, silenceMap, tracksOf } from '../audio/tools
 import type { JobQueue } from '../jobs/queue.js'
 import { Job } from '../model/index.js'
 import { memberOnly, wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const jobJson = (j: Job) => ({
   id: j.get('id'),

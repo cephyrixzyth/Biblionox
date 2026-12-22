@@ -3,12 +3,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { unzipSync } from 'fflate'
+import { readFileSync } from 'node:fs'
 import { tool } from '../acquisition/media.js'
+import { offload } from '../jobs/offload.js'
 import { Edition, File, Holding, MetadataValue, Work } from '../model/index.js'
 import { epubCover } from '../sync/covers.js'
 import { cacheDir } from '../sync/kepub.js'
 import { USER_SOURCE } from './metadata.js'
 import { fetchCoverImage } from './write-files.js'
+import { TAGGED_AUDIO } from './media-types.js'
 
 /**
  * Cover art for a work, found once and kept in the cache until the work's files or chosen cover
@@ -23,7 +26,7 @@ const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp']
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
 /** Names people and other apps give the cover picture in a book's folder, best first. */
 const COVER_NAMES = ['cover', 'folder', 'front', 'poster', 'book', 'thumb', 'thumbnail']
-const AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'flac', 'ogg', 'opus'])
+const AUDIO = TAGGED_AUDIO
 const MAX_ARCHIVE = 400 * 1024 * 1024
 const MAX_PICTURE = 15 * 1024 * 1024
 /** Widths the apps ask for; anything else is served at full size. */
@@ -141,6 +144,11 @@ export async function sidecarCover(files: string[]): Promise<string | null> {
 
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
+/** The first page of a CBZ file. Reads the whole comic, so it is run on the helper thread (see offload). */
+export function cbzFirstPageOf(file: string): { data: Uint8Array; ext: string } | null {
+  return cbzFirstPage(new Uint8Array(readFileSync(file)))
+}
+
 /** The first page of a CBZ, in reading order. */
 function cbzFirstPage(bytes: Uint8Array): { data: Uint8Array; ext: string } | null {
   const names: string[] = []
@@ -186,7 +194,7 @@ async function embeddedCover(file: string, out: string): Promise<string | null> 
     if (e === 'cbz') {
       const info = await stat(file)
       if (info.size > MAX_ARCHIVE) return null
-      const page = cbzFirstPage(new Uint8Array(await readFile(file)))
+      const page = await offload<{ data: Uint8Array; ext: string } | null>('library/covers', 'cbzFirstPageOf', [file])
       if (!page) return null
       await writeFile(`${out}.${page.ext}`, page.data)
       return `${out}.${page.ext}`

@@ -1,9 +1,13 @@
 import path from 'node:path'
 import type { Format, LibraryType } from '../model/index.js'
+import { AUDIO_EXT, COMIC_EXT, EBOOK_EXT } from './media-types.js'
 
-const AUDIO = ['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.wma', '.aiff', '.webm', '.mka']
-const EBOOK = ['.epub', '.kepub', '.pdf', '.mobi', '.azw3', '.fb2', '.cbz', '.txt']
-const COMIC = ['.cbz', '.cbr', '.cb7', '.cbt', '.pdf', '.epub']
+const dotted = (list: string[]) => list.map((e) => `.${e}`)
+const AUDIO = dotted(AUDIO_EXT)
+// What each kind of library takes is wider than what an extension says by itself: a books
+// library takes a CBZ as a book, and a comics library takes a PDF or EPUB as a comic.
+const EBOOK = [...dotted(EBOOK_EXT), '.cbz']
+const COMIC = [...dotted(COMIC_EXT), '.pdf', '.epub']
 const SIDECAR = ['.opf', '.nfo', '.json', '.xml', '.jpg', '.jpeg', '.png', '.webp']
 
 export interface LibraryTypeRules {
@@ -61,13 +65,24 @@ export const LIBRARY_RULES: Record<LibraryType, LibraryTypeRules> = {
   }
 }
 
+/**
+ * Names scans pass over: hidden folders (".git", ".biblionox-trash", ".Trash-1000") and macOS's
+ * "._" companion files. A title can start with dots too, so these are kept: a name that starts
+ * with two dots ("...And Then There Were None"), a folder name with a space in it
+ * (".hack Sign"), and any media file that isn't a "._" companion.
+ */
+export function hiddenName(name: string, isDirectory: boolean): boolean {
+  if (!name.startsWith('.') || name.startsWith('..')) return false
+  return isDirectory ? !/\s/.test(name) : name.startsWith('._') || name === '.DS_Store'
+}
+
 export type FileRole = { kind: 'media'; format: Format } | { kind: 'sidecar' } | { kind: 'ignored' }
 
 /** What a file is in a library of the given type. */
 export function classifyFile(type: LibraryType, filePath: string): FileRole {
   const rules = LIBRARY_RULES[type]
   const base = path.basename(filePath)
-  if (base.startsWith('.')) return { kind: 'ignored' }
+  if (hiddenName(base, false)) return { kind: 'ignored' }
   const ext = path.extname(base).toLowerCase()
   for (const [format, exts] of Object.entries(rules.formats) as [Format, string[]][]) {
     if (exts.includes(ext)) return { kind: 'media', format }

@@ -15,9 +15,9 @@ import { ApiKey, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
 import { adminOnly, publicUrl, wrap } from './util.js'
+import { UUID } from '../ids.js'
 
 const ROLES = ['admin', 'user', 'requester', 'guest'] as const
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const libraryJson = (l: Library) => ({
   id: l.get('id'),

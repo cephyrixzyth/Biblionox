@@ -1,36 +1,22 @@
 import type { MetadataCandidate } from '@biblionox/sdk'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
 import { addWork } from '../library/catalog.js'
 import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
+import { hiddenName } from '../library/library-types.js'
 import { pathHash } from '../library/paths.js'
 import { File, InboxItem, Library, LIBRARY_FORMATS, Setting, type Format, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { parseOpf } from '../importers/opf.js'
 import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
+import { formatOfFile, mimeOf } from '../library/media-types.js'
 
-const AUDIO = new Set(['.mp3', '.m4b', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav'])
-const COMIC = new Set(['.cbz', '.cbr', '.cb7', '.cbt'])
-const EBOOK = new Set(['.epub', '.kepub', '.pdf', '.mobi', '.azw3', '.fb2', '.txt'])
 
-const MIME: Record<string, string> = {
-  '.epub': 'application/epub+zip',
-  '.pdf': 'application/pdf',
-  '.mobi': 'application/x-mobipocket-ebook',
-  '.azw3': 'application/vnd.amazon.ebook',
-  '.cbz': 'application/vnd.comicbook+zip',
-  '.cbr': 'application/vnd.comicbook-rar',
-  '.mp3': 'audio/mpeg',
-  '.m4b': 'audio/mp4',
-  '.m4a': 'audio/mp4',
-  '.flac': 'audio/flac',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/opus'
-}
 
 export const INBOX_SETTING = 'inbox.folder'
 export const INBOX_SCAN_JOB = 'inbox.scan'
@@ -55,7 +41,6 @@ export interface Detected {
   files: { path: string; size: number; mime?: string; trackIndex?: number }[]
 }
 
-const formatOf = (ext: string): Format | null => (AUDIO.has(ext) ? 'audiobook' : COMIC.has(ext) ? 'comic' : EBOOK.has(ext) ? 'ebook' : null)
 
 /**
  * Guesses title, author and series from a file or folder name. Understands
@@ -145,19 +130,21 @@ export interface Group {
  * Splits the inbox into items: a folder of audio tracks (with no other books in it) is one
  * audiobook; every other media file is its own item.
  */
-export function mediaGroups(root: string): Group[] {
+export async function mediaGroups(root: string, signal?: AbortSignal): Promise<Group[]> {
   const out: Group[] = []
-  const walk = (dir: string, depth: number) => {
-    if (depth > 8) return
+  // Read folder by folder without blocking: on a big library or a slow disk the walk takes long
+  // enough that doing it in one go would hold up every request.
+  const walk = async (dir: string, depth: number) => {
+    if (depth > 8 || signal?.aborted) return
     let entries
     try {
-      entries = readdirSync(dir, { withFileTypes: true })
+      entries = await readdir(dir, { withFileTypes: true })
     } catch {
       return
     }
     const media = entries
-      .filter((e) => e.isFile() && !e.name.startsWith('.'))
-      .map((e) => ({ name: e.name, format: formatOf(path.extname(e.name).toLowerCase()) }))
+      .filter((e) => e.isFile() && !hiddenName(e.name, false))
+      .map((e) => ({ name: e.name, format: formatOfFile(e.name) }))
       .filter((e): e is { name: string; format: Format } => !!e.format)
     const audio = media.filter((m) => m.format === 'audiobook')
     const others = media.filter((m) => m.format !== 'audiobook')
@@ -166,9 +153,9 @@ export function mediaGroups(root: string): Group[] {
     } else {
       for (const m of media) out.push({ path: path.join(dir, m.name), format: m.format, files: [path.join(dir, m.name)], dir })
     }
-    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) walk(path.join(dir, e.name), depth + 1)
+    for (const e of entries) if (e.isDirectory() && !hiddenName(e.name, true)) await walk(path.join(dir, e.name), depth + 1)
   }
-  walk(root, 0)
+  await walk(root, 0)
   return out
 }
 
@@ -184,7 +171,7 @@ export function detectGroup(group: Group, root: string): Detected {
   }
   const files = group.files.map((f, i) => {
     const st = statSync(f)
-    return { path: f, size: st.size, mime: MIME[path.extname(f).toLowerCase()], trackIndex: group.files.length > 1 ? i + 1 : undefined }
+    return { path: f, size: st.size, mime: mimeOf(f), trackIndex: group.files.length > 1 ? i + 1 : undefined }
   })
   return { ...guess, ...(fromSidecar ?? {}), authors: fromSidecar?.authors?.length ? fromSidecar.authors : guess.authors, from: fromSidecar ? 'sidecar' : 'filename', files } as Detected
 }
@@ -193,7 +180,7 @@ export function detectGroup(group: Group, root: string): Detected {
 export async function scanInbox(root: string, options: { skip?: Set<string> } = {}): Promise<{ added: number; ids: string[] }> {
   if (!existsSync(root)) throw new Error('The inbox folder does not exist')
   const ids: string[] = []
-  for (const g of mediaGroups(path.resolve(root))) {
+  for (const g of await mediaGroups(path.resolve(root))) {
     // Files Noctiflux is converting come in once it is done, under their new name.
     if (g.files.some((f) => options.skip?.has(f))) continue
     const hash = pathHash(g.path)
@@ -287,6 +274,21 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
   const format = item.get('format') as Format
   if (!LIBRARY_FORMATS[library.get('type') as LibraryType].includes(format)) throw new Error(`A ${library.get('type')} library can't hold this ${format}`)
   if (!input.title?.trim()) throw new Error('A title is needed')
+  // Claimed in one step: a double click, or the inbox rules and a person at the same moment,
+  // would otherwise both add the book.
+  const [claimed] = await InboxItem.update({ status: 'accepting' }, { where: { id, status: 'new' } })
+  if (!claimed) throw new Error('This item was already reviewed')
+  try {
+    return await acceptClaimed(sequelize, item, library, input)
+  } catch (err) {
+    await InboxItem.update({ status: 'new', workId: null, libraryId: null }, { where: { id, status: 'accepting' } })
+    throw err
+  }
+}
+
+async function acceptClaimed(sequelize: Sequelize, item: InboxItem, library: Library, input: AcceptInput) {
+  const id = item.get('id') as string
+  const format = item.get('format') as Format
   const d = item.get('detected') as Detected
   // A folder item (audio tracks) moves as a folder; a single file moves on its own.
   const ownFolder = (item.get('path') as string) !== d.files[0].path
@@ -311,6 +313,8 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
     ]
   })
   const workId = work.get('id') as string
+  // Noted straight away, so a server that stops mid-way knows which book to take back out.
+  await InboxItem.update({ workId }, { where: { id } })
   if (c?.provider) for (const field of ['coverUrl', 'subjects', 'description'] as const) if (c[field] !== undefined) await recordProvider('work', workId, c.provider, field, c[field])
 
   let batchId: string | null = null
@@ -320,20 +324,14 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
       const plan = await planRename({ workIds: [workId], template, filesOnly: !ownFolder })
       const conflict = plan.moves.find((m) => m.conflict)
       if (conflict) throw new Error(conflict.conflict)
-      item.set({ status: 'accepted', workId, libraryId: input.libraryId })
-      await item.save()
       const batch = await applyMoves(sequelize, plan.moves, { kind: 'inbox', label: `Added "${input.title.trim()}" from the inbox`, ref: id })
       batchId = (batch?.get('id') as string) ?? null
     } catch (err) {
       await work.destroy()
-      item.set({ status: 'new', workId: null, libraryId: null })
-      await item.save()
       throw err
     }
-  } else {
-    item.set({ status: 'accepted', workId, libraryId: input.libraryId })
-    await item.save()
   }
+  await InboxItem.update({ status: 'accepted', workId, libraryId: input.libraryId }, { where: { id } })
   return { workId, batchId }
 }
 

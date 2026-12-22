@@ -1,4 +1,6 @@
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import { UniqueConstraintError } from 'sequelize'
+import { accessFor, canSeeHolding } from '../auth/access.js'
 import { Device, KosyncProgress, User } from '../model/index.js'
 import { recordProgress } from '../library/progress.js'
 import type { JobQueue } from '../jobs/queue.js'
@@ -131,9 +133,20 @@ export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
       if (meta) values.metadata = JSON.stringify({ ...(row?.get('metadata') ? JSON.parse(row.get('metadata') as string) : {}), ...meta })
       let holdingId = (row?.get('holdingId') as string | null) ?? null
       if (!holdingId) holdingId = await holdingForDocument(document)
+      // A file hash can match a book in a library this person may not open; their place is
+      // still kept for KOReader, but it isn't tied to that book.
+      if (holdingId && !(await canSeeHolding(await accessFor(req.kosyncUser!), holdingId))) holdingId = null
       values.holdingId = holdingId
       if (row) await row.update(values)
-      else await KosyncProgress.create({ userId, document, ...values })
+      else {
+        try {
+          await KosyncProgress.create({ userId, document, ...values })
+        } catch (err) {
+          // Two devices pushing a new book at the same moment: the second one updates the first's row.
+          if (!(err instanceof UniqueConstraintError)) throw err
+          await KosyncProgress.update(values, { where: { userId, document } })
+        }
+      }
 
       if (holdingId) {
         // Shared with every other reader, so the web app and the Kobo see where KOReader got to.

@@ -4,6 +4,7 @@ import { continueWorkIds } from '../api/library.js'
 import { shelfQuery } from '../api/shelves.js'
 import { workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { Edition, Holding, Read, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkTag, WorkUserState } from '../model/index.js'
+import { UUID } from '../ids.js'
 
 /** Rows built from the library itself. */
 export const LIBRARY_ROWS = [
@@ -45,7 +46,6 @@ export interface HomeLayout {
   hidden: string[]
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const known = (id: string, shelfIds: Set<string>) => (DEFAULT_ORDER as string[]).includes(id) || (id.startsWith('shelf:') && shelfIds.has(id.slice(6)))
 
 /** A saved layout, cleaned up and with rows added since it was saved put in their default place. */

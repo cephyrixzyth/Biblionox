@@ -24,6 +24,7 @@ export async function queueEpisodes(queue: JobQueue, episodeIds: string[]) {
 }
 
 export function definePodcastJobs(queue: JobQueue, sequelize: Sequelize, host?: PluginHost, options: { reschedule?: boolean } = {}) {
+  if (options.reschedule !== false) queue.every(PODCAST_REFRESH_JOB, REFRESH_ROUND_EVERY)
   queue.define<{ podcastId?: string; force?: boolean }, { checked?: number; found?: number; queued?: number; removed?: number; errors?: string[] }>(PODCAST_REFRESH_JOB, {
     maxAttempts: 1,
     stages: [
@@ -31,34 +32,30 @@ export function definePodcastJobs(queue: JobQueue, sequelize: Sequelize, host?: 
         name: 'check',
         async run(ctx) {
           const scheduled = !ctx.payload.podcastId
-          try {
-            const shows = ctx.payload.podcastId
-              ? await Podcast.findAll({ where: { id: ctx.payload.podcastId } })
-              : await Podcast.findAll({ where: { [Op.or]: [{ nextCheckAt: null }, { nextCheckAt: { [Op.lte]: new Date() } }] }, order: [['nextCheckAt', 'ASC']], limit: 200 })
-            let found = 0
-            let queued = 0
-            let removed = 0
-            const errors: string[] = []
-            const news: string[] = []
-            for (const show of shows) {
-              if (ctx.signal.aborted) break
-              const id = show.get('id') as string
-              try {
-                const r = await refreshPodcast(sequelize, id, { force: ctx.payload.force, signal: ctx.signal })
-                found += r.found
-                if (r.found) news.push(`${show.get('title')}: ${r.found} new`)
-                queued += (await queueEpisodes(queue, r.toDownload)).length
-              } catch (err) {
-                errors.push(`${show.get('title')}: ${(err as Error).message}`)
-                if (!scheduled) throw err
-              }
-              removed += await applyRetention(id)
+          const shows = ctx.payload.podcastId
+            ? await Podcast.findAll({ where: { id: ctx.payload.podcastId } })
+            : await Podcast.findAll({ where: { [Op.or]: [{ nextCheckAt: null }, { nextCheckAt: { [Op.lte]: new Date() } }] }, order: [['nextCheckAt', 'ASC']], limit: 200 })
+          let found = 0
+          let queued = 0
+          let removed = 0
+          const errors: string[] = []
+          const news: string[] = []
+          for (const show of shows) {
+            if (ctx.signal.aborted) break
+            const id = show.get('id') as string
+            try {
+              const r = await refreshPodcast(sequelize, id, { force: ctx.payload.force, signal: ctx.signal })
+              found += r.found
+              if (r.found) news.push(`${show.get('title')}: ${r.found} new`)
+              queued += (await queueEpisodes(queue, r.toDownload)).length
+            } catch (err) {
+              errors.push(`${show.get('title')}: ${(err as Error).message}`)
+              if (!scheduled) throw err
             }
-            Object.assign(ctx.state, { checked: shows.length, found, queued, removed, errors })
-            if (scheduled && news.length) await notify(host, { title: 'New podcast episodes', body: news.slice(0, 10).join('\n') })
-          } finally {
-            if (scheduled && options.reschedule !== false) await queue.enqueue(PODCAST_REFRESH_JOB, {}, { runAfter: new Date(Date.now() + REFRESH_ROUND_EVERY) })
+            removed += await applyRetention(id)
           }
+          Object.assign(ctx.state, { checked: shows.length, found, queued, removed, errors })
+          if (scheduled && news.length) await notify(host, { title: 'New podcast episodes', body: news.slice(0, 10).join('\n') })
         }
       }
     ]
@@ -100,6 +97,5 @@ export function definePodcastJobs(queue: JobQueue, sequelize: Sequelize, host?: 
 
 /** Makes sure the regular check round is waiting; called at startup. */
 export async function schedulePodcastChecks(queue: JobQueue) {
-  const waiting = await Job.count({ where: { type: PODCAST_REFRESH_JOB, status: { [Op.in]: ['queued', 'paused'] } } })
-  if (!waiting) await queue.enqueue(PODCAST_REFRESH_JOB, {}, { runAfter: new Date(Date.now() + 3 * 60_000) })
+  await queue.schedule(PODCAST_REFRESH_JOB, 3 * 60_000)
 }

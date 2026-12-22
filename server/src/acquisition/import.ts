@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { copyFile, link, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { Op, type Sequelize } from 'sequelize'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment, type TemplateValues } from '../housekeeping/template.js'
@@ -27,25 +28,11 @@ import { cbzImageCount, decodeEdges, epubMetadata, probe, tool, toM4b } from './
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
+import { mimeOf } from '../library/media-types.js'
 
 export const MP3_TO_M4B_SETTING = 'acquisition.mp3ToM4b'
 export const M4B_BITRATE_SETTING = 'acquisition.m4bBitrate'
 
-const MIME: Record<string, string> = {
-  epub: 'application/epub+zip',
-  kepub: 'application/epub+zip',
-  pdf: 'application/pdf',
-  mobi: 'application/x-mobipocket-ebook',
-  azw3: 'application/vnd.amazon.ebook',
-  cbz: 'application/vnd.comicbook+zip',
-  cbr: 'application/vnd.comicbook-rar',
-  mp3: 'audio/mpeg',
-  m4b: 'audio/mp4',
-  m4a: 'audio/mp4',
-  flac: 'audio/flac',
-  ogg: 'audio/ogg',
-  opus: 'audio/opus'
-}
 
 export interface Check {
   name: 'files' | 'title' | 'language' | 'runtime' | 'decode' | 'archive'
@@ -233,12 +220,18 @@ export function freeName(dir: string, name: string) {
 }
 
 /** Hard links keep a torrent seeding from the same data; across drives it falls back to a copy. */
-function place(from: string, to: string): 'hardlink' | 'copy' {
+async function place(from: string, to: string): Promise<'hardlink' | 'copy'> {
   try {
-    linkSync(from, to)
+    await link(from, to)
     return 'hardlink'
   } catch {
-    copyFileSync(from, to)
+    // Copied without holding up the server; a half-made copy is removed so it is never taken for the book.
+    try {
+      await copyFile(from, to)
+    } catch (err) {
+      await rm(to, { force: true }).catch(() => undefined)
+      throw err
+    }
     return 'copy'
   }
 }
@@ -251,6 +244,20 @@ const setting = async (key: string, fallback: string) => ((await Setting.findByP
  * release and makes the book wanted again; the result says so the caller can search again.
  */
 export async function importDownload(sequelize: Sequelize, host: PluginHost | undefined, downloadId: string, seeding = false): Promise<{ imported: boolean; research?: string | null }> {
+  // Two import jobs for one download (a poll that overlaps a retry) would file the book twice.
+  // "importing" alone can't tell them apart, because a run cut short by a restart leaves it too.
+  if (importingNow.has(downloadId)) return { imported: false }
+  importingNow.add(downloadId)
+  try {
+    return await importClaimed(sequelize, host, downloadId, seeding)
+  } finally {
+    importingNow.delete(downloadId)
+  }
+}
+
+const importingNow = new Set<string>()
+
+async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined, downloadId: string, seeding: boolean): Promise<{ imported: boolean; research?: string | null }> {
   const download = await Download.findByPk(downloadId)
   if (!download) throw new Error('Download not found')
   if (!['completed', 'importing'].includes(download.get('status') as string)) return { imported: false }
@@ -327,7 +334,7 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
       // Single-file books take the title as their name; audio tracks keep theirs.
       const name = files.length === 1 ? `${safeSegment(book.title) || 'Book'}.${ext(f)}` : path.basename(f)
       const to = freeName(folder, name)
-      if (place(f, to) === 'copy') method = 'copy'
+      if ((await place(f, to)) === 'copy') method = 'copy'
       placed.push({ path: to, size: statSync(to).size, durationSec: durations.get(f), trackIndex: files.length > 1 ? i + 1 : undefined })
     }
     report.method = method
@@ -341,7 +348,7 @@ export async function importDownload(sequelize: Sequelize, host: PluginHost | un
     const h = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder, editionId: edition.get('id') }, { transaction })
     for (const p of placed) {
       await File.create(
-        { holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime: MIME[ext(p.path)], durationSec: p.durationSec, trackIndex: p.trackIndex, mtime: new Date() },
+        { holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime: mimeOf(p.path), durationSec: p.durationSec, trackIndex: p.trackIndex, mtime: new Date() },
         { transaction }
       )
     }

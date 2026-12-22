@@ -12,8 +12,8 @@ import { buildOpml, parseOpml } from '../podcasts/opml.js'
 import { directorySettings, saveDirectorySettings, searchPodcasts } from '../podcasts/search.js'
 import { applyRetention, deletePodcast, refreshPodcast, removeDownload, subscribe } from '../podcasts/shows.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })

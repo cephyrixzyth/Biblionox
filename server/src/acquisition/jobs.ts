@@ -43,8 +43,10 @@ export async function releaseDue() {
 }
 
 export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, host: PluginHost | undefined, providerOrder: () => string[], options: { reschedule?: boolean } = {}) {
-  const again = async (type: string, every: number) => {
-    if (options.reschedule !== false) await queue.enqueue(type, {}, { runAfter: new Date(Date.now() + every) })
+  if (options.reschedule !== false) {
+    queue.every(SEARCH_MISSING_JOB, SEARCH_MISSING_EVERY)
+    queue.every(FEED_JOB, FEED_EVERY)
+    queue.every(FOLLOWS_JOB, FOLLOWS_EVERY)
   }
 
   queue.define<{ wantedId: string }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
@@ -83,7 +85,6 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
           }
           ctx.state.searched = rows.length
           ctx.state.grabbed = grabbed
-          await again(SEARCH_MISSING_JOB, SEARCH_MISSING_EVERY)
         }
       }
     ]
@@ -95,13 +96,9 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
       {
         name: 'feed',
         async run(ctx) {
-          try {
-            const r = await feedSync(need(host))
-            ctx.state.grabbed = r.grabbed
-            ctx.state.errors = r.errors
-          } finally {
-            await again(FEED_JOB, FEED_EVERY)
-          }
+          const r = await feedSync(need(host))
+          ctx.state.grabbed = r.grabbed
+          ctx.state.errors = r.errors
         }
       }
     ]
@@ -128,7 +125,6 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
           }
           ctx.state.ready = [...ready]
           ctx.state.added = added
-          if (!ctx.payload.followId) await again(FOLLOWS_JOB, FOLLOWS_EVERY)
         }
       },
       {
@@ -174,9 +170,9 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
 
 /** Makes sure each regular acquisition job is waiting; called at startup. */
 export async function scheduleAcquisition(queue: JobQueue) {
-  await enqueueOnce(queue, FEED_JOB, {}, new Date(Date.now() + 2 * MINUTE))
-  await enqueueOnce(queue, SEARCH_MISSING_JOB, {}, new Date(Date.now() + 5 * MINUTE))
-  await enqueueOnce(queue, FOLLOWS_JOB, {}, new Date(Date.now() + 3 * MINUTE))
+  await queue.schedule(FEED_JOB, 2 * MINUTE)
+  await queue.schedule(SEARCH_MISSING_JOB, 5 * MINUTE)
+  await queue.schedule(FOLLOWS_JOB, 3 * MINUTE)
 }
 
 /**

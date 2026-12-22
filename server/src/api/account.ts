@@ -11,8 +11,8 @@ import { APP_NAME } from '../meta.js'
 import { ApiKey, AuthSession, User, UserIdentity } from '../model/index.js'
 import { sessionUserJson } from './auth.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Before a change to how someone signs in: their password, or for accounts without one, a

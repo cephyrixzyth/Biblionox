@@ -593,7 +593,7 @@ export async function removeCopies(sequelize: Sequelize, holdingIds: string[], o
           // A folder of its own, with no other book in it, goes whole (cover and sidecar files too).
           const wholeFolder =
             folder && folder !== root && folder.startsWith(root + path.sep) && existsSync(folder) && statSync(folder).isDirectory() &&
-            mediaGroups(folder).every((g) => g.files.every((f) => own.has(path.resolve(f))))
+            (await mediaGroups(folder)).every((g) => g.files.every((f) => own.has(path.resolve(f))))
           if (wholeFolder) {
             moveInto(folder, root, stamp)
             pruneEmpty(path.dirname(folder), root)

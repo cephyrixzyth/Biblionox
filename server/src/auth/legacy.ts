@@ -14,9 +14,11 @@ export async function legacySignIn(username: string, password: string): Promise<
     return who?.apiKey && who.user.get('username') === username ? who.user : null
   }
   const user = await User.findOne({ where: { username } })
-  if (!user || user.get('disabled') || !user.get('passwordHash')) return null
-  if (!(await checkPassword(user, password))) return null
-  if (hasTwoFactor(user)) return null
-  if (!(await getAuthConfig()).passwordLogin && user.get('role') !== 'admin') return null
-  return user
+  // An unknown or turned-off account still takes as long as a wrong password, so the answer
+  // time doesn't give away which user names exist.
+  const usable = user && !user.get('disabled') && user.get('passwordHash') ? user : null
+  if (!(await checkPassword(usable, password)) || !usable) return null
+  if (hasTwoFactor(usable)) return null
+  if (!(await getAuthConfig()).passwordLogin && usable.get('role') !== 'admin') return null
+  return usable
 }

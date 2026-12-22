@@ -6,8 +6,8 @@ import { advanceQueue, audioHoldingOf, bad, enqueue, queueOf, renumber, replaceQ
 import { Playlist, PlaylistItem, PlayQueueItem } from '../model/index.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
+import { UUID } from '../ids.js'
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 
 const uuidList = (v: unknown, max = 500): string[] => {

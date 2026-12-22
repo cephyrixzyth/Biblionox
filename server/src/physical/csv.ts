@@ -4,9 +4,9 @@ import { Edition, Holding, Room, Shelf, Work } from '../model/index.js'
 import { parseCsv } from '../trackers/history.js'
 import { addPhysicalCopy } from './catalogue.js'
 import { isbn13to10, parseCode } from './isbn.js'
+import { UUID } from '../ids.js'
 
 const HEADERS = ['copy_id', 'isbn', 'barcode', 'title', 'authors', 'room', 'shelf', 'condition'] as const
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 function stableCopyId(value: string): string {
   if (!value || value.length > 255) return ''

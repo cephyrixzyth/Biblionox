@@ -14,6 +14,8 @@ export interface StageContext<P = Record<string, unknown>, S = Record<string, un
   progress(fraction: number): Promise<void>
   /** Aborted when the job is paused or cancelled; long stages should check it. */
   signal: AbortSignal
+  /** For a repeating job (see JobQueue.every): the wait before the next run, instead of the usual one. */
+  runAgainIn(ms: number): void
 }
 
 export interface Stage<P = Record<string, unknown>, S = Record<string, unknown>> {
@@ -40,8 +42,10 @@ export class JobQueue extends EventEmitter {
   readonly workerId = randomUUID()
   private definitions = new Map<string, JobDefinition>()
   private running = new Map<string, AbortController>()
+  private repeating = new Map<string, () => number>()
   private timer: NodeJS.Timeout | null = null
   private stopped = true
+  private stopping = false
 
   constructor(private readonly options: { concurrency?: number; pollMs?: number; staleLockMs?: number } = {}) {
     super()
@@ -67,19 +71,60 @@ export class JobQueue extends EventEmitter {
     return job
   }
 
+  /**
+   * Makes a job type repeat: when a run with an empty payload ends, whether it worked or not,
+   * the queue lines up the next one `everyMs` later. The job doesn't queue itself, so a failed
+   * run can't end the schedule and a run cut short by a restart can't double it. Runs with a
+   * payload (one account, one feed) are one-off and don't count. An interval of 0 means off.
+   */
+  every(type: string, everyMs: number | (() => number)) {
+    this.repeating.set(type, typeof everyMs === 'function' ? everyMs : () => everyMs)
+  }
+
+  /**
+   * Makes sure exactly one scheduled run of a repeating type is waiting; called at startup.
+   * Extra waiting runs (left by older versions) are removed. With none, the first is due in `firstAfterMs`.
+   */
+  async schedule(type: string, firstAfterMs: number) {
+    if (!this.repeating.has(type)) throw new Error(`Not a repeating job type: ${type}`)
+    const [keep, ...extra] = await this.scheduledRuns(type, ['queued', 'paused', 'running'])
+    for (const j of extra) await Job.destroy({ where: { id: j.get('id'), status: { [Op.in]: ['queued', 'paused'] } } })
+    if (!keep && this.repeating.get(type)!() > 0) await this.enqueue(type, {}, { runAfter: new Date(Date.now() + firstAfterMs) })
+  }
+
+  private async scheduledRuns(type: string, statuses: JobStatus[]) {
+    const rows = await Job.findAll({ where: { type, status: { [Op.in]: statuses } }, order: [['runAfter', 'ASC']] })
+    return rows.filter((j) => !Object.keys((j.get('payload') as Record<string, unknown> | null) ?? {}).length)
+  }
+
+  private async scheduleNext(job: Job, requested: number | null) {
+    const type = job.get('type') as string
+    const every = this.repeating.get(type)
+    if (!every || Object.keys((job.get('payload') as Record<string, unknown> | null) ?? {}).length) return
+    const wait = requested ?? every()
+    if (!(wait > 0)) return
+    if ((await this.scheduledRuns(type, ['queued', 'paused'])).length) return
+    await this.enqueue(type, {}, { runAfter: new Date(Date.now() + wait) })
+  }
+
   /** Starts polling. Jobs left "running" by a previous process go back to the queue first. */
   async start() {
     this.stopped = false
+    this.stopping = false
     await this.recover()
     this.kick()
   }
 
   async stop() {
     this.stopped = true
+    this.stopping = true
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    // A tick already under way finishes first, without starting anything new.
+    await this.ticks
     for (const c of this.running.values()) c.abort('shutdown')
     while (this.running.size) await new Promise((r) => setTimeout(r, 10))
+    this.stopping = false
   }
 
   /** Requeues jobs whose lock is held by no live worker (a crash or restart). */
@@ -160,7 +205,8 @@ export class JobQueue extends EventEmitter {
   private async tickOnce(): Promise<number> {
     let started = 0
     const limit = this.options.concurrency ?? 2
-    while (this.running.size < limit) {
+    // A tick already waiting when stop() is called must not start a job nobody will wait for.
+    while (this.running.size < limit && !this.stopping) {
       const job = await this.claim()
       if (!job) break
       started++
@@ -204,6 +250,16 @@ export class JobQueue extends EventEmitter {
     let stage = job.get('stage') as number
     const state = { ...(job.get('state') as Record<string, unknown>) }
     const attempts = (job.get('attempts') as number) + 1
+    const maxAttempts = job.get('maxAttempts') as number
+    let nextRunIn: number | null = null
+    // A job that takes the whole server down is put back by recover() each time; without this
+    // it would be tried on every start for ever.
+    if (attempts > maxAttempts) {
+      await Job.update({ status: 'failed', error: 'The server stopped each time this ran', lockedBy: null, finishedAt: new Date() }, { where: { id, status: 'running', lockedBy: this.workerId } })
+      this.emit('failed', id, 'The server stopped each time this ran')
+      await this.scheduleNext(job, null)
+      return
+    }
     const [started] = await Job.update({ attempts }, { where: { id, status: 'running', lockedBy: this.workerId } })
     if (!started) {
       await Job.update({ lockedBy: null }, { where: { id, status: { [Op.in]: ['paused', 'cancelled'] }, lockedBy: this.workerId } })
@@ -219,6 +275,9 @@ export class JobQueue extends EventEmitter {
           payload: job.get('payload') as Record<string, unknown>,
           state,
           signal: controller.signal,
+          runAgainIn: (ms) => {
+            nextRunIn = ms
+          },
           progress: async (f) => {
             await Job.update({ progress: base + Math.min(1, Math.max(0, f)) / stages.length }, { where: { id } })
           }
@@ -230,15 +289,18 @@ export class JobQueue extends EventEmitter {
       }
       await Job.update({ status: 'done', progress: 1, finishedAt: new Date(), lockedBy: null, error: null }, { where: { id, status: 'running' } })
       this.emit('done', id)
+      await this.scheduleNext(job, nextRunIn)
     } catch (err) {
       if (err instanceof Interrupted || controller.signal.aborted) {
         // Paused or cancelled: the status was set by pause() or cancel(); a shutdown requeues it.
-        if (controller.signal.reason === 'shutdown') await Job.update({ status: 'queued', lockedBy: null }, { where: { id, status: 'running' } })
+        // A clean shutdown isn't a failed try, so it doesn't use one up.
+        if (controller.signal.reason === 'shutdown') await Job.update({ status: 'queued', lockedBy: null, attempts: attempts - 1 }, { where: { id, status: 'running' } })
         else await Job.update({ lockedBy: null }, { where: { id } })
+        // Cancelling one run of a repeating job doesn't end its schedule.
+        if (controller.signal.reason === 'cancel') await this.scheduleNext(job, null)
         return
       }
       const message = err instanceof Error ? err.message : String(err)
-      const maxAttempts = job.get('maxAttempts') as number
       if (attempts < maxAttempts) {
         const delay = (def.backoff ?? defaultBackoff)(attempts)
         await Job.update({ status: 'queued', error: message, lockedBy: null, runAfter: new Date(Date.now() + delay) }, { where: { id, status: 'running' } })
@@ -246,6 +308,7 @@ export class JobQueue extends EventEmitter {
       } else {
         await Job.update({ status: 'failed', error: message, lockedBy: null, finishedAt: new Date() }, { where: { id, status: 'running' } })
         this.emit('failed', id, message)
+        await this.scheduleNext(job, nextRunIn)
       }
     }
   }

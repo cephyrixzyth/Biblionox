@@ -145,7 +145,7 @@ export function authRouter(): Router {
       const userId = takeHandoff(String(code ?? ''), String(proof ?? ''))
       const user = userId ? await User.findByPk(userId) : null
       if (!user || user.get('disabled')) return void res.status(401).json({ error: 'That sign-in expired. Try again.' })
-      await signedIn(res, user, { method: 'sso', req, client: (req.body ?? {}).client })
+      await signedIn(res, user, { method: 'sso', req, client: typeof req.body?.client === 'string' ? req.body.client.slice(0, 80) : undefined })
     })
   )
 

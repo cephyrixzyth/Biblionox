@@ -42,6 +42,7 @@ export async function checkAccount(host: PluginHost, account: StoreAccount): Pro
 }
 
 export function defineStoreJobs(queue: JobQueue, sequelize: Sequelize, host: PluginHost | undefined, options: { reschedule?: boolean } = {}) {
+  if (options.reschedule !== false) queue.every(STORE_SYNC_JOB, SYNC_EVERY)
   queue.define<{ accountId?: string }, { synced?: number; added?: number; errors?: string[] }>(STORE_SYNC_JOB, {
     maxAttempts: 1,
     stages: [
@@ -49,45 +50,41 @@ export function defineStoreJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
         name: 'sync',
         async run(ctx) {
           const scheduled = !ctx.payload.accountId
-          try {
-            if (!storeImportEnabled() || !(await acknowledgement())) return
-            if (scheduled) await dropStaleLinks()
-            const accounts = ctx.payload.accountId
-              ? await StoreAccount.findAll({ where: { id: ctx.payload.accountId } })
-              : await StoreAccount.findAll({ where: { status: 'linked', scan: true } })
-            const errors: string[] = []
-            let added = 0
-            for (const account of accounts) {
-              if (ctx.signal.aborted) break
-              if (account.get('status') !== 'linked') continue
-              // A scheduled round checks first, so a store change is reported before anything breaks.
-              if (scheduled) {
-                const failed = (await checkAccount(need(host), account)).filter((c) => c.ok === false)
-                if (failed.length) {
-                  errors.push(`${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`)
-                  await notify(host, { event: 'store.attention', link: '#/stores', title: 'Store import needs attention', body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
-                  continue
-                }
-              }
-              try {
-                const r = await syncAccount(sequelize, need(host), account, ctx.signal)
-                added += r.added.length
-                if (account.get('autoDownload') && r.added.length) await queueDownloads(queue, r.added)
-              } catch (err) {
-                const message = err instanceof Error ? err.message : String(err)
-                account.set('lastError', message)
-                await account.save()
-                errors.push(`${account.get('name')}: ${message}`)
-                if (!ctx.payload.accountId) continue
-                throw err
+          if (!storeImportEnabled() || !(await acknowledgement())) return
+          if (scheduled) await dropStaleLinks()
+          const accounts = ctx.payload.accountId
+            ? await StoreAccount.findAll({ where: { id: ctx.payload.accountId } })
+            : await StoreAccount.findAll({ where: { status: 'linked', scan: true } })
+          const errors: string[] = []
+          let added = 0
+          for (const account of accounts) {
+            if (ctx.signal.aborted) break
+            if (account.get('status') !== 'linked') continue
+            // A scheduled round checks first, so a store change is reported before anything breaks.
+            if (scheduled) {
+              const failed = (await checkAccount(need(host), account)).filter((c) => c.ok === false)
+              if (failed.length) {
+                errors.push(`${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`)
+                await notify(host, { event: 'store.attention', link: '#/stores', title: 'Store import needs attention', body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
+                continue
               }
             }
-            ctx.state.synced = accounts.length
-            ctx.state.added = added
-            ctx.state.errors = errors
-          } finally {
-            if (scheduled && options.reschedule !== false) await queue.enqueue(STORE_SYNC_JOB, {}, { runAfter: new Date(Date.now() + SYNC_EVERY) })
+            try {
+              const r = await syncAccount(sequelize, need(host), account, ctx.signal)
+              added += r.added.length
+              if (account.get('autoDownload') && r.added.length) await queueDownloads(queue, r.added)
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err)
+              account.set('lastError', message)
+              await account.save()
+              errors.push(`${account.get('name')}: ${message}`)
+              if (!ctx.payload.accountId) continue
+              throw err
+            }
           }
+          ctx.state.synced = accounts.length
+          ctx.state.added = added
+          ctx.state.errors = errors
         }
       }
     ]
@@ -138,6 +135,5 @@ export function defineStoreJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
 /** Makes sure the regular store sync is waiting; called at startup. */
 export async function scheduleStoreSync(queue: JobQueue) {
   if (!storeImportEnabled()) return
-  const waiting = await Job.count({ where: { type: STORE_SYNC_JOB, status: { [Op.in]: ['queued', 'paused'] } } })
-  if (!waiting) await queue.enqueue(STORE_SYNC_JOB, {}, { runAfter: new Date(Date.now() + 10 * 60_000) })
+  await queue.schedule(STORE_SYNC_JOB, 10 * 60_000)
 }

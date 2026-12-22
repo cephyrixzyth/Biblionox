@@ -1,7 +1,7 @@
 import type { JobQueue } from '../jobs/queue.js'
 import { publish } from '../notify/index.js'
 import { loansNeedingReminder } from '../library/loans.js'
-import { Edition, Holding, Job, Work } from '../model/index.js'
+import { Edition, Holding, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 
 export const LOAN_REMINDER_JOB = 'loans.remind'
@@ -9,9 +9,10 @@ const DAY = 86_400_000
 
 /**
  * "loans.remind": once a day, tells admins (and plugin notifiers) about loans due within a day or
- * overdue. Each loan is reminded at most once a week. The job queues its own next run.
+ * overdue. Each loan is reminded at most once a week. The queue lines up the next run.
  */
 export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
+  queue.every(LOAN_REMINDER_JOB, DAY)
   queue.define<Record<string, never>, { sent?: number }>(LOAN_REMINDER_JOB, {
     maxAttempts: 2,
     stages: [
@@ -42,7 +43,6 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
             sent++
           }
           ctx.state.sent = sent
-          await queue.enqueue(LOAN_REMINDER_JOB, {}, { runAfter: new Date(now.getTime() + DAY) })
         }
       }
     ]
@@ -51,6 +51,5 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
 
 /** Makes sure one reminder run is waiting; called at startup. */
 export async function scheduleLoanReminders(queue: JobQueue) {
-  const waiting = await Job.count({ where: { type: LOAN_REMINDER_JOB, status: ['queued', 'running', 'paused'] } })
-  if (!waiting) await queue.enqueue(LOAN_REMINDER_JOB, {}, { runAfter: new Date(Date.now() + 60_000) })
+  await queue.schedule(LOAN_REMINDER_JOB, 60_000)
 }

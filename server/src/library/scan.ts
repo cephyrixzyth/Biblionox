@@ -189,27 +189,22 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
     ]
   })
 
+  queue.every(LIBRARY_SCAN_ALL_JOB, () => scanEveryMinutes() * 60_000)
   queue.define<Record<string, never>, { libraries?: number }>(LIBRARY_SCAN_ALL_JOB, {
     maxAttempts: 1,
     stages: [
       {
         name: 'queue scans',
         async run(ctx) {
-          try {
-            const busy = new Set(
-              (await Job.findAll({ attributes: ['payload'], where: { type: LIBRARY_SCAN_JOB, status: { [Op.in]: ['queued', 'running', 'paused'] } } })).map((j) => (j.get('payload') as { libraryId?: string }).libraryId)
-            )
-            const libraries = (await Library.findAll({ attributes: ['id', 'type', 'folders'] })).filter((l) => l.get('type') !== 'physical' && ((l.get('folders') as string[] | null) ?? []).length)
-            ctx.state.libraries = 0
-            for (const l of libraries) {
-              if (busy.has(l.get('id') as string)) continue
-              await queue.enqueue(LIBRARY_SCAN_JOB, { libraryId: l.get('id') })
-              ctx.state.libraries++
-            }
-          } finally {
-            // One bad round doesn't end the schedule.
-            const minutes = scanEveryMinutes()
-            if (minutes) await queue.enqueue(LIBRARY_SCAN_ALL_JOB, {}, { runAfter: new Date(Date.now() + minutes * 60_000) })
+          const busy = new Set(
+            (await Job.findAll({ attributes: ['payload'], where: { type: LIBRARY_SCAN_JOB, status: { [Op.in]: ['queued', 'running', 'paused'] } } })).map((j) => (j.get('payload') as { libraryId?: string }).libraryId)
+          )
+          const libraries = (await Library.findAll({ attributes: ['id', 'type', 'folders'] })).filter((l) => l.get('type') !== 'physical' && ((l.get('folders') as string[] | null) ?? []).length)
+          ctx.state.libraries = 0
+          for (const l of libraries) {
+            if (busy.has(l.get('id') as string)) continue
+            await queue.enqueue(LIBRARY_SCAN_JOB, { libraryId: l.get('id') })
+            ctx.state.libraries++
           }
         }
       }
@@ -230,6 +225,5 @@ export function scanEveryMinutes(env: NodeJS.ProcessEnv = process.env): number {
 /** Looks for new books shortly after startup and then on the schedule, so files copied in appear by themselves. */
 export async function scheduleLibraryScans(queue: JobQueue) {
   if (!scanEveryMinutes()) return
-  const waiting = await Job.count({ where: { type: LIBRARY_SCAN_ALL_JOB, status: { [Op.in]: ['queued', 'paused'] } } })
-  if (!waiting) await queue.enqueue(LIBRARY_SCAN_ALL_JOB, {}, { runAfter: new Date(Date.now() + 2 * 60_000) })
+  await queue.schedule(LIBRARY_SCAN_ALL_JOB, 2 * 60_000)
 }

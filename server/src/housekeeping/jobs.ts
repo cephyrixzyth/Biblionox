@@ -104,18 +104,19 @@ export function defineHousekeepingJobs(queue: JobQueue) {
     ]
   })
 
+  // A run asked for by hand carries a payload ({ repeat: false }) and isn't part of the daily schedule.
+  queue.every(DB_STATS_JOB, DAY)
   queue.define<{ repeat?: boolean }, Record<string, never>>(DB_STATS_JOB, {
     maxAttempts: 1,
     stages: [
       {
         name: 'analyze',
-        async run(ctx) {
+        async run() {
           await tidyOldRows()
           await thinProgressHistory()
           await emptyOldTrash()
           await tidyActivity()
           await refreshPlannerStats(Work.sequelize!)
-          if (ctx.payload.repeat !== false) await queue.enqueue(DB_STATS_JOB, {}, { runAfter: new Date(Date.now() + DAY) })
         }
       }
     ]
@@ -124,6 +125,5 @@ export function defineHousekeepingJobs(queue: JobQueue) {
 
 /** Refreshes query statistics soon after startup and then daily. */
 export async function scheduleDbStats(queue: JobQueue) {
-  const waiting = await Job.count({ where: { type: DB_STATS_JOB, status: ['queued', 'running', 'paused'] } })
-  if (!waiting) await queue.enqueue(DB_STATS_JOB, {}, { runAfter: new Date(Date.now() + 30_000) })
+  await queue.schedule(DB_STATS_JOB, 30_000)
 }

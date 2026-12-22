@@ -251,6 +251,20 @@ const setting = async (key: string, fallback: string) => ((await Setting.findByP
  * release and makes the book wanted again; the result says so the caller can search again.
  */
 export async function importDownload(sequelize: Sequelize, host: PluginHost | undefined, downloadId: string, seeding = false): Promise<{ imported: boolean; research?: string | null }> {
+  // Two import jobs for one download (a poll that overlaps a retry) would file the book twice.
+  // "importing" alone can't tell them apart, because a run cut short by a restart leaves it too.
+  if (importingNow.has(downloadId)) return { imported: false }
+  importingNow.add(downloadId)
+  try {
+    return await importClaimed(sequelize, host, downloadId, seeding)
+  } finally {
+    importingNow.delete(downloadId)
+  }
+}
+
+const importingNow = new Set<string>()
+
+async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined, downloadId: string, seeding: boolean): Promise<{ imported: boolean; research?: string | null }> {
   const download = await Download.findByPk(downloadId)
   if (!download) throw new Error('Download not found')
   if (!['completed', 'importing'].includes(download.get('status') as string)) return { imported: false }

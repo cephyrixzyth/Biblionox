@@ -61,13 +61,23 @@ export const LIBRARY_RULES: Record<LibraryType, LibraryTypeRules> = {
   }
 }
 
+/**
+ * Names scans pass over: hidden folders (".git", ".trash") and macOS's "._" companion files.
+ * A name that starts with two dots is a title ("...And Then There Were None"), not a hidden one,
+ * and a media file may start with one (".hack Sign 01.cbz").
+ */
+export function hiddenName(name: string, isDirectory: boolean): boolean {
+  if (!name.startsWith('.') || name.startsWith('..')) return false
+  return isDirectory || name.startsWith('._') || name === '.DS_Store'
+}
+
 export type FileRole = { kind: 'media'; format: Format } | { kind: 'sidecar' } | { kind: 'ignored' }
 
 /** What a file is in a library of the given type. */
 export function classifyFile(type: LibraryType, filePath: string): FileRole {
   const rules = LIBRARY_RULES[type]
   const base = path.basename(filePath)
-  if (base.startsWith('.')) return { kind: 'ignored' }
+  if (hiddenName(base, false)) return { kind: 'ignored' }
   const ext = path.extname(base).toLowerCase()
   for (const [format, exts] of Object.entries(rules.formats) as [Format, string[]][]) {
     if (exts.includes(ext)) return { kind: 'media', format }

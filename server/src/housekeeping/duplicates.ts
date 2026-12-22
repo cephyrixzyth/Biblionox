@@ -396,6 +396,7 @@ export const WORK_TABLES = [
   'activity_events',
   'annotations',
   'audio_feeds',
+  'book_guides',
   'book_requests',
   'book_text',
   'book_text_files',

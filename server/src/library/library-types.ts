@@ -62,13 +62,14 @@ export const LIBRARY_RULES: Record<LibraryType, LibraryTypeRules> = {
 }
 
 /**
- * Names scans pass over: hidden folders (".git", ".trash") and macOS's "._" companion files.
- * A name that starts with two dots is a title ("...And Then There Were None"), not a hidden one,
- * and a media file may start with one (".hack Sign 01.cbz").
+ * Names scans pass over: hidden folders (".git", ".biblionox-trash", ".Trash-1000") and macOS's
+ * "._" companion files. A title can start with dots too, so these are kept: a name that starts
+ * with two dots ("...And Then There Were None"), a folder name with a space in it
+ * (".hack Sign"), and any media file that isn't a "._" companion.
  */
 export function hiddenName(name: string, isDirectory: boolean): boolean {
   if (!name.startsWith('.') || name.startsWith('..')) return false
-  return isDirectory || name.startsWith('._') || name === '.DS_Store'
+  return isDirectory ? !/\s/.test(name) : name.startsWith('._') || name === '.DS_Store'
 }
 
 export type FileRole = { kind: 'media'; format: Format } | { kind: 'sidecar' } | { kind: 'ignored' }

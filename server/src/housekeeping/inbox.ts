@@ -288,6 +288,21 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
   const format = item.get('format') as Format
   if (!LIBRARY_FORMATS[library.get('type') as LibraryType].includes(format)) throw new Error(`A ${library.get('type')} library can't hold this ${format}`)
   if (!input.title?.trim()) throw new Error('A title is needed')
+  // Claimed in one step: a double click, or the inbox rules and a person at the same moment,
+  // would otherwise both add the book.
+  const [claimed] = await InboxItem.update({ status: 'accepting' }, { where: { id, status: 'new' } })
+  if (!claimed) throw new Error('This item was already reviewed')
+  try {
+    return await acceptClaimed(sequelize, item, library, input)
+  } catch (err) {
+    await InboxItem.update({ status: 'new', workId: null, libraryId: null }, { where: { id, status: 'accepting' } })
+    throw err
+  }
+}
+
+async function acceptClaimed(sequelize: Sequelize, item: InboxItem, library: Library, input: AcceptInput) {
+  const id = item.get('id') as string
+  const format = item.get('format') as Format
   const d = item.get('detected') as Detected
   // A folder item (audio tracks) moves as a folder; a single file moves on its own.
   const ownFolder = (item.get('path') as string) !== d.files[0].path
@@ -312,6 +327,8 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
     ]
   })
   const workId = work.get('id') as string
+  // Noted straight away, so a server that stops mid-way knows which book to take back out.
+  await InboxItem.update({ workId }, { where: { id } })
   if (c?.provider) for (const field of ['coverUrl', 'subjects', 'description'] as const) if (c[field] !== undefined) await recordProvider('work', workId, c.provider, field, c[field])
 
   let batchId: string | null = null
@@ -321,20 +338,14 @@ export async function acceptInboxItem(sequelize: Sequelize, id: string, input: A
       const plan = await planRename({ workIds: [workId], template, filesOnly: !ownFolder })
       const conflict = plan.moves.find((m) => m.conflict)
       if (conflict) throw new Error(conflict.conflict)
-      item.set({ status: 'accepted', workId, libraryId: input.libraryId })
-      await item.save()
       const batch = await applyMoves(sequelize, plan.moves, { kind: 'inbox', label: `Added "${input.title.trim()}" from the inbox`, ref: id })
       batchId = (batch?.get('id') as string) ?? null
     } catch (err) {
       await work.destroy()
-      item.set({ status: 'new', workId: null, libraryId: null })
-      await item.save()
       throw err
     }
-  } else {
-    item.set({ status: 'accepted', workId, libraryId: input.libraryId })
-    await item.save()
   }
+  await InboxItem.update({ status: 'accepted', workId, libraryId: input.libraryId }, { where: { id } })
   return { workId, batchId }
 }
 

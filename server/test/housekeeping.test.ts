@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -8,10 +8,11 @@ import { applyHealthFix, healthReport } from '../src/housekeeping/health.js'
 import { sizeFromBuffer } from '../src/housekeeping/image-size.js'
 import { defineInboxJobs, guessFromName, INBOX_SCAN_JOB } from '../src/housekeeping/inbox.js'
 import { defineHousekeepingJobs } from '../src/housekeeping/jobs.js'
+import { recoverFileMoves } from '../src/housekeeping/rename.js'
 import { renderTemplate, safeSegment, templateProblems } from '../src/housekeeping/template.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
-import { File, FileBatch, Library, Series, Work } from '../src/model/index.js'
+import { File, FileBatch, FileOperation, Holding, Library, Series, Work } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let sequelize: Sequelize
@@ -156,6 +157,34 @@ describe('inbox, rename and undo', () => {
     expect(await Work.count({ where: { title: 'Salt Roads' } })).toBe(0)
     expect((await request(app).get('/api/v2/inbox').set(admin.auth)).body.items).toHaveLength(1)
     expect(await FileBatch.count({ where: { status: 'applied' } })).toBe(1)
+  })
+
+  it('puts files back at startup when the server stopped in the middle of a rename', async () => {
+    const from = path.join(root, 'Mira Vale', 'The Lantern Orchard')
+    const to = path.join(root, 'Shelf', 'The Lantern Orchard')
+    const file = (await File.findOne({ where: { path: path.join(from, 'Mira Vale - The Lantern Orchard.epub') } }))!
+    // What a rename leaves when the server is killed after the move and before the database knows.
+    const batch = await FileBatch.create({ kind: 'rename', label: 'Renamed 1 book', status: 'pending', count: 1 })
+    await FileOperation.create({ batchId: batch.get('id'), seq: 0, holdingId: file.get('holdingId'), fileId: null, fromPath: from, toPath: to, fromFolder: from, toFolder: to })
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(from, to)
+    expect((await request(app).get('/api/v2/rename/history').set(admin.auth)).body.batches.some((b: { id: string }) => b.id === batch.get('id'))).toBe(false)
+
+    expect(await recoverFileMoves()).toBe(1)
+    expect(existsSync(file.get('path') as string)).toBe(true)
+    expect(existsSync(path.join(root, 'Shelf'))).toBe(false)
+    expect(await FileBatch.count({ where: { status: 'pending' } })).toBe(0)
+    expect(await recoverFileMoves()).toBe(0)
+  })
+
+  it('adds a book once when the same inbox item is accepted twice at the same moment', async () => {
+    const item = ((await request(app).get('/api/v2/inbox').set(admin.auth)).body.items as { id: string }[])[0]
+    const send = () => request(app).post(`/api/v2/inbox/${item.id}/accept`).set(admin.auth).send({ libraryId, title: 'Salt Roads', authors: ['Mira Vale'] })
+    const answers = await Promise.all([send(), send()])
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 400])
+    expect(await Work.count({ where: { title: 'Salt Roads' } })).toBe(1)
+    expect(existsSync(path.join(root, 'Mira Vale', 'Salt Roads', '01.mp3'))).toBe(true)
+    expect(await Holding.count({ where: { folder: path.join(root, 'Mira Vale', 'Salt Roads') } })).toBe(1)
   })
 
   it('flags a destination that is already taken', async () => {

@@ -6,6 +6,19 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Mark up a PDF
+
+Open a PDF in the browser reader and press **Mark up** for the tools:
+
+- **Highlight**: select words on the page and they are highlighted (or select first, then press **Highlight** or `h`). Click a highlight to add a note, change its color or delete it. A scanned PDF has no words to select until you make a searchable copy of it.
+- **Pin a note**: click a spot on the page and write. The note stays there as a small yellow tag.
+- **Pen** and **Marker**: write or draw with a stylus, a finger or the mouse, in six colors and three line sizes. The marker is wide and see-through, for marking up scans.
+- **Eraser**: drag across a line to remove it. **Undo** and **Redo** step through what you drew on the page.
+
+The first time a stylus touches the page, fingers stop drawing and scroll instead, so the side of your hand leaves no marks. **Draw with a finger** turns finger drawing back on.
+
+**Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
+
 ## Look up a word
 
 Select a word and press **Define** (or `d`). Biblionox looks in:

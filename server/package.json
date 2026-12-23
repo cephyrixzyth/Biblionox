@@ -37,6 +37,7 @@
     "tedious": "^20.4.3"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/express": "^5.0.6",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",

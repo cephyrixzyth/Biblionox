@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { forgetPerson } from '../social/together.js'
 import path from 'node:path'
-import express, { type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
@@ -17,6 +17,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
 import { adminOnly, publicUrl, wrap } from './util.js'
 import { UUID } from '../ids.js'
+import { outsideSettings, saveOutsideSettings } from '../outside/settings.js'
 
 const ROLES = ['admin', 'user', 'requester', 'guest'] as const
 
@@ -342,6 +343,21 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       await saveAuthConfig(req.body)
       resetOidcCache()
       res.json({ ...(await publicAuthConfig()), callbackUrl: `${publicUrl(req)}/api/v2/auth/oidc/callback` })
+    })
+  )
+
+  // Which ways in for other apps are on, and the address of each.
+  const outsideJson = async (req: Request) => ({
+    ...(await outsideSettings()),
+    addresses: { comics: `${publicUrl(req)}/komga`, managers: `${publicUrl(req)}/arr`, assistants: `${publicUrl(req)}/mcp` } // leak-scan:allow
+  })
+  r.get('/admin/outside', ...guard, wrap(async (req, res) => res.json(await outsideJson(req))))
+  r.put(
+    '/admin/outside',
+    ...guard,
+    wrap(async (req, res) => {
+      await saveOutsideSettings(req.body)
+      res.json(await outsideJson(req))
     })
   )
 

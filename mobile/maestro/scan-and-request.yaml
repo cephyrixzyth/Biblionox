@@ -2,8 +2,17 @@
 # The ISBN is valid but belongs to no book, so the title has to be typed.
 appId: com.biblionox.app
 ---
-- tapOn:
-    id: tab-more
+# A slow simulator can drop a tap made just as a flow starts, which left the Library tab showing;
+# so the tab is tapped again until the More screen is there.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: tab-more
+      - extendedWaitUntil:
+          visible:
+            id: open-scan
+          timeout: 15000
 - tapOn:
     id: open-scan
 - tapOn:

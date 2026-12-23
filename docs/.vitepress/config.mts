@@ -45,6 +45,7 @@ export default defineConfig({
           { text: 'Notifications', link: '/notifications' },
           { text: 'Phone app shortcuts and widgets', link: '/phone-shortcuts' },
           { text: 'E-readers and reading apps', link: '/devices' },
+          { text: 'Other apps and AI assistants', link: '/other-apps' },
           { text: 'Reading extras', link: '/reading' },
           { text: 'Recaps and the book guide', link: '/recaps' },
           { text: 'Read-along', link: '/read-along' },

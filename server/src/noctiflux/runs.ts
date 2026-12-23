@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, rm, rmdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, open, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { Op } from 'sequelize'
@@ -199,7 +199,12 @@ async function load(runId: string) {
 async function fail(run: NoctifluxRun, s: NoctifluxSettings, error: unknown, status: 'failed' | 'cancelled' = 'failed') {
   await run.update({ status, error: status === 'failed' ? String((error as Error)?.message ?? error).slice(0, 2000) : null, finishedAt: new Date() })
   await rm(stagingFor(s, run.get('id') as string), { recursive: true, force: true }).catch(() => undefined)
+  // The folder made in the inbox for an archive's files is not left behind empty (rmdir leaves a filled one alone).
+  if (run.get('action') === 'unpack') await rmdir(unpackFolder(run.get('sourcePath') as string)).catch(() => undefined)
 }
+
+/** Where an archive in the inbox is unpacked: a folder next to it, named after it. */
+const unpackFolder = (source: string) => path.join(path.dirname(source), path.basename(source, path.extname(source)))
 
 /** Wraps a stage so a failure is written on the run before the job records it. */
 function guarded<P extends { runId: string }, S extends Record<string, unknown>>(name: string, body: (ctx: StageContext<P, S>, run: NoctifluxRun, s: NoctifluxSettings) => Promise<void>) {
@@ -229,6 +234,18 @@ interface FlowState extends Record<string, unknown> {
 
 const isDrop = (remote: string) => remote.startsWith('drop:')
 
+/** Whether a file starts like a zip archive, as every EPUB and CBZ does. */
+async function isZip(file: string) {
+  const handle = await open(file, 'r')
+  try {
+    const head = Buffer.alloc(4)
+    await handle.read(head, 0, 4, 0)
+    return head.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+  } finally {
+    await handle.close()
+  }
+}
+
 /** The file name at the end of a path Noctiflux reports (it may be a Windows path), or '' for none. */
 function safeName(remote: string | null | undefined) {
   const name = path.basename((remote ?? '').replace(/\\/g, '/'))
@@ -253,7 +270,7 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
         ctx.state.staged = staged
         const variables: Record<string, string> = { BiblionoxRun: runId }
         if (run.get('action') === 'unpack') {
-          const into = path.join(path.dirname(source), path.basename(source, path.extname(source)))
+          const into = unpackFolder(source)
           await mkdir(into, { recursive: true })
           ctx.state.unpackTo = into
           variables[UNPACK_VARIABLE] = toNoctifluxPath(into, s.mappings)
@@ -296,7 +313,11 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
             const f = await patiently(() => desk(s, options.fetch).file(remote), ctx.signal, s.pollSec * 1000)
             if (!f) throw new Error('Noctiflux lost track of the file')
             if (f.status === FILE_STATUS.processed) return
-            if (f.status === FILE_STATUS.failed) throw new Error(f.failureReason ? `Noctiflux: ${f.failureReason}` : 'The Noctiflux flow failed')
+            if (f.status === FILE_STATUS.failed) {
+              // Noctiflux only writes outside its work folder where its operator allowed it.
+              const hint = /No operator path mapping/i.test(f.failureReason ?? '') ? '. Add the folder to NOCTIFLUX_NATIVE_PATH_MAP on the Noctiflux server' : ''
+              throw new Error(f.failureReason ? `Noctiflux: ${f.failureReason}${hint}` : 'The Noctiflux flow failed')
+            }
             if (f.status === FILE_STATUS.disabled) throw new Error('The Noctiflux flow is turned off')
           }
           await sleep(s.pollSec * 1000, ctx.signal)
@@ -331,11 +352,20 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
         if (!isDrop(remote)) {
           const client = desk(s, options.fetch)
           const f = await client.file(remote)
+          const remoteSource = ctx.state.staged ? toNoctifluxPath(ctx.state.staged, s.mappings) : null
+          // No output, or the file that was sent: the blueprint made nothing new.
+          if (action.output && (!f?.outputPath || f.outputPath === remoteSource)) throw new Error(`Noctiflux finished without making a .${action.output} file; the book was left as it was`)
           const local = f?.outputPath ? fromNoctifluxPath(f.outputPath, s.mappings) : null
-          const name = safeName(f?.outputPath) || path.basename(source)
-          result = path.join(outDir, name)
-          if (local && local !== ctx.state.staged && existsSync(local) && (await stat(local)).isFile()) await copyFile(local, result)
-          else await client.download(remote, result)
+          if (local && local !== ctx.state.staged && existsSync(local) && (await stat(local)).isFile()) {
+            result = path.join(outDir, safeName(f?.outputPath) || path.basename(source))
+            await copyFile(local, result)
+          } else {
+            // Noctiflux keeps the result in its own work folder under a plain name; the download carries the real one.
+            const fetched = path.join(outDir, '.download')
+            const got = await client.download(remote, fetched)
+            result = path.join(outDir, got.name ?? path.basename(source))
+            await moveFile(fetched, result)
+          }
         } else {
           const st = await drop(s, options.fetch).status(remote.slice(5))
           result = path.join(outDir, safeName(st.result) || path.basename(source))
@@ -343,13 +373,16 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
         }
         const size = (await stat(result)).size
         if (!size) throw new Error('Noctiflux sent back an empty file; the book was left as it was')
-        if (action.output && extOf(result) !== action.output) {
-          // A name without the new extension still holds the new format when the flow kept the old name.
-          if (extOf(result) === extOf(source)) {
-            const renamed = result.replace(/\.[^./\\]+$/, '') + '.' + action.output
+        if (action.output) {
+          // EPUB and CBZ are both zip files; anything else is not what was asked for, whatever its name says.
+          if (!(await isZip(result))) throw new Error(`Noctiflux sent back a file that is not a .${action.output}; the book was left as it was`)
+          if (extOf(result) !== action.output) {
+            // The new format under the old name, or under no extension at all.
+            if (extOf(result) && extOf(result) !== extOf(source)) throw new Error(`Noctiflux sent back a .${extOf(result)} file, not .${action.output}; the book was left as it was`)
+            const renamed = (extOf(result) ? result.replace(/\.[^./\\]+$/, '') : result) + '.' + action.output
             await moveFile(result, renamed)
             result = renamed
-          } else throw new Error(`Noctiflux sent back a .${extOf(result)} file, not .${action.output}; the book was left as it was`)
+          }
         }
         let placed: { path: string; size: number; originalsDir: string | null }
         const fileId = run.get('fileId') as string | null
@@ -386,8 +419,8 @@ export async function cancelRun(queue: JobQueue, runId: string) {
 export function inboxActionFor(s: NoctifluxSettings, file: string): ActionId | null {
   const ext = extOf(file)
   if (s.inbox.unpack && s.transport === 'shared' && ACTIONS.unpack.inputs.includes(ext)) return 'unpack'
-  if (s.inbox.comics && ['cbr', 'cb7', 'cbt'].includes(ext)) return 'comic-cbz'
-  if (s.inbox.ebooks && ['mobi', 'azw', 'azw3', 'prc', 'kf8', 'fb2', 'lit', 'pdb'].includes(ext)) return 'ebook-epub'
+  if (s.inbox.comics && ['cbr', 'cb7'].includes(ext)) return 'comic-cbz'
+  if (s.inbox.ebooks && ext === 'mobi') return 'ebook-epub'
   return null
 }
 

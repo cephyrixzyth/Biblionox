@@ -8,10 +8,10 @@ import request from 'supertest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { defineNoctifluxJobs } from '../src/noctiflux/index.js'
-import { signRequest } from '../src/noctiflux/client.js'
+import { downloadName, signRequest } from '../src/noctiflux/client.js'
 import { fromNoctifluxPath, loadSettings, toNoctifluxPath } from '../src/noctiflux/config.js'
 import { parseSrt, transcriptSections, loudnormFilter } from '../src/noctiflux/forge.js'
-import { shrinkFlow, unpackFlow } from '../src/noctiflux/flows.js'
+import { buildBlueprint } from '../src/noctiflux/flows.js'
 import { swapIn } from '../src/noctiflux/swap.js'
 import { defineInboxJobs, INBOX_SCAN_JOB, INBOX_SETTING } from '../src/housekeeping/inbox.js'
 import { JobQueue } from '../src/jobs/queue.js'
@@ -21,31 +21,21 @@ import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0
 
-/** Noctiflux' bundled comic flow, as it exports it (element names start with the product name). */
-const comicFlow = (uid: string) => ({
-  Uid: uid,
-  Name: 'Convert Comic to CBZ',
-  Enabled: false,
-  Revision: 2,
-  Type: 0,
-  Parts: [
-    { Uid: 'b', Name: 'Book', FlowElementUid: 'Noctiflux.Book.BookFile', Inputs: 0, Outputs: 1, Type: 0, Model: {}, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'x' }] },
-    { Uid: 'c', Name: '', FlowElementUid: 'Noctiflux.Book.Comics.ComicConverter', Inputs: 1, Outputs: 2, Type: 2, Model: { Format: 'CBZ', Quality: 75 }, OutputConnections: [{ Input: 1, Output: 1, InputNode: 'o' }] },
-    { Uid: 'x', Name: 'Is CBZ?', FlowElementUid: 'Noctiflux.BasicNodes.File.FileExtension', Inputs: 1, Outputs: 2, Type: 3, Model: { Extensions: ['cbz'] }, OutputConnections: [{ Input: 1, Output: 2, InputNode: 'c' }] },
-    { Uid: 'o', Name: '', FlowElementUid: 'Noctiflux.BasicNodes.File.LibraryOutput', Inputs: 1, Outputs: 1, Type: 2, Model: {}, OutputConnections: null }
-  ]
-})
+/** What every EPUB and CBZ starts with. */
+const ZIP = 'PK\x03\x04'
 
 interface FakeFile {
   uid: string
   path: string
   flow: string
-  status: number
+  status: string
+  /** Where the result is on this machine; Noctiflux itself reports a path in its own work folder. */
   output: string | null
   reason: string | null
   vars: Record<string, string>
   size: number
   outSize: number
+  outName?: string
 }
 
 /**
@@ -57,10 +47,9 @@ class FakeNoctiflux {
   url = ''
   token = 'test-api-token'
   forgeKey = 'forge-key'
-  flows: { Uid: string; Name: string; Type: number; Enabled: boolean; doc?: Record<string, unknown> }[] = []
+  flows: { id: string; name: string; kind: string; enabled: boolean }[] = []
   files: FakeFile[] = []
   imported: Record<string, unknown>[] = []
-  restored = 0
   unsigned = 0
   drops: { token: string; name: string; flow: number; body: Buffer; status: string }[] = []
   forgeTasks: { id: string; task: string; payload: Record<string, unknown> }[] = []
@@ -105,25 +94,31 @@ class FakeNoctiflux {
     return req.headers['x-signature'] === want
   }
 
-  /** What a flow does to a file: the eBook flow writes an EPUB, the comic flows a CBZ, "Broken" fails. */
+  /** What a blueprint does to a file: the book one makes an EPUB, the comic ones a CBZ, "Broken" fails, "Echo" changes nothing. */
   private process(f: FakeFile) {
-    const flow = this.flows.find((x) => x.Uid === f.flow)
+    const flow = this.flows.find((x) => x.id === f.flow)
     const src = this.local(f.path)
-    if (!flow || flow.Name === 'Broken') {
-      Object.assign(f, { status: 4, reason: 'Calibre could not read the book' })
+    if (!flow || flow.name === 'Broken') {
+      Object.assign(f, { status: 'failed', reason: 'Calibre could not read the book' })
       return
     }
-    if (flow.Name === 'Biblionox: Unpack archive') {
+    if (flow.name === 'Biblionox: Unpack archive') {
       const into = this.local(f.vars.BiblionoxUnpackTo)
       mkdirSync(into, { recursive: true })
       writeFileSync(path.join(into, 'Author - Unpacked Book.epub'), 'epub from archive')
-      Object.assign(f, { status: 1 })
+      Object.assign(f, { status: 'done' })
       return
     }
-    const ext = /eBook/.test(flow.Name) ? '.epub' : '.cbz'
-    const out = src.replace(/\.[^.]+$/, '') + '-out' + ext
-    writeFileSync(out, `${flow.Name}: ${readFileSync(src, 'utf8')}`.slice(0, 20))
-    Object.assign(f, { status: 1, output: f.path.replace(/\.[^.]+$/, '') + '-out' + ext, outSize: 20 })
+    if (flow.name === 'Echo') {
+      Object.assign(f, { status: 'done', output: src, outSize: f.size })
+      return
+    }
+    // The result stays in the fake's own work folder, under a name that says nothing.
+    const work = path.join(path.dirname(this.root), 'fake-work')
+    mkdirSync(work, { recursive: true })
+    const out = path.join(work, f.uid)
+    writeFileSync(out, `${ZIP}${flow.name}: ${readFileSync(src, 'utf8')}`.slice(0, 20))
+    Object.assign(f, { status: 'done', output: out, outSize: 20, outName: path.basename(f.path).replace(/\.[^.]+$/, '') + (/EPUB/.test(flow.name) ? '.epub' : '.cbz') })
   }
 
   private handle(req: http.IncomingMessage, res: http.ServerResponse, body: Buffer) {
@@ -169,7 +164,7 @@ class FakeNoctiflux {
       if (!d) return res.writeHead(404).end()
       const name = d.name.replace(/\.[^.]+$/, '.epub')
       if (p === '/status') return this.json(res, { name: d.name, status: d.status, result: name })
-      return res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end('uploaded epub')
+      return res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(`${ZIP}uploaded epub`)
     }
     // Desk
     if (!this.signed(req, body)) {
@@ -178,54 +173,50 @@ class FakeNoctiflux {
     }
     const data = body.length ? JSON.parse(body.toString()) : null
     if (p === '/api/status') return this.json(res, { queue: 0 })
-    if (p === '/api/flow/list-all') return this.json(res, this.flows.map(({ Uid, Name, Type, Enabled }) => ({ Uid, Name, Type, Enabled })))
-    if (p === '/api/flow/restore-defaults') {
-      this.restored++
-      for (const [name, doc] of [
-        ['Convert eBook to EPUB', null],
-        ['Convert Comic to CBZ', 'comic']
-      ] as const) {
-        if (this.flows.some((f) => f.Name === name)) continue
-        const uid = randomUUID()
-        this.flows.push({ Uid: uid, Name: name, Type: 0, Enabled: false, doc: doc ? comicFlow(uid) : undefined })
-      }
-      return res.writeHead(200).end()
-    }
-    if (p === '/api/flow/export') return this.json(res, this.flows.find((f) => f.Uid === url.searchParams.get('uids'))?.doc ?? null)
-    if (p === '/api/flow/import') {
-      const doc = JSON.parse(JSON.parse(body.toString())) as { Uid: string; Name: string; Enabled: boolean }
+    if (p === '/api/blueprints' && req.method === 'GET') return this.json(res, this.flows.map((f) => ({ ...f, steps: 2 })))
+    if (p === '/api/blueprints/import') {
+      const doc = data as { name: string; kind: string; enabled: boolean; steps: unknown[] }
+      if (doc.format !== 'noctiflux.blueprint') return this.json(res, { error: 'Not a Noctiflux blueprint' }, 400)
       this.imported.push(doc)
-      this.flows.push({ Uid: doc.Uid, Name: doc.Name, Type: 0, Enabled: doc.Enabled, doc })
-      return this.json(res, doc)
+      const stored = { id: randomUUID(), name: doc.name, kind: doc.kind, enabled: doc.enabled }
+      this.flows.push(stored)
+      return this.json(res, { ...doc, ...stored }, 201)
     }
-    if (p.startsWith('/api/flow/state/')) {
-      const f = this.flows.find((x) => x.Uid === p.split('/').pop())
-      if (f) f.Enabled = url.searchParams.get('enable') === 'true'
-      return res.writeHead(200).end()
+    if (p === '/api/blueprints/delete') {
+      this.flows = this.flows.filter((f) => !(data.ids as string[]).includes(f.id))
+      return this.json(res, { deleted: data.ids })
     }
-    if (p === '/api/flow' && req.method === 'DELETE') {
-      this.flows = this.flows.filter((f) => !(data as string[]).includes(f.Uid))
-      return res.writeHead(200).end()
+    const toggle = /^\/api\/blueprints\/([0-9a-f-]{36})\/(enable|disable)$/.exec(p)
+    if (toggle) {
+      const f = this.flows.find((x) => x.id === toggle[1])
+      if (!f) return this.json(res, { error: 'No such blueprint' }, 404)
+      f.enabled = toggle[2] === 'enable'
+      return this.json(res, f)
     }
-    if (p === '/api/library-file/manually-add') {
-      const f: FakeFile = { uid: randomUUID(), path: data.Files[0], flow: data.FlowUid, status: 0, output: null, reason: null, vars: data.CustomVariables, size: 0, outSize: 0 }
+    if (p === '/api/files' && req.method === 'POST') {
+      const f: FakeFile = { uid: randomUUID(), path: data.paths[0], flow: data.blueprint, status: 'queued', output: null, reason: null, vars: data.variables, size: 0, outSize: 0 }
       this.files.unshift(f)
       this.process(f)
-      return res.writeHead(200).end()
+      return res.writeHead(204).end()
     }
-    if (p === '/api/library-file/search') return this.json(res, this.files.filter((f) => f.path.includes(data.Path)).map((f) => ({ u: f.uid, dn: f.path, s: f.status })))
-    if (p === '/api/library-file/abort') return res.writeHead(200).end()
-    const dl = /^\/api\/library-file\/download\/(.+)$/.exec(p)
+    // The search matches part of a path, as the real one does.
+    if (p === '/api/files/search') return this.json(res, this.files.filter((f) => f.path.includes(data.path)).map((f) => ({ id: f.uid, path: f.path, status: f.status })))
+    if (p === '/api/files/cancel') return res.writeHead(204).end()
+    const dl = /^\/api\/files\/([0-9a-f-]{36})\/download$/.exec(p)
     if (dl) {
       const f = this.files.find((x) => x.uid === dl[1])!
-      return res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(readFileSync(this.local(f.output!)))
+      const name = f.outName ?? path.basename(f.path)
+      return res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }).end(readFileSync(f.output ?? this.local(f.path)))
     }
-    const one = /^\/api\/library-file\/([0-9a-f-]{36})$/.exec(p)
+    const one = /^\/api\/files\/([0-9a-f-]{36})$/.exec(p)
     if (one) {
       if (this.flaky > 0 && this.flaky--) return res.writeHead(503).end('restarting')
       const f = this.files.find((x) => x.uid === one[1])
-      if (!f) return res.writeHead(204).end()
-      return this.json(res, { uid: f.uid, name: f.path, status: f.status, outputPath: f.output, failureReason: f.reason, originalSize: f.size, finalSize: f.outSize })
+      if (!f) return this.json(res, { error: 'No file has this id' }, 404)
+      const flow = this.flows.find((x) => x.id === f.flow)
+      // An untouched file reports itself as the output; a new one sits in the work folder.
+      const output = f.output === null ? null : f.output === this.local(f.path) ? f.path : `/data/${f.uid.replace(/-/g, '')}/output`
+      return this.json(res, { id: f.uid, path: f.path, status: f.status, output_path: output, failure: f.reason, original_bytes: f.size, final_bytes: f.outSize, blueprint: flow ? { id: flow.id, name: flow.name } : null })
     }
     return res.writeHead(404).end()
   }
@@ -256,17 +247,26 @@ describe('Noctiflux helpers', () => {
     expect(fromNoctifluxPath('/same/a.epub', [])).toBe('/same/a.epub')
   })
 
-  it('builds the shrink and unpack flows from the bundled comic flow', () => {
-    const base = comicFlow('11111111-1111-1111-1111-111111111111') as never
-    const shrink = shrinkFlow(base, { comicMaxHeight: 1600, comicQuality: 70 })
-    expect(shrink.Name).toBe('Biblionox: Shrink comic pages')
-    expect(shrink.Uid).not.toBe('11111111-1111-1111-1111-111111111111')
-    expect(shrink.Parts.map((p) => p.FlowElementUid)).toEqual(['Noctiflux.Book.BookFile', 'Noctiflux.Book.Comics.ComicConverter', 'Noctiflux.BasicNodes.File.LibraryOutput'])
-    expect(shrink.Parts[0].OutputConnections).toEqual([{ Input: 1, Output: 1, InputNode: 'c' }])
-    expect(shrink.Parts[1].Model).toMatchObject({ Format: 'CBZ', Codec: 'webp', Quality: 70, MaxHeight: 1600 })
-    const unpack = unpackFlow(base)
-    expect(unpack.Parts.map((p) => p.FlowElementUid)).toEqual(['Noctiflux.BasicNodes.File.InputFile', 'BasicNodes.Tools.Unpack'])
-    expect(unpack.Parts[1].Model).toEqual({ DestinationPath: '{BiblionoxUnpackTo}', File: null })
+  it("builds Biblionox's blueprints, none of them ending in a deliver step", () => {
+    const settings = { comicMaxHeight: 1600, comicQuality: 70 }
+    const elements = (action: Parameters<typeof buildBlueprint>[0]) => buildBlueprint(action, settings).steps.map((p) => p.element)
+    expect(elements('ebook-epub')).toEqual(['book.input', 'book.convert'])
+    expect(elements('comic-cbz')).toEqual(['book.input', 'comic.convert'])
+    const shrink = buildBlueprint('comic-shrink', settings)
+    expect(shrink).toMatchObject({ format: 'noctiflux.blueprint', name: 'Biblionox: Shrink comic pages', kind: 'process', enabled: true })
+    expect(shrink.steps[0].routes).toEqual({ Done: shrink.steps[1].id })
+    expect(shrink.steps[1].settings).toMatchObject({ format: 'CBZ', codec: 'webp', quality: 70, max_height: 1600 })
+    const unpack = buildBlueprint('unpack', settings)
+    expect(unpack.steps.map((p) => p.element)).toEqual(['file.input', 'archive.unpack'])
+    expect(unpack.steps[1].settings).toEqual({ destination_path: '{BiblionoxUnpackTo}' })
+  })
+
+  it('reads the name of a download, and never a folder with it', () => {
+    const named = (header: string) => downloadName(new Response('', { headers: { 'Content-Disposition': header } }))
+    expect(named("attachment; filename*=UTF-8''Test%20Comic%20003.cbz")).toBe('Test Comic 003.cbz')
+    expect(named('attachment; filename="plain.epub"')).toBe('plain.epub')
+    expect(named("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd")).toBe('passwd')
+    expect(named('attachment')).toBeNull()
   })
 
   it('reads transcripts into timed search sections', () => {
@@ -395,21 +395,24 @@ describe('the Noctiflux bridge', () => {
     expect(fake.unsigned).toBe(0)
   })
 
-  it("adds Noctiflux' bundled flows, builds Biblionox's two, and picks a flow for each action", async () => {
+  it("builds Biblionox's four blueprints, leaves the rest of Noctiflux alone, and picks one for each action", async () => {
+    const starter = { id: randomUUID(), name: 'Comic to CBZ', kind: 'process', enabled: false }
+    fake.flows.push(starter)
     const res = await request(app).post('/api/v2/noctiflux/install-flows').set(admin).send({}).expect(200)
-    expect(fake.restored).toBe(1)
     const outcomes = Object.fromEntries(res.body.report.map((r: { action: string; outcome: string }) => [r.action, r.outcome]))
-    expect(outcomes).toEqual({ 'ebook-epub': 'found', 'comic-cbz': 'found', 'comic-shrink': 'built', unpack: 'built' })
-    expect(fake.flows.every((f) => f.Enabled)).toBe(true)
-    expect(fake.imported.map((f) => f.Name)).toEqual(['Biblionox: Shrink comic pages', 'Biblionox: Unpack archive'])
+    expect(outcomes).toEqual({ 'ebook-epub': 'built', 'comic-cbz': 'built', 'comic-shrink': 'built', unpack: 'built' })
+    expect(fake.imported.map((f) => f.name)).toEqual(['Biblionox: Book to EPUB', 'Biblionox: Comic to CBZ', 'Biblionox: Shrink comic pages', 'Biblionox: Unpack archive'])
+    // Noctiflux' own starter is neither used nor switched on.
+    expect(starter.enabled).toBe(false)
     const s = await loadSettings()
-    expect(s.actions['ebook-epub']?.flowName).toBe('Convert eBook to EPUB')
-    expect(s.actions.unpack?.flowUid).toBe(fake.flows.find((f) => f.Name === 'Biblionox: Unpack archive')!.Uid)
+    expect(s.actions['ebook-epub']?.flowName).toBe('Biblionox: Book to EPUB')
+    expect(s.actions.unpack?.flowUid).toBe(fake.flows.find((f) => f.name === 'Biblionox: Unpack archive')!.id)
     // Running it again finds what is there instead of building twice.
-    await request(app).post('/api/v2/noctiflux/install-flows').set(admin).send({}).expect(200)
-    expect(fake.imported).toHaveLength(2)
+    const again = await request(app).post('/api/v2/noctiflux/install-flows').set(admin).send({}).expect(200)
+    expect(again.body.report.every((r: { outcome: string }) => r.outcome === 'found')).toBe(true)
+    expect(fake.imported).toHaveLength(4)
     const flows = await request(app).get('/api/v2/noctiflux/flows').set(admin).expect(200)
-    expect(flows.body.flows.map((f: { name: string }) => f.name)).toContain('Convert eBook to EPUB')
+    expect(flows.body.flows.map((f: { name: string }) => f.name)).toContain('Biblionox: Book to EPUB')
   })
 
   it('offers the actions that fit each file of a copy', async () => {
@@ -434,7 +437,7 @@ describe('the Noctiflux bridge', () => {
     const file = await File.findByPk(b.fileIds[0])
     expect(file!.get('path')).toBe(path.join(b.folder, 'Night Train.epub'))
     expect(file!.get('mime')).toBe('application/epub+zip')
-    expect(readFileSync(path.join(b.folder, 'Night Train.epub'), 'utf8')).toMatch(/^Convert eBook to EPU/)
+    expect(readFileSync(path.join(b.folder, 'Night Train.epub'), 'utf8').startsWith('PK\x03\x04Biblionox: Book')).toBe(true)
     const kept = readdirSync(path.join(b.folder, '.biblionox-originals'))
     expect(readFileSync(path.join(b.folder, '.biblionox-originals', kept[0], 'Night Train.mobi'), 'utf8')).toBe('Night Train Night Train.mobi content')
     // The staging copy is gone.
@@ -445,7 +448,7 @@ describe('the Noctiflux bridge', () => {
   it("leaves the book alone when the flow fails, and says Noctiflux' reason", async () => {
     const b = await book('Broken Book', 'ebook', ['Broken Book.azw3'])
     const broken = randomUUID()
-    fake.flows.push({ Uid: broken, Name: 'Broken', Type: 0, Enabled: true })
+    fake.flows.push({ id: broken, name: 'Broken', kind: 'process', enabled: true })
     const res = await request(app).post('/api/v2/noctiflux/runs').set(admin).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(202)
     await settle()
     const run = await NoctifluxRun.findByPk(res.body.run.id)
@@ -456,6 +459,18 @@ describe('the Noctiflux bridge', () => {
     expect(existsSync(path.join(staging, res.body.run.id))).toBe(false)
     // Only admins can run any flow.
     await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'custom', fileId: b.fileIds[0], flowUid: broken }).expect(403)
+  })
+
+  it('leaves the book alone when Noctiflux hands back the file it was given', async () => {
+    const b = await book('Same Again', 'ebook', ['Same Again.mobi'])
+    const echo = randomUUID()
+    fake.flows.push({ id: echo, name: 'Echo', kind: 'process', enabled: true })
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(admin).send({ action: 'ebook-epub', fileId: b.fileIds[0], flowUid: echo }).expect(202)
+    await settle()
+    const run = await NoctifluxRun.findByPk(res.body.run.id)
+    expect(run!.get('status')).toBe('failed')
+    expect(run!.get('error')).toMatch(/without making a \.epub file/)
+    expect(readdirSync(b.folder)).toEqual(['Same Again.mobi'])
   })
 
   it('shrinks a comic and counts the space saved', async () => {
@@ -488,12 +503,12 @@ describe('the Noctiflux bridge', () => {
       .set(admin)
       .send({ transport: 'upload', dropUrl: fake.url, actions: { 'ebook-epub': { ...s.actions['ebook-epub'], dropFlow: 7 } } })
       .expect(200)
-    const b = await book('Far Away', 'ebook', ['Far Away.fb2'])
+    const b = await book('Far Away', 'ebook', ['Far Away.mobi'])
     await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
     await settle()
-    expect(fake.drops.at(-1)).toMatchObject({ name: 'Far Away.fb2', flow: 7 })
-    expect(fake.drops.at(-1)!.body.toString()).toBe('Far Away Far Away.fb2 content')
-    expect(readFileSync(path.join(b.folder, 'Far Away.epub'), 'utf8')).toBe('uploaded epub')
+    expect(fake.drops.at(-1)).toMatchObject({ name: 'Far Away.mobi', flow: 7 })
+    expect(fake.drops.at(-1)!.body.toString()).toBe('Far Away Far Away.mobi content')
+    expect(readFileSync(path.join(b.folder, 'Far Away.epub'), 'utf8')).toBe(`${ZIP}uploaded epub`)
     await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ transport: 'shared' }).expect(200)
   })
 
@@ -531,7 +546,7 @@ describe('the Noctiflux bridge', () => {
   it("doesn't send an inbox file that failed again until it changes or the settings are saved", async () => {
     const inbox = path.join(staging, 'inbox')
     const before = (await request(app).get('/api/v2/noctiflux/settings').set(admin).expect(200)).body.settings.actions['ebook-epub']
-    const broken = fake.flows.find((f) => f.Name === 'Broken')!.Uid
+    const broken = fake.flows.find((f) => f.name === 'Broken')!.id
     writeFileSync(path.join(inbox, 'Writer - Bad File.mobi'), 'not a book')
     await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { ebooks: true }, actions: { 'ebook-epub': { flowUid: broken } } }).expect(200)
     const failed = () => NoctifluxRun.count({ where: { sourcePath: path.join(inbox, 'Writer - Bad File.mobi'), status: 'failed' } })

@@ -29,7 +29,7 @@ export interface InboxRules {
   unpack: boolean
   /** Turn CBR and CB7 in the inbox into CBZ before they are added. */
   comics: boolean
-  /** Turn MOBI, AZW3 and other ebooks in the inbox into EPUB before they are added. */
+  /** Turn MOBI ebooks in the inbox into EPUB before they are added. */
   ebooks: boolean
 }
 
@@ -63,7 +63,16 @@ export interface NoctifluxSettings {
   pollSec: number
 }
 
-const dataDir = () => process.env.DATA_DIR || path.resolve('data')
+/**
+ * Where Biblionox keeps its own files: DATA_DIR, else the folder the database file is in (in
+ * Docker, /data), else "data" under the working folder. The working folder alone won't do: in
+ * the container it is the read-only app folder.
+ */
+export const dataDir = () => {
+  if (process.env.DATA_DIR) return path.resolve(process.env.DATA_DIR)
+  const storage = process.env.DB_STORAGE
+  return storage && storage !== ':memory:' ? path.dirname(path.resolve(storage)) : path.resolve('data')
+}
 
 export const defaults = (): NoctifluxSettings => ({
   enabled: false,

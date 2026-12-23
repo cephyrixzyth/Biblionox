@@ -156,7 +156,14 @@ export const client: DownloadClient = {
   },
   async remove(settings, ref) {
     const { username, directory } = JSON.parse(ref) as Ref
-    const user = await call<{ directories: { directory: string; files: Transfer[] }[] }>(settings, `/transfers/downloads/${encodeURIComponent(username)}`)
+    let user: { directories: { directory: string; files: Transfer[] }[] }
+    try {
+      user = await call(settings, `/transfers/downloads/${encodeURIComponent(username)}`)
+    } catch (err) {
+      // Nothing left from this person: it is already gone.
+      if (/answered 404/.test(String(err))) return
+      throw err
+    }
     for (const f of user.directories.filter((d) => d.directory === directory).flatMap((d) => d.files)) {
       await call(settings, `/transfers/downloads/${encodeURIComponent(username)}/${f.id}?remove=true`, { method: 'DELETE' })
     }

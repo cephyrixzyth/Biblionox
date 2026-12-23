@@ -35,6 +35,7 @@
   "book.readFormat": "Read {format}",
   "book.download": "Save on this device",
   "book.downloading": "Saving… {percent}%",
+  "book.downloadFailed": "Saving this book failed: {message}",
   "book.downloaded": "Saved on this device",
   "book.removeDownload": "Remove from this device",
   "book.by": "by {names}",

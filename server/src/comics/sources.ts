@@ -81,7 +81,8 @@ export class SourceError extends Error {}
 export async function callSource<T>(host: PluginHost, c: SourceConnection, method: SourceMethod, ...args: unknown[]): Promise<T> {
   if (!c.get('enabled')) throw new SourceError(`${c.get('name')} is switched off`)
   try {
-    const result = await host.invoke<T>(c.get('pluginId') as string, 'source', method, [await liveSettings(c), ...args])
+    // A source answers through another site, which can take minutes; the plugin keeps its own, shorter limits.
+    const result = await host.invoke<T>(c.get('pluginId') as string, 'source', method, [await liveSettings(c), ...args], method === 'manageExtension' ? 310_000 : 130_000)
     if (c.get('lastError') || c.get('failingSince')) {
       c.set({ lastError: null, failingSince: null })
       await c.save()

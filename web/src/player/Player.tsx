@@ -376,7 +376,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (back) seek(position - back)
       }
       pausedAt.current = null
-      void el.play()
+      void el.play().catch(() => setPlaying(false))
     },
     skip: (d) => seek(position + d),
     setRate: (r) => void saveSettings({ speed: r }, 'book'),

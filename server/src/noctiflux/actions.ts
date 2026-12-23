@@ -11,9 +11,9 @@ export interface ActionInfo {
   inputs: string[]
   /** The file the flow should hand back; null keeps whatever Noctiflux returns. */
   output: string | null
-  /** The Noctiflux flow picked by default, by name. */
+  /** The Noctiflux blueprint picked by default, by name. */
   flowName: string | null
-  /** Flows Biblionox builds in Noctiflux itself, from one of Noctiflux' bundled flows. */
+  /** Blueprints Biblionox makes in Noctiflux itself. */
   built?: boolean
   /** Only offered for files in the inbox, not books already in the library. */
   inboxOnly?: boolean
@@ -22,15 +22,9 @@ export interface ActionInfo {
 }
 
 export const ACTIONS: Record<ActionId, ActionInfo> = {
-  'ebook-epub': {
-    id: 'ebook-epub',
-    kind: 'flow',
-    inputs: ['mobi', 'azw', 'azw3', 'prc', 'kf8', 'fb2', 'lit', 'pdb', 'rtf', 'docx', 'odt', 'txt', 'htmlz', 'pdf'],
-    output: 'epub',
-    flowName: 'Convert eBook to EPUB',
-    replaces: true
-  },
-  'comic-cbz': { id: 'comic-cbz', kind: 'flow', inputs: ['cbr', 'cb7', 'cbt', 'pdf'], output: 'cbz', flowName: 'Convert Comic to CBZ', replaces: true },
+  // Noctiflux' book converter reads EPUB, MOBI and PDF; its comic converter reads CBZ, CBR, CB7 and PDF.
+  'ebook-epub': { id: 'ebook-epub', kind: 'flow', inputs: ['mobi', 'pdf'], output: 'epub', flowName: 'Biblionox: Book to EPUB', built: true, replaces: true },
+  'comic-cbz': { id: 'comic-cbz', kind: 'flow', inputs: ['cbr', 'cb7', 'pdf'], output: 'cbz', flowName: 'Biblionox: Comic to CBZ', built: true, replaces: true },
   'comic-shrink': { id: 'comic-shrink', kind: 'flow', inputs: ['cbz', 'cbr', 'cb7'], output: 'cbz', flowName: 'Biblionox: Shrink comic pages', built: true, replaces: true },
   unpack: { id: 'unpack', kind: 'flow', inputs: ['zip', '7z', 'rar'], output: null, flowName: 'Biblionox: Unpack archive', built: true, inboxOnly: true, replaces: false },
   custom: { id: 'custom', kind: 'flow', inputs: [], output: null, flowName: null, replaces: true },

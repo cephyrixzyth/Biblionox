@@ -10,12 +10,12 @@ import { Edition, File, NoctifluxRun } from '../model/index.js'
 import { indexFile } from '../search/indexer.js'
 import type { Section } from '../search/text.js'
 import { FORGE_TASKS, ForgeClient, forgeBusy, forgeDone, type FetchLike } from './client.js'
-import { forge, loadSettings, type NoctifluxSettings } from './config.js'
+import { dataDir, forge, loadSettings, type NoctifluxSettings } from './config.js'
 import { NOCTIFLUX_FORGE_JOB, patiently, sleep, stagingFor } from './runs.js'
 import { swapIn } from './swap.js'
 
 /** Where transcripts are kept, one SRT per audio file. */
-export const transcriptsDir = () => process.env.NOCTIFLUX_TRANSCRIPTS_DIR || path.join(process.env.DATA_DIR || path.resolve('data'), 'transcripts')
+export const transcriptsDir = () => process.env.NOCTIFLUX_TRANSCRIPTS_DIR || path.join(dataDir(), 'transcripts')
 export const transcriptPath = (fileId: string) => {
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) throw new Error('Invalid file')
   return path.join(transcriptsDir(), `${fileId}.srt`)

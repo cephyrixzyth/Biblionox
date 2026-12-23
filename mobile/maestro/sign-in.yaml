@@ -2,19 +2,21 @@
 # The run scripts pass SERVER with -e (a flow-level default would override it).
 appId: com.biblionox.app
 ---
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible:
-      id: server
-    timeout: 60000
 # Fill the form with the keyboard's return key, which moves to the next field
 # and finally submits; tapping fields while the keyboard opens is unreliable.
 # The iOS simulator in CI sometimes drops typed letters (it once kept only the "h" of the
-# address), so a failed attempt is cleared and typed again.
+# address), so a failed attempt is typed again. Each attempt starts the app afresh with empty
+# fields: erasing only removes what is before the cursor, and a tap can put the cursor in the
+# middle of the old address, which once left the port typed twice over in the field.
 - retry:
     maxRetries: 2
     commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible:
+            id: server
+          timeout: 60000
       - tapOn:
           id: server
       - eraseText: 80

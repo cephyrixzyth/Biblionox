@@ -97,15 +97,16 @@ export function run(cmd: string, args: string[], signal: AbortSignal, onLine?: (
 }
 
 async function probeDuration(ffprobe: string, file: string, signal: AbortSignal): Promise<number | null> {
-  let out = ''
+  // ffprobe also prints warnings about odd tags here, so the length is the line that is only a number.
+  const lines: string[] = []
   try {
-    await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], signal, (l) => (out += l))
+    await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], signal, (l) => lines.push(l.trim()))
   } catch (err) {
     if (signal.aborted) throw err
     return null
   }
-  const n = Number(out.trim())
-  return Number.isFinite(n) ? n : null
+  const found = lines.filter((l) => /^\d+(\.\d+)?$/.test(l)).pop()
+  return found ? Number(found) : null
 }
 
 interface Prepared {

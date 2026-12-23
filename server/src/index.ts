@@ -25,6 +25,7 @@ import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
+import { defineGuideJobs } from './reading/guide.js'
 import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
 import { defineSearchJobs, scheduleSearchIndex } from './search/indexer.js'
 import { configuredPdfOcr, definePdfOcrJobs } from './ocr/jobs.js'
@@ -62,6 +63,7 @@ defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
 definePodcastJobs(queue, sequelize, plugins)
 defineNarrationJobs(queue, sequelize)
+defineGuideJobs(queue)
 defineNotifyJobs(queue)
 defineSearchJobs(queue, sequelize)
 const pdfOcr = configuredPdfOcr()

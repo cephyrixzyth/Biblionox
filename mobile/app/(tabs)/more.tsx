@@ -2,13 +2,27 @@ import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { ScrollView } from 'react-native'
 import { t } from '../../src/i18n'
-import { pendingCount } from '../../src/progress'
+import { flushQueue, pendingCount } from '../../src/progress'
+import { pauseListening } from '../../src/resume'
 import { useSession } from '../../src/session'
+import { syncContinueWidget } from '../../src/widgets/sync'
 import { space } from '../../src/theme'
 import { Body, Button } from '../../src/ui'
 
 export default function More() {
-  const { server, user, signOut } = useSession()
+  const { server, user, client, signOut } = useSession()
+  // Before the sign-in is given up: stop the book, which saves its place, and send any places
+  // still waiting, for a few seconds at most. What can't be sent stays on the phone for this
+  // person's next sign-in.
+  const leave = async () => {
+    await pauseListening().catch(() => undefined)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([flushQueue(client).catch(() => undefined), new Promise((done) => (timer = setTimeout(done, 5000)))])
+    clearTimeout(timer)
+    await signOut()
+    // The home screen widget would go on showing this person's books.
+    syncContinueWidget([])
+  }
   const waiting = pendingCount()
   return (
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }}>
@@ -19,7 +33,7 @@ export default function More() {
       <Button testID="open-requests" kind="secondary" label={t('more.requests')} onPress={() => router.push('/requests')} />
       <Body muted>{t('more.server', { server: server ?? '', user: user?.username ?? '' })}</Body>
       {waiting ? <Body muted>{t('more.syncing', { count: waiting })}</Body> : null}
-      <Button testID="sign-out" kind="secondary" label={t('more.signOut')} onPress={() => void signOut()} />
+      <Button testID="sign-out" kind="secondary" label={t('more.signOut')} onPress={() => void leave()} />
       <Body muted>{t('more.version', { version: Constants.expoConfig?.version ?? '' })}</Body>
     </ScrollView>
   )

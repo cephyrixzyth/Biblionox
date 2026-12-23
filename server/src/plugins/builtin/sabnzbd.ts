@@ -78,8 +78,10 @@ export const client: DownloadClient = {
   },
   async remove(settings, ref, deleteData) {
     const del = { name: 'delete', value: ref, del_files: deleteData ? '1' : '0' }
-    await api(settings, { mode: 'queue', ...del })
-    await api(settings, { mode: 'history', ...del })
+    // The job is in one list or the other; a refusal from the list it isn't in doesn't stop the other.
+    const tries = await Promise.allSettled([api(settings, { mode: 'queue', ...del }), api(settings, { mode: 'history', ...del })])
+    const failed = tries.filter((t): t is PromiseRejectedResult => t.status === 'rejected')
+    if (failed.length === tries.length) throw failed[0].reason
   },
   async test(settings) {
     const v = await api<{ version: string }>(settings, { mode: 'version' })

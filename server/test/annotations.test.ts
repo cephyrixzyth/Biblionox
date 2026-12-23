@@ -100,6 +100,52 @@ describe('annotations API', () => {
     expect(one.body.annotations[0].editionId).toBe(editions[0].get('id'))
   })
 
+  it('keeps where a PDF highlight, pinned note and drawing sit on the page', async () => {
+    const post = (body: object) => request(app).post('/api/v2/annotations').set(me.auth).send({ workId, locator: 'page:3', ...body })
+    const made: string[] = []
+    try {
+      const highlight = await post({ kind: 'highlight', text: 'Harbor', data: { size: [300, 400], rects: [[40.04, 322.26, 60, 18]] } })
+      expect(highlight.status).toBe(201)
+      expect(highlight.body.data).toEqual({ size: [300, 400], rects: [[40, 322.3, 60, 18]] })
+      made.push(highlight.body.id)
+      const note = await post({ kind: 'note', note: 'Check this', data: { at: [120, 200] } })
+      expect(note.body.data).toEqual({ at: [120, 200] })
+      made.push(note.body.id)
+
+      const stroke = { color: '#D33A2C', width: 1.5, points: [10, 10, 20, 24.44, 31, 30] }
+      const drawing = await post({ kind: 'drawing', externalKey: 'ink:holding:3', data: { strokes: [stroke] } })
+      expect(drawing.body.data.strokes).toEqual([{ color: '#d33a2c', width: 1.5, tool: 'pen', points: [10, 10, 20, 24.4, 31, 30] }])
+      made.push(drawing.body.id)
+      // Saving the page again replaces its strokes instead of adding a second drawing.
+      const again = await post({ kind: 'drawing', externalKey: 'ink:holding:3', data: { strokes: [stroke, { ...stroke, tool: 'marker' }] } })
+      expect(again.body.id).toBe(drawing.body.id)
+      expect(again.body.data.strokes).toHaveLength(2)
+      const pressed = await post({ kind: 'drawing', externalKey: 'ink:holding:4', locator: 'page:4', data: { strokes: [{ ...stroke, pressure: [0.2, 0.555, 1] }] } })
+      expect(pressed.body.data.strokes[0].pressure).toEqual([0.2, 0.56, 1])
+      made.push(pressed.body.id)
+      expect((await post({ kind: 'drawing', data: { strokes: [{ ...stroke, pressure: [0.2, 0.5] }] } })).status).toBeGreaterThanOrEqual(400)
+      const moved = await request(app).patch(`/api/v2/annotations/${note.body.id}`).set(me.auth).send({ data: { at: [10, 20] } })
+      expect(moved.body.data).toEqual({ at: [10, 20] })
+
+      // The reader's list for one book carries the positions; the list of everything does not.
+      const forBook = await request(app).get(`/api/v2/annotations?workId=${workId}`).set(me.auth)
+      expect(forBook.body.annotations.find((a: { id: string }) => a.id === drawing.body.id).data.strokes).toHaveLength(2)
+      const all = await request(app).get('/api/v2/annotations').set(me.auth)
+      expect(all.body.annotations).toHaveLength(4)
+      expect(all.body.annotations.every((a: object) => !('data' in a))).toBe(true)
+      const exported = await request(app).get('/api/v2/annotations/export/json').set(me.auth)
+      expect(exported.body.annotations.find((a: { id: string }) => a.id === highlight.body.id).data.rects).toHaveLength(1)
+      expect((await request(app).get('/api/v2/annotations/export/markdown').set(me.auth)).text).toContain('Drawing')
+
+      for (const data of [{ strokes: [{ ...stroke, points: [1, 2, 3] }] }, { strokes: [{ ...stroke, color: 'red' }] }, { strokes: 'x' }, 'not json']) {
+        expect((await post({ kind: 'drawing', data })).status).toBeGreaterThanOrEqual(400)
+      }
+      expect((await post({ kind: 'highlight', data: { rects: [[1, 2, 3]] } })).status).toBeGreaterThanOrEqual(400)
+    } finally {
+      for (const one of made) await request(app).delete(`/api/v2/annotations/${one}`).set(me.auth)
+    }
+  })
+
   it('creates, lists, edits and deletes a reader highlight', async () => {
     const made = await request(app).post('/api/v2/annotations').set(me.auth).send({ workId, kind: 'highlight', text: 'Orchard light', locator: 'epubcfi(/6/4!/4/2)', color: 'yellow' })
     expect(made.status).toBe(201)

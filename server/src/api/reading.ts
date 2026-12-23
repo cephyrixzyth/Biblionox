@@ -7,6 +7,7 @@ import { buildApkg, buildCsv, buildTsv, type Flashcard } from '../reading/anki.j
 import { DictionaryShelf, wiktionary, type DictionaryEntry } from '../reading/dictionary.js'
 import { removeNarrationFiles, startNarration } from '../reading/narrate.js'
 import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
+import { aiConfig } from '../reading/ai.js'
 import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
 import { memberOnly, wrap } from './util.js'
 import type { V2Services } from './v2.js'
@@ -139,7 +140,9 @@ export function readingRouter(services: V2Services): Router {
         dictionaries: dictionaries.list(),
         onlineDictionary: onlineDictionary(),
         translate: tr ? { languages: await translateLanguages(tr) } : null,
-        speech: speech ? { voices: await speechVoices(speech) } : null
+        speech: speech ? { voices: await speechVoices(speech) } : null,
+        // Recaps and book guides, when the server owner set up an AI service.
+        guide: !!(services.ai ?? aiConfig)()
       })
     })
   )

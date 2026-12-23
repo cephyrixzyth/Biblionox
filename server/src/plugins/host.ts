@@ -163,7 +163,11 @@ export class PluginHost {
     return rec ? (rec.get('manifest') as PluginManifest) : null
   }
 
-  async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = []): Promise<T> {
+  /**
+   * Calls a plugin. `timeoutMs` is for the few calls that are slow by nature (a catalogue search
+   * through the extension host, a round of price checks); everything else gets the host's limit.
+   */
+  async invoke<T = unknown>(id: string, point: ExtensionPoint, method: string, args: unknown[] = [], timeoutMs?: number): Promise<T> {
     if (!EXTENSION_METHODS[point]?.includes(method)) throw new Error(`${point} has no method ${method}`)
     if (!(await this.isEnabled(id))) throw new Error(`Plugin ${id} is not enabled`)
     const loaded = await this.load(id)
@@ -176,7 +180,7 @@ export class PluginHost {
         // A hung plugin is restarted on the next call. Only this worker is stopped: by now a
         // fresh one may already be running under the same id.
         void this.stop(id, loaded)
-      }, this.options.timeoutMs ?? 30_000)
+      }, timeoutMs ?? this.options.timeoutMs ?? 30_000)
       loaded.pending.set(callId, { resolve: resolve as (v: unknown) => void, reject, timer })
       loaded.worker.postMessage({ kind: 'invoke', id: callId, point, method, args })
     })

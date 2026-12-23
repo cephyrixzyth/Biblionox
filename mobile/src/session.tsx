@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { t } from './i18n'
+import { claimPlaces } from './places'
 import { unregisterPush } from './push'
 import { kv } from './storage'
 
@@ -101,8 +102,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     SecureStore.getItemAsync(TOKEN_KEY)
       .then((token) => {
         if (!live) return
-        if (token) stored.current.setToken(token)
-        else setUser(null)
+        if (token) {
+          stored.current.setToken(token)
+          // An install from before owners were recorded: the places on it are this person's.
+          const [at, who] = [kv.get<string | null>(SERVER_KEY, null), kv.get<SessionUser | null>(USER_KEY, null)]
+          if (at && who) claimPlaces(`${at}|${who.id}`)
+        } else setUser(null)
       })
       .finally(() => live && setReady(true))
     return () => {
@@ -137,6 +142,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     kv.set(SERVER_KEY, base)
     kv.set(USER_KEY, u)
+    claimPlaces(`${base}|${u.id}`)
     setClient(new BiblionoxClient(base, token))
     setServer(base)
     setUser(u)
@@ -202,10 +208,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // The server stops pushing to this phone while the token still works.
-    await unregisterPush(client)
+    // Neither call may hold the sign-out up: with no connection they could wait a minute or more,
+    // and the button looked as if it did nothing.
+    const soon = (work: Promise<unknown>) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const wait = new Promise((done) => (timer = setTimeout(done, 5000)))
+      return Promise.race([work.catch(() => undefined), wait]).finally(() => clearTimeout(timer))
+    }
+    await soon(unregisterPush(client))
     // Ends the session on the server too, when it can be reached.
-    await client.logout().catch(() => undefined)
-    await SecureStore.deleteItemAsync(TOKEN_KEY)
+    await soon(client.logout())
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined)
     kv.remove(USER_KEY)
     client.setToken(undefined)
     setUser(null)

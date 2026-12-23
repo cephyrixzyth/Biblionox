@@ -1,3 +1,4 @@
+import { addPage, useShowing } from '../lib/pages'
 import type { PodcastEpisode, PodcastSearchResult, PodcastShow } from '@biblionox/api-client'
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useApp } from '../context'
@@ -291,6 +292,8 @@ export function PodcastsPage({ onEnabledChange }: { onEnabledChange?: (enabled: 
       await client.setPodcastPreferences(on)
       onEnabledChange?.(on)
     } catch (e) {
+      // Not saved: the switch goes back to what the server still has.
+      setEnabled(!on)
       setError((e as Error).message)
     }
   }
@@ -422,12 +425,16 @@ export function PodcastShowPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null)
   const member = isMember(user.role)
 
+  const asked = `${id}/${filter}`
+  const stillShowing = useShowing(asked)
   function load(offset = 0) {
     return client.podcast(id, { limit: PAGE, offset, filter: filter || undefined }).then(
       (r) => {
+        // The filter changed while this was on its way: it belongs to the other list.
+        if (!stillShowing(asked)) return
         const { episodes: list, ...rest } = r
         setShow(rest)
-        setEpisodes((old) => (offset ? [...old, ...list] : list))
+        setEpisodes((old) => (offset ? addPage(old, list) : list))
       },
       (e: { status?: number; message: string }) => (e.status === 404 ? setMissing(true) : setError(e.message))
     )

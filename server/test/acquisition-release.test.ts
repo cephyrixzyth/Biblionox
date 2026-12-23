@@ -5,6 +5,7 @@ import { fullDate } from '../src/acquisition/follow.js'
 import { expectedRuntime, pickFiles } from '../src/acquisition/import.js'
 import { decide, DEFAULT_RULES, matchScore, parseRelease, rank, waitMinutes } from '../src/acquisition/release.js'
 import { magnetHash } from '../src/plugins/builtin/client-util.js'
+import { folderName } from '../src/plugins/builtin/real-debrid.js'
 import { toStatus as delugeStatus } from '../src/plugins/builtin/deluge.js'
 import { fromHistory as nzbgetHistory } from '../src/plugins/builtin/nzbget.js'
 import { toStatus as qbitStatus } from '../src/plugins/builtin/qbittorrent.js'
@@ -138,6 +139,13 @@ describe('helpers', () => {
     expect(magnetHash('magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&dn=x')).toBe('abcdef0123456789abcdef0123456789abcdef01')
     expect(magnetHash('magnet:?xt=urn:btih:VPG4AAAAAAAAAAAAAAAAAAAAAAAAAAAA')).toBe('abcdc00000000000000000000000000000000000')
     expect(magnetHash('https://example.com')).toBeUndefined()
+  })
+
+  it("never lets a torrent's name point a download outside its folder", () => {
+    expect(folderName('..')).toBe('download')
+    expect(folderName('../../etc')).toBe('etc')
+    expect(folderName('.hidden')).toBe('hidden')
+    expect(folderName('Salt: A World History')).toBe('Salt A World History')
   })
 
   it('fills in partial dates', () => {

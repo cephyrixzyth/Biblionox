@@ -20,13 +20,18 @@ function readableFile(h: HoldingInfo): FileInfo | null {
 
 function SaveButton({ work, holding, format }: { work: WorkDetail; holding: HoldingInfo; format: string }) {
   const { client, user } = useSession()
-  const { active } = useDownloads()
+  const { active, failed } = useDownloads()
   const busy = active.find((a) => a.holdingId === holding.id)
   if (busy) return <Button kind="secondary" label={t('book.downloading', { percent: Math.round(busy.fraction * 100) })} onPress={() => cancelSave(holding.id)} testID={`saving-${holding.id}`} />
   if (savedBook(holding.id)) return <Button kind="secondary" label={t('book.removeDownload')} onPress={() => removeHolding(holding.id)} testID={`unsave-${holding.id}`} />
   // An admin can turn off downloads for an account; books still stream and open.
   if (user?.canDownload === false) return null
-  return <Button kind="secondary" label={t('book.download')} onPress={() => void saveHolding(client, work, holding, format).catch(() => undefined)} testID={`save-${holding.id}`} />
+  return (
+    <>
+      <Button kind="secondary" label={t('book.download')} onPress={() => void saveHolding(client, work, holding, format).catch(() => undefined)} testID={`save-${holding.id}`} />
+      {failed[holding.id] ? <Notice kind="error" message={t('book.downloadFailed', { message: failed[holding.id] })} testID={`save-failed-${holding.id}`} /> : null}
+    </>
+  )
 }
 
 export default function Book() {

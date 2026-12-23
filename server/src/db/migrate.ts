@@ -44,6 +44,7 @@ import * as m0077 from './migrations/0077-audio-feeds.js'
 import * as m0078 from './migrations/0078-activity-log.js'
 import * as m0079 from './migrations/0079-print-wishlist.js'
 import * as m0095 from './migrations/0095-book-guides.js'
+import * as m0100 from './migrations/0100-annotation-data.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -90,7 +91,8 @@ const MIGRATIONS = [
   { name: '0077-audio-feeds', ...m0077 },
   { name: '0078-activity-log', ...m0078 },
   { name: '0079-print-wishlist', ...m0079 },
-  { name: '0095-book-guides', ...m0095 }
+  { name: '0095-book-guides', ...m0095 },
+  { name: '0100-annotation-data', ...m0100 }
 ]
 
 /**

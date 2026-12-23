@@ -41,7 +41,7 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
       void client.narrations(work.id).then((d) => {
         setData(d)
         if (d.narrations.some((n) => n.state === 'ready' && !data?.narrations.find((o) => o.id === n.id && o.state === 'ready'))) onMade()
-      })
+      }, () => undefined)
     }, 3000)
     return () => clearInterval(timer)
   }, [busy])

@@ -175,7 +175,7 @@ export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueu
     ...admin,
     wrap(async (req, res) => {
       const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500)
-      res.json({ runs: (await runsFor({}, limit)).map(runJson), saved: await savedBytes(options.sequelize) })
+      res.json({ runs: (await runsFor({}, limit)).map(runJson), saved: await savedBytes() })
     })
   )
 

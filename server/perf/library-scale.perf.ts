@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Sequelize } from 'sequelize'
 import { createApp } from '../src/app.js'
+import { forgetManagerCatalogues } from '../src/outside/book-manager.js'
+import { forgetComicIndexes } from '../src/outside/comic-server.js'
 import { refreshPlannerStats } from '../src/db/stats.js'
 import { createDevice } from '../src/sync/devices.js'
 import { freshDatabase, userWithToken } from '../test/helpers.js'
@@ -50,10 +52,11 @@ afterAll(async () => {
   await sequelize?.close()
 })
 
-async function time(name: string, budgetMs: number, url: () => string, headers: () => Record<string, string> = () => auth) {
+async function time(name: string, budgetMs: number, url: () => string, headers: () => Record<string, string> = () => auth, before?: () => void) {
   const samples: number[] = []
   // One warm-up request, then the measured ones.
   for (let i = 0; i <= RUNS; i++) {
+    before?.()
     const t = performance.now()
     const res = await fetch(base + url(), { headers: headers() })
     await res.arrayBuffer()
@@ -104,5 +107,11 @@ describe(`library with ${WORKS} books`, () => {
     // Then the everyday sync: nothing new to send.
     await time('Kobo, sync with nothing new', DEVICE, () => `/kobo/${second}/v1/library/sync`, () => ({ 'x-kobo-synctoken': token }))
   })
+  // Apps made for other servers. Their lists are kept for half a minute; "first" is without that.
+  it('comic app first list', () => time('Comic app, series list (first)', 2 * DEVICE, () => '/komga/api/v1/series?size=20', undefined, forgetComicIndexes)) // leak-scan:allow
+  it('comic app list', () => time('Comic app, series list', PAGE, () => '/komga/api/v1/series?size=20&page=40')) // leak-scan:allow
+  it('comic app search', () => time('Comic app, search', PAGE, () => '/komga/api/v1/series?search=lantern')) // leak-scan:allow
+  it('book manager first list', () => time('Book manager tool, every book (first)', 5 * DEVICE, () => '/arr/api/v1/book', undefined, forgetManagerCatalogues))
+  it('book manager wanted', () => time('Book manager tool, wanted list', DEVICE, () => '/arr/api/v1/wanted/missing'))
   it('health', () => time('Health report (admin)', ADMIN, () => '/api/v2/health'))
 })

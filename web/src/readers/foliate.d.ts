@@ -7,6 +7,8 @@ declare module 'foliate-js/view.js' {
   }
   export interface RelocateDetail {
     fraction: number
+    /** The spine item that is open, counted from 0. */
+    section?: { current: number; total: number }
     cfi: string
     tocItem?: { label: string; href: string }
     pageItem?: { label: string }
@@ -27,7 +29,9 @@ declare module 'foliate-js/view.js' {
     scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
   export class View extends HTMLElement {
-    book: { toc?: TocItem[]; metadata?: { title?: unknown } }
+    book: { toc?: TocItem[]; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
+    /** Where each section starts, as a fraction of the book, plus the end. */
+    getSectionFractions?(): number[]
     renderer: Renderer
     lastLocation: RelocateDetail | null
     open(book: File | Blob | string): Promise<void>

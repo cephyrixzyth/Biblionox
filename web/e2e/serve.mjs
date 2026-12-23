@@ -127,4 +127,25 @@ const { publish } = await import(new URL('notify/index.js', server))
 await publish({ event: 'request.ready', title: 'Requested book ready', body: 'The Lantern is now in Books.', userIds: [reader.get('id')], link: '#/library' })
 await sequelize.close()
 
+// A stand-in AI service for recaps: it answers from the passage it is sent and nothing else.
+const ai = createServer((req, res) => {
+  let body = ''
+  req.on('data', (d) => (body += d))
+  req.on('end', () => {
+    const user = JSON.parse(body).messages[1].content
+    const passage = user.slice(user.indexOf('PASSAGE:'))
+    const bell = passage.includes('harbor bell')
+    const answer = {
+      part: bell ? 'The harbor bell rang twice.' : 'The lantern story went quietly on.',
+      story: bell ? 'After a quiet start, the harbor bell rang.' : 'A quiet lantern story has begun.',
+      entries: [{ name: 'The lantern', kind: 'term', aliases: [], note: 'The story is about it.' }, ...(bell ? [{ name: 'The harbor bell', kind: 'place', aliases: [], note: 'It rang twice.' }] : [])]
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }))
+  })
+})
+await new Promise((resolve) => ai.listen(0, '127.0.0.1', resolve))
+process.env.AI_URL = `http://127.0.0.1:${ai.address().port}/v1`
+process.env.AI_MODEL = 'stand-in'
+process.env.AI_PART_CHARS = '1500'
+
 await import(new URL('index.js', server))

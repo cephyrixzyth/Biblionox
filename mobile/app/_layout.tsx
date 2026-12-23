@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
 import { attach } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
+import { flushMarks } from '../src/marks'
 import { flushQueue } from '../src/progress'
 import { handleNotificationTaps, registerForPush } from '../src/push'
 import { useShortcuts } from '../src/shortcuts'
@@ -25,9 +26,13 @@ function Gate() {
     attach(client)
     restoreCarScreens(client)
     void flushQueue(client).then(() => syncCarScreens(client))
+    void flushMarks(client)
     // Positions saved while offline go out as soon as the connection is back.
     const sub = addNetworkStateListener((n) => {
-      if (n.isInternetReachable || n.isConnected) void flushQueue(client)
+      if (!n.isInternetReachable && !n.isConnected) return
+      void flushQueue(client)
+      // Highlights, notes and drawings made offline go out too.
+      void flushMarks(client)
     })
     // Push notifications: asks once, then keeps the server's copy of this phone's token fresh.
     void registerForPush(client).catch(() => undefined)

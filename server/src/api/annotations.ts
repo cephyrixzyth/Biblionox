@@ -7,6 +7,7 @@ import { requireUser } from '../auth/index.js'
 import { holdingAllowed, requestAccess, visibleWorks, type Access } from '../auth/access.js'
 import { parseKindleClippings, parseKoreaderJson, readKoboDatabase, importAnnotations, type ImportedAnnotation } from '../importers/annotations.js'
 import { toMarkdown, toReadwiseCsv } from '../library/annotation-export.js'
+import { cleanAnnotationData } from '../library/annotation-data.js'
 import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation } from '../library/annotations.js'
 import { Annotation, ANNOTATION_KINDS, Contributor, Edition, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
 import { wrap } from './util.js'
@@ -32,7 +33,8 @@ const EXPORT_UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
 /** Each person's highlights, notes and bookmarks, whatever made them. */
 export function annotationsRouter(): Router {
   const r = express.Router()
-  const json = [express.json({ limit: '1mb' }), requireUser]
+  // Room for a page of handwriting; cleanAnnotationData holds the real limit.
+  const json = [requireUser, express.json({ limit: '3mb' })]
 
   r.get(
     '/annotations',
@@ -47,7 +49,9 @@ export function annotationsRouter(): Router {
         offset: q('offset') ? Number(q('offset')) : undefined
       })
       const titles = await titlesFor(rows)
-      res.json({ annotations: rows.map((a) => ({ ...annotationJson(a), workTitle: titles.get(a.get('workId') as string)?.title ?? null })) })
+      // A reader opening one book needs where each mark sits; the list of everything doesn't.
+      const withData = !!q('workId')
+      res.json({ annotations: rows.map((a) => ({ ...annotationJson(a, withData), workTitle: titles.get(a.get('workId') as string)?.title ?? null })) })
     })
   )
   r.post(
@@ -56,7 +60,8 @@ export function annotationsRouter(): Router {
     wrap(async (req, res) => {
       const b = (req.body ?? {}) as Record<string, string | undefined>
       const kind = (b.kind ?? 'highlight') as AnnotationKind
-      if (!ANNOTATION_KINDS.includes(kind)) throw new Error('kind must be highlight, note or bookmark')
+      if (!ANNOTATION_KINDS.includes(kind)) throw new Error('kind must be highlight, note, bookmark or drawing')
+      if (b.externalKey !== undefined && (typeof b.externalKey !== 'string' || !b.externalKey || b.externalKey.length > 128)) throw new Error('externalKey must be 1 to 128 characters')
       if (b.workId && !(await Work.findByPk(b.workId))) throw new Error('Work not found')
       const { annotation } = await upsertAnnotation({
         userId: req.user!.get('id') as string,
@@ -68,10 +73,11 @@ export function annotationsRouter(): Router {
         text: b.text,
         note: b.note,
         locator: b.locator,
+        data: 'data' in b ? cleanAnnotationData(kind, b.data) : undefined,
         chapter: b.chapter,
         color: b.color
       })
-      res.status(201).json(annotationJson(annotation))
+      res.status(201).json(annotationJson(annotation, true))
     })
   )
   r.patch(
@@ -81,8 +87,9 @@ export function annotationsRouter(): Router {
       const row = await Annotation.findOne({ where: { id: String(req.params.id), userId: req.user!.get('id'), deletedAt: null } })
       if (!row) return void res.status(404).json({ error: 'Not found' })
       for (const k of ['note', 'color', 'chapter', 'workId'] as const) if (k in (req.body ?? {})) row.set(k, req.body[k])
+      if ('data' in (req.body ?? {})) row.set('data', cleanAnnotationData(row.get('kind') as AnnotationKind, req.body.data))
       await row.save()
-      res.json(annotationJson(row))
+      res.json(annotationJson(row, true))
     })
   )
   r.delete(
@@ -159,7 +166,7 @@ export function annotationsRouter(): Router {
         res.attachment('highlights.json').json({
           version: 1,
           annotations: rows.map((row) => {
-            const annotation = annotationJson(row)
+            const annotation = annotationJson(row, true)
             const locator = annotation.locator as string | null
             const locatorKind = locator?.startsWith('epubcfi(') ? 'epubcfi' : /^(page|location):/.exec(locator ?? '')?.[1] ?? (locator ? 'opaque' : null)
             return {

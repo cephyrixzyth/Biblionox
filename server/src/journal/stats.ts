@@ -51,7 +51,7 @@ interface SessionRow {
   seconds: number
 }
 
-async function sessionsBetween(userId: string, from: Date, to: Date): Promise<SessionRow[]> {
+export async function sessionsBetween(userId: string, from: Date, to: Date): Promise<SessionRow[]> {
   const rows = await ReadingSession.findAll({
     attributes: ['holdingId', 'kind', 'startedAt', 'seconds'],
     where: { userId, startedAt: { [Op.gte]: from, [Op.lt]: to } },
@@ -71,7 +71,7 @@ async function worksOfHoldings(holdingIds: string[]) {
   return new Map(rows.map((h) => [h.get('id') as string, { workId: (h.get('edition') as Edition).get('workId') as string, format: (h.get('edition') as Edition).get('format') as string }]))
 }
 
-async function titles(workIds: string[]) {
+export async function titles(workIds: string[]) {
   if (!workIds.length) return new Map<string, { title: string; authors: string[] }>()
   const works = await Work.findAll({
     attributes: ['id', 'title'],

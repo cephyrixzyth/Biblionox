@@ -207,7 +207,7 @@ function partFor(url: string, creds: Creds, ext: string): DownloadPart {
     u = parsed.toString()
   }
   const headers: Record<string, string> = { 'x-amz-request-payer': 'requester', 'User-Agent': USER_AGENT }
-  if (/kobo\.com/.test(new URL(u).host) && !/amazonaws\.com/.test(u)) headers.Authorization = `Bearer ${creds.accessToken}`
+  if (/(^|\.)kobo\.com$/.test(new URL(u).hostname) && !/amazonaws\.com/.test(u)) headers.Authorization = `Bearer ${creds.accessToken}`
   return { url: u, headers, ext }
 }
 

@@ -18,6 +18,7 @@ import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { JournalPanel } from '../journal/JournalPanel'
+import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
@@ -177,16 +178,21 @@ export function Book({ id }: { id: string }) {
   const { client, user } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
 
   const request = useRef(0)
   const reload = useCallback(async () => {
     const generation = ++request.current
     setMissing(false)
+    setFailed(null)
     try {
       const next = await client.work(id)
       if (generation === request.current) setWork(next)
     } catch (e) {
-      if (generation === request.current && e instanceof ApiError && e.status === 404) setMissing(true)
+      if (generation !== request.current) return
+      if (e instanceof ApiError && e.status === 404) setMissing(true)
+      // Anything else (the server is away, say) is said, rather than left as "Loading" for good.
+      else setFailed((e as Error).message)
     }
   }, [client, id])
   useEffect(() => {
@@ -196,6 +202,12 @@ export function Book({ id }: { id: string }) {
   }, [reload])
 
   if (missing) return <p>{t('work.notFound')}</p>
+  if (!work && failed)
+    return (
+      <p className="error" role="alert">
+        {t('error.generic', { message: failed })}
+      </p>
+    )
   if (!work) return <p aria-busy="true">{t('reader.loading')}</p>
 
   const authors = work.contributors.filter((c) => c.role === 'author' || c.role === 'writer').map((c) => c.name)
@@ -234,6 +246,7 @@ export function Book({ id }: { id: string }) {
         <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
         <JournalPanel work={work} />
+        <BookSocial workId={work.id} />
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />
         {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}

@@ -136,8 +136,10 @@ export function NoctifluxPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
+                  // What is typed is saved first: the server works from the saved address and token.
+                  const saved = (await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings
                   const res = await api<{ report: { flowName: string; outcome: string; note?: string }[]; settings: Settings }>('/noctiflux/install-flows', 'POST', {})
-                  setForm({ ...form, actions: res.settings.actions })
+                  setForm({ ...saved, actions: res.settings.actions })
                   const ok = res.report.filter((r) => r.outcome !== 'missing').map((r) => r.flowName)
                   const missing = res.report.filter((r) => r.outcome === 'missing').map((r) => `${r.flowName} (${r.note ?? ''})`)
                   return [ok.length ? hf('installDone', { list: ok.join(', ') }) : '', missing.length ? hf('installMissing', { list: missing.join('; ') }) : ''].join(' ').trim()
@@ -151,9 +153,9 @@ export function NoctifluxPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  await api('/noctiflux/settings', 'PUT', form)
+                  const saved = (await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings
                   const res = await api<{ settings: Settings }>('/noctiflux/install-flows', 'POST', { rebuild: true })
-                  setForm({ ...form, actions: res.settings.actions })
+                  setForm({ ...saved, actions: res.settings.actions })
                   return hf('saved')
                 })
               }
@@ -254,6 +256,7 @@ export function NoctifluxPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
+                  setForm((await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings)
                   const res = await api<{ desk: string | null; forge: string | null; flows: number }>('/noctiflux/test', 'POST')
                   return [res.desk ? hf('testOk', { count: res.flows }) : '', res.forge ? hf('testForgeOk') : ''].join(' ').trim()
                 })

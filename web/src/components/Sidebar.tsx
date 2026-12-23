@@ -39,6 +39,8 @@ import {
   Stethoscope,
   Package,
   Flame,
+  Trophy,
+  HeartHandshake,
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -70,6 +72,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'navgroup.you',
     items: [
       { id: 'stats', label: 'nav.stats', icon: BarChart3 },
+      { id: 'achievements', label: 'nav.achievements', icon: Trophy, inKidsMode: true },
+      { id: 'community', label: 'nav.community', icon: HeartHandshake },
       { id: 'annotations', label: 'nav.annotations', icon: Highlighter },
       { id: 'vocabulary', label: 'nav.vocabulary', icon: Languages }
     ]

@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import http from 'node:http'
 import path from 'node:path'
@@ -12,6 +12,7 @@ import { signRequest } from '../src/noctiflux/client.js'
 import { fromNoctifluxPath, loadSettings, toNoctifluxPath } from '../src/noctiflux/config.js'
 import { parseSrt, transcriptSections, loudnormFilter } from '../src/noctiflux/forge.js'
 import { shrinkFlow, unpackFlow } from '../src/noctiflux/flows.js'
+import { swapIn } from '../src/noctiflux/swap.js'
 import { defineInboxJobs, INBOX_SCAN_JOB, INBOX_SETTING } from '../src/housekeeping/inbox.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
@@ -64,6 +65,8 @@ class FakeNoctiflux {
   drops: { token: string; name: string; flow: number; body: Buffer; status: string }[] = []
   forgeTasks: { id: string; task: string; payload: Record<string, unknown> }[] = []
   uploads = new Map<string, Buffer>()
+  /** How many of the next "how is this file doing" questions get a server error. */
+  flaky = 0
   /** Where the fake's /hf/ path points on this machine. */
   constructor(public readonly root: string) {}
 
@@ -219,6 +222,7 @@ class FakeNoctiflux {
     }
     const one = /^\/api\/library-file\/([0-9a-f-]{36})$/.exec(p)
     if (one) {
+      if (this.flaky > 0 && this.flaky--) return res.writeHead(503).end('restarting')
       const f = this.files.find((x) => x.uid === one[1])
       if (!f) return res.writeHead(204).end()
       return this.json(res, { uid: f.uid, name: f.path, status: f.status, outputPath: f.output, failureReason: f.reason, originalSize: f.size, finalSize: f.outSize })
@@ -284,6 +288,30 @@ describe('Noctiflux helpers', () => {
       'loudnorm=I=-18:TP=-1.5:LRA=11:measured_I=-30:measured_TP=-9:measured_LRA=4:measured_thresh=-41:offset=0.2:linear=true'
     )
     expect(() => loudnormFilter({}, -18)).toThrow(/measurements/)
+  })
+})
+
+describe('putting a new file in place', () => {
+  it('sets the old file aside only once the new one is beside it', async () => {
+    const dir = tempDir('swap')
+    const original = path.join(dir, 'Book.cbz')
+    writeFileSync(original, 'old')
+    // A result that never arrives leaves the book as it was, with nothing half-made beside it.
+    await expect(swapIn(original, path.join(dir, 'missing.cbz'), original, true)).rejects.toThrow()
+    expect(readdirSync(dir)).toEqual(['Book.cbz'])
+    expect(readFileSync(original, 'utf8')).toBe('old')
+    const result = path.join(dir, 'result.cbz')
+    writeFileSync(result, 'new')
+    const kept = await swapIn(original, result, original, true)
+    expect(readFileSync(original, 'utf8')).toBe('new')
+    expect(readFileSync(path.join(kept!, 'Book.cbz'), 'utf8')).toBe('old')
+    expect(readdirSync(dir).sort()).toEqual(['.biblionox-originals', 'Book.cbz'])
+    // A second file of the same book joins the first in one originals folder.
+    const second = path.join(dir, 'Book 2.cbz')
+    writeFileSync(second, 'old 2')
+    writeFileSync(result, 'new 2')
+    expect(await swapIn(second, result, second, true, kept)).toBe(kept)
+    expect(readdirSync(kept!).sort()).toEqual(['Book 2.cbz', 'Book.cbz'])
   })
 })
 
@@ -488,6 +516,39 @@ describe('the Noctiflux bridge', () => {
     await settle()
     expect(await NoctifluxRun.count({ where: { fileId: null } })).toBe(runs)
     await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { unpack: false, comics: false } }).expect(200)
+  })
+
+  it('keeps waiting when Noctiflux is restarting, instead of failing the run', async () => {
+    const b = await book('Slow Boat', 'ebook', ['Slow Boat.mobi'])
+    fake.flaky = 1
+    const res = await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(202)
+    await settle()
+    expect(fake.flaky).toBe(0)
+    expect((await NoctifluxRun.findByPk(res.body.run.id))!.get('status')).toBe('done')
+    expect(existsSync(path.join(b.folder, 'Slow Boat.epub'))).toBe(true)
+  })
+
+  it("doesn't send an inbox file that failed again until it changes or the settings are saved", async () => {
+    const inbox = path.join(staging, 'inbox')
+    const before = (await request(app).get('/api/v2/noctiflux/settings').set(admin).expect(200)).body.settings.actions['ebook-epub']
+    const broken = fake.flows.find((f) => f.Name === 'Broken')!.Uid
+    writeFileSync(path.join(inbox, 'Writer - Bad File.mobi'), 'not a book')
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { ebooks: true }, actions: { 'ebook-epub': { flowUid: broken } } }).expect(200)
+    const failed = () => NoctifluxRun.count({ where: { sourcePath: path.join(inbox, 'Writer - Bad File.mobi'), status: 'failed' } })
+    for (let i = 0; i < 2; i++) {
+      await queue.enqueue(INBOX_SCAN_JOB, {})
+      await settle()
+    }
+    expect(await failed()).toBe(1)
+    // The file is still there to be added as it is.
+    expect(existsSync(path.join(inbox, 'Writer - Bad File.mobi'))).toBe(true)
+    // A changed file is tried again.
+    writeFileSync(path.join(inbox, 'Writer - Bad File.mobi'), 'not a book, second try')
+    await queue.enqueue(INBOX_SCAN_JOB, {})
+    await settle()
+    expect(await failed()).toBe(2)
+    rmSync(path.join(inbox, 'Writer - Bad File.mobi'))
+    await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ inbox: { ebooks: false }, actions: { 'ebook-epub': before } }).expect(200)
   })
 
   it('transcribes an audiobook with Forge and makes it searchable', async () => {

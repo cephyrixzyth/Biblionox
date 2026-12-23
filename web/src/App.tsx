@@ -329,9 +329,9 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'person':
       return <Person kind={route.kind} id={route.id} />
     case 'shelf':
-      return <Shelf id={route.id} />
+      return <Shelf key={route.id} id={route.id} />
     case 'playlist':
-      return <Playlist id={route.id} />
+      return <Playlist key={route.id} id={route.id} />
     case 'podcast':
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':

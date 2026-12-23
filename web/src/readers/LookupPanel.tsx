@@ -15,7 +15,8 @@ export interface Selection {
 let featureCache: Promise<ReadingFeatures | null> | null = null
 /** What the server offers for lookups; asked once per visit. */
 export function readingFeatures(client: ReturnType<typeof useApp>['client']) {
-  featureCache ??= client.readingFeatures().catch(() => null)
+  // A failed ask is not kept, so the next look-up asks again.
+  featureCache ??= client.readingFeatures().catch(() => ((featureCache = null), null))
   return featureCache
 }
 

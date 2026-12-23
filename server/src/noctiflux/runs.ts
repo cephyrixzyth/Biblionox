@@ -1,12 +1,13 @@
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { Op, type Sequelize } from 'sequelize'
+import { Op } from 'sequelize'
 import type { JobQueue, StageContext } from '../jobs/queue.js'
-import { Edition, File, Holding, NoctifluxRun } from '../model/index.js'
+import { inTurn } from '../jobs/turns.js'
+import { Edition, File, Holding, NoctifluxRun, Setting } from '../model/index.js'
 import { ACTIONS, extOf, fits, isAction, type ActionId } from './actions.js'
-import { FILE_STATUS, type FetchLike } from './client.js'
-import { desk, drop, fromNoctifluxPath, loadSettings, toNoctifluxPath, type NoctifluxSettings } from './config.js'
+import { FILE_STATUS, NoctifluxError, type FetchLike } from './client.js'
+import { desk, drop, fromNoctifluxPath, loadSettings, NOCTIFLUX_SETTING, toNoctifluxPath, type NoctifluxSettings } from './config.js'
 import { moveFile, putAside, replaceInboxFile, replaceLibraryFile } from './swap.js'
 
 export const NOCTIFLUX_FLOW_JOB = 'noctiflux.flow'
@@ -35,11 +36,28 @@ export interface RunOptions {
   onFileChanged?: () => Promise<void>
 }
 
-const sleep = (ms: number, signal: AbortSignal) =>
+export const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const t = setTimeout(resolve, ms)
     signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
   })
+
+/**
+ * Asks about a run that is under way, and asks again when the other side can't be reached or
+ * answers with a server error: a restart of Noctiflux shouldn't throw away an hour of its work.
+ * A plain refusal (a wrong token, a record that is gone) is passed on at once.
+ */
+export async function patiently<T>(ask: () => Promise<T>, signal: AbortSignal, waitMs: number, tries = 6): Promise<T> {
+  for (let failed = 1; ; failed++) {
+    try {
+      return await ask()
+    } catch (err) {
+      const status = err instanceof NoctifluxError ? err.status : -1
+      if (failed >= tries || signal.aborted || !(status === 0 || status >= 500)) throw err
+      await sleep(waitMs, signal)
+    }
+  }
+}
 
 class Refused extends Error {
   status = 400
@@ -84,7 +102,12 @@ async function fileInfo(fileId: string) {
 }
 
 /** Starts a run: checks it makes sense now, so the person hears at once rather than from a failed job. */
-export async function startRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun> {
+export function startRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun> {
+  // One at a time for a file: two requests at once would both find it free and both send it.
+  return inTurn(`noctiflux:${req.fileId ?? req.inboxPath ?? ''}`, () => beginRun(queue, req))
+}
+
+async function beginRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun> {
   if (!isAction(req.action)) throw new Refused('Unknown Noctiflux action')
   const s = await loadSettings()
   if (!s.enabled) throw new Refused('Noctiflux is turned off; turn it on in Admin, Noctiflux')
@@ -149,9 +172,8 @@ export async function runsFor(where: { holdingId?: string }, limit = 50) {
 }
 
 /** Bytes saved by every finished run that changed a file. */
-export async function savedBytes(sequelize: Sequelize) {
+export async function savedBytes() {
   const rows = await NoctifluxRun.findAll({ where: { status: 'done', finalSize: { [Op.ne]: null }, originalSize: { [Op.ne]: null } }, attributes: ['action', 'originalSize', 'finalSize'] })
-  void sequelize
   let saved = 0
   const byAction: Record<string, { runs: number; saved: number }> = {}
   for (const r of rows) {
@@ -207,6 +229,12 @@ interface FlowState extends Record<string, unknown> {
 
 const isDrop = (remote: string) => remote.startsWith('drop:')
 
+/** The file name at the end of a path Noctiflux reports (it may be a Windows path), or '' for none. */
+function safeName(remote: string | null | undefined) {
+  const name = path.basename((remote ?? '').replace(/\\/g, '/'))
+  return name === '.' || name === '..' ? '' : name
+}
+
 /** "noctiflux.flow": copy the file aside, hand it to Noctiflux, wait, and take the result back. */
 export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}) {
   queue.define<{ runId: string }, FlowState>(NOCTIFLUX_FLOW_JOB, {
@@ -244,6 +272,8 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
             await sleep(1000, ctx.signal)
           }
           if (!ctx.state.remote && !ctx.signal.aborted) throw new Error(`Noctiflux didn't queue ${remotePath}. Check the path mapping: Noctiflux must see the staging folder`)
+          // Stopped while it was being queued: Noctiflux is told too, or it would convert a file nobody collects.
+          if (ctx.state.remote && ctx.signal.aborted && ctx.signal.reason === 'cancel') await client.abort(ctx.state.remote)
         } else {
           const number = s.actions[run.get('action') as ActionId]?.dropFlow
           if (!number) throw new Error('No FileDrop flow number is set for this action')
@@ -259,11 +289,11 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
             return
           }
           if (isDrop(remote)) {
-            const st = await drop(s, options.fetch).status(remote.slice(5))
+            const st = await patiently(() => drop(s, options.fetch).status(remote.slice(5)), ctx.signal, s.pollSec * 1000)
             if (/^complete/i.test(st.status)) return
             if (/fail|abort|cancel/i.test(st.status)) throw new Error(`Noctiflux couldn't finish the flow (${st.status})`)
           } else {
-            const f = await desk(s, options.fetch).file(remote)
+            const f = await patiently(() => desk(s, options.fetch).file(remote), ctx.signal, s.pollSec * 1000)
             if (!f) throw new Error('Noctiflux lost track of the file')
             if (f.status === FILE_STATUS.processed) return
             if (f.status === FILE_STATUS.failed) throw new Error(f.failureReason ? `Noctiflux: ${f.failureReason}` : 'The Noctiflux flow failed')
@@ -282,7 +312,11 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
         if (action.id === 'unpack') {
           const into = ctx.state.unpackTo!
           const count = existsSync(into) ? (await readdir(into, { recursive: true })).length : 0
-          if (!count) throw new Error('Noctiflux finished but put no files in the inbox')
+          if (!count) {
+            // The folder made for the files is not left behind empty.
+            await rmdir(into).catch(() => undefined)
+            throw new Error('Noctiflux finished but put no files in the inbox')
+          }
           // The archive is set aside so the next scan doesn't unpack it again.
           const originalsDir = await putAside(source)
           await run.update({ status: 'done', resultPath: into, originalsDir, summary: `Unpacked ${count} files`, progress: 1, finishedAt: new Date() })
@@ -298,13 +332,13 @@ export function defineNoctifluxFlowJob(queue: JobQueue, options: RunOptions = {}
           const client = desk(s, options.fetch)
           const f = await client.file(remote)
           const local = f?.outputPath ? fromNoctifluxPath(f.outputPath, s.mappings) : null
-          const name = path.basename((f?.outputPath ?? '').replace(/\\/g, '/')) || path.basename(source)
+          const name = safeName(f?.outputPath) || path.basename(source)
           result = path.join(outDir, name)
           if (local && local !== ctx.state.staged && existsSync(local) && (await stat(local)).isFile()) await copyFile(local, result)
           else await client.download(remote, result)
         } else {
           const st = await drop(s, options.fetch).status(remote.slice(5))
-          result = path.join(outDir, path.basename(st.result ?? '') || path.basename(source))
+          result = path.join(outDir, safeName(st.result) || path.basename(source))
           await drop(s, options.fetch).download(remote.slice(5), result)
         }
         const size = (await stat(result)).size
@@ -371,6 +405,14 @@ export async function applyInboxRules(queue: JobQueue, root: string): Promise<nu
   const s = await loadSettings()
   if (!s.enabled || !(s.inbox.unpack || s.inbox.comics || s.inbox.ebooks)) return 0
   const busy = await busyInboxPaths()
+  // A file Noctiflux couldn't do is not sent again by every scan: it waits in the inbox as it is
+  // until the file changes or the Noctiflux settings are saved again (a fixed path mapping, say).
+  const settingsSaved = ((await Setting.findByPk(NOCTIFLUX_SETTING))?.get('updatedAt') as Date | undefined) ?? new Date(0)
+  const failedSize = new Map<string, number>()
+  for (const r of await NoctifluxRun.findAll({ where: { fileId: null, status: 'failed', createdAt: { [Op.gt]: settingsSaved } }, attributes: ['sourcePath', 'originalSize'], order: [['createdAt', 'DESC']], limit: 5000 })) {
+    const p = r.get('sourcePath') as string
+    if (!failedSize.has(p)) failedSize.set(p, Number(r.get('originalSize')))
+  }
   let sent = 0
   const walk = async (dir: string, depth: number) => {
     if (depth > 8) return
@@ -388,6 +430,7 @@ export async function applyInboxRules(queue: JobQueue, root: string): Promise<nu
         const action = inboxActionFor(s, p)
         if (!action || busy.has(p)) continue
         if (action !== 'unpack' && !s.actions[action]?.flowUid && !s.actions[action]?.dropFlow) continue
+        if (failedSize.has(p) && failedSize.get(p) === (await stat(p).catch(() => null))?.size) continue
         try {
           await startRun(queue, { action, inboxPath: p })
           sent++

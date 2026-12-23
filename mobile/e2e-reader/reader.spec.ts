@@ -102,6 +102,7 @@ test('marks up a PDF: shows saved marks, draws, pins a note and highlights selec
   await waitFor(page, (m) => m.type === 'markTap' && m.id === 'pin', n)
   const sheet = (await page.locator('.pdf-page').boundingBox())!
   const scale = sheet.width / 300
+  // The mouse lands on whole screen pixels, so a spot comes back within about a point of where it was aimed.
   await page.mouse.click(sheet.x + 60 * scale, sheet.y + 54 * scale)
   await waitFor(page, (m) => m.type === 'markTap' && m.id === 'hl', n)
 
@@ -118,8 +119,8 @@ test('marks up a PDF: shows saved marks, draws, pins a note and highlights selec
   expect(drawn).toMatchObject({ page: 1, size: [300, 400], canUndo: true, canRedo: false })
   expect(drawn.strokes).toHaveLength(2)
   expect(drawn.strokes[1]).toMatchObject({ color: '#d33a2c', width: 4, tool: 'pen' })
-  expect(drawn.strokes[1].points[0]).toBeCloseTo(30, 0)
-  expect(drawn.strokes[1].points.at(-2)).toBeCloseTo(270, 0)
+  expect(Math.abs(drawn.strokes[1].points[0] - 30)).toBeLessThan(1.5)
+  expect(Math.abs(drawn.strokes[1].points.at(-2)! - 270)).toBeLessThan(1.5)
   expect((await messages(page)).slice(n).some((m) => m.type === 'relocate')).toBe(false)
 
   // Undo takes the line back, redo returns it, and the eraser removes the saved one.
@@ -141,8 +142,8 @@ test('marks up a PDF: shows saved marks, draws, pins a note and highlights selec
   const spot = await waitFor(page, (m) => m.type === 'markPoint', n)
   if (spot.type !== 'markPoint') throw new Error('no spot')
   expect(spot.page).toBe(1)
-  expect(spot.at[0]).toBeCloseTo(100, 0)
-  expect(spot.at[1]).toBeCloseTo(250, 0)
+  expect(Math.abs(spot.at[0] - 100)).toBeLessThan(1.5)
+  expect(Math.abs(spot.at[1] - 250)).toBeLessThan(1.5)
 
   // Back to reading: selected words are offered for highlighting, with where they sit on the page.
   await send(page, { type: 'markTool', tool: 'none', color: '#d33a2c', width: 4, fingerDraws: true })

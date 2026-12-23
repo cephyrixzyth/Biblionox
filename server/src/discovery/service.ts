@@ -200,7 +200,8 @@ export class DiscoveryService {
     const p = (async () => {
       try {
         const q = { ...(await this.query()), shelf, limit: 40 }
-        const items = await this.host.invoke<DiscoveryItem[]>(pluginId, 'discovery', 'items', [q])
+        // A round of price checks is one request per author, spaced out to stay inside the shop's limits.
+        const items = await this.host.invoke<DiscoveryItem[]>(pluginId, 'discovery', 'items', [q], 180_000)
         const value: Cached = { at: Date.now(), items: Array.isArray(items) ? items.slice(0, 500) : [] }
         if (shelf !== 'free') await recordPrices(pluginId, value.items)
         this.store(key, value)

@@ -60,7 +60,11 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     if (setup && password !== confirm) return setError(t('setup.mismatch'))
     setBusy(true)
     try {
-      if (setup) await client.setup(username, password)
+      if (setup) {
+        await client.setup(username, password)
+        // The account exists now: if signing in fails, the next try signs in rather than setting up again.
+        setSetup(false)
+      }
       const result = await client.login(username, password)
       if ('twoFactor' in result) {
         setTicket(result.ticket)

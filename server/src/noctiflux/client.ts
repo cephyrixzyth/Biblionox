@@ -96,6 +96,10 @@ function fileBody(path: string) {
   return Readable.toWeb(createReadStream(path)) as unknown as ReadableStream
 }
 
+/** Time allowed for a whole upload or download; questions get a minute. */
+const DOWNLOAD_MS = 2 * 60 * 60_000
+const QUESTION_MS = 60_000
+
 export class NoctifluxClient {
   constructor(
     readonly baseUrl: string,
@@ -103,18 +107,18 @@ export class NoctifluxClient {
     private readonly fetchImpl: FetchLike = (...a) => fetch(...a)
   ) {}
 
-  private async request(method: string, path: string, body?: unknown, raw = false): Promise<Response> {
+  private async request(method: string, path: string, body?: unknown, raw = false, timeoutMs = 60_000): Promise<Response> {
     const data = body === undefined ? null : Buffer.from(typeof body === 'string' && raw ? body : JSON.stringify(body))
     const headers: Record<string, string> = { ...signRequest(this.token, method, path, data) }
     if (data) headers['Content-Type'] = 'application/json'
     let res: Response
     try {
-      res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: data ?? undefined, signal: AbortSignal.timeout(60_000) })
+      res = await this.fetchImpl(new URL(path, this.baseUrl), { method, headers, body: data ?? undefined, signal: AbortSignal.timeout(timeoutMs) })
     } catch (err) {
       throw new NoctifluxError(`Can't reach Noctiflux at ${this.baseUrl}: ${(err as Error).message}`)
     }
     if (res.status === 401) throw new NoctifluxError(`Noctiflux refused the API token (${await errorText(res)})`, 401)
-    if (res.status === 404 && path.startsWith('/api/') && method === 'GET' && path === '/api/status') throw new NoctifluxError("Noctiflux' API is turned off; enable it under API settings", 404)
+    if (res.status === 404 && path === '/api/status') throw new NoctifluxError("Noctiflux' API is turned off; enable it under API settings", 404)
     if (!res.ok) throw new NoctifluxError(`Noctiflux: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
     return res
   }
@@ -200,7 +204,8 @@ export class NoctifluxClient {
 
   /** Saves the finished file into destination; returns its size. */
   async download(uid: string, destination: string) {
-    return saveBody(await this.request('GET', `/api/library-file/download/${encodeURIComponent(uid)}`), destination)
+    // The time limit covers the whole file, so a download gets far longer than a question does.
+    return saveBody(await this.request('GET', `/api/library-file/download/${encodeURIComponent(uid)}`, undefined, false, DOWNLOAD_MS), destination)
   }
 
   /** Asks Noctiflux to stop a queued or running file. */
@@ -243,7 +248,8 @@ export class FileDropClient {
         ...(Object.keys(fields).length ? { 'X-Fields': encodeURIComponent(JSON.stringify(fields)) } : {})
       },
       body: fileBody(path),
-      duplex: 'half'
+      duplex: 'half',
+      signal: AbortSignal.timeout(DOWNLOAD_MS)
     } as RequestInit)
     if (res.status === 404) throw new NoctifluxError(`FileDrop has no published flow number ${flowNumber}`, 404)
     if (!res.ok) throw new NoctifluxError(`FileDrop refused the upload (${res.status}) ${await errorText(res)}`.trim(), res.status)
@@ -252,8 +258,8 @@ export class FileDropClient {
     return body.token
   }
 
-  private form(token: string) {
-    return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `token=${encodeURIComponent(token)}` }
+  private form(token: string, timeoutMs = QUESTION_MS) {
+    return { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `token=${encodeURIComponent(token)}`, signal: AbortSignal.timeout(timeoutMs) }
   }
 
   async status(token: string): Promise<{ status: string; result: string | null }> {
@@ -264,7 +270,7 @@ export class FileDropClient {
   }
 
   async download(token: string, destination: string) {
-    const res = await this.call('/download', this.form(token))
+    const res = await this.call('/download', this.form(token, DOWNLOAD_MS))
     if (!res.ok) throw new NoctifluxError(`FileDrop has no result to download (${res.status})`, res.status)
     return saveBody(res, destination)
   }
@@ -295,7 +301,7 @@ export class ForgeClient {
   private async call(method: string, path: string, init: RequestInit = {}) {
     let res: Response
     try {
-      res = await this.fetchImpl(new URL(path, this.baseUrl), { method, ...init })
+      res = await this.fetchImpl(new URL(path, this.baseUrl), { method, signal: AbortSignal.timeout(init.body instanceof ReadableStream ? DOWNLOAD_MS : QUESTION_MS), ...init })
     } catch (err) {
       throw new NoctifluxError(`Can't reach Forge at ${this.baseUrl}: ${(err as Error).message}`)
     }

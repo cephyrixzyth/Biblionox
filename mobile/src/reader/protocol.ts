@@ -1,4 +1,5 @@
 /** Messages between the app and the reader page inside the WebView. Shared by both sides. */
+import type { Annotation, AnnotationData, InkStroke } from '@biblionox/api-client'
 
 export type ReaderFormat = 'epub' | 'pdf' | 'comic' | 'fb2' | 'mobi'
 
@@ -13,6 +14,9 @@ export interface ReaderLook {
   rtl: boolean
 }
 
+/** The tools the phone offers on a PDF. Words are highlighted by selecting them, as in other books. */
+export type PhoneMarkTool = 'none' | 'note' | 'pen' | 'marker' | 'eraser'
+
 export interface TocEntry {
   label: string
   href: string
@@ -22,12 +26,17 @@ export interface TocEntry {
 /** App → reader. A book arrives as base64 chunks, then "open". */
 export type ToReader =
   | { type: 'chunk'; data: string }
-  | { type: 'open'; format: ReaderFormat; name: string; locator: string | null; fraction: number; look: ReaderLook; highlights: string[] }
+  | { type: 'open'; format: ReaderFormat; name: string; locator: string | null; fraction: number; look: ReaderLook; highlights: string[]; marks?: Annotation[] }
   | { type: 'look'; look: ReaderLook }
   | { type: 'goto'; target: string }
   | { type: 'turn'; dir: 'next' | 'prev' }
   | { type: 'highlights'; locators: string[] }
   | { type: 'highlightSelection' }
+  /** PDFs: the highlights and pinned notes to show, after one was added, changed or removed. Drawings stay as the page has them. */
+  | { type: 'marks'; marks: Annotation[] }
+  /** PDFs: the tool in hand. "none" goes back to reading. */
+  | { type: 'markTool'; tool: PhoneMarkTool; color: string; width: number; fingerDraws: boolean }
+  | { type: 'markStep'; dir: 'undo' | 'redo' }
   /** Read aloud controls. "toggle" starts it at the selection or the top of the page. */
   | { type: 'aloud'; do: 'toggle' | 'next' | 'prev' | 'stop' }
   /** The phone finished a sentence the page asked for, or couldn't speak it. */
@@ -39,7 +48,16 @@ export type FromReader =
   | { type: 'opened'; toc: TocEntry[]; pages: number | null }
   | { type: 'relocate'; fraction: number; locator: string; label: string | null; page: number | null; pages: number | null }
   | { type: 'selection'; text: string | null }
-  | { type: 'highlighted'; locator: string; text: string }
+  /** data: for a PDF, where the highlight sits on the page. */
+  | { type: 'highlighted'; locator: string; text: string; data?: AnnotationData }
+  /** PDFs: the drawing on a page. changed is false when the page was only turned to. */
+  | { type: 'ink'; page: number; size: [number, number]; strokes: InkStroke[]; canUndo: boolean; canRedo: boolean; changed: boolean }
+  /** PDFs: the note tool was tapped at this spot. */
+  | { type: 'markPoint'; page: number; size: [number, number]; at: [number, number] }
+  /** PDFs: a highlight or a pinned note was tapped. */
+  | { type: 'markTap'; id: string }
+  /** PDFs: a stylus touched the page, so fingers stop drawing. */
+  | { type: 'stylus' }
   | { type: 'tap'; zone: 'left' | 'middle' | 'right' }
   /** Speak this sentence, then answer with "said". */
   | { type: 'say'; id: number; text: string; lang: string | null }
@@ -66,3 +84,11 @@ export function readerFormat(format: string, mime: string): ReaderFormat | null 
   if (f === 'mobi' || f === 'azw3' || f === 'azw') return 'mobi'
   return null
 }
+
+// The same choices as the web reader offers (web/src/readers/pdf-marks.ts).
+export const MARK_COLORS = ['#f5c542', '#4caf50', '#1d6fd8', '#e0559a', '#d33a2c', '#1f1f1f'] as const
+/** Line widths in PDF points for the thin, medium and thick sizes. */
+export const PEN_WIDTHS = [1, 2, 4] as const
+export const MARKER_WIDTHS = [8, 14, 20] as const
+/** Each page of a copy has one drawing; saving under this key replaces it. */
+export const inkKey = (holdingId: string, page: number) => `ink:${holdingId}:${page}`

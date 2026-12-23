@@ -8,10 +8,13 @@ import { unzipSync } from 'fflate'
 import 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
-import { GlobalWorkerOptions, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import type { Annotation, InkStroke } from '@biblionox/api-client'
+import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { pageNames } from '../../web/src/readers/comic'
+import { MarkSurface } from '../../web/src/readers/pdf-mark-surface'
+import { hitRects, mergeRects, type Rect } from '../../web/src/readers/pdf-marks'
 import { READALOUD_CSS, ReadAloud, type Speaker } from '../../web/src/readers/readaloud'
-import { pageFromLocator, type FromReader, type ReaderLook, type TocEntry, type ToReader } from '../src/reader/protocol'
+import { pageFromLocator, type FromReader, type PhoneMarkTool, type ReaderLook, type TocEntry, type ToReader } from '../src/reader/protocol'
 
 declare global {
   interface Window {
@@ -28,7 +31,7 @@ const send = (msg: FromReader) => window.ReactNativeWebView?.postMessage(JSON.st
 
 let chunks: string[] = []
 let look: ReaderLook = { bg: '#fff', text: '#000', accent: '#36c', fontSize: 100, flow: 'paginated', rtl: false }
-let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void; aloud?(action: 'toggle' | 'next' | 'prev' | 'stop'): void } | null =
+let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void; marks?(marks: Annotation[]): void; markTool?(msg: Extract<ToReader, { type: 'markTool' }>): void; markStep?(dir: 'undo' | 'redo'): void; aloud?(action: 'toggle' | 'next' | 'prev' | 'stop'): void } | null =
   null
 
 function bytes(): Uint8Array {
@@ -190,26 +193,37 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
 
 // Page-based books: PDFs and comics share one pager.
 
-function pager(count: number, start: number, show: (page: number) => void, onChange: (page: number) => void) {
+/** busy: something else has the touch (a drawing tool, selected words), so taps and swipes don't turn the page. */
+function pager(count: number, start: number, show: (page: number) => void, onChange: (page: number) => void, busy: () => boolean = () => false) {
   let page = Math.min(Math.max(1, start), count)
   const go = (p: number) => {
     page = Math.min(Math.max(1, p), count)
     show(page)
     onChange(page)
   }
+  // Whether the touch began on selected words: by the time it ends, the tap has cleared them.
+  let held = false
   root.addEventListener('click', (ev) => {
+    if (held || busy()) return
     const zone = tapZone(ev.clientX, window.innerWidth)
     if (zone === 'middle') return send({ type: 'tap', zone })
     const forward = (zone === 'right') !== look.rtl
     go(page + (forward ? 1 : -1))
   })
   let x0 = 0
-  root.addEventListener('touchstart', (e) => (x0 = e.touches[0].clientX), { passive: true })
+  root.addEventListener(
+    'touchstart',
+    (e) => {
+      x0 = e.touches[0].clientX
+      held = busy()
+    },
+    { passive: true }
+  )
   root.addEventListener(
     'touchend',
     (e) => {
       const dx = e.changedTouches[0].clientX - x0
-      if (Math.abs(dx) < 60) return
+      if (Math.abs(dx) < 60 || held || busy()) return
       const forward = (dx < 0) !== look.rtl
       go(page + (forward ? 1 : -1))
     },
@@ -231,16 +245,102 @@ function reportPage(page: number, count: number) {
   send({ type: 'relocate', fraction: count ? page / count : 0, locator: `page:${page}`, label: null, page, pages: count })
 }
 
-async function openPdf(data: Uint8Array, locator: string | null, fraction: number) {
+async function openPdf(data: Uint8Array, locator: string | null, fraction: number, given: Annotation[]) {
   GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([window.__PDF_WORKER__], { type: 'text/javascript' }))
   const doc: PDFDocumentProxy = await getDocument({ data }).promise
+  // The page, with its marks and its words (invisible, for selecting) laid over the picture of it.
+  const sheet = document.createElement('div')
+  sheet.className = 'pdf-page'
   const canvas = document.createElement('canvas')
   canvas.className = 'page'
-  root.append(canvas)
+  const words = document.createElement('div')
+  words.className = 'textLayer'
+  sheet.append(canvas)
+  root.append(sheet)
+
+  let marks = given.filter((a) => a.kind !== 'drawing')
+  // Each page's drawing, as the app gave it and as it has been drawn on since.
+  const ink = new Map<number, InkStroke[]>()
+  for (const a of given) {
+    const n = a.kind === 'drawing' ? pageFromLocator(a.locator) : null
+    if (n) ink.set(n, [...(ink.get(n) ?? []), ...(a.data?.strokes ?? [])])
+  }
+  let shown = 0
+  let view = { w: 1, h: 1, scale: 1 }
+  let tool: { tool: PhoneMarkTool; color: string; width: number; fingerDraws: boolean } = { tool: 'none', color: '#1f1f1f', width: 2, fingerDraws: true }
+  let history: { undo: InkStroke[][]; redo: InkStroke[][] } = { undo: [], redo: [] }
+  let stylus = false
+  const pins: HTMLElement[] = []
+  // The app sends only this copy's marks.
+  const onPage = () => marks.filter((a) => pageFromLocator(a.locator) === shown)
+  const size = (): [number, number] => [view.w, view.h]
+
+  const surface = new MarkSurface(sheet, {
+    onStrokes(next) {
+      history = { undo: [...history.undo.slice(-99), ink.get(shown) ?? []], redo: [] }
+      putInk(next, true)
+    },
+    onStylus() {
+      if (stylus) return false
+      stylus = true
+      tool = { ...tool, fingerDraws: false }
+      send({ type: 'stylus' })
+      return true
+    },
+    onPoint: (x, y) => send({ type: 'markPoint', page: shown, size: size(), at: [Math.round(x * 10) / 10, Math.round(y * 10) / 10] })
+  })
+  sheet.append(words)
+
+  function redraw() {
+    surface.update({ size: view, scale: view.scale, ...tool, marks: onPage(), strokes: ink.get(shown) ?? [], label: '' })
+    for (const p of pins.splice(0)) p.remove()
+    for (const a of onPage()) {
+      if (a.kind !== 'note' || !a.data?.at) continue
+      const pin = document.createElement('button')
+      pin.className = 'pdf-pin'
+      pin.style.left = `${a.data.at[0] * view.scale}px`
+      pin.style.top = `${a.data.at[1] * view.scale}px`
+      pin.setAttribute('aria-label', a.note ?? '')
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation()
+        send({ type: 'markTap', id: a.id })
+      })
+      pins.push(pin)
+      sheet.append(pin)
+    }
+  }
+  function putInk(next: InkStroke[], changed: boolean) {
+    ink.set(shown, next)
+    redraw()
+    send({ type: 'ink', page: shown, size: size(), strokes: next, canUndo: history.undo.length > 0, canRedo: history.redo.length > 0, changed })
+  }
+  // A tap on a highlight opens it instead of turning the page.
+  sheet.addEventListener('click', (e) => {
+    if (tool.tool !== 'none' || !window.getSelection()?.isCollapsed) return
+    const box = sheet.getBoundingClientRect()
+    const hit = onPage().find((a) => a.kind === 'highlight' && hitRects((a.data?.rects ?? []) as Rect[], (e.clientX - box.left) / view.scale, (e.clientY - box.top) / view.scale))
+    if (!hit) return
+    e.stopPropagation()
+    send({ type: 'markTap', id: hit.id })
+  })
+  const selected = () => {
+    const sel = window.getSelection()
+    return sel && !sel.isCollapsed && words.contains(sel.anchorNode) ? sel : null
+  }
+  document.addEventListener('selectionchange', () => send({ type: 'selection', text: selected()?.toString().trim() || null }))
+
   let task: RenderTask | null = null
+  let text: TextLayer | null = null
+  // One drawing on the canvas at a time: starting while the last one is still stopping fails and leaves the old page up.
+  let painting: Promise<unknown> = Promise.resolve()
+  let turn = 0
   const show = async (n: number) => {
+    const mine = ++turn
     task?.cancel()
+    text?.cancel()
     const p = await doc.getPage(n)
+    await painting
+    if (mine !== turn) return
     const base = p.getViewport({ scale: 1 })
     const fit = Math.min(window.innerWidth / base.width, window.innerHeight / base.height)
     const dpr = window.devicePixelRatio || 1
@@ -249,8 +349,20 @@ async function openPdf(data: Uint8Array, locator: string | null, fraction: numbe
     canvas.height = vp.height
     canvas.style.width = `${vp.width / dpr}px`
     canvas.style.height = `${vp.height / dpr}px`
+    sheet.style.width = `${base.width * fit}px`
+    sheet.style.height = `${base.height * fit}px`
+    sheet.style.setProperty('--total-scale-factor', String(fit))
+    view = { w: base.width, h: base.height, scale: fit }
+    if (shown !== n) history = { undo: [], redo: [] }
+    shown = n
+    words.replaceChildren()
+    putInk(ink.get(n) ?? [], false)
     task = p.render({ canvas, viewport: vp })
-    await task.promise.catch(() => undefined)
+    painting = task.promise.catch(() => undefined)
+    await painting
+    if (mine !== turn) return
+    text = new TextLayer({ textContentSource: p.streamTextContent(), container: words, viewport: p.getViewport({ scale: fit }) })
+    await text.render().catch(() => undefined)
   }
   const outline = (await doc.getOutline().catch(() => null)) ?? []
   const toc: TocEntry[] = []
@@ -269,9 +381,43 @@ async function openPdf(data: Uint8Array, locator: string | null, fraction: numbe
   }
   await walk(outline, 0)
   applyPageColors()
-  const p = pager(doc.numPages, startPage(doc.numPages, locator, fraction), (n) => void show(n), (n) => reportPage(n, doc.numPages))
+  const p = pager(
+    doc.numPages,
+    startPage(doc.numPages, locator, fraction),
+    (n) => void show(n),
+    (n) => reportPage(n, doc.numPages),
+    () => tool.tool !== 'none' || !!selected()
+  )
   send({ type: 'opened', toc, pages: doc.numPages })
-  current = { turn: p.turn, goto: p.goto, setLook: applyPageColors }
+  current = {
+    turn: p.turn,
+    goto: p.goto,
+    setLook: applyPageColors,
+    marks(next) {
+      marks = next.filter((a) => a.kind !== 'drawing')
+      redraw()
+    },
+    markTool(msg) {
+      tool = { tool: msg.tool, color: msg.color, width: msg.width, fingerDraws: msg.fingerDraws }
+      redraw()
+    },
+    markStep(dir) {
+      const to = dir === 'undo' ? 'redo' : 'undo'
+      const back = history[dir][history[dir].length - 1]
+      if (!back) return
+      history = { ...history, [dir]: history[dir].slice(0, -1), [to]: [...history[to], ink.get(shown) ?? []] }
+      putInk(back, true)
+    },
+    highlightSelection() {
+      const sel = selected()
+      if (!sel) return
+      const box = sheet.getBoundingClientRect()
+      const rects = mergeRects([...sel.getRangeAt(0).getClientRects()].map((r): Rect => [(r.left - box.left) / view.scale, (r.top - box.top) / view.scale, r.width / view.scale, r.height / view.scale]))
+      const quote = sel.toString().replace(/\s+/g, ' ').trim().slice(0, 2000)
+      sel.removeAllRanges()
+      if (rects.length) send({ type: 'highlighted', locator: `page:${shown}`, text: quote, data: { size: size(), rects } })
+    }
+  }
   window.addEventListener('resize', p.rerender)
 }
 
@@ -312,7 +458,7 @@ window.reader = {
           const data = bytes()
           const run =
             msg.format === 'pdf'
-              ? openPdf(data, msg.locator, msg.fraction)
+              ? openPdf(data, msg.locator, msg.fraction, msg.marks ?? [])
               : msg.format === 'comic'
                 ? Promise.resolve(openComic(data, msg.locator, msg.fraction))
                 : openFoliate(data, msg.name, msg.locator, msg.fraction, msg.highlights)
@@ -334,6 +480,15 @@ window.reader = {
           break
         case 'highlightSelection':
           current?.highlightSelection?.()
+          break
+        case 'marks':
+          current?.marks?.(msg.marks)
+          break
+        case 'markTool':
+          current?.markTool?.(msg)
+          break
+        case 'markStep':
+          current?.markStep?.(msg.dir)
           break
         case 'aloud':
           current?.aloud?.(msg.do)

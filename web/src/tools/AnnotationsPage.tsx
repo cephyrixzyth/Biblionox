@@ -74,6 +74,7 @@ export function AnnotationsPage() {
                 </label>
                 {a.text && <blockquote>{a.text}</blockquote>}
                 {a.note && <p>{s('annotations.note', { note: a.note })}</p>}
+                {a.kind === 'drawing' && <p>{s('annotations.drawing')}</p>}
                 <p className="tools-muted">
                   {[a.chapter, a.locator, a.source, new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
                   <button className="tools-link" onClick={() => action.run(async () => (await api(`/annotations/${a.id}`, 'DELETE'), reload()))}>

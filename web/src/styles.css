@@ -244,7 +244,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 .reader-status { font-size: 13px; color: var(--muted); }
 .reader-body { position: relative; display: grid; grid-template-columns: 48px 1fr 48px auto; min-height: 0; }
 .reader-host { min-height: 0; height: 100%; overflow: hidden; }
-.reader-host.pdf { display: grid; place-items: center; overflow: auto; }
+.reader-host.pdf { display: grid; place-items: safe center; overflow: auto; }
 .foliate { display: block; width: 100%; height: 100%; }
 .page-turn { border: 0; background: transparent; border-radius: 0; }
 .page-turn:hover { background: color-mix(in srgb, var(--muted) 12%, transparent); }
@@ -548,3 +548,29 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .reader-further { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; margin-bottom: 8px; background: var(--surface); border-radius: var(--radius-md); }
 .feed-panel { flex-basis: 100%; display: grid; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius-md); }
 .feed-panel input { max-width: 100%; }
+
+/* Marks on a PDF page: highlights, pinned notes and pen drawings, layered over the picture of the page. */
+.markup-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 12px; background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.markup-bar label.row { align-items: center; font-size: 14px; }
+.mark-colors { display: inline-flex; gap: 4px; align-items: center; }
+.mark-color { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--muted) 60%, transparent); }
+.mark-color[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--text); }
+.pdf-page { position: relative; isolation: isolate; line-height: 0; --scale-round-x: 1px; --scale-round-y: 1px; }
+.pdf-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pdf-marks.under { mix-blend-mode: multiply; }
+.pdf-marks.ink.active { pointer-events: auto; z-index: 3; touch-action: none; cursor: crosshair; }
+.pdf-marks.ink.eraser { cursor: cell; }
+.pdf-page .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf-page .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.pdf-page .textLayer > :not(.markedContent), .pdf-page .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf-page .textLayer .markedContent { display: contents; }
+.pdf-page .textLayer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.pdf-page .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.pdf-pin { position: absolute; z-index: 4; width: 22px; height: 22px; min-width: 22px; padding: 0; transform: translate(-50%, -50%); border-radius: 4px 4px 4px 0; background: #f5c542; border: 1px solid #8a6d10; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+.pdf-pin::after { content: ''; position: absolute; inset: 5px 4px; border-top: 2px solid #5c4708; border-bottom: 2px solid #5c4708; }
+.mark-editor { position: absolute; z-index: 5; width: 260px; display: grid; gap: 8px; padding: 10px; line-height: 1.4; background: var(--surface); color: var(--text); border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent); border-radius: var(--radius-lg); box-shadow: 0 8px 30px rgb(0 0 0 / 0.3); }
+.mark-editor blockquote { margin: 0; font-size: 13px; max-height: 4.5em; overflow: auto; }
+.mark-editor textarea { width: 100%; }
+.eink .markup-bar, .eink .mark-editor { border: 2px solid #000; }
+.reader-panel .note > .row { align-items: baseline; }
+.pdf-mark-host { display: contents; }

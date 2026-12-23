@@ -9,6 +9,19 @@
       #root { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
       foliate-view { width: 100%; height: 100%; }
       .page { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+      /* Marks on a PDF page: the same layers as the web reader (web/src/styles.css). */
+      .pdf-page { position: relative; isolation: isolate; line-height: 0; --scale-round-x: 1px; --scale-round-y: 1px; }
+      .pdf-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .pdf-marks.under { mix-blend-mode: multiply; }
+      .pdf-marks.ink.active { pointer-events: auto; z-index: 3; touch-action: none; }
+      .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+      .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+      .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+      .textLayer .markedContent { display: contents; }
+      .textLayer ::selection { background: rgb(60 110 220 / 0.3); color: transparent; }
+      .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; -webkit-user-select: none; user-select: none; }
+      .pdf-pin { position: absolute; z-index: 4; width: 26px; height: 26px; padding: 0; transform: translate(-50%, -50%); border-radius: 5px 5px 5px 0; background: #f5c542; border: 1px solid #8a6d10; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+      .pdf-pin::after { content: ''; position: absolute; inset: 6px 5px; border-top: 2px solid #5c4708; border-bottom: 2px solid #5c4708; }
     </style>
   </head>
   <body>

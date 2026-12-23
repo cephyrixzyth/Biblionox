@@ -1,15 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
-import { holdingAllowed, requestAccess, visibleWorks, type Access } from '../auth/access.js'
+import { canSeeFile, holdingAllowed, requestAccess, requireDownload, visibleWorks, type Access } from '../auth/access.js'
+import { offload } from '../jobs/offload.js'
 import { parseKindleClippings, parseKoreaderJson, readKoboDatabase, importAnnotations, type ImportedAnnotation } from '../importers/annotations.js'
 import { toMarkdown, toReadwiseCsv } from '../library/annotation-export.js'
 import { cleanAnnotationData } from '../library/annotation-data.js'
 import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation } from '../library/annotations.js'
-import { Annotation, ANNOTATION_KINDS, Contributor, Edition, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
+import type { PdfMark } from '../library/pdf-export.js'
+import { Annotation, ANNOTATION_KINDS, Contributor, Edition, File, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
 import { wrap } from './util.js'
 
 async function titlesFor(rows: Annotation[], access?: Access, holdingWorkIds: string[] = []) {
@@ -28,6 +30,8 @@ async function titlesFor(rows: Annotation[], access?: Access, holdingWorkIds: st
 }
 
 const IMPORT_SOURCES = ['kindle', 'kobo', 'koreader'] as const
+/** Above this a PDF takes more memory to rewrite than a small server has to spare. */
+const MAX_MARKED_PDF_BYTES = 300 * 1024 * 1024
 const EXPORT_UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
 
 /** Each person's highlights, notes and bookmarks, whatever made them. */
@@ -183,6 +187,59 @@ export function annotationsRouter(): Router {
       } else if (req.params.format === 'readwise') {
         res.type('text/csv').attachment('highlights-readwise.csv').send(toReadwiseCsv(rows, titles))
       } else res.status(400).json({ error: 'Export as json, markdown or readwise' })
+    })
+  )
+
+  // A copy of a PDF with this person's highlights, pinned notes and handwriting written into it.
+  // The book's own file is only read.
+  r.get(
+    '/files/:id/with-notes',
+    requireUser,
+    requireDownload,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const file = EXPORT_UUID.test(id) && (await canSeeFile(await requestAccess(req), id)) ? await File.findByPk(id) : null
+      const source = file?.get('path') as string | undefined
+      if (!file || !source || !/\.pdf$/i.test(source)) return void res.status(404).json({ error: 'PDF not found' })
+      const holdingId = file.get('holdingId') as string
+      const holding = await Holding.findByPk(holdingId, { attributes: ['id'], include: [{ model: Edition, as: 'edition', required: true, attributes: ['workId'] }] })
+      const workId = (holding?.get('edition') as Edition | undefined)?.get('workId') as string | undefined
+      if (!workId) return void res.status(404).json({ error: 'PDF not found' })
+      // The marks the reader shows on this copy: made on it, or brought in without a copy.
+      const rows = await Annotation.findAll({
+        where: { userId: req.user!.get('id'), workId, deletedAt: null, data: { [Op.ne]: null }, [Op.or]: [{ holdingId }, { holdingId: null }] },
+        order: [['createdAt', 'ASC']]
+      })
+      const marks: PdfMark[] = rows.flatMap((row) => {
+        const a = annotationJson(row, true)
+        const page = /^page:(\d+)$/.exec((a.locator as string | null) ?? '')
+        if (!page || !a.data) return []
+        return [{ id: a.id as string, kind: a.kind as string, page: Number(page[1]), color: a.color as string | null, note: a.note as string | null, data: a.data as PdfMark['data'], updatedAt: new Date(a.updatedAt as Date).toISOString() }]
+      })
+      if (!marks.length) return void res.status(409).json({ error: 'Nothing is marked on the pages of this PDF yet' })
+      let size: number
+      try {
+        size = statSync(source).size
+      } catch {
+        return void res.status(404).json({ error: 'The file is missing from the library folder' })
+      }
+      if (size > MAX_MARKED_PDF_BYTES) return void res.status(413).json({ error: 'This PDF is too large to make a copy with your notes' })
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'marked-pdf-'))
+      const done = () => rmSync(dir, { recursive: true, force: true })
+      try {
+        const out = path.join(dir, 'copy.pdf')
+        const written = await offload<number>('library/pdf-export', 'writeMarkedPdf', [source, out, marks, { author: req.user!.get('username') as string }])
+        if (!written) {
+          done()
+          return void res.status(409).json({ error: 'Nothing is marked on the pages of this PDF yet' })
+        }
+        const name = (source.split(/[\\/]/).pop() ?? 'book.pdf').replace(/\.pdf$/i, '')
+        res.attachment(`${name} (with notes).pdf`).type('pdf')
+        res.sendFile(out, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, no-store' } }, done)
+      } catch (e) {
+        done()
+        res.status(422).json({ error: (e as Error).message })
+      }
     })
   )
 

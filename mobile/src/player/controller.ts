@@ -162,6 +162,10 @@ async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
     await PlayerQueue.loadPlaylist(playlistId, at.index)
     await TrackPlayer.playSong(trackId(book.holdingId, book.timeline.tracks[at.index].file.id), playlistId)
     if (at.offset > 0.5) await TrackPlayer.seek(at.offset)
+  } catch (err) {
+    // The player refused the book: don't leave the screen saying it is loading.
+    set({ buffering: false })
+    throw err
   } finally {
     switching--
   }
@@ -323,6 +327,8 @@ export async function seekBook(seconds: number) {
   const target = Math.max(0, book.timeline.duration || !book.episode ? Math.min(seconds, book.timeline.duration - 0.5) : seconds)
   const at = locate(book.timeline, target)
   const start = book.timeline.tracks[at.index].start
+  // Going back into a book that had ended: its next ending counts again.
+  if (book.timeline.duration > 0 && target < book.timeline.duration - 5) ending = false
   if (start !== trackStart) {
     starting = { holdingId: book.holdingId, until: Date.now() + 4000 }
     trackStart = start

@@ -63,6 +63,80 @@ test('reads a PDF page by page and searches it', async ({ page }) => {
   await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
 })
 
+test('highlights, pins a note and draws on a PDF, and keeps them', async ({ page }) => {
+  await openBook(page, 'Harbor Notes')
+  // The test before this one may have left the book part read.
+  await page.getByRole('link', { name: /^(Read|Resume at \d+%)$/ }).click()
+  await expect(page.locator('.reader-status')).toHaveText(/Page \d of 2/)
+  await page.getByRole('button', { name: 'Previous page' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
+  const sheet = page.locator('.pdf-page')
+  const surface = page.getByRole('img', { name: 'Drawing on this page' })
+  await page.getByRole('button', { name: 'Mark up' }).click()
+  const tools = page.getByRole('toolbar', { name: 'Mark up' })
+
+  // Highlight: select the words on the page, then choose the tool.
+  await sheet.locator('.textLayer span', { hasText: 'Harbor page one' }).selectText()
+  await tools.getByRole('button', { name: 'Highlight' }).click()
+  await expect(sheet.locator('.pdf-marks.under rect')).toHaveCount(1)
+  await tools.getByRole('button', { name: 'Highlight' }).click()
+
+  // A note pinned to a spot on the page.
+  await tools.getByRole('button', { name: 'Pin a note' }).click()
+  await surface.click({ position: { x: 60, y: 200 } })
+  await page.getByRole('dialog', { name: 'Pinned note' }).getByLabel('Note').fill('Check the tide tables')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('button', { name: 'Note: Check the tide tables' })).toBeVisible()
+
+  // Two pen lines, one erased, the erasing undone, then one line removed again.
+  await tools.getByRole('button', { name: 'Pen' }).click()
+  const box = (await surface.boundingBox())!
+  const draw = async (y: number) => {
+    await page.mouse.move(box.x + 40, box.y + y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 90, box.y + y + 15, { steps: 5 })
+    await page.mouse.move(box.x + 140, box.y + y, { steps: 5 })
+    await page.mouse.up()
+  }
+  await draw(260)
+  await draw(300)
+  await expect(surface).toHaveAttribute('data-strokes', '2')
+  await tools.getByRole('button', { name: 'Eraser' }).click()
+  await page.mouse.click(box.x + 40, box.y + 300)
+  await expect(surface).toHaveAttribute('data-strokes', '1')
+  await tools.getByRole('button', { name: 'Undo' }).click()
+  await expect(surface).toHaveAttribute('data-strokes', '2')
+  await tools.getByRole('button', { name: 'Marker' }).click()
+  await draw(340)
+  await expect(surface).toHaveAttribute('data-strokes', '3')
+  await expect(sheet.locator('.pdf-marks.under path')).toHaveCount(2)
+
+  // The other page has none of it, and turning back brings it all back.
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 2 of 2')
+  await expect(surface).toHaveAttribute('data-strokes', '0')
+  await expect(sheet.locator('.pdf-marks.under rect')).toHaveCount(0)
+
+  // After a reload everything comes back from the server.
+  await page.reload()
+  await page.getByRole('button', { name: 'Previous page' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
+  await expect(surface).toHaveAttribute('data-strokes', '3')
+  await expect(sheet.locator('.pdf-marks.under rect')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Note: Check the tide tables' }).click()
+  await expect(page.getByRole('dialog', { name: 'Pinned note' }).getByLabel('Note')).toHaveValue('Check the tide tables')
+  await page.getByRole('dialog', { name: 'Pinned note' }).getByRole('button', { name: 'Close' }).click()
+
+  // The list of everything marked in the book.
+  await page.getByRole('button', { name: 'Notes', exact: true }).click()
+  const list = page.getByRole('complementary', { name: 'Notes' })
+  await expect(list.locator('li.note')).toHaveCount(3)
+  await expect(list.getByText('Harbor page one')).toBeVisible()
+  await list.locator('li.note', { hasText: 'Drawing' }).getByRole('button', { name: 'Delete' }).click()
+  await expect(surface).toHaveAttribute('data-strokes', '0')
+  await expect(list.locator('li.note')).toHaveCount(2)
+})
+
 test('reads a comic in two-page, right-to-left and long-strip layouts', async ({ page }) => {
   await openBook(page, 'Tides')
   await page.getByRole('link', { name: 'Read', exact: true }).click()

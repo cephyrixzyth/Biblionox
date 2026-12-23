@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, waitForJob } from './api'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -55,8 +55,11 @@ function ReviewSheet({ id, onClose }: { id: string; onClose: (changed: boolean) 
   const [form, setForm] = useState({ title: '', authors: '', series: '', position: '', isbn: '', libraryId: '', move: true })
   const [picked, setPicked] = useState<Candidate | null>(null)
 
+  // Filled in once for each item: reading the item again (after "Find matches") keeps what was typed.
+  const filled = useRef<string | null>(null)
   useEffect(() => {
-    if (!data) return
+    if (!data || filled.current === id) return
+    filled.current = id
     const d = data.item.detected
     const fits = data.libraries.filter((l) => FORMATS_FOR[l.type]?.includes(data.item.format))
     setForm((f) => ({

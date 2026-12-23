@@ -14,8 +14,9 @@ import { usePlayer } from '../player/Player'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
 import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
+import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
-import { contextOf, LookupPanel, type Selection } from './LookupPanel'
+import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
 import { href } from '../router'
@@ -68,7 +69,7 @@ function themeColors() {
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
 }
 
-type Panel = null | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate'
+type Panel = null | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
 
 export default function EpubReader({ work, edition, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
@@ -110,6 +111,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const ruler = useRef<RulerHandle>(null)
   const [flash, setFlash] = useState(false)
   const turns = useRef(0)
+  const [hasGuide, setHasGuide] = useState(false)
 
   const keyListener = useReaderKeys({
     next: () => void viewRef.current?.goRight(),
@@ -132,7 +134,20 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
 
   useEffect(() => {
     void loadFonts(client).then(setFonts)
+    void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
   }, [client])
+
+  /** Where the reader is, for the recap: the open section and how far into it, which is exact, and the fraction of the whole book. */
+  function guidePlace() {
+    const view = viewRef.current
+    const at = view?.lastLocation ?? loc
+    if (!view || !at) return { fraction: start.fraction }
+    const index = at.section?.current
+    const starts = view.getSectionFractions?.() ?? []
+    const id = index === undefined ? undefined : view.book.sections?.[index]?.id
+    if (index === undefined || typeof id !== 'string' || starts[index + 1] === undefined || starts[index + 1] <= starts[index]) return { fraction: at.fraction }
+    return { href: id, within: Math.min(1, Math.max(0, (at.fraction - starts[index]) / (starts[index + 1] - starts[index]))), fraction: at.fraction }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -408,6 +423,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button onClick={() => setReaderPrefs({ ruler: { ...prefs.ruler, on: !prefs.ruler.on } })} aria-pressed={prefs.ruler.on}>
           {t('ruler.toggle')}
         </button>
+        {hasGuide && (
+          <button onClick={() => setPanel(panel === 'guide' ? null : 'guide')} aria-pressed={panel === 'guide'}>
+            {t('guide.title')}
+          </button>
+        )}
         {readAlong && (
           <button onClick={() => setRaOn(!raOn)} aria-pressed={raOn}>
             {t('readalong.toggle')}
@@ -524,6 +544,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
               </>
             )}
             {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />}
+            {panel === 'guide' && <GuidePanel fileId={file.id} place={guidePlace} placeKey={String(loc?.section?.current ?? '')} />}
             {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
           </aside>
         )}

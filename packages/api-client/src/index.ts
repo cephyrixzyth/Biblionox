@@ -271,21 +271,49 @@ export interface ProgressUpdate {
   at?: string
 }
 
+/** One pen or marker line. Points run x, y, x, y in PDF points from the page's top-left corner. */
+export interface InkStroke {
+  color: string
+  width: number
+  tool: 'pen' | 'marker'
+  points: number[]
+  /** How hard the pen pressed at each point, 0 to 1, when the pen reports it. The line is wider where it pressed harder. */
+  pressure?: number[]
+}
+
+/** Where a mark sits on a PDF page, in PDF points from the top-left corner of the page as shown. */
+export interface AnnotationData {
+  /** The page size the positions were measured on. */
+  size?: [number, number]
+  /** A highlight's boxes: x, y, width, height. */
+  rects?: [number, number, number, number][]
+  /** Where a note is pinned. */
+  at?: [number, number]
+  /** A drawing's lines. */
+  strokes?: InkStroke[]
+}
+
 export interface Annotation {
   id: string
   workId: string
   holdingId: string | null
   /** EPUB CFI, or "page:<n>" for PDFs and comics. */
   locator: string
-  kind: 'highlight' | 'note' | 'bookmark'
+  kind: 'highlight' | 'note' | 'bookmark' | 'drawing'
   text: string | null
   note: string | null
   color: string | null
+  /** Sent when the annotations of one work are listed. */
+  data?: AnnotationData | null
   createdAt: string
   updatedAt: string
 }
 
-export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> & Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color'>>
+export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> &
+  Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color' | 'data'>> & {
+    /** Saving again with the same key replaces the earlier annotation, as each page's drawing does. */
+    externalKey?: string
+  }
 
 export type ReadAlongState = 'queued' | 'aligning' | 'paused' | 'failed' | 'cancelled' | 'ready' | 'stale'
 
@@ -487,6 +515,39 @@ export interface ReadingFeatures {
   translate: { languages: { code: string; name: string }[] } | null
   /** Null when no speech server is set up; the browser's own voices still work. */
   speech: { voices: string[] } | null
+  /** Whether the server owner set up an AI service for recaps and book guides. */
+  guide?: boolean
+}
+
+/** Where a reader is in an ebook: the open section and how far into it, or a fraction of the whole book. */
+export interface GuidePlace {
+  href?: string | null
+  within?: number | null
+  fraction?: number | null
+}
+
+export interface GuideEntryInfo {
+  name: string
+  kind: 'character' | 'place' | 'group' | 'term'
+  aliases: string[]
+  /** What the book has shown so far, oldest first; the first note and the latest ones. */
+  notes: { chapter: string | null; note: string }[]
+  /** Notes left out between the first and the latest. */
+  earlierNotes: number
+}
+
+/** The story so far and the guide to a book, as far as the reader's place and no further. */
+export interface BookGuideInfo {
+  configured: boolean
+  /** False when the book's text has not been read (or can't be). */
+  available: boolean
+  state?: 'none' | 'early' | 'ready' | 'working' | 'behind' | 'failed'
+  /** Parts before the reader's place that are not written yet. */
+  waiting?: number
+  covers?: { chapter: string | null; fraction: number } | null
+  recap?: { story: string; recent: { chapter: string | null; summary: string }[] } | null
+  entries?: GuideEntryInfo[]
+  error?: string | null
 }
 
 export interface DictionaryEntry {
@@ -1170,14 +1231,14 @@ export class BiblionoxClient {
   }
 
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {
-    return this.request('GET', `/api/v2/annotations?workId=${encodeURIComponent(workId)}`)
+    return this.request('GET', `/api/v2/annotations?workId=${encodeURIComponent(workId)}&limit=5000`)
   }
 
   addAnnotation(input: AnnotationInput): Promise<Annotation> {
     return this.request('POST', '/api/v2/annotations', input)
   }
 
-  updateAnnotation(id: string, patch: Partial<Pick<Annotation, 'note' | 'color'>>): Promise<Annotation> {
+  updateAnnotation(id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'data'>>): Promise<Annotation> {
     return this.request('PATCH', `/api/v2/annotations/${encodeURIComponent(id)}`, patch)
   }
 
@@ -1458,6 +1519,16 @@ export class BiblionoxClient {
 
   readingFeatures(): Promise<ReadingFeatures> {
     return this.request('GET', '/api/v2/reading/features')
+  }
+
+  /** The recap and guide for a reader at this place; never starts any writing. */
+  bookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
+    return this.request('GET', `/api/v2/files/${fileId}/guide${query({ href: place.href ?? undefined, within: place.within ?? undefined, fraction: place.fraction ?? undefined })}`)
+  }
+
+  /** Asks for the recap and guide to be written up to this place. */
+  writeBookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
+    return this.request('POST', `/api/v2/files/${fileId}/guide`, place)
   }
 
   define(word: string, lang?: string | null): Promise<{ word: string; entries: DictionaryEntry[]; online: boolean }> {

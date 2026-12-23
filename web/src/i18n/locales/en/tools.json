@@ -130,6 +130,7 @@
   "annotations.selectedCount": "Selected for export ({{count}})",
   "annotations.clearSelection": "Clear selection",
   "annotations.readwise": "Readwise CSV",
+  "annotations.drawing": "Drawing",
   "annotations.delete": "Delete",
   "annotations.note": "Note: {note}",
   "dupes.help": "Books that are in the library more than once: the same title by the same author, or the same ISBN. Merging puts every format and copy under one book, and keeps everyone's progress, highlights, ratings and shelves.",

@@ -1,5 +1,5 @@
 import type { AudioChapters, AudioJob, AudioTool } from '@biblionox/api-client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { formatTime } from './timeline'
@@ -28,6 +28,7 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const misses = useRef(0)
 
   const load = () =>
     client.audioChapters(holdingId).then(
@@ -48,6 +49,7 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
     const id = setTimeout(() => {
       client.audioJob(job.id).then(
         (j) => {
+          misses.current = 0
           setJob(j)
           if (j.status === 'failed') setError(j.error)
           if (j.status !== 'done') return
@@ -60,7 +62,13 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
             void load()
           }
         },
-        (e) => setError((e as Error).message)
+        (e) => {
+          // One missed answer doesn't end the watch: the tool is still running on the server, and
+          // without this the buttons stayed off until the page was loaded again.
+          if (++misses.current < 30) return setJob((cur) => (cur ? { ...cur } : cur))
+          setJob(null)
+          setError((e as Error).message)
+        }
       )
     }, 1000)
     return () => clearTimeout(id)

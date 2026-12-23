@@ -43,6 +43,8 @@ import * as m0076 from './migrations/0076-name-aliases.js'
 import * as m0077 from './migrations/0077-audio-feeds.js'
 import * as m0078 from './migrations/0078-activity-log.js'
 import * as m0079 from './migrations/0079-print-wishlist.js'
+import * as m0095 from './migrations/0095-book-guides.js'
+import * as m0100 from './migrations/0100-annotation-data.js'
 import * as m0105 from './migrations/0105-social-profiles.js'
 import * as m0106 from './migrations/0106-recommendations.js'
 import * as m0107 from './migrations/0107-reading-groups.js'
@@ -93,6 +95,8 @@ const MIGRATIONS = [
   { name: '0077-audio-feeds', ...m0077 },
   { name: '0078-activity-log', ...m0078 },
   { name: '0079-print-wishlist', ...m0079 },
+  { name: '0095-book-guides', ...m0095 },
+  { name: '0100-annotation-data', ...m0100 },
   { name: '0105-social-profiles', ...m0105 },
   { name: '0106-recommendations', ...m0106 },
   { name: '0107-reading-groups', ...m0107 },

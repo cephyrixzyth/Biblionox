@@ -110,7 +110,10 @@ Under **Admin**, **Accounts**, add an account for each person:
   dropped there wait in the Inbox for you to check the match, then are filed into a library.
 - **E-readers and reading apps**: open **E-readers and apps** in the menu; see [E-readers and reading apps](devices.md).
 - **Phone apps**: install Biblionox on your phone, enter the address from `PUBLIC_URL` and sign
-  in with your account.
+  in with your account. The Android app is the `.apk` file on the
+  [releases page](https://github.com/cephyrixzyth/Biblionox/releases/latest): download it on the
+  phone and open it. The iPhone app there has no signature; you sign it yourself with your own
+  Apple account.
 - **Install the web app**: in Chrome, Edge or Safari, use "Install" or "Add to Home Screen".
 - **Read-along**: needs the separate alignment service; see [Read-along](read-along.md).
 - **Getting new books**: see [Getting books](acquisition.md).

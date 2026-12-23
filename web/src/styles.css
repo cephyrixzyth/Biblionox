@@ -549,6 +549,20 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .feed-panel { flex-basis: 100%; display: grid; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius-md); }
 .feed-panel input { max-width: 100%; }
 
+/* Story so far and the book guide, in the reader's side panel. */
+.guide { display: grid; gap: 10px; }
+.guide-title { font-size: 18px; margin: 0; }
+.guide h3 { font-size: 15px; margin: 8px 0 4px; }
+.guide p { margin: 0; }
+.guide input[type="search"] { width: 100%; }
+.guide-recent { gap: 10px; }
+.guide-entry { padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.guide-entry summary { cursor: pointer; }
+.guide-entry[open] .guide-first { display: none; }
+.guide-first { display: block; color: var(--muted); font-size: 14px; }
+.guide-entry ul { margin-top: 6px; gap: 8px; }
+.guide [role="tab"][aria-selected="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
 /* Marks on a PDF page: highlights, pinned notes and pen drawings, layered over the picture of the page. */
 .markup-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 12px; background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
 .markup-bar label.row { align-items: center; font-size: 14px; }

@@ -14,8 +14,12 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 
 export type FetchLike = typeof fetch
 
-/** Noctiflux' file statuses (its signed API numbers). */
+/** Noctiflux' file statuses, by the numbers runs are followed with. */
 export const FILE_STATUS = { unprocessed: 0, processed: 1, processing: 2, failed: 4, onHold: -3, disabled: -2, outOfSchedule: -1 } as const
+/** The names the signed API gives those statuses. */
+const STATUS_BY_NAME: Record<string, number> = { queued: 0, done: 1, processing: 2, failed: 4, on_hold: -3, disabled: -2, out_of_schedule: -1 }
+/** Blueprint kinds as flow types: only 0 (a process blueprint) can take a file. */
+const TYPE_BY_KIND: Record<string, number> = { process: 0, failure: 1, module: 2, drop: 3 }
 
 export interface FlowSummary {
   uid: string
@@ -57,16 +61,6 @@ export function signRequest(token: string, method: string, path: string, body: B
   return { 'X-Timestamp': String(now), 'X-Nonce': nonce, 'X-Signature': signature }
 }
 
-/** Noctiflux answers with either casing; this reads a field whatever its first letter is. */
-function pick<T = unknown>(o: Record<string, unknown> | null | undefined, name: string): T | undefined {
-  if (!o) return undefined
-  if (name in o) return o[name] as T
-  const upper = name[0].toUpperCase() + name.slice(1)
-  if (upper in o) return o[upper] as T
-  const lower = name[0].toLowerCase() + name.slice(1)
-  return o[lower] as T | undefined
-}
-
 async function errorText(res: Response) {
   const text = (await res.text().catch(() => '')).slice(0, 500)
   try {
@@ -92,6 +86,23 @@ async function saveBody(res: Response, destination: string) {
   return (await stat(destination)).size
 }
 
+/** The file name a download carries in its Content-Disposition header, or null. */
+export function downloadName(res: Response): string | null {
+  const header = res.headers.get('content-disposition') ?? ''
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header)
+  let name = /filename\s*=\s*"?([^";]+)"?/.exec(header)?.[1] ?? null
+  if (encoded) {
+    try {
+      name = decodeURIComponent(encoded[1].trim())
+    } catch {
+      /* keep the plain name */
+    }
+  }
+  // Only the last part counts, so a name can never point outside the folder it is saved in.
+  const base = name?.replace(/\\/g, '/').split('/').pop()?.trim()
+  return base && base !== '.' && base !== '..' ? base : null
+}
+
 function fileBody(path: string) {
   return Readable.toWeb(createReadStream(path)) as unknown as ReadableStream
 }
@@ -107,8 +118,8 @@ export class NoctifluxClient {
     private readonly fetchImpl: FetchLike = (...a) => fetch(...a)
   ) {}
 
-  private async request(method: string, path: string, body?: unknown, raw = false, timeoutMs = 60_000): Promise<Response> {
-    const data = body === undefined ? null : Buffer.from(typeof body === 'string' && raw ? body : JSON.stringify(body))
+  private async request(method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<Response> {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body))
     const headers: Record<string, string> = { ...signRequest(this.token, method, path, data) }
     if (data) headers['Content-Type'] = 'application/json'
     let res: Response
@@ -118,13 +129,16 @@ export class NoctifluxClient {
       throw new NoctifluxError(`Can't reach Noctiflux at ${this.baseUrl}: ${(err as Error).message}`)
     }
     if (res.status === 401) throw new NoctifluxError(`Noctiflux refused the API token (${await errorText(res)})`, 401)
+    // The desk only answers on the addresses it was told about; anything else gets a bare 403 page.
+    if (res.status === 403 && !(res.headers.get('content-type') ?? '').includes('json'))
+      throw new NoctifluxError(`Noctiflux doesn't answer on ${new URL(this.baseUrl).host}. Add ${new URL(this.baseUrl).origin} to NOCTIFLUX_DESK_ORIGINS on the Noctiflux server`, 403)
     if (res.status === 404 && path === '/api/status') throw new NoctifluxError("Noctiflux' API is turned off; enable it under API settings", 404)
     if (!res.ok) throw new NoctifluxError(`Noctiflux: ${method} ${path.split('?')[0]} failed (${res.status}) ${await errorText(res)}`.trim(), res.status)
     return res
   }
 
-  private async json<T>(method: string, path: string, body?: unknown, raw = false): Promise<T | null> {
-    const res = await this.request(method, path, body, raw)
+  private async json<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+    const res = await this.request(method, path, body)
     if (res.status === 204) return null
     const text = await res.text()
     return text ? (JSON.parse(text) as T) : null
@@ -135,82 +149,78 @@ export class NoctifluxClient {
     return (await this.json<Record<string, unknown>>('GET', '/api/status')) ?? {}
   }
 
+  /** Every saved blueprint. Noctiflux calls its flows blueprints; a "process" one takes a file. */
   async flows(): Promise<FlowSummary[]> {
-    const list = (await this.json<Record<string, unknown>[]>('GET', '/api/flow/list-all')) ?? []
+    const list = (await this.json<Record<string, unknown>[]>('GET', '/api/blueprints')) ?? []
     return list.map((f) => ({
-      uid: String(pick(f, 'uid')).toLowerCase(),
-      name: String(pick(f, 'name') ?? ''),
-      type: Number(pick(f, 'type') ?? 0),
-      description: (pick<string>(f, 'description') ?? null) || null,
-      enabled: pick<boolean>(f, 'enabled')
+      uid: String(f.id).toLowerCase(),
+      name: String(f.name ?? ''),
+      type: TYPE_BY_KIND[String(f.kind ?? 'process')] ?? 9,
+      description: (typeof f.summary === 'string' && f.summary) || null,
+      enabled: typeof f.enabled === 'boolean' ? f.enabled : undefined
     }))
   }
 
-  /** A flow's portable JSON, as Noctiflux exports it. */
-  async exportFlow(uid: string): Promise<Record<string, unknown>> {
-    const flow = await this.json<Record<string, unknown>>('GET', `/api/flow/export?uids=${encodeURIComponent(uid)}`)
-    if (!flow) throw new NoctifluxError(`Noctiflux has no flow ${uid}`)
-    return flow
-  }
-
-  /** Imports flow JSON; Noctiflux keeps the flow's own uid when it is free. */
+  /** Saves a new blueprint and returns it as stored, with the id Noctiflux gave it. */
   async importFlow(flow: Record<string, unknown>) {
-    return this.json<Record<string, unknown>>('POST', '/api/flow/import', JSON.stringify(JSON.stringify(flow)), true)
+    return this.json<Record<string, unknown>>('POST', '/api/blueprints/import', flow)
   }
 
-  /** Adds Noctiflux' bundled flows (eBook to EPUB, Comic to CBZ and so on) that are missing. */
-  async restoreDefaults() {
-    await this.request('POST', '/api/flow/restore-defaults')
-  }
-
-  /** Archives flows (Noctiflux keeps them under deleted flows). */
   async deleteFlows(uids: string[]) {
-    await this.request('DELETE', '/api/flow', uids)
+    await this.request('POST', '/api/blueprints/delete', { ids: uids })
   }
 
   async setFlowEnabled(uid: string, enabled: boolean) {
-    await this.request('PUT', `/api/flow/state/${encodeURIComponent(uid)}?enable=${enabled}`)
+    await this.request('POST', `/api/blueprints/${encodeURIComponent(uid)}/${enabled ? 'enable' : 'disable'}`, {})
   }
 
-  /** Queues server-side paths with a flow. Noctiflux answers with nothing; find the record with findByPath. */
+  /** Queues a server-side path with a blueprint. Noctiflux answers with nothing; find the record with findByPath. */
   async manuallyAdd(path: string, flowUid: string, variables: Record<string, string> = {}) {
-    await this.request('POST', '/api/library-file/manually-add', { Files: [path], FlowUid: flowUid, CustomVariables: variables })
+    await this.request('POST', '/api/files', { paths: [path], blueprint: flowUid, variables })
   }
 
   /** The newest file record for a path, or null while Noctiflux hasn't recorded it yet. */
   async findByPath(path: string): Promise<string | null> {
-    const rows = (await this.json<Record<string, unknown>[]>('POST', '/api/library-file/search', { Path: path, Limit: 20 })) ?? []
-    // The search matches part of the path; keep the exact one. The list is newest first.
+    const rows = (await this.json<Record<string, unknown>[]>('POST', '/api/files/search', { path, limit: 20 })) ?? []
+    // The search matches part of the path; only the exact one will do. The list is newest first.
     const want = path.replace(/\\/g, '/')
-    const exact = rows.find((r) => String(pick(r, 'dn') ?? '').replace(/\\/g, '/') === want) ?? rows[0]
-    const uid = exact ? pick<string>(exact, 'u') : undefined
-    return uid ? String(uid) : null
+    const exact = rows.find((r) => String(r.path ?? '').replace(/\\/g, '/') === want)
+    return exact?.id ? String(exact.id) : null
   }
 
   async file(uid: string): Promise<FileRecord | null> {
-    const f = await this.json<Record<string, unknown>>('GET', `/api/library-file/${encodeURIComponent(uid)}`)
+    let f: Record<string, unknown> | null
+    try {
+      f = await this.json<Record<string, unknown>>('GET', `/api/files/${encodeURIComponent(uid)}`)
+    } catch (err) {
+      if (err instanceof NoctifluxError && err.status === 404) return null
+      throw err
+    }
     if (!f) return null
+    const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
     return {
-      uid: String(pick(f, 'uid') ?? uid),
-      status: Number(pick(f, 'status') ?? 0),
-      name: String(pick(f, 'name') ?? ''),
-      outputPath: (pick<string>(f, 'outputPath') ?? null) || null,
-      failureReason: (pick<string>(f, 'failureReason') ?? null) || null,
-      originalSize: Number(pick(f, 'originalSize') ?? 0),
-      finalSize: Number(pick(f, 'finalSize') ?? 0),
-      flowName: (pick<string>(f, 'flowName') ?? null) || null
+      uid: String(f.id ?? uid),
+      status: STATUS_BY_NAME[String(f.status)] ?? FILE_STATUS.unprocessed,
+      name: String(f.path ?? ''),
+      outputPath: text(f.output_path),
+      failureReason: text(f.failure),
+      originalSize: Number(f.original_bytes ?? 0),
+      finalSize: Number(f.final_bytes ?? 0),
+      flowName: text((f.blueprint as { name?: unknown } | null)?.name)
     }
   }
 
-  /** Saves the finished file into destination; returns its size. */
+  /** Saves the finished file into destination; returns its size and the name Noctiflux gives it. */
   async download(uid: string, destination: string) {
     // The time limit covers the whole file, so a download gets far longer than a question does.
-    return saveBody(await this.request('GET', `/api/library-file/download/${encodeURIComponent(uid)}`, undefined, false, DOWNLOAD_MS), destination)
+    const res = await this.request('GET', `/api/files/${encodeURIComponent(uid)}/download`, undefined, DOWNLOAD_MS)
+    const name = downloadName(res)
+    return { size: await saveBody(res, destination), name }
   }
 
   /** Asks Noctiflux to stop a queued or running file. */
   async abort(uid: string) {
-    await this.request('DELETE', '/api/library-file/abort', { Uids: [uid] }).catch(() => undefined)
+    await this.request('POST', '/api/files/cancel', { ids: [uid] }).catch(() => undefined)
   }
 }
 

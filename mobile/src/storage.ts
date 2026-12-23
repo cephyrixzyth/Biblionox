@@ -15,5 +15,12 @@ export const kv = {
   },
   remove(key: string) {
     Storage.removeItemSync(key)
+  },
+  keys(): string[] {
+    try {
+      return Storage.getAllKeysSync()
+    } catch {
+      return []
+    }
   }
 }

@@ -27,7 +27,7 @@ Noctiflux is a separate file-processing server with a flow editor. A flow is a c
 3. Choose how files reach Noctiflux:
    - **Shared folders** (best): both servers see the staging folder. If Noctiflux sees it under another path (another container, another machine), add a path mapping: the folder as Biblionox sees it, then as Noctiflux sees it. Windows paths work on the Noctiflux side.
    - **Upload**: for a Noctiflux that can't see Biblionox's folders. Publish each flow in FileDrop, turn off FileDrop sign-in, and enter the FileDrop address and each flow's number. Unpacking isn't available this way.
-4. Press **Save**, then **Test connection**.
+4. Press **Save and test connection**.
 5. Press **Set up flows in Noctiflux**. This adds Noctiflux' bundled flows if they are missing (Convert eBook to EPUB, Convert Comic to CBZ), turns them on, and builds two Biblionox flows from the comic flow:
    - **Biblionox: Shrink comic pages** rewrites pages as WebP at the quality and height you set. Change those settings, then press **Build Biblionox's flows again**.
    - **Biblionox: Unpack archive** unpacks into the folder Biblionox names in the `BiblionoxUnpackTo` variable.

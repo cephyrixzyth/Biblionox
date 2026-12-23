@@ -175,10 +175,13 @@ export function PreferencesPage() {
               </span>
               <button
                 onClick={() =>
-                  void client.deleteFont(f.id).then(() => {
-                    forgetFonts()
-                    setFonts((l) => l.filter((x) => x.id !== f.id))
-                  })
+                  void client.deleteFont(f.id).then(
+                    () => {
+                      forgetFonts()
+                      setFonts((l) => l.filter((x) => x.id !== f.id))
+                    },
+                    (e: Error) => setError(e.message)
+                  )
                 }
               >
                 {t('prefs.remove')}

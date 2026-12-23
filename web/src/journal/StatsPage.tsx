@@ -111,10 +111,20 @@ export function StatsPage() {
   const [stats, setStats] = useState<ReadingStats | null>(null)
   const [year, setYear] = useState<ReadingStats | null>(null)
   const [goals, setGoals] = useState<ReadingGoal[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const tz = localZone()
 
   useEffect(() => {
-    client.readingStats({ days, tz }).then(setStats, () => setStats(null))
+    // An answer for a range that has since been changed is dropped.
+    let live = true
+    setError(null)
+    client.readingStats({ days, tz }).then(
+      (s) => live && setStats(s),
+      (e: Error) => live && setError(e.message)
+    )
+    return () => {
+      live = false
+    }
   }, [client, days, tz])
   useEffect(() => {
     client.readingStats({ days: 365, tz }).then(setYear, () => setYear(null))
@@ -124,7 +134,7 @@ export function StatsPage() {
     loadGoals()
   }, [client, tz])
 
-  if (!stats) return <p aria-busy="true">{t('reader.loading')}</p>
+  if (!stats) return error ? <p className="error">{t('error.generic', { message: error })}</p> : <p aria-busy="true">{t('reader.loading')}</p>
   const total = stats.totals.readSeconds + stats.totals.listenSeconds
 
   return (
@@ -231,8 +241,16 @@ export function YearPage({ year }: { year: number }) {
   const [review, setReview] = useState<YearInReview | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
+    let live = true
     setReview(null)
-    client.yearInReview(year, localZone()).then(setReview, (e: Error) => setError(e.message))
+    setError(null)
+    client.yearInReview(year, localZone()).then(
+      (r) => live && setReview(r),
+      (e: Error) => live && setError(e.message)
+    )
+    return () => {
+      live = false
+    }
   }, [client, year])
 
   if (error) return <p className="error">{t('error.generic', { message: error })}</p>

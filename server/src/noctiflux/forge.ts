@@ -11,14 +11,8 @@ import { indexFile } from '../search/indexer.js'
 import type { Section } from '../search/text.js'
 import { FORGE_TASKS, ForgeClient, forgeBusy, forgeDone, type FetchLike } from './client.js'
 import { forge, loadSettings, type NoctifluxSettings } from './config.js'
-import { NOCTIFLUX_FORGE_JOB, stagingFor } from './runs.js'
-import { putAside, moveFile } from './swap.js'
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
-  })
+import { NOCTIFLUX_FORGE_JOB, patiently, sleep, stagingFor } from './runs.js'
+import { swapIn } from './swap.js'
 
 /** Where transcripts are kept, one SRT per audio file. */
 export const transcriptsDir = () => process.env.NOCTIFLUX_TRANSCRIPTS_DIR || path.join(process.env.DATA_DIR || path.resolve('data'), 'transcripts')
@@ -87,7 +81,7 @@ async function forgeTask(client: ForgeClient, file: string, task: string, payloa
       if (signal.reason === 'cancel') await client.cancel(id)
       throw new Error('Stopped')
     }
-    const st = await client.task(id)
+    const st = await patiently(() => client.task(id), signal, pollMs)
     if (forgeDone(st.status)) return st.result ?? {}
     if (!forgeBusy(st.status)) throw new Error(st.error ?? `Forge couldn't finish the task (${st.status})`)
     if (st.progress != null) await onProgress?.(st.progress)
@@ -227,9 +221,8 @@ export function defineNoctifluxForgeJob(queue: JobQueue, sequelize: Sequelize, o
                 const out = path.join(dir, path.basename(src))
                 await applyLoudness(src, loudnormFilter(result, s.loudnessTarget), out, ctx.signal)
                 before += (await stat(src)).size
-                if (s.keepOriginals) originalsDir = await putAside(src)
-                else await rm(src, { force: true })
-                await moveFile(out, src)
+                // One originals folder for the whole book, and the old file only moves once the new one is beside it.
+                originalsDir = (await swapIn(src, out, src, s.keepOriginals, originalsDir)) ?? originalsDir
                 const info = await stat(src)
                 after += info.size
                 const f = await File.findByPk(id)
@@ -243,6 +236,8 @@ export function defineNoctifluxForgeJob(queue: JobQueue, sequelize: Sequelize, o
             }
             throw new Error(`Unknown Forge action ${action}`)
           } catch (err) {
+            // A half-made file in the staging folder is of no use to a later run.
+            if (!ctx.signal.aborted || ctx.signal.reason === 'cancel') await rm(stagingFor(s, run.get('id') as string), { recursive: true, force: true }).catch(() => undefined)
             if (ctx.signal.aborted && ctx.signal.reason === 'cancel') await end({ status: 'cancelled' })
             else if (!ctx.signal.aborted) await end({ status: 'failed', error: String((err as Error).message).slice(0, 2000) })
             throw err

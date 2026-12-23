@@ -59,7 +59,7 @@ const plugin: Plugin = {
           if (query.title) params.set('title', query.title)
           if (query.author) params.set('author', query.author)
         }
-        const res = await fetch(`${BASE}/search.json?${params}`, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } })
+        const res = await fetch(`${BASE}/search.json?${params}`, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' }, signal: AbortSignal.timeout(20_000) })
         if (!res.ok) throw new Error(`Open Library answered ${res.status}`)
         const body = (await res.json()) as { docs?: Doc[] }
         return (body.docs ?? []).map((d) => toCandidate(d, query)).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))

@@ -6,7 +6,8 @@ export async function graphql<T>(url: string, query: string, variables: Record<s
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': USER_AGENT, ...headers },
-    body: JSON.stringify({ query, variables })
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(20_000)
   })
   if (res.status === 401 || res.status === 403) throw new Error(`${what} refused the sign-in (${res.status}). Link the account again.`)
   if (res.status === 429) throw new Error(`${what} asked us to slow down; the next sync will try again`)

@@ -16,6 +16,20 @@ describe('readDbConfig', () => {
     expect(readDbConfig({ DB_DIALECT: 'mysql', DB_SSL: '1', DB_SSL_VERIFY: 'false' })).toMatchObject({ ssl: true, sslVerify: false })
     expect(readDbConfig({ DB_DIALECT: 'postgres' }).ssl).toBe(false)
   })
+
+  it('treats fields left empty as not set, as the Unraid template passes them', () => {
+    expect(readDbConfig({ DB_DIALECT: '', DATABASE_URL: '', DB_STORAGE: '/data/biblionox.db' })).toEqual({ dialect: 'sqlite', storage: '/data/biblionox.db' })
+    expect(readDbConfig({ DB_DIALECT: 'postgres', DB_HOST: '', DB_PORT: '', DB_NAME: '', DB_USER: '', DB_PASSWORD: '', DB_SSL: '', DB_SSL_VERIFY: '' })).toEqual({
+      dialect: 'postgres',
+      host: 'localhost',
+      port: 5432,
+      database: 'biblionox',
+      username: 'biblionox',
+      password: '',
+      ssl: false,
+      sslVerify: true
+    })
+  })
   it('writes ids as plain text on SQL Server, so looking books up by id can use the index', () => {
     const db = createSequelize(readDbConfig({ DB_DIALECT: 'mssql', DB_NAME: 'x', DB_USER: 'x', DB_PASSWORD: 'x' }))
     expect(db.escape('3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBe("'3f2504e0-4f89-41d3-9a0c-0305e82c3301'")

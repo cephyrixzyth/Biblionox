@@ -31,4 +31,5 @@
   <Config Name="Database user" Target="DB_USER" Default="biblionox" Mode="" Description="User on your database server." Type="Variable" Display="advanced" Required="false" Mask="false">biblionox</Config>
   <Config Name="Database password" Target="DB_PASSWORD" Default="" Mode="" Description="Password of that user." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Database TLS" Target="DB_SSL" Default="false" Mode="" Description="true to connect over TLS. MySQL 8 needs it." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Database certificate check" Target="DB_SSL_VERIFY" Default="true" Mode="" Description="Only matters with Database TLS on. Set false when the database server uses its own built-in (self-signed) certificate, as a plain MySQL 8 does." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
 </Container>

@@ -1,3 +1,6 @@
+import { constants, existsSync } from 'node:fs'
+import { access, mkdir } from 'node:fs/promises'
+import path from 'node:path'
 import { Sequelize } from 'sequelize'
 import { readDbConfig, type DbConfig } from './config.js'
 import { UUID } from '../ids.js'
@@ -83,10 +86,27 @@ async function createIfMissing(config: DbConfig): Promise<boolean> {
  * moment, so this waits for it, DB_WAIT_SECONDS at most (60). A database that doesn't exist yet
  * is created when the account may do that; SQL Server never makes one by itself.
  */
+/**
+ * SQLite can't open its file in a folder the server may not write to, and the driver then
+ * never answers, so the server would stop without a word. Say what is wrong instead.
+ */
+async function checkSqliteFolder(storage: string): Promise<void> {
+  const folder = path.dirname(path.resolve(storage))
+  const who = typeof process.getuid === 'function' ? ` as user ${process.getuid()}:${process.getgid?.()}` : ''
+  try {
+    await mkdir(folder, { recursive: true })
+    await access(folder, constants.W_OK)
+    if (existsSync(storage)) await access(storage, constants.W_OK)
+  } catch (err) {
+    throw new Error(`Can't write the database at ${storage}${who}: ${err instanceof Error ? err.message : String(err)}. Give that user write access to ${folder} (in Docker, the folder mounted at /data).`, { cause: err })
+  }
+}
+
 export async function connectDatabase(config: DbConfig = readDbConfig(), env: NodeJS.ProcessEnv = process.env): Promise<Sequelize> {
   const wait = Number(env.DB_WAIT_SECONDS ?? 60)
   const until = Date.now() + (Number.isFinite(wait) && wait >= 0 ? wait : 60) * 1000
   let triedCreating = false
+  if (config.dialect === 'sqlite' && config.storage && config.storage !== ':memory:') await checkSqliteFolder(config.storage)
   for (;;) {
     const sequelize = createSequelize(config)
     try {
@@ -101,7 +121,12 @@ export async function connectDatabase(config: DbConfig = readDbConfig(), env: No
       }
       if (Date.now() >= until) {
         const where = `${config.dialect} at ${config.host}:${config.port}, database "${config.database}", user "${config.username}"`
-        throw new Error(`Could not connect to ${where}: ${err instanceof Error ? err.message : String(err)}. Check DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD (or DATABASE_URL), and that the database exists.`, { cause: err })
+        const why = err instanceof Error ? err.message : String(err)
+        // A database server's own certificate is self-signed unless someone installed a real one.
+        const advice = /self.signed|certificate|CERT_/i.test(why)
+          ? "The server's certificate can't be checked. If it is your own server with its built-in certificate, set DB_SSL_VERIFY=false."
+          : 'Check DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD (or DATABASE_URL), and that the database exists.'
+        throw new Error(`Could not connect to ${where}: ${why}. ${advice}`, { cause: err })
       }
       // Not up yet: creating is worth one more try once the server answers.
       triedCreating = false

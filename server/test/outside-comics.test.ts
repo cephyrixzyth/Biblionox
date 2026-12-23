@@ -1,0 +1,213 @@
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import request from 'supertest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.js'
+import { hashPassword, newApiKey } from '../src/auth/index.js'
+import { addWork } from '../src/library/catalog.js'
+import { ApiKey, Library, User, UserLibraryGrant } from '../src/model/index.js'
+import { forgetComicIndexes } from '../src/outside/comic-server.js'
+import { resetOutsideSettingsCache } from '../src/outside/settings.js'
+import { forgetRememberedLogins } from '../src/sync/auth.js'
+import { png, zip } from './helpers/archives.js'
+import { freshDatabase, tempDir, userWithToken } from './helpers.js'
+
+// The comic reader API other apps already speak, mounted under its own prefix.
+const BASE = '/komga' // leak-scan:allow
+const dir = tempDir('outside-comics')
+let app: ReturnType<typeof createApp>
+let sequelize: Awaited<ReturnType<typeof freshDatabase>>
+let admin: Awaited<ReturnType<typeof userWithToken>>
+const basic = (name: string, secret: string) => ({ Authorization: 'Basic ' + Buffer.from(`${name}:${secret}`).toString('base64') })
+const ids: Record<string, string> = {}
+let comicsId = ''
+let adultId = ''
+
+async function comic(title: string, libraryId: string, extra: { series?: string; position?: string; ageRating?: number; pages?: number } = {}) {
+  const file = path.join(dir, `${title}.cbz`)
+  const entries: Record<string, Uint8Array> = {}
+  for (let i = 1; i <= (extra.pages ?? 3); i++) entries[`p${String(i).padStart(2, '0')}.png`] = png(i * 10, 0, 0)
+  writeFileSync(file, zip(entries))
+  const work = await addWork(sequelize, {
+    title,
+    series: extra.series ? [{ name: extra.series, position: extra.position }] : [],
+    contributors: [{ name: 'Ada Example', role: 'writer' }],
+    editions: [{ format: 'comic', holdings: [{ kind: 'local', libraryId, files: [{ path: file, size: 2048 }] }] }]
+  })
+  if (extra.ageRating != null) await work.update({ ageRating: extra.ageRating })
+  ids[title] = work.get('id') as string
+}
+
+async function apiKey(userId: string, readOnly = false) {
+  const made = newApiKey()
+  await ApiKey.create({ userId, name: 'comic app', prefix: made.prefix, keyHash: made.keyHash, readOnly })
+  return made.key
+}
+
+beforeAll(async () => {
+  sequelize = await freshDatabase()
+  resetOutsideSettingsCache()
+  forgetComicIndexes()
+  forgetRememberedLogins()
+  app = createApp(sequelize)
+  admin = await userWithToken('boss')
+  comicsId = (await Library.create({ name: 'Comics', type: 'comics', folders: [dir] })).get('id') as string
+  adultId = (await Library.create({ name: 'Late Night', type: 'manga', folders: [dir] })).get('id') as string
+  const booksId = (await Library.create({ name: 'Books', type: 'books', folders: [dir] })).get('id') as string
+  await comic('Harbor 1', comicsId, { series: 'Harbor', position: '1' })
+  await comic('Harbor 2', comicsId, { series: 'Harbor', position: '2', pages: 4 })
+  await comic('Harbor 10', comicsId, { series: 'Harbor', position: '10' })
+  await comic('Lone Lantern', comicsId)
+  await comic('Grim Night', comicsId, { ageRating: 18 })
+  await comic('Midnight 1', adultId, { series: 'Midnight', position: '1', ageRating: 18 })
+  await addWork(sequelize, { title: 'A Novel', editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId: booksId, files: [{ path: path.join(dir, 'novel.epub') }] }] }] })
+})
+afterAll(() => sequelize.close())
+
+describe('signing in', () => {
+  it('asks for a sign-in, and takes a password, an API key or a token', async () => {
+    const none = await request(app).get(`${BASE}/api/v1/libraries`)
+    expect(none.status).toBe(401)
+    expect(none.headers['www-authenticate']).toMatch(/^Basic /)
+    const reader = await User.create({ username: 'reader', role: 'user', passwordHash: await hashPassword('reader password') })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('reader', 'wrong'))).status).toBe(401)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('reader', 'reader password'))).status).toBe(200)
+    const key = await apiKey(reader.get('id') as string)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set('X-API-Key', key)).status).toBe(200)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('reader', key))).status).toBe(200)
+    // Someone else's key under this name is refused.
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('boss', key))).status).toBe(401)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(admin.auth)).status).toBe(200)
+    const me = await request(app).get(`${BASE}/api/v2/users/me`).set('X-API-Key', key)
+    expect(me.body).toMatchObject({ email: 'reader', roles: expect.arrayContaining(['USER', 'PAGE_STREAMING', 'FILE_DOWNLOAD']), sharedAllLibraries: true })
+    expect(me.body.roles).not.toContain('ADMIN')
+  })
+
+  it('refuses a turned-off account, a revoked key, and two-step accounts without a key', async () => {
+    const gone = await User.create({ username: 'gone', role: 'user', passwordHash: await hashPassword('gone password'), disabled: true })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('gone', 'gone password'))).status).toBe(401)
+    const key = await apiKey(gone.get('id') as string)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set('X-API-Key', key)).status).toBe(401)
+    const careful = await User.create({ username: 'careful', role: 'user', passwordHash: await hashPassword('careful password'), totpEnabledAt: new Date() })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('careful', 'careful password'))).status).toBe(401)
+    const carefulKey = await apiKey(careful.get('id') as string)
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(basic('careful', carefulKey))).status).toBe(200)
+    await ApiKey.update({ revokedAt: new Date() }, { where: { userId: careful.get('id') } })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set('X-API-Key', carefulKey)).status).toBe(401)
+  })
+})
+
+describe('browsing and reading', () => {
+  it('lists comic libraries and series, with lone comics as one-book series', async () => {
+    const libs = await request(app).get(`${BASE}/api/v1/libraries`).set(admin.auth)
+    expect(libs.body.map((l: { name: string }) => l.name)).toEqual(['Comics', 'Late Night'])
+    expect(libs.body[0].root).toBe('')
+    const res = await request(app).get(`${BASE}/api/v1/series`).set(admin.auth)
+    expect(res.body.content.map((s: { name: string }) => s.name)).toEqual(['Grim Night', 'Harbor', 'Lone Lantern', 'Midnight'])
+    expect(res.body).toMatchObject({ totalElements: 4, totalPages: 1, first: true, last: true, number: 0 })
+    const harbor = res.body.content[1]
+    expect(harbor).toMatchObject({ booksCount: 3, booksUnreadCount: 3, oneshot: false, libraryId: comicsId })
+    expect(res.body.content[2]).toMatchObject({ oneshot: true, booksCount: 1 })
+    ids.harbor = harbor.id
+    const paged = await request(app).get(`${BASE}/api/v1/series?size=3&page=1`).set(admin.auth)
+    expect(paged.body.content.map((s: { name: string }) => s.name)).toEqual(['Midnight'])
+    expect(paged.body).toMatchObject({ last: true, first: false, totalPages: 2 })
+  })
+
+  it('searches with the newer JSON form', async () => {
+    const byWord = await request(app).post(`${BASE}/api/v1/series/list`).set(admin.auth).send({ fullTextSearch: 'harb' })
+    expect(byWord.body.content.map((s: { name: string }) => s.name)).toEqual(['Harbor'])
+    const byLibrary = await request(app)
+      .post(`${BASE}/api/v1/series/list`)
+      .set(admin.auth)
+      .send({ condition: { allOf: [{ deleted: { operator: 'isFalse' } }, { anyOf: [{ libraryId: { operator: 'is', value: adultId } }] }] } })
+    expect(byLibrary.body.content.map((s: { name: string }) => s.name)).toEqual(['Midnight'])
+    const books = await request(app).post(`${BASE}/api/v1/books/list?sort=metadata.title,desc`).set(admin.auth).send({ condition: { seriesId: { operator: 'is', value: ids.harbor } } })
+    expect(books.body.content.map((b: { name: string }) => b.name)).toEqual(['Harbor 10', 'Harbor 2', 'Harbor 1'])
+  })
+
+  it('lists a series in reading order and serves pages one at a time', async () => {
+    const res = await request(app).get(`${BASE}/api/v1/series/${ids.harbor}/books?unpaged=true`).set(admin.auth)
+    expect(res.body.content.map((b: { name: string }) => b.name)).toEqual(['Harbor 1', 'Harbor 2', 'Harbor 10'])
+    const two = res.body.content[1]
+    expect(two).toMatchObject({ number: 2, seriesTitle: 'Harbor', readProgress: null, media: { status: 'READY', pagesCount: 4, mediaProfile: 'DIVINA' }, metadata: { number: '2', numberSort: 2 } })
+    expect(two.metadata.authors).toEqual([{ name: 'Ada Example', role: 'writer' }])
+    expect(two.url).toBe('Harbor 2.cbz')
+    const pages = await request(app).get(`${BASE}/api/v1/books/${two.id}/pages`).set(admin.auth)
+    expect(pages.body.map((p: { number: number }) => p.number)).toEqual([1, 2, 3, 4])
+    const page = await request(app).get(`${BASE}/api/v1/books/${two.id}/pages/2`).set(admin.auth).buffer(true)
+    expect(page.status).toBe(200)
+    expect(page.headers['content-type']).toBe('image/png')
+    expect(Buffer.compare(page.body as Buffer, Buffer.from(png(20, 0, 0)))).toBe(0)
+    expect((await request(app).get(`${BASE}/api/v1/books/${two.id}/pages/5`).set(admin.auth)).status).toBe(404)
+    expect((await request(app).get(`${BASE}/api/v1/books/${two.id}/next`).set(admin.auth)).body.name).toBe('Harbor 10')
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Harbor 10']}/next`).set(admin.auth)).status).toBe(404)
+    const file = await request(app).get(`${BASE}/api/v1/books/${two.id}/file`).set(admin.auth)
+    expect(file.status).toBe(200)
+    expect(file.headers['content-disposition']).toContain('Harbor 2.cbz')
+  })
+
+  it('saves read progress that the rest of the app sees', async () => {
+    const book = ids['Harbor 2']
+    expect((await request(app).patch(`${BASE}/api/v1/books/${book}/read-progress`).set(admin.auth).send({ page: 2 })).status).toBe(204)
+    const got = await request(app).get(`${BASE}/api/v1/books/${book}`).set(admin.auth)
+    expect(got.body.readProgress).toMatchObject({ page: 2, completed: false })
+    const own = await request(app).get(`/api/v2/works/${book}`).set(admin.auth)
+    const saved = Object.values(own.body.progress as Record<string, { fraction: number; locator: string }>)[0]
+    expect(saved).toMatchObject({ fraction: 0.5, locator: 'page:2', finished: false })
+    await request(app).patch(`${BASE}/api/v1/books/${ids['Harbor 1']}/read-progress`).set(admin.auth).send({ completed: true })
+    const series = await request(app).get(`${BASE}/api/v1/series/${ids.harbor}`).set(admin.auth)
+    expect(series.body).toMatchObject({ booksReadCount: 1, booksInProgressCount: 1, booksUnreadCount: 1 })
+    const reading = await request(app).get(`${BASE}/api/v1/books?read_status=IN_PROGRESS`).set(admin.auth)
+    expect(reading.body.content.map((b: { name: string }) => b.name)).toEqual(['Harbor 2'])
+    // Finishing book 2 puts book 10 on deck.
+    await request(app).patch(`${BASE}/api/v1/books/${book}/read-progress`).set(admin.auth).send({ page: 4 })
+    const deck = await request(app).get(`${BASE}/api/v1/books/ondeck`).set(admin.auth)
+    expect(deck.body.content.map((b: { name: string }) => b.name)).toEqual(['Harbor 10'])
+    expect((await request(app).delete(`${BASE}/api/v1/series/${ids.harbor}/read-progress`).set(admin.auth)).status).toBe(204)
+    expect((await request(app).get(`${BASE}/api/v1/series/${ids.harbor}`).set(admin.auth)).body.booksUnreadCount).toBe(3)
+  })
+})
+
+describe('what each person may see', () => {
+  it('hides libraries, age-rated comics and downloads as the account says', async () => {
+    const kid = await User.create({ username: 'kid', role: 'user', allLibraries: false, maxAgeRating: 12, includeUnrated: true, canDownload: false })
+    const key = await apiKey(kid.get('id') as string)
+    const auth = { 'X-API-Key': key }
+    await UserLibraryGrant.create({ userId: kid.get('id'), libraryId: comicsId })
+    const libs = await request(app).get(`${BASE}/api/v1/libraries`).set(auth)
+    expect(libs.body.map((l: { name: string }) => l.name)).toEqual(['Comics'])
+    const series = await request(app).get(`${BASE}/api/v1/series`).set(auth)
+    expect(series.body.content.map((s: { name: string }) => s.name)).toEqual(['Harbor', 'Lone Lantern'])
+    for (const hidden of [ids['Midnight 1'], ids['Grim Night']]) expect((await request(app).get(`${BASE}/api/v1/books/${hidden}/pages/1`).set(auth)).status).toBe(404)
+    const hidden = ids['Grim Night']
+    expect((await request(app).get(`${BASE}/api/v1/books/${hidden}`).set(auth)).status).toBe(404)
+    expect((await request(app).get(`${BASE}/api/v1/books/${hidden}/pages/1`).set(auth)).status).toBe(404)
+    expect((await request(app).get(`${BASE}/api/v1/books/${hidden}/thumbnail`).set(auth)).status).toBe(404)
+    expect((await request(app).patch(`${BASE}/api/v1/books/${hidden}/read-progress`).set(auth).send({ page: 1 })).status).toBe(404)
+    // Pages are reading; the whole file is a download.
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Harbor 1']}/pages/1`).set(auth)).status).toBe(200)
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Harbor 1']}/file`).set(auth)).status).toBe(403)
+    expect((await request(app).get(`${BASE}/api/v2/users/me`).set(auth)).body.roles).not.toContain('FILE_DOWNLOAD')
+    // Taking the library away works at once, with no wait for the list to refresh.
+    await UserLibraryGrant.destroy({ where: { userId: kid.get('id') } })
+    expect((await request(app).get(`${BASE}/api/v1/series`).set(auth)).body.content).toEqual([])
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Harbor 1']}/pages/1`).set(auth)).status).toBe(404)
+  })
+
+  it('lets a read-only key browse and search but not save progress', async () => {
+    const key = await apiKey(admin.id, true)
+    const auth = { 'X-API-Key': key }
+    expect((await request(app).post(`${BASE}/api/v1/series/list`).set(auth).send({})).status).toBe(200)
+    expect((await request(app).patch(`${BASE}/api/v1/books/${ids['Harbor 1']}/read-progress`).set(auth).send({ page: 1 })).status).toBe(403)
+    expect((await request(app).post(`${BASE}/api/v1/series/${ids.harbor}/read-progress`).set(auth)).status).toBe(403)
+  })
+
+  it('can be turned off by an admin', async () => {
+    const off = await request(app).put('/api/v2/admin/outside').set(admin.auth).send({ comics: false })
+    expect(off.body).toMatchObject({ comics: false, managers: true })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(admin.auth)).status).toBe(404)
+    await request(app).put('/api/v2/admin/outside').set(admin.auth).send({ comics: true })
+    expect((await request(app).get(`${BASE}/api/v1/libraries`).set(admin.auth)).status).toBe(200)
+  })
+})

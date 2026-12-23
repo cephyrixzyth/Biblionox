@@ -10,6 +10,7 @@ import {
   SERIES_KINDS
 } from './types.js'
 import { initAcquisitionModels } from './acquisition.js'
+import { initOutsideModels } from './outside.js'
 import { initAuthModels } from './auth.js'
 import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
@@ -344,6 +345,7 @@ export function initModels(sequelize: Sequelize) {
   initSyncModels(sequelize)
   initReadAlongModel(sequelize)
   initAcquisitionModels(sequelize)
+  initOutsideModels(sequelize)
   initStoreModels(sequelize)
   initComicModels(sequelize)
   initShelfModels(sequelize)
@@ -392,3 +394,4 @@ export * from './social.js'
 export * from './reading.js'
 export * from './notify.js'
 export * from './search.js'
+export * from './outside.js'

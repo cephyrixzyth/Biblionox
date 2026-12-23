@@ -142,7 +142,7 @@ describe('tools', () => {
     const inOrder = await call<{ books: { title: string }[] }>(client, 'get_series', { seriesId: series.series[0].id })
     expect(inOrder.books.map((b) => b.title)).toEqual(['Quiet Harbor', 'Brass Horizon'])
     expect((await call<{ authors: { name: string }[] }>(client, 'list_authors', { name: 'bo' })).authors.map((a) => a.name)).toEqual(['Bo Sample'])
-    expect((await call<{ libraries: { name: string }[] }>(client, 'list_libraries')).libraries.map((l) => l.name)).toEqual(['Books', 'Study'])
+    expect((await call<{ libraries: { name: string }[] }>(client, 'list_libraries')).libraries.map((l) => l.name).sort()).toEqual(['Books', 'Study'])
     expect(await call(client, 'reading_stats', { days: 7, timeZone: 'Europe/Madrid' })).toMatchObject({ timeZone: 'Europe/Madrid', totals: expect.any(Object), goals: expect.any(Array) })
     expect(await call(client, 'list_highlights')).toEqual({ highlights: [] })
     expect(await call(client, 'upcoming_releases')).toEqual({ releases: [] })

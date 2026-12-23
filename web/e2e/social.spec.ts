@@ -91,6 +91,47 @@ test("sees the other person's activity, recommendation and invitation", async ({
   await expect(group.getByText('What a first page.')).toBeVisible()
 })
 
+test('likes and comments on activity, and follows the person', async ({ page }) => {
+  await signIn(page, FRIEND)
+  await page.goto('/#/community')
+  const feed = page.getByRole('region', { name: 'Activity' })
+  const line = feed.getByRole('listitem').filter({ hasText: 'pal reviewed' })
+  await line.getByRole('button', { name: 'Like', exact: true }).click()
+  await expect(line.getByRole('button', { name: 'Liked' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(line.getByText('1 like', { exact: true })).toBeVisible()
+
+  await line.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(line.getByText('No comments yet.')).toBeVisible()
+  await line.getByLabel('Add a comment').fill('Now I want to read it.')
+  await line.getByRole('button', { name: 'Post' }).click()
+  await expect(line.getByText('Now I want to read it.')).toBeVisible()
+  await expect(line.getByRole('button', { name: '1 comment' })).toBeVisible()
+
+  // Nobody followed yet, so the narrowed list is empty until pal is followed.
+  await feed.getByRole('button', { name: 'People I follow' }).click()
+  await expect(feed.getByText('Nothing yet from the people you follow')).toBeVisible()
+  await page.getByRole('tab', { name: 'People' }).click()
+  const people = page.getByRole('region', { name: 'People' })
+  await people.getByRole('button', { name: 'Follow pal' }).click()
+  await expect(people.getByRole('button', { name: 'Unfollow pal' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Activity' }).click()
+  await page.getByRole('region', { name: 'Activity' }).getByRole('button', { name: 'People I follow' }).click()
+  await expect(page.getByRole('region', { name: 'Activity' }).getByText('pal reviewed')).toBeVisible()
+})
+
+test('the person whose activity it is sees the like, the comment and the follower', async ({ page }) => {
+  await signIn(page, PAL)
+  await page.goto('/#/community')
+  const line = page.getByRole('region', { name: 'Activity' }).getByRole('listitem').filter({ hasText: 'You reviewed' })
+  await expect(line.getByText('Liked by friend')).toBeVisible()
+  await line.getByRole('button', { name: '1 comment' }).click()
+  await expect(line.getByText('friend said')).toBeVisible()
+  await line.getByRole('button', { name: 'Remove' }).click()
+  await expect(line.getByText('No comments yet.')).toBeVisible()
+  await page.getByRole('tab', { name: 'People' }).click()
+  await expect(page.getByRole('region', { name: 'People' }).getByRole('listitem').filter({ hasText: 'friend' }).getByText('Follows you')).toBeVisible()
+})
+
 test('lists achievements with what is earned and what comes next', async ({ page }) => {
   await signIn(page, PAL)
   await page.goto('/#/achievements')

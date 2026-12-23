@@ -1,11 +1,14 @@
 import { Op } from 'sequelize'
 import { filterVisibleWorkIds, type Access } from '../auth/access.js'
 import { Achievement, Read, WorkUserState } from '../model/index.js'
-import { bookLines, sharers, type BookLine } from './people.js'
+import { bookLines, followedIds, sharers, type BookLine } from './people.js'
+import { itemKeys, reactionsFor, type Reactions } from './reactions.js'
 
 export type FeedKind = 'started' | 'finished' | 'rated' | 'reviewed' | 'achievements'
 
-export interface FeedItem {
+export interface FeedItem extends Reactions {
+  /** Names this line for likes and comments. */
+  id: string
   kind: FeedKind
   at: Date
   userId: string
@@ -19,7 +22,7 @@ export interface FeedItem {
   achievements?: string[]
 }
 
-interface Raw extends Omit<FeedItem, 'username' | 'mine' | 'work'> {
+interface Raw extends Omit<FeedItem, 'username' | 'mine' | 'work' | keyof Reactions> {
   workId?: string
 }
 
@@ -32,11 +35,14 @@ interface Raw extends Omit<FeedItem, 'username' | 'mine' | 'work'> {
  * Three rules decide what one person sees of another: the other shares their reading, they
  * haven't marked that book private, and the viewer may see the book at all.
  */
-export async function feed(access: Access, options: { before?: Date; limit?: number } = {}): Promise<{ items: FeedItem[]; next: string | null }> {
+export async function feed(access: Access, options: { before?: Date; limit?: number; following?: boolean } = {}): Promise<{ items: FeedItem[]; next: string | null }> {
   const limit = Math.min(Math.max(options.limit ?? 30, 1), 100)
   const people = await sharers()
-  if (!people.size) return { items: [], next: null }
-  const userId = { [Op.in]: [...people.keys()] }
+  // "Following" keeps the same rules and only narrows whose lines are read.
+  const followed = options.following ? await followedIds(access.userId) : null
+  const shown = [...people.keys()].filter((id) => !followed || followed.has(id))
+  if (!shown.length) return { items: [], next: null }
+  const userId = { [Op.in]: shown }
   const before = options.before ?? new Date(Date.now() + 60_000)
   const lt = { [Op.lt]: before }
 
@@ -54,12 +60,13 @@ export async function feed(access: Access, options: { before?: Date; limit?: num
     const end = r.get('finishedAt') as Date | null
     // A finish logged with no start has the same moment for both: one line, not two.
     if (end && end.getTime() === at.getTime()) continue
-    raw.push({ kind: 'started', at, userId: r.get('userId') as string, workId: r.get('workId') as string })
+    raw.push({ id: itemKeys.started(r.get('id') as string), kind: 'started', at, userId: r.get('userId') as string, workId: r.get('workId') as string })
   }
-  for (const r of finished) raw.push({ kind: 'finished', at: r.get('finishedAt') as Date, userId: r.get('userId') as string, workId: r.get('workId') as string })
+  for (const r of finished) raw.push({ id: itemKeys.finished(r.get('id') as string), kind: 'finished', at: r.get('finishedAt') as Date, userId: r.get('userId') as string, workId: r.get('workId') as string })
   for (const s of states) {
     const review = s.get('review') as string | null
     raw.push({
+      id: itemKeys.review(s.get('id') as string),
       kind: review ? 'reviewed' : 'rated',
       at: s.get('updatedAt') as Date,
       userId: s.get('userId') as string,
@@ -73,7 +80,7 @@ export async function feed(access: Access, options: { before?: Date; limit?: num
   for (const a of earned) {
     const at = a.get('earnedAt') as Date
     const key = `${a.get('userId')}/${at.getTime()}`
-    const g = groups.get(key) ?? { kind: 'achievements' as const, at, userId: a.get('userId') as string, achievements: [] }
+    const g = groups.get(key) ?? { id: itemKeys.achievements(a.get('userId') as string, at), kind: 'achievements' as const, at, userId: a.get('userId') as string, achievements: [] }
     g.achievements!.push(a.get('key') as string)
     groups.set(key, g)
   }
@@ -93,11 +100,8 @@ export async function feed(access: Access, options: { before?: Date; limit?: num
   )
   const books = await bookLines([...visible])
 
-  const items: FeedItem[] = []
-  for (const r of page) {
-    const { workId, ...rest } = r
-    if (workId && (!visible.has(workId) || hidden.has(`${r.userId}/${workId}`) || !books.has(workId))) continue
-    items.push({ ...rest, username: people.get(r.userId)!, mine: r.userId === access.userId, ...(workId ? { work: books.get(workId) } : {}) })
-  }
+  const seen = page.filter((r) => !r.workId || (visible.has(r.workId) && !hidden.has(`${r.userId}/${r.workId}`) && books.has(r.workId)))
+  const reactions = await reactionsFor(access.userId, seen.map((r) => r.id))
+  const items = seen.map(({ workId, ...rest }): FeedItem => ({ ...rest, ...reactions.get(rest.id)!, username: people.get(rest.userId)!, mine: rest.userId === access.userId, ...(workId ? { work: books.get(workId) } : {}) }))
   return { items, next }
 }

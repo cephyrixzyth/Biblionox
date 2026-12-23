@@ -5,7 +5,8 @@ import { UUID } from '../ids.js'
 import { cleanZone } from '../journal/stats.js'
 import { evaluate } from '../social/achievements.js'
 import { feed } from '../social/feed.js'
-import { others, profileOf, saveProfile, setSocialEnabled, socialEnabled } from '../social/people.js'
+import { follow, followList, others, profileOf, saveProfile, setSocialEnabled, socialEnabled, unfollow } from '../social/people.js'
+import { addComment, comments, like, removeComment, unlike } from '../social/reactions.js'
 import { recommend, recommendations, removeRecommendation } from '../social/recommend.js'
 import { addNote, endGroup, groupDetail, groups, inviteMore, join, leave, removeNote, startGroup } from '../social/together.js'
 import { adminOnly, memberOnly, wrap } from './util.js'
@@ -96,7 +97,79 @@ export function socialRouter(): Router {
     wrap(async (req, res) => {
       const before = typeof req.query.before === 'string' ? new Date(req.query.before) : undefined
       if (before && Number.isNaN(before.getTime())) throw bad("before isn't a date")
-      res.json(await feed(await requestAccess(req), { before, limit: Number(req.query.limit) || undefined }))
+      res.json(await feed(await requestAccess(req), { before, limit: Number(req.query.limit) || undefined, following: req.query.only === 'following' }))
+    })
+  )
+
+  // A line of the activity list is named by its key; one the person may not see answers 404.
+  const key = (req: Request) => String(req.params.key).slice(0, 120)
+  const isAdmin = (req: Request) => req.user!.get('role') === 'admin'
+
+  r.put(
+    '/social/feed/:key/like',
+    memberOnly,
+    wrap(async (req, res) => {
+      res.json(await like(req.user!, await requestAccess(req), key(req)))
+    })
+  )
+
+  r.delete(
+    '/social/feed/:key/like',
+    notKids,
+    wrap(async (req, res) => {
+      await unlike(me(req), key(req))
+      res.status(204).end()
+    })
+  )
+
+  r.get(
+    '/social/feed/:key/comments',
+    notKids,
+    wrap(async (req, res) => {
+      res.json({ comments: await comments(await requestAccess(req), key(req), isAdmin(req)) })
+    })
+  )
+
+  r.post(
+    '/social/feed/:key/comments',
+    memberOnly,
+    wrap(async (req, res) => {
+      res.status(201).json(await addComment(req.user!, await requestAccess(req), key(req), (req.body as { text?: unknown } | undefined)?.text))
+    })
+  )
+
+  r.delete(
+    '/social/comments/:id',
+    notKids,
+    wrap(async (req, res) => {
+      if (!(await removeComment(me(req), id(req), isAdmin(req)))) return void res.status(404).json({ error: 'Not found' })
+      res.status(204).end()
+    })
+  )
+
+  r.get(
+    '/social/following',
+    notKids,
+    wrap(async (req, res) => {
+      res.json({ people: await followList(me(req)) })
+    })
+  )
+
+  r.put(
+    '/social/following/:id',
+    memberOnly,
+    wrap(async (req, res) => {
+      await follow(req.user!, id(req))
+      res.status(204).end()
+    })
+  )
+
+  r.delete(
+    '/social/following/:id',
+    notKids,
+    wrap(async (req, res) => {
+      await unfollow(me(req), id(req))
+      res.status(204).end()
     })
   )
 

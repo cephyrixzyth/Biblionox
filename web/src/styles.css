@@ -465,6 +465,12 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .social-detail h3 { margin: 0; }
 .social-notes { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .social-note.locked { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.social-reactions { display: grid; gap: 8px; }
+.social-reactions .actions { align-items: center; }
+.social-reactions button { display: inline-flex; gap: 6px; align-items: center; }
+.social-liked-by { font-size: 13px; }
+.social-filter { margin-bottom: 12px; }
+.social-person { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .social-form { display: grid; gap: 8px; max-width: 65ch; }
 .social-form fieldset { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .book-social { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 12px; margin-top: 16px; display: grid; gap: 10px; }

@@ -4,17 +4,23 @@ import type { ExpoConfig } from 'expo/config'
  * App config. Store builds carry no source plugins and no store-import tools: those run on the
  * server only (see scripts/store-safe.mjs, which CI runs on every change).
  */
+// Release builds pass the version of the tag (APP_VERSION) and a build number that only goes up
+// (APP_BUILD), so a newer app installs over an older one. Other builds keep the defaults.
+const version = process.env.APP_VERSION || '0.1.0'
+const build = Number(process.env.APP_BUILD) || 1
+
 const config: ExpoConfig = {
   name: 'Biblionox',
   slug: 'biblionox',
   scheme: 'biblionox',
-  version: '0.1.0',
+  version,
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   backgroundColor: '#12111A',
   ios: {
     bundleIdentifier: 'com.biblionox.app',
+    buildNumber: String(build),
     supportsTablet: true,
     infoPlist: {
       UIBackgroundModes: ['audio'],
@@ -25,6 +31,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.biblionox.app',
+    versionCode: build,
     adaptiveIcon: {
       backgroundColor: '#12111A',
       foregroundImage: './assets/android-icon-foreground.png',

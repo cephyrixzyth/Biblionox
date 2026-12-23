@@ -26,6 +26,8 @@ import { Shelf, ShelvesPage } from './shelves/Shelves'
 import { Playlist, PlaylistsPage } from './playlists/Playlists'
 import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
 import { StatsPage, YearPage } from './journal/StatsPage'
+import { AchievementsPage } from './social/Achievements'
+import { CommunityPage } from './social/Community'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
@@ -343,7 +345,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
-      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (

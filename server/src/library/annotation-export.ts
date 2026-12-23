@@ -33,7 +33,7 @@ export function toMarkdown(rows: Annotation[], titles: Map<string, { title: stri
       const note = a.get('note') as string | null
       if (text) out.push(text.split('\n').map((l) => `> ${l}`).join('\n'))
       if (note) out.push(`${text ? '\n' : ''}**Note:** ${note}`)
-      if (!text && !note) out.push(`Bookmark`)
+      if (!text && !note) out.push(a.get('kind') === 'drawing' ? 'Drawing' : 'Bookmark')
       const w = where(a)
       if (w) out.push(`\n<sub>${w}</sub>`)
       out.push('')

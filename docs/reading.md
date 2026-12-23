@@ -6,6 +6,21 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Mark up a PDF
+
+Open a PDF in the browser reader and press **Mark up** for the tools:
+
+- **Highlight**: select words on the page and they are highlighted (or select first, then press **Highlight** or `h`). Click a highlight to add a note, change its color or delete it. A scanned PDF has no words to select until you make a searchable copy of it.
+- **Pin a note**: click a spot on the page and write. The note stays there as a small yellow tag.
+ With a stylus that senses pressure, the pen line is finer where you press lightly and wider where you press hard.
+- **Eraser**: drag across a line to remove it. **Undo** and **Redo** step through what you drew on the page.
+
+The first time a stylus touches the page, fingers stop drawing and scroll instead, so the side of your hand leaves no marks. **Draw with a finger** turns finger drawing back on.
+
+In the phone and tablet app, open a PDF, tap the middle of the page and then the pencil. The bar that appears has the pen, marker, eraser and note tools, undo and redo, the colors, the line size, and a hand button that turns finger drawing on or off. While a tool is in hand, taps and swipes draw instead of turning the page, so the bar has its own page arrows. To highlight, leave the tools, press and hold a word, adjust the selection and tap **Highlight**. Tap a highlight or a pinned note to write on it or delete it. Marks made in the app without a connection are kept on the device and sent when the connection is back, as are highlights and bookmarks in other books.
+
+**Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
+
 ## Look up a word
 
 Select a word and press **Define** (or `d`). Biblionox looks in:
@@ -78,3 +93,7 @@ The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. 
 ## Make an audiobook from an ebook
 
 With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. Biblionox reads the whole book with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
+
+## Recaps and the book guide
+
+With an AI service set up, the reader can show the story so far and a guide to the book's characters and terms, without giving away anything past your place. See [Recaps and the book guide](./recaps).

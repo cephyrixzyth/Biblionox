@@ -1,7 +1,7 @@
 import { DataTypes, Model, type Sequelize } from 'sequelize'
 import { uuidKey } from './columns.js'
 
-export const ANNOTATION_KINDS = ['highlight', 'note', 'bookmark'] as const
+export const ANNOTATION_KINDS = ['highlight', 'note', 'bookmark', 'drawing'] as const
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number]
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,6 +18,7 @@ export function initAnnotationModel(sequelize: Sequelize) {
       text: DataTypes.TEXT,
       note: DataTypes.TEXT,
       locator: DataTypes.TEXT,
+      data: DataTypes.TEXT('long'),
       chapter: DataTypes.STRING(500),
       color: DataTypes.STRING(30),
       source: { type: DataTypes.STRING(40), allowNull: false },

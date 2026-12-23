@@ -59,7 +59,18 @@ export class AnnotationStore {
     for (const a of waiting) {
       try {
         out.push(
-          await this.client.addAnnotation({ workId: this.workId, holdingId: a.holdingId ?? undefined, locator: a.locator, kind: a.kind, text: a.text ?? undefined, note: a.note ?? undefined, color: a.color ?? undefined })
+          await this.client.addAnnotation({
+            workId: this.workId,
+            holdingId: a.holdingId ?? undefined,
+            locator: a.locator,
+            kind: a.kind,
+            text: a.text ?? undefined,
+            note: a.note ?? undefined,
+            color: a.color ?? undefined,
+            // A PDF mark's position and a drawing's lines, and the key a page's drawing is saved under.
+            data: a.data ?? undefined,
+            externalKey: (a as Annotation & { externalKey?: string }).externalKey
+          })
         )
       } catch {
         left.push(a)
@@ -86,23 +97,28 @@ export class AnnotationStore {
       }
     }
     const now = new Date().toISOString()
-    const a: Annotation = {
-      id: crypto.randomUUID(),
+    const kept = readLocal(this.workId) as (Annotation & { externalKey?: string })[]
+    // Saving under a key again (a page's drawing) replaces what was kept under it.
+    const earlier = full.externalKey ? kept.find((k) => k.externalKey === full.externalKey) : undefined
+    const a = {
+      id: earlier?.id ?? crypto.randomUUID(),
       holdingId: full.holdingId ?? null,
       text: full.text ?? null,
       note: full.note ?? null,
       color: full.color ?? null,
+      data: full.data ?? null,
+      externalKey: full.externalKey,
       workId: this.workId,
       locator: full.locator,
       kind: full.kind,
-      createdAt: now,
+      createdAt: earlier?.createdAt ?? now,
       updatedAt: now
     }
-    writeLocal(this.workId, [...readLocal(this.workId), a])
+    writeLocal(this.workId, [...kept.filter((k) => k.id !== a.id), a])
     return a
   }
 
-  async update(id: string, patch: Partial<Pick<Annotation, 'note' | 'color'>>): Promise<void> {
+  async update(id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'data'>>): Promise<void> {
     if (!this.local && !this.waiting(id)) return void (await this.client.updateAnnotation(id, patch))
     writeLocal(
       this.workId,

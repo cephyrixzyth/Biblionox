@@ -81,6 +81,13 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       }
       try {
         const d = detectGroup(g, root)
+        // Comics and manga sit in "Series (Year)/issue files": the folder names the series, not who wrote it.
+        if ((type === 'comics' || type === 'manga') && d.from === 'filename' && !d.series && path.resolve(path.dirname(g.path)) !== root) {
+          const folder = path.basename(path.dirname(g.path))
+          d.series = folder.replace(/\s*\(\d{4}\)\s*$/, '').trim() || folder
+          d.position = /(\d+(?:\.\d+)?)\s*(?:\([^)]*\)\s*)*$/.exec(d.title)?.[1]?.replace(/^0+(?=\d)/, '')
+          if (d.authors.length === 1 && d.authors[0] === folder) d.authors = []
+        }
         const ownFolder = g.path !== d.files[0].path
         const issue = type === 'periodicals' ? readPeriodical(root, g.path) : null
         const input: WorkInput = {

@@ -28,6 +28,7 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 - [Notifications](notifications.md): push, webhooks, ntfy and Apprise
 - [Phone app shortcuts and widgets](phone-shortcuts.md)
 - [E-readers and reading apps](devices.md): Kobo, KOReader, OPDS apps, sending by email
+- [Other apps and AI assistants](other-apps.md)
 - [Accounts, sign-in and access](accounts-and-sign-in.md): single sign-on, two-step codes, API keys, kids mode
 - [Metadata, trackers and imports](metadata-and-trackers.md)
 - [Getting books](acquisition.md): follows, the wanted list, downloads and requests

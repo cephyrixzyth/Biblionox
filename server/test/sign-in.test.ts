@@ -109,6 +109,8 @@ describe('two-step sign-in', () => {
   let token = ''
   let secret = ''
   let recovery: string[] = []
+  // The time step whose code turned two-step sign-in on. The clock may tick into the next one mid-test.
+  let enabledAtStep = 0
 
   it('sets up with a code from the app and hands out recovery codes', async () => {
     token = (await login('ada', 'correct horse')).body.token
@@ -121,7 +123,8 @@ describe('two-step sign-in', () => {
     // Not on until a code checks out.
     expect((await login('ada', 'correct horse')).body.token).toBeTruthy()
     expect((await request(app).post('/api/v2/account/two-factor/enable').set(bearer(token)).send({ code: '000000' })).status).toBe(401)
-    const on = await request(app).post('/api/v2/account/two-factor/enable').set(bearer(token)).send({ code: totpCode(secret, currentStep()) })
+    enabledAtStep = currentStep()
+    const on = await request(app).post('/api/v2/account/two-factor/enable').set(bearer(token)).send({ code: totpCode(secret, enabledAtStep) })
     expect(on.status).toBe(200)
     recovery = on.body.recoveryCodes
     expect(recovery).toHaveLength(10)
@@ -137,7 +140,7 @@ describe('two-step sign-in', () => {
     // The ticket is not a token.
     expect((await request(app).get('/api/v2/me').set(bearer(first.body.ticket))).status).toBe(401)
     // The code used to turn it on can't be used again.
-    expect((await request(app).post('/api/v2/login/two-factor').send({ ticket: first.body.ticket, code: totpCode(secret, currentStep()) })).status).toBe(401)
+    expect((await request(app).post('/api/v2/login/two-factor').send({ ticket: first.body.ticket, code: totpCode(secret, enabledAtStep) })).status).toBe(401)
     const byRecovery = await request(app).post('/api/v2/login/two-factor').send({ ticket: first.body.ticket, code: recovery[0].toLowerCase() })
     expect(byRecovery.status).toBe(200)
     expect(byRecovery.body.user).toMatchObject({ username: 'ada', twoFactor: true })

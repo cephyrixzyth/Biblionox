@@ -289,7 +289,7 @@ export function PhysicalPage() {
         </article>
       )}
 
-      {copyId && <CopyCard id={copyId} rooms={roomList} onChange={refresh} />}
+      {copyId && <CopyCard key={copyId} id={copyId} rooms={roomList} onChange={refresh} />}
 
       <Section title={s('wish.title')}>
         <PrintWishlist />

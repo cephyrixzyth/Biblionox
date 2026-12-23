@@ -1,0 +1,18 @@
+import type { Express } from 'express'
+import type { V2Services } from '../api/v2.js'
+import { assistantRouter } from './assistant.js'
+import { bookManagerRouter } from './book-manager.js'
+import { comicServerRouter } from './comic-server.js'
+
+/**
+ * Ways in for apps and tools made for other servers. Each has its own address prefix, signs in
+ * with the same accounts and API keys as the rest of the app, and can be turned off in Admin.
+ */
+export function mountOutsideAccess(app: Express, services: V2Services) {
+  app.use('/komga', comicServerRouter()) // leak-scan:allow
+  // One book manager per format, as people run them. The longer prefixes come first.
+  app.use('/arr/audiobooks', bookManagerRouter('audiobook', services))
+  app.use('/arr/comics', bookManagerRouter('comic', services))
+  app.use('/arr', bookManagerRouter('ebook', services))
+  app.use('/mcp', assistantRouter())
+}

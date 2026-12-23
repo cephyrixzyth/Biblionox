@@ -1,5 +1,7 @@
 import type { BiblionoxClient, ProgressUpdate } from '@biblionox/api-client'
+import { claimPlaces } from '../src/places'
 import { bestPosition, flushQueue, localPosition, pendingCount, progressSaver } from '../src/progress'
+import { kv } from '../src/storage'
 
 function fakeClient(fail = false) {
   const saved: ProgressUpdate[] = []
@@ -12,6 +14,27 @@ function fakeClient(fail = false) {
   } as unknown as BiblionoxClient
   return { client, saved }
 }
+
+describe('whose places the phone holds', () => {
+  it('puts one person\'s places aside when another signs in, and brings them back', () => {
+    kv.set('progress.owner', null)
+    claimPlaces('http://s|anna')
+    kv.set('progress.local.h1', { holdingId: 'h1', fraction: 0.4, at: '2026-01-01T00:00:00.000Z' })
+    kv.set('progress.queue', [{ holdingId: 'h1', fraction: 0.4, queuedAt: '2026-01-01T00:00:00.000Z' }])
+    // The same person signing in again keeps everything.
+    claimPlaces('http://s|anna')
+    expect(localPosition('h1')?.fraction).toBe(0.4)
+
+    claimPlaces('http://s|ben')
+    expect(localPosition('h1')).toBeNull()
+    expect(pendingCount()).toBe(0)
+
+    claimPlaces('http://s|anna')
+    expect(pendingCount()).toBe(1)
+    claimPlaces('http://s|ben')
+    kv.set('progress.queue', [])
+  })
+})
 
 describe('progress', () => {
   beforeEach(() => jest.useFakeTimers())

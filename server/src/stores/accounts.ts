@@ -121,7 +121,9 @@ export async function callStore<T extends { credentials?: StoreCredentials }>(ho
     const ctx = await contextFor(account)
     let result: T
     try {
-      result = await host.invoke<T>(account.get('pluginId') as string, 'store', method, [ctx, ...args])
+      // A store call can make several requests of 25 s each. If the wait ended first, a sign-in
+      // the store renewed during the call would be lost and the account would need linking again.
+      result = await host.invoke<T>(account.get('pluginId') as string, 'store', method, [ctx, ...args], 120_000)
     } catch (err) {
       throw await classify(account, err)
     }

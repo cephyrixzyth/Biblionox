@@ -91,7 +91,8 @@ function LinkStep({ account, step, onDone, onCancel }: { account: { id: string; 
       () => {
         void api<{ account: { name: string }; step: Step }>(`/stores/accounts/${account.id}/link`, 'POST', { poll: true }).then(
           (r) => live && (r.step.kind === 'done' ? onDone(r.account.name) : setCurrent({ ...r.step })),
-          (e: Error) => live && action.setMessage({ text: e.message, error: true })
+          // One failed check (the connection dropped) is shown, and the next check still happens.
+          (e: Error) => live && (action.setMessage({ text: e.message, error: true }), setCurrent({ ...current }))
         )
       },
       (current.pollAfter ?? 5) * 1000

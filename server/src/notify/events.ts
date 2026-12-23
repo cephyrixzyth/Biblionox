@@ -13,6 +13,8 @@ export const NOTIFY_EVENTS = {
   'store.added': { audience: 'admins', push: false },
   'store.attention': { audience: 'admins', push: true },
   'job.failed': { audience: 'admins', push: true },
+  'social.recommendation': { audience: 'requester', push: true },
+  'social.together': { audience: 'requester', push: true },
   'server.message': { audience: 'admins', push: false },
   test: { audience: 'requester', push: true }
 } as const satisfies Record<string, { audience: 'admins' | 'requester' | 'everyone'; push: boolean }>

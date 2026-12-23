@@ -53,3 +53,34 @@ two-track audiobook into the second track, check the lock screen media session
 (Android), restart and resume, check the server got the position, open an EPUB,
 a PDF and a comic, add a printed copy by ISBN, make a request, and (Android)
 read a saved book in airplane mode.
+
+## Builds for real phones
+
+`.github/workflows/phone-apps.yml` builds the apps people install. The release
+workflow runs it for every version tag and attaches the files to the GitHub
+release; it can also be run by hand from the Actions page for a test build of
+any branch.
+
+**Android.** The release carries `biblionox-<version>-android.apk`. Open the
+release page on the phone, download the file, open it and allow the browser to
+install apps when Android asks. Later versions install over it and keep your
+sign-in and saved books, because every release is signed with the same key.
+
+The key lives in two repository secrets and nowhere in the repository:
+
+- `ANDROID_KEYSTORE_BASE64`: a PKCS12 keystore, base64 on one line, whose key is
+  named `biblionox`.
+- `ANDROID_KEYSTORE_PASSWORD`: its password.
+
+Keep a copy of the keystore and password somewhere safe. If they are lost, new
+versions can't install over the old app; people have to remove it first. Without
+the secrets the workflow still builds, signs with Android's public test key,
+names the file `...-android-test-key.apk`, and leaves it off the release.
+
+**iPhone and iPad.** Apple only lets signed apps run, and a signature that works
+for everyone needs a paid Apple Developer account. The release carries
+`biblionox-<version>-ios-unsigned.ipa` for people who sign it themselves with a
+tool such as Sideloadly, AltStore or SideStore and their own Apple account. With
+a free account the app stops opening after 7 days until it is signed again, and
+push notifications, CarPlay, Siri actions and the Home Screen widget don't work.
+This build is made but not tried on a real iPhone.

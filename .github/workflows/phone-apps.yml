@@ -1,0 +1,151 @@
+name: Phone apps
+
+# Builds the apps people install on a real phone: an Android APK, and an iPhone app without a
+# signature for people who sign it themselves. The release workflow calls this for every version
+# tag and attaches the files to the GitHub release. It also runs when the build setup changes, and
+# by hand from the Actions page for a test build of any branch.
+#
+# The Android app is signed with the project's key when the ANDROID_KEYSTORE_BASE64 and
+# ANDROID_KEYSTORE_PASSWORD repository secrets are set (a PKCS12 keystore whose key is named
+# "biblionox"). Without them it is signed with the public test key that every Android project
+# carries: fine for checking the build, never for a release.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to stamp into the apps, such as 1.2.3. Empty for a test build.
+        type: string
+        default: ''
+    outputs:
+      signed:
+        description: "'true' when the Android app carries the project's signature."
+        value: ${{ jobs.android.outputs.signed }}
+  pull_request:
+    paths: ['.github/workflows/phone-apps.yml', 'mobile/app.config.ts', 'mobile/scripts/app-version.sh', 'mobile/package-lock.json', 'mobile/plugins/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android app for phones
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
+      - name: Version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash mobile/scripts/app-version.sh "$VERSION" >> "$GITHUB_ENV"
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
+        working-directory: mobile
+      - name: Generate the Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Signing key
+        id: sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signing key is set, so this app is signed with the public test key. Do not hand it out."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the app
+        working-directory: mobile/android
+        env:
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          sign=()
+          if [ "${{ steps.sign.outputs.signed }}" = true ]; then
+            sign=(
+              "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/release.p12"
+              "-Pandroid.injected.signing.store.password=$PASSWORD"
+              "-Pandroid.injected.signing.key.alias=biblionox"
+              "-Pandroid.injected.signing.key.password=$PASSWORD"
+            )
+          fi
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${sign[@]}"
+      - name: Check the signature
+        run: |
+          rm -f "$RUNNER_TEMP/release.p12"
+          name="biblionox-${APP_LABEL}-android.apk"
+          [ "${{ steps.sign.outputs.signed }}" = true ] || name="biblionox-${APP_LABEL}-android-test-key.apk"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/$name"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          certs="$("$tools/apksigner" verify --print-certs "$RUNNER_TEMP/out/$name")"
+          echo "$certs" | grep -E "certificate (DN|SHA-256)" || { echo "$certs"; echo "No signature found"; exit 1; }
+          if [ "${{ steps.sign.outputs.signed }}" = true ] && echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "The app still carries the test key"; exit 1
+          fi
+          ls -lh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biblionox-android
+          path: ${{ runner.temp }}/out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iPhone app without a signature
+    runs-on: macos-26
+    timeout-minutes: 90
+    # An extra for people who sign the app themselves; it never holds up a release.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash mobile/scripts/app-version.sh "$VERSION" >> "$GITHUB_ENV"
+      - run: npm exec --yes --package=npm@11.20.0 -- npm ci
+        working-directory: mobile
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: npx expo prebuild --platform ios
+      - name: Build the app for iPhones and iPads
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Biblionox.xcworkspace -scheme Biblionox -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
+            build | tail -40
+      - name: Pack the app
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/pack/Payload"
+          cp -R mobile/ios/build/Build/Products/Release-iphoneos/Biblionox.app "$RUNNER_TEMP/pack/Payload/"
+          cd "$RUNNER_TEMP/pack"
+          zip -qry "$RUNNER_TEMP/out/biblionox-${APP_LABEL}-ios-unsigned.ipa" Payload
+          ls -lh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biblionox-ios-unsigned
+          path: ${{ runner.temp }}/out/*.ipa
+          if-no-files-found: error
+          retention-days: 30

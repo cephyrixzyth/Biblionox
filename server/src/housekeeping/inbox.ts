@@ -166,8 +166,12 @@ export function detectGroup(group: Group, root: string): Detected {
   const guess = guessFromName(name)
   // A "Author/Title" folder layout gives the author when the name doesn't.
   if (!guess.authors.length && group.dir !== root) {
-    const parent = ownFolder ? path.basename(path.dirname(group.dir)) : path.basename(group.dir)
-    if (parent && path.resolve(path.dirname(ownFolder ? group.dir : group.path)) !== path.resolve(root)) guess.authors = [parent]
+    // "Author/Title/Title.epub": a single file in a folder named after it sits in the book's own
+    // folder too, so its author is one folder further up, not the folder that repeats the title.
+    const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const inOwnFolder = ownFolder || plain(guessFromName(path.basename(group.dir)).title) === plain(guess.title)
+    const parent = inOwnFolder ? path.basename(path.dirname(group.dir)) : path.basename(group.dir)
+    if (parent && path.resolve(path.dirname(inOwnFolder ? group.dir : group.path)) !== path.resolve(root)) guess.authors = [parent]
   }
   const files = group.files.map((f, i) => {
     const st = statSync(f)

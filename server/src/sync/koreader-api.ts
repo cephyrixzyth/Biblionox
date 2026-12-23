@@ -166,8 +166,8 @@ export function koreaderApiRouter(): Router {
       if (!document) return void res.status(400).json({ error: 'Bad document id' })
       const book = await findBook(req.kosyncUser!, document, req.query.title as string | undefined, req.query.author as string | undefined)
       if (!book.workId) return void res.json({ annotations: [] })
-      const rows = await Annotation.findAll({ where: { userId: userId(req), workId: book.workId, deletedAt: null }, order: [['createdAt', 'ASC']], limit: MAX_ANNOTATIONS })
-      res.json({ annotations: rows.map(annotationJson) })
+      const rows = await Annotation.findAll({ where: { userId: userId(req), workId: book.workId, deletedAt: null, kind: { [Op.ne]: 'drawing' } }, order: [['createdAt', 'ASC']], limit: MAX_ANNOTATIONS })
+      res.json({ annotations: rows.map((a) => annotationJson(a)) })
     })
   )
 

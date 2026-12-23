@@ -412,8 +412,10 @@ export const WORK_TABLES = [
   'play_queue_items',
   'playlist_items',
   'readalongs',
+  'reading_groups',
   'reading_shelf_items',
   'reads',
+  'recommendations',
   'release_blocklist',
   'store_titles',
   'vocabulary_words',
@@ -433,7 +435,8 @@ const ONE_PER_BOOK: Record<string, string[]> = {
   work_user_states: ['userId'],
   listening_settings: ['userId'],
   work_contributors: ['contributorId', 'role'],
-  work_series: ['seriesId']
+  work_series: ['seriesId'],
+  recommendations: ['fromUserId', 'toUserId']
 }
 
 type Row = Record<string, unknown>

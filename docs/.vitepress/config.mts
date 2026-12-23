@@ -39,6 +39,7 @@ export default defineConfig({
           { text: 'Accounts, sign-in and access', link: '/accounts-and-sign-in' },
           { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
+          { text: 'Community and achievements', link: '/community' },
           { text: 'Search', link: '/search' },
           { text: 'Duplicates', link: '/duplicates' },
           { text: 'Notifications', link: '/notifications' },

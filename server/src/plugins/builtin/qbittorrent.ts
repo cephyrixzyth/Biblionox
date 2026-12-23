@@ -42,7 +42,8 @@ async function login(settings: ConnectionSettings) {
   })
   await expectOk(res, 'qBittorrent sign-in')
   if ((await res.text()).trim() === 'Fails.') throw new Error('qBittorrent refused the user name or password')
-  const sid = res.headers.get('set-cookie')?.match(/SID=[^;]+/)?.[0]
+  // Newer versions name the cookie after the port (QBT_SID_8080).
+  const sid = res.headers.get('set-cookie')?.match(/\b(?:QBT_SID_\w+|SID)=[^;]+/)?.[0]
   if (sid) sessions.set(url, sid)
 }
 

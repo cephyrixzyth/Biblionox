@@ -50,12 +50,14 @@ function rebased(saved: Index): Index {
 let index: Index = rebased(kv.get<Index>(INDEX_KEY, {}))
 const active = new Map<string, ActiveDownload & { abort: AbortController }>()
 const listeners = new Set<() => void>()
-let snapshot = { index, active: [] as ActiveDownload[] }
+/** Why the last save of a book failed, until it is tried again. */
+let failed: Record<string, string> = {}
+let snapshot = { index, active: [] as ActiveDownload[], failed }
 
 /** `persist` is false for a progress tick: the list of saved books hasn't changed, and writing all of it out many times a second made big downloads stutter. */
 function changed(persist = true) {
   if (persist) kv.set(INDEX_KEY, index)
-  snapshot = { index, active: [...active.values()].map(({ holdingId, fraction, error }) => ({ holdingId, fraction, error })) }
+  snapshot = { index, active: [...active.values()].map(({ holdingId, fraction, error }) => ({ holdingId, fraction, error })), failed }
   for (const l of listeners) l()
 }
 
@@ -102,6 +104,10 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
   if (active.has(holding.id)) throw new Error('Already saving')
   const abort = new AbortController()
   active.set(holding.id, { holdingId: holding.id, fraction: 0, error: null, abort })
+  if (failed[holding.id]) {
+    const { [holding.id]: _old, ...rest } = failed
+    failed = rest
+  }
   changed(false)
   const dir = folder(holding.id)
   try {
@@ -141,9 +147,9 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
     changed()
     return book
   } catch (e) {
-    const a = active.get(holding.id)
-    if (a) a.error = (e as Error).message
     active.delete(holding.id)
+    // Stopping a save yourself is not a failure to report.
+    if (!abort.signal.aborted) failed = { ...failed, [holding.id]: (e as Error).message }
     // A stopped or failed save leaves nothing behind, unless the book was already saved before.
     try {
       if (!index[holding.id] && dir.exists) dir.delete()

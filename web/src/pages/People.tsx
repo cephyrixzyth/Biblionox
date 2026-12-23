@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { addPage, useShowing } from '../lib/pages'
 import { href } from '../router'
 
 const PAGE = 100
@@ -15,6 +16,9 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
   const [total, setTotal] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = (offset: number) => (kind === 'series' ? client.series({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.series })) : client.authors({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.authors })))
+
+  const asked = `${kind}/${q}`
+  const stillShowing = useShowing(asked)
 
   useEffect(() => {
     let live = true
@@ -65,7 +69,7 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
         ))}
       </ul>
       {total !== null && rows.length < total && (
-        <button className="more" onClick={() => load(rows.length).then((r) => setRows((old) => [...old, ...r.rows]), (e: Error) => setError(e.message))}>
+        <button className="more" onClick={() => load(rows.length).then((r) => stillShowing(asked) && setRows((old) => addPage(old, r.rows)), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>
       )}

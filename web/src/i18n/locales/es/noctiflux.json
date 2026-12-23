@@ -28,7 +28,7 @@
   "pollSec": "Consultar Noctiflux cada (segundos)",
   "save": "Guardar",
   "saved": "Guardado.",
-  "test": "Probar la conexión",
+  "test": "Guardar y probar la conexión",
   "testOk": "Conectado. Noctiflux tiene {count} flujos.",
   "testForgeOk": "Forge también respondió.",
   "flows": "Flujo de cada acción",

@@ -5,6 +5,7 @@ import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { addPage, useShowing } from '../lib/pages'
 import { href, navigate } from '../router'
 import { RuleFields, SortField } from '../shelves/Shelves'
 import { Periodicals } from './Periodicals'
@@ -52,10 +53,12 @@ export function Library({ libraryId }: { libraryId?: string }) {
     }
   }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters)])
 
+  const asked = JSON.stringify(rules)
+  const stillShowing = useShowing(asked)
   async function more() {
     try {
       const r = await client.works({ ...rules, limit: PAGE, offset: works.length })
-      setWorks((w) => [...w, ...r.works])
+      if (stillShowing(asked)) setWorks((w) => addPage(w, r.works))
     } catch (e) {
       setLoadError((e as Error).message)
     }

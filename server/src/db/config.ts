@@ -56,20 +56,21 @@ function fromUrl(raw: string, env: NodeJS.ProcessEnv): DbConfig {
 /** Reads the database choice from the environment. SQLite is the default. */
 export function readDbConfig(env: NodeJS.ProcessEnv = process.env): DbConfig {
   if (env.DATABASE_URL?.trim()) return fromUrl(env.DATABASE_URL.trim(), env)
-  const raw = (env.DB_DIALECT ?? 'sqlite').toLowerCase()
+  // Unraid and Compose pass a field left empty as an empty value; that means "not set" here.
+  const raw = (env.DB_DIALECT?.trim() || 'sqlite').toLowerCase()
   if (!(DIALECTS as readonly string[]).includes(raw)) {
     throw new Error(`DB_DIALECT must be one of ${DIALECTS.join(', ')}; got "${raw}"`)
   }
   const dialect = raw as Dialect
   if (dialect === 'sqlite') {
-    return { dialect, storage: env.DB_STORAGE ?? ':memory:' }
+    return { dialect, storage: env.DB_STORAGE?.trim() || ':memory:' }
   }
   return {
     dialect,
-    host: env.DB_HOST ?? 'localhost',
-    port: env.DB_PORT ? Number(env.DB_PORT) : DEFAULT_PORTS[dialect],
-    database: env.DB_NAME ?? 'biblionox',
-    username: env.DB_USER ?? 'biblionox',
+    host: env.DB_HOST?.trim() || 'localhost',
+    port: env.DB_PORT?.trim() ? Number(env.DB_PORT) : DEFAULT_PORTS[dialect],
+    database: env.DB_NAME?.trim() || 'biblionox',
+    username: env.DB_USER?.trim() || 'biblionox',
     password: env.DB_PASSWORD ?? '',
     ssl: flag(env.DB_SSL, false),
     sslVerify: flag(env.DB_SSL_VERIFY, true)

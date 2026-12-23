@@ -271,21 +271,49 @@ export interface ProgressUpdate {
   at?: string
 }
 
+/** One pen or marker line. Points run x, y, x, y in PDF points from the page's top-left corner. */
+export interface InkStroke {
+  color: string
+  width: number
+  tool: 'pen' | 'marker'
+  points: number[]
+  /** How hard the pen pressed at each point, 0 to 1, when the pen reports it. The line is wider where it pressed harder. */
+  pressure?: number[]
+}
+
+/** Where a mark sits on a PDF page, in PDF points from the top-left corner of the page as shown. */
+export interface AnnotationData {
+  /** The page size the positions were measured on. */
+  size?: [number, number]
+  /** A highlight's boxes: x, y, width, height. */
+  rects?: [number, number, number, number][]
+  /** Where a note is pinned. */
+  at?: [number, number]
+  /** A drawing's lines. */
+  strokes?: InkStroke[]
+}
+
 export interface Annotation {
   id: string
   workId: string
   holdingId: string | null
   /** EPUB CFI, or "page:<n>" for PDFs and comics. */
   locator: string
-  kind: 'highlight' | 'note' | 'bookmark'
+  kind: 'highlight' | 'note' | 'bookmark' | 'drawing'
   text: string | null
   note: string | null
   color: string | null
+  /** Sent when the annotations of one work are listed. */
+  data?: AnnotationData | null
   createdAt: string
   updatedAt: string
 }
 
-export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> & Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color'>>
+export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> &
+  Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color' | 'data'>> & {
+    /** Saving again with the same key replaces the earlier annotation, as each page's drawing does. */
+    externalKey?: string
+  }
 
 export type ReadAlongState = 'queued' | 'aligning' | 'paused' | 'failed' | 'cancelled' | 'ready' | 'stale'
 
@@ -1049,14 +1077,14 @@ export class BiblionoxClient {
   }
 
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {
-    return this.request('GET', `/api/v2/annotations?workId=${encodeURIComponent(workId)}`)
+    return this.request('GET', `/api/v2/annotations?workId=${encodeURIComponent(workId)}&limit=5000`)
   }
 
   addAnnotation(input: AnnotationInput): Promise<Annotation> {
     return this.request('POST', '/api/v2/annotations', input)
   }
 
-  updateAnnotation(id: string, patch: Partial<Pick<Annotation, 'note' | 'color'>>): Promise<Annotation> {
+  updateAnnotation(id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'data'>>): Promise<Annotation> {
     return this.request('PATCH', `/api/v2/annotations/${encodeURIComponent(id)}`, patch)
   }
 

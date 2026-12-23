@@ -83,6 +83,8 @@ export function serverSpeaker(fetchAudio: (text: string, signal?: AbortSignal) =
     if (!p) {
       p = fetchAudio(text)
       ahead.set(text, p)
+      // A fetch that failed is not kept, or pressing play again would get the same failure back.
+      p.catch(() => ahead.get(text) === p && ahead.delete(text))
       // Keep only a few sentences ahead.
       if (ahead.size > 4) ahead.delete(ahead.keys().next().value!)
     }

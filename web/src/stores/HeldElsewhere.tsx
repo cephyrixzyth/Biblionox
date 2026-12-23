@@ -5,7 +5,8 @@ import { api } from '../tools/api'
 import { st, storeLabel } from './strings'
 
 let elsewhereStores: Promise<string[]> | null = null
-const loadStores = () => (elsewhereStores ??= api<{ elsewhere: string[] }>('/stores').then((r) => r.elsewhere ?? [], () => []))
+// A failed ask is not kept, so the next book page asks again.
+const loadStores = () => (elsewhereStores ??= api<{ elsewhere: string[] }>('/stores').then((r) => r.elsewhere ?? [], () => ((elsewhereStores = null), [])))
 
 /** A copy held at a store: its name, and a remove button for ones noted by hand. */
 export function StoreHolding({ holding, onRemoved }: { holding: HoldingInfo; onRemoved: () => void }) {

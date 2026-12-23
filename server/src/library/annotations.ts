@@ -14,6 +14,8 @@ export interface AnnotationInput {
   text?: string | null
   note?: string | null
   locator?: string | null
+  /** Page geometry as JSON: see cleanAnnotationData. */
+  data?: string | null
   chapter?: string | null
   color?: string | null
   bookTitle?: string | null
@@ -21,7 +23,7 @@ export interface AnnotationInput {
   createdAt?: Date
 }
 
-const FIELDS = ['kind', 'workId', 'holdingId', 'text', 'note', 'locator', 'chapter', 'color', 'bookTitle', 'bookAuthor'] as const
+const FIELDS = ['kind', 'workId', 'holdingId', 'text', 'note', 'locator', 'data', 'chapter', 'color', 'bookTitle', 'bookAuthor'] as const
 
 /**
  * Creates the annotation, or updates the one with the same user, source and key. Saving again
@@ -124,8 +126,17 @@ export async function findWorkByTitle(title: string, author?: string | null): Pr
   return hits[0].get('id') as string
 }
 
-export function annotationJson(a: Annotation) {
+/** withData adds the page geometry, which can be large: lists of many books leave it out. */
+export function annotationJson(a: Annotation, withData = false) {
+  const raw = withData ? (a.get('data') as string | null) : null
+  let data: unknown = null
+  try {
+    data = raw ? JSON.parse(raw) : null
+  } catch {
+    // An unreadable value is treated as none.
+  }
   return {
+    ...(withData ? { data } : {}),
     id: a.get('id'),
     workId: a.get('workId'),
     holdingId: a.get('holdingId'),

@@ -94,7 +94,7 @@ jobs:
           cp mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/$name"
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           certs="$("$tools/apksigner" verify --print-certs "$RUNNER_TEMP/out/$name")"
-          echo "$certs" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "$certs" | grep -E "certificate (DN|SHA-256)" || { echo "$certs"; echo "No signature found"; exit 1; }
           if [ "${{ steps.sign.outputs.signed }}" = true ] && echo "$certs" | grep -q "CN=Android Debug"; then
             echo "The app still carries the test key"; exit 1
           fi

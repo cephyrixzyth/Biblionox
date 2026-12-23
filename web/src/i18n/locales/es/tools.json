@@ -130,6 +130,7 @@
   "annotations.selectedCount": "Selección para exportar ({{count}})",
   "annotations.clearSelection": "Borrar selección",
   "annotations.readwise": "CSV de Readwise",
+  "annotations.drawing": "Dibujo",
   "annotations.delete": "Borrar",
   "annotations.note": "Nota: {note}",
   "dupes.help": "Libros que están más de una vez en la biblioteca: el mismo título del mismo autor, o el mismo ISBN. Al unirlos, todos los formatos y copias quedan en un solo libro, y se conservan el progreso, los subrayados, las valoraciones y las estanterías de todos.",

@@ -8,7 +8,7 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 }
 
-const PAGES = ['', 'library', 'stats', 'preferences', 'admin', 'account', 'notifications', 'podcasts', 'physical', 'trackers']
+const PAGES = ['', 'library', 'stats', 'community', 'achievements', 'preferences', 'admin', 'account', 'notifications', 'podcasts', 'physical', 'trackers']
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 for (const [name, viewport] of [

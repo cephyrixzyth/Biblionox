@@ -163,8 +163,12 @@ export function Playlist({ id }: { id: string }) {
           className="danger"
           onClick={async () => {
             if (!window.confirm(t('playlists.removeConfirm', { name: list.name }))) return
-            await client.deletePlaylist(id)
-            navigate(href.page('playlists'))
+            try {
+              await client.deletePlaylist(id)
+              navigate(href.page('playlists'))
+            } catch (err) {
+              setError((err as Error).message)
+            }
           }}
         >
           {t('playlists.remove')}

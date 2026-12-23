@@ -1,18 +1,13 @@
 import { XMLParser } from 'fast-xml-parser'
 import type { DiscoveryFormat, DiscoveryItem, Money } from '@biblionox/sdk'
+import { USER_AGENT, getJson } from './meta-util.js'
 
 /** Helpers the built-in discovery plugins share. */
 
-export const USER_AGENT = 'Biblionox (self-hosted library)'
-
-export async function getJson<T>(url: string, init: RequestInit = {}, what = 'The site'): Promise<T> {
-  const res = await fetch(url, { ...init, headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...(init.headers ?? {}) } })
-  if (!res.ok) throw new Error(`${what} answered ${res.status}`)
-  return (await res.json()) as T
-}
+export { USER_AGENT, getJson }
 
 export async function getText(url: string, what = 'The site'): Promise<string> {
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } })
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20_000) })
   if (!res.ok) throw new Error(`${what} answered ${res.status}`)
   return res.text()
 }

@@ -134,6 +134,7 @@ See [Read-along](read-along.md) for the service's own settings.
 | `TTS_FORMAT` | `mp3` | Audio format asked of the speech server: `mp3`, `opus`, `aac`, `flac` or `wav` |
 | `TTS_CHUNK_CHARS` | `1500` | Longest piece of text sent in one request when making an audiobook |
 | `TTS_BITRATE` | `64k` | Bitrate of audiobooks made from ebooks |
+| `AI_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_API` | none | The AI service for recaps and the book guide in the reader. Off unless set. See [Recaps and the book guide](./recaps) |
 
 See [Reading extras](reading.md).
 

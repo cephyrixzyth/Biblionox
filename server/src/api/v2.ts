@@ -7,6 +7,7 @@ import type { JobQueue } from '../jobs/queue.js'
 import { Job, PluginRecord, Setting, User } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import type { AlignerClient } from '../readalong/client.js'
+import type { AiConfig } from '../reading/ai.js'
 import type { DictionaryShelf } from '../reading/dictionary.js'
 
 export interface V2Services {
@@ -16,6 +17,8 @@ export interface V2Services {
   aligner?: AlignerClient | null
   /** Word lookup; read from DICT_DIR when not given. */
   dictionaries?: DictionaryShelf
+  /** The AI service for recaps and book guides; read from AI_URL and friends when not given. */
+  ai?: () => AiConfig | null
 }
 
 

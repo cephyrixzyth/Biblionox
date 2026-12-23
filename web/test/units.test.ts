@@ -129,6 +129,30 @@ describe('annotations', () => {
     expect(await again.list()).toEqual([])
   })
 
+  it('sends notes kept in the browser once the server answers again', async () => {
+    localStorage.clear()
+    let up = false
+    const sent: unknown[] = []
+    const { c } = client((m, _p, body) => {
+      if (!up) return new Response('', { status: 503 })
+      if (m === 'POST') {
+        sent.push(body)
+        return Response.json({ id: 'server-1', ...(body as object) })
+      }
+      return Response.json({ annotations: [] })
+    })
+    const store = new AnnotationStore(c, 'w1')
+    await store.list()
+    const a = await store.add({ locator: 'page:3', kind: 'highlight', text: 'hi' })
+    expect(a.id).not.toBe('server-1')
+    up = true
+    const list = await new AnnotationStore(c, 'w1').list()
+    expect(list.map((x) => x.id)).toEqual(['server-1'])
+    expect(sent).toHaveLength(1)
+    // Nothing is left behind to be sent twice.
+    expect(await new AnnotationStore(c, 'w1').list()).toEqual([])
+  })
+
   it('surfaces permission errors instead of hiding them', async () => {
     const { c } = client(() => Response.json({ error: 'Forbidden' }, { status: 403 }))
     await expect(new AnnotationStore(c, 'w1').list()).rejects.toBeInstanceOf(ApiError)
@@ -170,5 +194,22 @@ describe('progress', () => {
     await saver.flush()
     expect(sent).toMatchObject([{ holdingId: 'h1', fraction: 0.4 }])
     expect(JSON.parse(localStorage.getItem('biblionox.progressQueue')!)).toEqual([])
+  })
+})
+
+describe('lists that load more', () => {
+  it('adds the next page without repeating what a double click asked for twice', async () => {
+    const { addPage } = await import('../src/lib/pages')
+    const first = [{ id: 'a' }, { id: 'b' }]
+    expect(addPage(first, [{ id: 'b' }, { id: 'c' }]).map((x) => x.id)).toEqual(['a', 'b', 'c'])
+    expect(addPage(first, [])).toEqual(first)
+  })
+})
+
+describe('addresses typed by hand', () => {
+  it('opens a search even when the address holds a stray percent sign', async () => {
+    const { parseRoute } = await import('../src/router')
+    expect(parseRoute('#/search/100%')).toEqual({ name: 'search', q: '100%' })
+    expect(parseRoute('#/search/caf%C3%A9')).toEqual({ name: 'search', q: 'café' })
   })
 })

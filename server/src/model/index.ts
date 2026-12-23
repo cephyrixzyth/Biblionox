@@ -10,11 +10,13 @@ import {
   SERIES_KINDS
 } from './types.js'
 import { initAcquisitionModels } from './acquisition.js'
+import { initOutsideModels } from './outside.js'
 import { initAuthModels } from './auth.js'
 import { initStoreModels } from './stores.js'
 import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
+import { initSocialModels } from './social.js'
 import { initDiscoveryModels } from './discovery.js'
 import { initNoctifluxModels } from './noctiflux.js'
 import { initListeningModels } from './listening.js'
@@ -343,6 +345,7 @@ export function initModels(sequelize: Sequelize) {
   initSyncModels(sequelize)
   initReadAlongModel(sequelize)
   initAcquisitionModels(sequelize)
+  initOutsideModels(sequelize)
   initStoreModels(sequelize)
   initComicModels(sequelize)
   initShelfModels(sequelize)
@@ -357,6 +360,7 @@ export function initModels(sequelize: Sequelize) {
   WorkUserState.belongsTo(Work, { foreignKey: 'workId', as: 'work' })
   Read.belongsTo(Work, { foreignKey: 'workId', as: 'work' })
   ReadingSession.belongsTo(Holding, { foreignKey: 'holdingId', as: 'holding' })
+  initSocialModels(sequelize)
   initReadingModels(sequelize)
   initNotifyModels(sequelize)
   initSearchModels(sequelize)
@@ -386,6 +390,8 @@ export * from './auth.js'
 export * from './podcasts.js'
 export * from './trackers.js'
 export * from './journal.js'
+export * from './social.js'
 export * from './reading.js'
 export * from './notify.js'
 export * from './search.js'
+export * from './outside.js'

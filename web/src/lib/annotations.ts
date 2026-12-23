@@ -38,12 +38,52 @@ export class AnnotationStore {
     try {
       const { annotations } = await this.client.annotations(this.workId)
       this.local = false
-      return annotations
+      return [...annotations, ...(await this.sendWaiting())]
     } catch (err) {
       if (!useLocal(err)) throw err
       this.local = true
       return readLocal(this.workId)
     }
+  }
+
+  /**
+   * Notes made while the server could not be reached were kept in this browser. Once the server
+   * answers again they are sent up; before, they stayed in the browser and dropped out of sight.
+   * Returns them as they now are: saved on the server, or still waiting here.
+   */
+  private async sendWaiting(): Promise<Annotation[]> {
+    const waiting = readLocal(this.workId)
+    if (!waiting.length) return []
+    const out: Annotation[] = []
+    const left: Annotation[] = []
+    for (const a of waiting) {
+      try {
+        out.push(
+          await this.client.addAnnotation({
+            workId: this.workId,
+            holdingId: a.holdingId ?? undefined,
+            locator: a.locator,
+            kind: a.kind,
+            text: a.text ?? undefined,
+            note: a.note ?? undefined,
+            color: a.color ?? undefined,
+            // A PDF mark's position and a drawing's lines, and the key a page's drawing is saved under.
+            data: a.data ?? undefined,
+            externalKey: (a as Annotation & { externalKey?: string }).externalKey
+          })
+        )
+      } catch {
+        left.push(a)
+        out.push(a)
+      }
+    }
+    writeLocal(this.workId, left)
+    return out
+  }
+
+  /** True for a note that is still only in this browser. */
+  private waiting(id: string) {
+    return readLocal(this.workId).some((a) => a.id === id)
   }
 
   async add(input: Omit<AnnotationInput, 'workId'>): Promise<Annotation> {
@@ -57,24 +97,29 @@ export class AnnotationStore {
       }
     }
     const now = new Date().toISOString()
-    const a: Annotation = {
-      id: crypto.randomUUID(),
+    const kept = readLocal(this.workId) as (Annotation & { externalKey?: string })[]
+    // Saving under a key again (a page's drawing) replaces what was kept under it.
+    const earlier = full.externalKey ? kept.find((k) => k.externalKey === full.externalKey) : undefined
+    const a = {
+      id: earlier?.id ?? crypto.randomUUID(),
       holdingId: full.holdingId ?? null,
       text: full.text ?? null,
       note: full.note ?? null,
       color: full.color ?? null,
+      data: full.data ?? null,
+      externalKey: full.externalKey,
       workId: this.workId,
       locator: full.locator,
       kind: full.kind,
-      createdAt: now,
+      createdAt: earlier?.createdAt ?? now,
       updatedAt: now
     }
-    writeLocal(this.workId, [...readLocal(this.workId), a])
+    writeLocal(this.workId, [...kept.filter((k) => k.id !== a.id), a])
     return a
   }
 
-  async update(id: string, patch: Partial<Pick<Annotation, 'note' | 'color'>>): Promise<void> {
-    if (!this.local) return void (await this.client.updateAnnotation(id, patch))
+  async update(id: string, patch: Partial<Pick<Annotation, 'note' | 'color' | 'data'>>): Promise<void> {
+    if (!this.local && !this.waiting(id)) return void (await this.client.updateAnnotation(id, patch))
     writeLocal(
       this.workId,
       readLocal(this.workId).map((a) => (a.id === id ? { ...a, ...patch, updatedAt: new Date().toISOString() } : a))
@@ -82,7 +127,7 @@ export class AnnotationStore {
   }
 
   async remove(id: string): Promise<void> {
-    if (!this.local) return void (await this.client.deleteAnnotation(id))
+    if (!this.local && !this.waiting(id)) return void (await this.client.deleteAnnotation(id))
     writeLocal(
       this.workId,
       readLocal(this.workId).filter((a) => a.id !== id)

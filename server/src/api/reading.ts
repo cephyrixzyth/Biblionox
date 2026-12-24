@@ -18,6 +18,18 @@ const FONTS_PER_PERSON = 20
 const FONT_MIME: Record<string, string> = { woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' }
 
 /** A demo server's guest account can look but not keep anything. */
+/** The parts of the first-run walkthrough: everyday use, and running the server. */
+const TOUR_PARTS = ['user', 'admin'] as const
+
+/**
+ * Which walkthrough parts a person has seen. Null when the server owner turned the walkthrough off
+ * (WALKTHROUGH=off), so the apps never offer it by themselves; it can still be started by hand.
+ */
+function tourOf(row: UserPreferences | null): Record<string, number> | null {
+  if ((process.env.WALKTHROUGH ?? '').toLowerCase() === 'off') return null
+  return (row?.get('tour') as Record<string, number> | null) ?? {}
+}
+
 function notGuest(req: Request, res: Response, next: NextFunction) {
   if (req.user?.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
   next()
@@ -104,7 +116,7 @@ export function readingRouter(services: V2Services): Router {
     requireUser,
     wrap(async (req, res) => {
       const row = await UserPreferences.findByPk(req.user!.get('id') as string)
-      res.json({ locale: (row?.get('locale') as string | null) ?? null, reader: (row?.get('reader') as object) ?? {} })
+      res.json({ locale: (row?.get('locale') as string | null) ?? null, reader: (row?.get('reader') as object) ?? {}, tour: tourOf(row) })
     })
   )
 
@@ -114,7 +126,7 @@ export function readingRouter(services: V2Services): Router {
     requireUser,
     notGuest,
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { locale?: unknown; reader?: unknown }
+      const b = (req.body ?? {}) as { locale?: unknown; reader?: unknown; tour?: unknown }
       const userId = req.user!.get('id') as string
       const row = (await UserPreferences.findByPk(userId)) ?? UserPreferences.build({ userId, reader: {} })
       if (b.locale !== undefined) row.set('locale', b.locale === null ? null : (cleanLang(b.locale) ?? row.get('locale')))
@@ -124,8 +136,21 @@ export function readingRouter(services: V2Services): Router {
         // Shallow merge, so one device saving its layout doesn't drop another's key bindings.
         row.set('reader', { ...((row.get('reader') as object) ?? {}), ...(b.reader as object) })
       }
+      if (b.tour !== undefined) {
+        if (!b.tour || typeof b.tour !== 'object' || Array.isArray(b.tour)) throw new Error('tour must be an object')
+        const seen = { ...((row.get('tour') as Record<string, number> | null) ?? {}) }
+        // Only the parts the walkthrough has, each with the version seen; a part can be cleared with 0.
+        for (const part of TOUR_PARTS) {
+          const v = (b.tour as Record<string, unknown>)[part]
+          if (v === undefined) continue
+          if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 1000) throw new Error('tour versions must be whole numbers')
+          if (v) seen[part] = v
+          else delete seen[part]
+        }
+        row.set('tour', seen)
+      }
       await row.save()
-      res.json({ locale: row.get('locale') ?? null, reader: row.get('reader') ?? {} })
+      res.json({ locale: row.get('locale') ?? null, reader: row.get('reader') ?? {}, tour: tourOf(row) })
     })
   )
 

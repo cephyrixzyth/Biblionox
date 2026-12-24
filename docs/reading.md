@@ -21,6 +21,10 @@ In the phone and tablet app, open a PDF, tap the middle of the page and then the
 
 **Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
 
+**Download a copy with notes**, at the top of the **Notes** list, saves a new PDF with your highlights, pinned notes and handwriting written into it, to print, send, or open in another PDF app or on an e-reader. They go in as standard PDF annotations, so other apps show them, open a note when you click it, and can edit or remove them. The book's own file in your library is not changed. The copy holds only your own marks, and needs an account that is allowed to download. A PDF over 300 MB, or one that needs a password to open, can't be copied this way.
+
+Under **Highlights**, **Open in the book** beside an entry opens the book at that highlight, note or drawing. In a PDF, the highlight or pinned note opens too, ready to read or edit. It is offered for marks on a PDF or comic page and for highlights in an EPUB; a mark imported from a Kindle has only a Kindle location, which the readers can't open at.
+
 ## Look up a word
 
 Select a word and press **Define** (or `d`). Biblionox looks in:

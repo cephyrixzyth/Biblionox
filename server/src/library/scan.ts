@@ -7,6 +7,7 @@ import { detectGroup, mediaGroups, type Detected, type Group } from '../housekee
 import { offload } from '../jobs/offload.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
+import { inTurn } from '../jobs/turns.js'
 import { Op } from 'sequelize'
 import { File, Holding, Job, Library, LibraryExclusion, LIBRARY_FORMATS, Podcast, type LibraryType } from '../model/index.js'
 import { hashSoonForReaders } from '../sync/jobs.js'
@@ -238,7 +239,9 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
       {
         name: 'scan',
         async run(ctx) {
-          ctx.state.report = await scanLibrary(sequelize, ctx.payload.libraryId, undefined, ctx.signal)
+          // One library at a time: two side by side wouldn't see each other's new books, and an
+          // audiobook would not join the ebook the other one just added.
+          ctx.state.report = await inTurn('library.scan', () => scanLibrary(sequelize, ctx.payload.libraryId, undefined, ctx.signal))
           // Audiobooks need their lengths and chapters before the players can find their way around.
           for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.
@@ -271,6 +274,27 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
       }
     ]
   })
+}
+
+/** What the last finished scan of each library found, with the files it couldn't add and why. */
+export async function lastScans(): Promise<Map<string, { finishedAt: Date | null; added: number; missing: number; error: string | null; problems: string[]; moreProblems: number }>> {
+  const jobs = await Job.findAll({ where: { type: LIBRARY_SCAN_JOB, status: { [Op.in]: ['done', 'failed'] } }, order: [['createdAt', 'DESC']], limit: 200 })
+  const scans: Awaited<ReturnType<typeof lastScans>> = new Map()
+  for (const j of jobs) {
+    const { libraryId } = (j.get('payload') ?? {}) as { libraryId?: string }
+    if (!libraryId || scans.has(libraryId)) continue
+    const report = ((j.get('state') ?? {}) as { report?: ScanReport }).report
+    const problems = report?.problems ?? []
+    scans.set(libraryId, {
+      finishedAt: j.get('finishedAt') as Date | null,
+      added: report?.added ?? 0,
+      missing: report?.missing ?? 0,
+      error: j.get('error') as string | null,
+      problems: problems.slice(0, 50),
+      moreProblems: Math.max(0, problems.length - 50)
+    })
+  }
+  return scans
 }
 
 export const LIBRARY_SCAN_ALL_JOB = 'library.scan-all'

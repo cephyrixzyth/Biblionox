@@ -91,7 +91,7 @@ Open **Admin** in the menu, then **Libraries**:
    they appear in the library as they are found. A large library can take a while the first
    time. Later scans skip files they already know.
 
-Use **Look for new books** on a library to scan it again after adding files.
+Use **Look for new books** on a library to scan it again after adding files. The line under each library says when it was last looked over and lists any files it left out, with the reason.
 
 ## 5. Add the people who use it
 

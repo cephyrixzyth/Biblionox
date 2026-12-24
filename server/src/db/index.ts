@@ -1,7 +1,7 @@
 import { constants, existsSync } from 'node:fs'
 import { access, mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { Sequelize } from 'sequelize'
+import { Sequelize, Transaction } from 'sequelize'
 import { readDbConfig, type DbConfig } from './config.js'
 import { UUID } from '../ids.js'
 
@@ -35,6 +35,29 @@ function plainIds(sequelize: Sequelize) {
   }
 }
 
+/** How long a SQLite statement waits for another one's write to finish. */
+const SQLITE_WAIT_MS = 15_000
+
+/**
+ * SQLite allows one write at a time, and every transaction has a connection of its own. The driver
+ * gives up on a busy file after a second, which a library scan on a slow disk can easily take, so
+ * someone saving a rating during a scan would get an error. Wait longer instead.
+ */
+function waitForSqliteWrites(sequelize: Sequelize) {
+  type Connection = { configure(option: 'busyTimeout', ms: number): void }
+  const manager = sequelize.connectionManager as unknown as { getConnection(options?: unknown): Promise<Connection> }
+  const getConnection = manager.getConnection.bind(manager)
+  const patient = new WeakSet<Connection>()
+  manager.getConnection = async (options) => {
+    const connection = await getConnection(options)
+    if (!patient.has(connection)) {
+      patient.add(connection)
+      connection.configure('busyTimeout', SQLITE_WAIT_MS)
+    }
+    return connection
+  }
+}
+
 export function createSequelize(config: DbConfig = readDbConfig()): Sequelize {
   const { dialect, storage, host, port, database, username, password } = config
   const sequelize = new Sequelize({
@@ -46,8 +69,12 @@ export function createSequelize(config: DbConfig = readDbConfig()): Sequelize {
     username,
     password,
     logging: false,
+    // A SQLite transaction that reads before it writes can't wait its turn to write: when another
+    // one got there first it fails at once. Taking the turn at the start makes it wait.
+    ...(dialect === 'sqlite' ? { transactionType: Transaction.TYPES.IMMEDIATE } : {}),
     dialectOptions: dialectOptions(config)
   })
+  if (dialect === 'sqlite') waitForSqliteWrites(sequelize)
   if (dialect === 'mssql') plainIds(sequelize)
   return sequelize
 }

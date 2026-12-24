@@ -26,6 +26,8 @@ import { t } from '../i18n'
 import { mediaUrl } from '../lib/offline'
 import { episodeSaver } from '../podcasts/progress'
 import { progressSaver } from '../lib/progress'
+import { GuidePanel } from '../readers/GuidePanel'
+import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
@@ -505,12 +507,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 }
 
-type Panel = null | 'queue' | 'bookmarks' | 'transcript' | 'sleep' | 'settings'
+type Panel = null | 'queue' | 'bookmarks' | 'transcript' | 'guide' | 'sleep' | 'settings'
 
 export function MiniPlayer() {
   const p = usePlayer()
+  const { client } = useApp()
   const [panel, setPanel] = useState<Panel>(null)
+  const [hasGuide, setHasGuide] = useState(false)
   const [, tick] = useState(0)
+  const playingBook = !!p.session?.work
+  useEffect(() => {
+    if (playingBook) void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
+  }, [client, playingBook])
+  // The panel reads the position when it asks, not on every tick of the clock.
+  const positionRef = useRef(p.position)
+  positionRef.current = p.position
+  const guidePlace = useCallback(() => ({ position: positionRef.current }), [])
   // Keeps the sleep countdown moving.
   useEffect(() => {
     if (!p.sleep) return
@@ -590,6 +602,11 @@ export function MiniPlayer() {
             {t('player.bookmarks')}
           </button>
         )}
+        {hasGuide && p.session.work && p.session.holdingId && (
+          <button aria-expanded={panel === 'guide'} onClick={() => toggle('guide')}>
+            {t('guide.title')}
+          </button>
+        )}
         {p.session.episode?.transcriptUrl && (
           <button aria-expanded={panel === 'transcript'} onClick={() => toggle('transcript')}>
             {t('player.transcript')}
@@ -606,10 +623,12 @@ export function MiniPlayer() {
         ✕
       </button>
       {panel && (
-        <div className="mp-panel" role="region" aria-label={t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
+        <div className="mp-panel" role="region" aria-label={panel === 'guide' ? t('guide.title') : t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
           {panel === 'queue' && <QueuePanel />}
           {panel === 'bookmarks' && p.session.work && <BookmarksPanel />}
           {panel === 'transcript' && p.session.episode && <TranscriptPanel key={p.session.episode.id} episodeId={p.session.episode.id} />}
+          {/* Asked again once a minute of the book has gone by, so it keeps up without asking all the time. */}
+          {panel === 'guide' && p.session.holdingId && <GuidePanel key={p.session.holdingId} source={{ holdingId: p.session.holdingId, place: guidePlace }} placeKey={String(Math.floor(p.position / 60))} />}
           {panel === 'sleep' && <SleepPanel onDone={() => setPanel(null)} />}
           {panel === 'settings' && <SettingsPanel />}
         </div>

@@ -23,6 +23,8 @@ export interface FileInput {
   trackIndex?: number
   durationSec?: number
   chapters?: { title: string; start: number; end: number }[]
+  detailsMtime?: Date
+  details?: unknown
 }
 
 export interface HoldingInput {

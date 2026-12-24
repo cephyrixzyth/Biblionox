@@ -524,11 +524,21 @@ export interface ReadingFeatures {
   guide?: boolean
 }
 
-/** Where a reader is in an ebook: the open section and how far into it, or a fraction of the whole book. */
+/** Where a reader is in an ebook: the open section and how far into it, the open page of a PDF, or a fraction of the whole book. */
 export interface GuidePlace {
   href?: string | null
   within?: number | null
   fraction?: number | null
+  /** The page that is open in a PDF, counted from 1. */
+  page?: number | null
+}
+
+/** Where a listener is in an audiobook. */
+export interface AudioGuidePlace {
+  /** Seconds from the start of the book, across all its tracks. */
+  position: number
+  /** Accept a place worked out from how far through the recording this is, when the audiobook has no read-along. */
+  estimate?: boolean
 }
 
 export interface GuideEntryInfo {
@@ -546,6 +556,13 @@ export interface BookGuideInfo {
   configured: boolean
   /** False when the book's text has not been read (or can't be). */
   available: boolean
+  /**
+   * For an audiobook that is not available: noText when no ebook of it has been read, estimate
+   * when it has no read-along, so its place can only be estimated and the listener must ask for that.
+   */
+  reason?: 'noText' | 'estimate'
+  /** For an audiobook: true when the place comes from a read-along, false when it is an estimate. */
+  exact?: boolean
   state?: 'none' | 'early' | 'ready' | 'working' | 'behind' | 'failed'
   /** Parts before the reader's place that are not written yet. */
   waiting?: number
@@ -652,6 +669,9 @@ export type NotifyEvent =
   | 'job.failed'
   | 'social.recommendation'
   | 'social.together'
+  | 'social.comment'
+  | 'social.like'
+  | 'social.follow'
   | 'server.message'
   | 'test'
 
@@ -664,6 +684,13 @@ export interface SocialBook {
 }
 
 export interface SocialFeedItem {
+  /** Names this line for likes and comments. */
+  id: string
+  likes: number
+  liked: boolean
+  /** Who else liked it, up to ten names. */
+  likedBy: string[]
+  comments: number
   kind: 'started' | 'finished' | 'rated' | 'reviewed' | 'achievements'
   at: string
   userId: string
@@ -675,6 +702,23 @@ export interface SocialFeedItem {
   reviewSpoilers?: boolean
   /** For "achievements": the keys earned together. */
   achievements?: string[]
+}
+
+export interface SocialComment {
+  id: string
+  userId: string
+  username: string
+  mine: boolean
+  text: string
+  at: string
+  canRemove: boolean
+}
+
+export interface SocialPerson {
+  id: string
+  username: string
+  following: boolean
+  followsYou: boolean
 }
 
 export interface SocialRecommendation {
@@ -1156,7 +1200,39 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/social/people')
   }
 
-  socialFeed(params: { before?: string; limit?: number } = {}): Promise<{ items: SocialFeedItem[]; next: string | null }> {
+  likeActivity(itemId: string): Promise<Pick<SocialFeedItem, 'likes' | 'liked' | 'likedBy' | 'comments'>> {
+    return this.request('PUT', `/api/v2/social/feed/${encodeURIComponent(itemId)}/like`)
+  }
+
+  unlikeActivity(itemId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/feed/${encodeURIComponent(itemId)}/like`)
+  }
+
+  activityComments(itemId: string): Promise<{ comments: SocialComment[] }> {
+    return this.request('GET', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`)
+  }
+
+  addActivityComment(itemId: string, text: string): Promise<SocialComment> {
+    return this.request('POST', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`, { text })
+  }
+
+  removeActivityComment(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/comments/${encodeURIComponent(id)}`)
+  }
+
+  socialFollowing(): Promise<{ people: SocialPerson[] }> {
+    return this.request('GET', '/api/v2/social/following')
+  }
+
+  follow(userId: string): Promise<void> {
+    return this.request('PUT', `/api/v2/social/following/${encodeURIComponent(userId)}`)
+  }
+
+  unfollow(userId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/following/${encodeURIComponent(userId)}`)
+  }
+
+  socialFeed(params: { before?: string; limit?: number; only?: 'following' } = {}): Promise<{ items: SocialFeedItem[]; next: string | null }> {
     return this.request('GET', `/api/v2/social/feed${query(params)}`)
   }
 
@@ -1528,12 +1604,22 @@ export class BiblionoxClient {
 
   /** The recap and guide for a reader at this place; never starts any writing. */
   bookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
-    return this.request('GET', `/api/v2/files/${fileId}/guide${query({ href: place.href ?? undefined, within: place.within ?? undefined, fraction: place.fraction ?? undefined })}`)
+    return this.request('GET', `/api/v2/files/${fileId}/guide${query({ href: place.href ?? undefined, within: place.within ?? undefined, fraction: place.fraction ?? undefined, page: place.page ?? undefined })}`)
   }
 
   /** Asks for the recap and guide to be written up to this place. */
   writeBookGuide(fileId: string, place: GuidePlace): Promise<BookGuideInfo> {
     return this.request('POST', `/api/v2/files/${fileId}/guide`, place)
+  }
+
+  /** The recap and guide for a listener at this place in an audiobook, from the text of its ebook; never starts any writing. */
+  audioGuide(holdingId: string, place: AudioGuidePlace): Promise<BookGuideInfo> {
+    return this.request('GET', `/api/v2/holdings/${holdingId}/guide${query({ position: place.position, estimate: place.estimate ? 1 : undefined })}`)
+  }
+
+  /** Asks for the recap and guide to be written up to this place in an audiobook. */
+  writeAudioGuide(holdingId: string, place: AudioGuidePlace): Promise<BookGuideInfo> {
+    return this.request('POST', `/api/v2/holdings/${holdingId}/guide`, place)
   }
 
   define(word: string, lang?: string | null): Promise<{ word: string; entries: DictionaryEntry[]; online: boolean }> {

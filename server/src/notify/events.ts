@@ -15,6 +15,9 @@ export const NOTIFY_EVENTS = {
   'job.failed': { audience: 'admins', push: true },
   'social.recommendation': { audience: 'requester', push: true },
   'social.together': { audience: 'requester', push: true },
+  'social.comment': { audience: 'requester', push: true },
+  'social.like': { audience: 'requester', push: false },
+  'social.follow': { audience: 'requester', push: false },
   'server.message': { audience: 'admins', push: false },
   test: { audience: 'requester', push: true }
 } as const satisfies Record<string, { audience: 'admins' | 'requester' | 'everyone'; push: boolean }>

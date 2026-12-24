@@ -13,6 +13,7 @@ import { Book } from './pages/Book'
 import { Home } from './pages/Home'
 import { Library } from './pages/Library'
 import { Login } from './pages/Login'
+import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
@@ -35,6 +36,10 @@ import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu } from 'lucide-react'
+import { offerTour } from './tour/state'
+import { partsFor } from './tour/steps'
+import { w } from './tour/strings'
+import { TourHost, useTourMenu } from './tour/Tour'
 
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
@@ -48,6 +53,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
   // On phones the full menu opens as a sheet over the page.
   const [menuOpen, setMenuOpen] = useState(false)
+  // Which walkthrough parts the server says this person has seen; unknown until it answers.
+  const [tourSeen, setTourSeen] = useState<{ userId: string; seen: Record<string, number> | null | undefined } | null>(null)
+  // The walkthrough opens the phone menu while it points at something in it.
+  const tourMenu = useTourMenu()
   const route = useRoute()
 
   useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
@@ -122,8 +131,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   useEffect(() => {
     applyEink()
     if (!user) return
+    const userId = user.id
     syncPrefs(client).then(
-      ({ locale }) => {
+      ({ locale, tour }) => {
+        setTourSeen({ userId, seen: tour })
         if (locale && locale !== currentLocale()) void changeLanguage(client, locale)
       },
       () => undefined
@@ -199,6 +210,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       ...ALL_ITEMS.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : n.id === 'search' ? href.search() : href.page(n.id)) })),
       ...libraries.map((l) => ({ id: `library:${l.id}`, label: l.name, group: 'pages' as const, run: () => navigate(href.library(l.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
+      ...(user && !user.kidsMode ? [{ id: 'tour', label: w('menu.start'), group: 'actions' as const, run: () => offerTour(partsFor(user.role)) }] : []),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
     [user?.role, user?.kidsMode, libraries]
@@ -270,7 +282,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               route={route}
               libraries={libraries}
               hidden={new Set(podcastsOn ? [] : ['podcasts'])}
-              open={menuOpen}
+              open={menuOpen || tourMenu}
               onOpen={() => setMenuOpen(true)}
               onClose={() => setMenuOpen(false)}
             />
@@ -301,6 +313,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           )}
         </div>
         <CommandPalette commands={commands} open={palette} onClose={() => setPalette(false)} />
+        <TourHost client={client} user={user} seen={tourSeen?.userId === user.id ? tourSeen.seen : undefined} route={route} />
       </PlayerProvider>
     </AppContext.Provider>
   )
@@ -317,11 +330,12 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'read':
       return (
         <ReaderPage
-          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}`}
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}`}
           workId={route.workId}
           holdingId={route.holdingId}
           readAlong={route.readAlong}
           find={route.find ? { words: route.find, at: route.at } : undefined}
+          mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
       )
     case 'search':
@@ -336,6 +350,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
       return <YearPage year={route.year} />
+    case 'connect':
+      return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />

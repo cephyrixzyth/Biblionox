@@ -1,7 +1,8 @@
 import express, { type Request, type Response, type Router } from 'express'
-import { requestToken } from '../auth/index.js'
+import { insideCall, requestToken } from '../auth/index.js'
 import { APP_NAME } from '../meta.js'
 import { outsideAuth } from './auth.js'
+import { resourceMetadataUrl } from './assistant-sign-in.js'
 import { ASSISTANT_TOOLS, type ToolCall } from './assistant-tools.js'
 
 /**
@@ -33,7 +34,7 @@ function ownApi(req: Request): ToolCall {
   return async (method, path, body) => {
     const res = await fetch(`http://${host}:${socket.localPort}/api/v2${path}`, {
       method,
-      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { Authorization: `Bearer ${token}`, ...insideCall('assistants'), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(60_000)
     })
@@ -106,7 +107,9 @@ async function answer(req: Request, message: RpcMessage): Promise<object | null>
 export function assistantRouter(): Router {
   const r = express.Router()
   const refuse = (res: Response, status: number, message: string) => void res.status(status).json(failure(null, -32000, message))
-  r.use(outsideAuth({ api: 'assistants', refuse, readsOnly: () => true }))
+  // A 401 tells the assistant where to learn how to sign in, for those that can't be given a key.
+  const challenge = (req: Request) => `Bearer resource_metadata="${resourceMetadataUrl(req)}", scope="read write"`
+  r.use(outsideAuth({ api: 'assistants', refuse, readsOnly: () => true, challenge }))
   r.post('/', express.json({ limit: '1mb' }), async (req, res, next) => {
     try {
       const body: unknown = req.body

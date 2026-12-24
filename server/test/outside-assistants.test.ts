@@ -82,7 +82,7 @@ describe('connecting', () => {
   it('needs an API key and says who it is', async () => {
     const none = await request(app).post('/mcp').send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
     expect(none.status).toBe(401)
-    expect(none.headers['www-authenticate']).toBe('Bearer')
+    expect(none.headers['www-authenticate']).toMatch(/^Bearer resource_metadata="http.*oauth-protected-resource\/mcp"/)
     expect((await request(app).post('/mcp').set('Authorization', 'Bearer bnx_000000000000_wrong').send({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401)
     const client = await connect(await keyFor(admin.id))
     expect(client.getServerVersion()).toMatchObject({ name: 'biblionox' })

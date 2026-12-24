@@ -4,13 +4,14 @@ export type Route =
   | { name: 'home' }
   | { name: 'library'; id?: string }
   | { name: 'work'; id: string }
-  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; find?: string; at?: string }
+  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; find?: string; at?: string; mark?: string; markId?: string }
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
   | { name: 'playlist'; id: string }
   | { name: 'podcast'; id: string }
   | { name: 'year'; year: number }
+  | { name: 'connect'; ticket: string }
   | { name: 'page'; page: string }
 
 /** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
@@ -39,6 +40,8 @@ export function parseRoute(hash: string): Route {
       if (!parts[1] || !parts[2]) return { name: 'home' }
       // read/<work>/<holding>/find/<words>[/<section>]: opens at a search hit and shows the matches.
       if (parts[3] === 'find' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], find: parts[4], ...(parts[5] ? { at: parts[5] } : {}) }
+      // read/<work>/<holding>/mark/<place>[/<mark>]: opens at a highlight, note or drawing.
+      if (parts[3] === 'mark' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], mark: parts[4], ...(parts[5] ? { markId: parts[5] } : {}) }
       return { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) }
     case 'search':
       return { name: 'search', q: parts.slice(1).join('/') }
@@ -48,6 +51,9 @@ export function parseRoute(hash: string): Route {
       return parts[1] ? { name: 'podcast', id: parts[1] } : { name: 'page', page: 'podcasts' }
     case 'year':
       return /^\d{4}$/.test(parts[1] ?? '') ? { name: 'year', year: Number(parts[1]) } : { name: 'page', page: 'stats' }
+    case 'connect':
+      // An AI assistant sent the person here to ask for access; the rest is its signed request.
+      return parts[1] ? { name: 'connect', ticket: parts[1] } : { name: 'home' }
     case 'series':
     case 'authors':
       return parts[1] ? { name: 'person', kind: parts[0], id: parts[1] } : { name: 'page', page: parts[0] }
@@ -63,6 +69,8 @@ export const href = {
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
   find: (workId: string, holdingId: string, words: string, section?: string | null) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}/find/${encodeURIComponent(words)}${section ? `/${encodeURIComponent(section)}` : ''}`,
+  mark: (workId: string, holdingId: string, locator: string, markId?: string) =>
+    `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}/mark/${encodeURIComponent(locator)}${markId ? `/${encodeURIComponent(markId)}` : ''}`,
   search: (q = '') => `#/search${q ? `/${encodeURIComponent(q)}` : ''}`,
   shelf: (id: string) => `#/shelves/${encodeURIComponent(id)}`,
   playlist: (id: string) => `#/playlists/${encodeURIComponent(id)}`,

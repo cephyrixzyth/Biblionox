@@ -153,13 +153,33 @@ afterAll(async () => {
 
 describe('preferences', () => {
   it('keeps each person’s language and merges reader settings', async () => {
-    expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body).toEqual({ locale: null, reader: {} })
+    expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body).toEqual({ locale: null, reader: {}, tour: {} })
     await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ locale: 'es', reader: { keys: { next: ['j'] } } }).expect(200)
     const res = await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ reader: { eink: true } }).expect(200)
-    expect(res.body).toEqual({ locale: 'es', reader: { keys: { next: ['j'] }, eink: true } })
+    expect(res.body).toEqual({ locale: 'es', reader: { keys: { next: ['j'] }, eink: true }, tour: {} })
     expect((await request(app).get('/api/v2/me/preferences').set(admin.auth)).body.locale).toBeNull()
     await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ reader: [1] }).expect(400)
     await request(app).put('/api/v2/me/preferences').set(guest.auth).send({ locale: 'es' }).expect(403)
+  })
+})
+
+describe('walkthrough', () => {
+  it('remembers which parts each person has seen, and can be turned off for everyone', async () => {
+    await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ tour: { user: 1 } }).expect(200)
+    const res = await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ tour: { admin: 1, other: 5 } }).expect(200)
+    expect(res.body.tour).toEqual({ user: 1, admin: 1 })
+    // Saving something else leaves it alone; 0 clears a part so it is offered again.
+    await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ reader: { eink: false } }).expect(200)
+    expect((await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ tour: { admin: 0 } })).body.tour).toEqual({ user: 1 })
+    expect((await request(app).get('/api/v2/me/preferences').set(admin.auth)).body.tour).toEqual({})
+    await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ tour: { user: 'yes' } }).expect(400)
+    await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ tour: [1] }).expect(400)
+    process.env.WALKTHROUGH = 'off'
+    try {
+      expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body.tour).toBeNull()
+    } finally {
+      delete process.env.WALKTHROUGH
+    }
   })
 })
 

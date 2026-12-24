@@ -43,7 +43,7 @@ const names = (list: (WorkContributor | EditionContributor)[], roles: string[]) 
     .map((c) => (c.get('contributor') as Contributor).get('name') as string)
 
 /** The book's own details from the library rows: what the scan or import found. */
-function fromRows(work: Work): Partial<BookMeta> {
+export function fromRows(work: Work): Partial<BookMeta> {
   const editions = (work.get('editions') as Edition[]) ?? []
   const first = editions.find((e) => e.get('isbn')) ?? editions[0]
   const link = ((work.get('seriesLinks') as WorkSeries[]) ?? [])[0]
@@ -67,7 +67,7 @@ function fromRows(work: Work): Partial<BookMeta> {
 }
 
 /** Every stored value for a work, by field and source. */
-async function storedValues(workId: string) {
+export async function storedValues(workId: string) {
   const rows = await MetadataValue.findAll({ where: { entityType: 'work', entityId: workId } })
   const out = new Map<string, Map<string, unknown>>()
   for (const r of rows) {
@@ -138,7 +138,7 @@ export async function effectiveBook(workId: string, providerOrder: string[]): Pr
 }
 
 /** Keeps what the files said the first time something else is about to replace it. */
-async function rememberFileValues(workId: string) {
+export async function rememberFileValues(workId: string) {
   if (await MetadataValue.count({ where: { entityType: 'work', entityId: workId, source: FILE_SOURCE } })) return
   const rows = fromRows(await loadWork(workId))
   for (const [field, value] of Object.entries(rows)) {

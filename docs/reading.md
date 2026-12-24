@@ -96,4 +96,4 @@ With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud 
 
 ## Recaps and the book guide
 
-With an AI service set up, the reader can show the story so far and a guide to the book's characters and terms, without giving away anything past your place. See [Recaps and the book guide](./recaps).
+With an AI service set up, the ebook and PDF readers and the audiobook player can show the story so far and a guide to the book's characters and terms, without giving away anything past your place. See [Recaps and the book guide](./recaps).

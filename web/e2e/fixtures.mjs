@@ -56,6 +56,49 @@ export function pdf() {
   return Buffer.from(out, 'latin1')
 }
 
+/** A three-page PDF with enough text on each page for a recap to have something behind the reader. */
+export function ledgerPdf() {
+  const pages = [1, 2, 3].map((n) => Array.from({ length: 28 }, (_, i) => `Tally ${i + 1} on sheet ${n} of the slip ledger, kept in pencil.`))
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>']
+  pages.forEach((_, i) => objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents ${6 + i} 0 R /Resources << /Font << /F1 9 0 R >> >> >>`))
+  for (const lines of pages) {
+    const s = `BT /F1 8 Tf 12 TL 20 380 Td ${lines.map((l) => `(${l}) Tj T*`).join(' ')} ET`
+    objs.push(`<< /Length ${s.length} >>\nstream\n${s}\nendstream`)
+  }
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  let out = '%PDF-1.4\n'
+  const offsets = []
+  objs.forEach((o, i) => {
+    offsets.push(out.length)
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+  })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`
+  for (const off of offsets) out += `${String(off).padStart(10, '0')} 00000 n \n`
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+/** A two-chapter EPUB of its own, for the audiobook that has an ebook but no read-along. */
+export function driftEpub() {
+  const para = (c) => Array.from({ length: 60 }, (_, i) => `<p>Marlow mended row ${i + 1} of the drift nets in part ${c}.</p>`).join('')
+  return zipSync(
+    {
+      mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+      'META-INF/container.xml': strToU8(
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+      ),
+      'OEBPS/content.opf': strToU8(
+        `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000003</dc:identifier><dc:title>The Drift Net</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
+      ),
+      'OEBPS/nav.xhtml': strToU8(xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Part One</a></li><li><a href="c2.xhtml">Part Two</a></li></ol></nav>')),
+      'OEBPS/c1.xhtml': strToU8(xhtml('Part One', `<h1>Part One</h1>${para(1)}`)),
+      'OEBPS/c2.xhtml': strToU8(xhtml('Part Two', `<h1>Part Two</h1>${para(2)}`))
+    },
+    { level: 6 }
+  )
+}
+
 function crc32(buf) {
   let c
   const table = []
@@ -223,6 +266,9 @@ export function writeFixtures(dir) {
     keeper: path.join(dir, 'keeper.epub'),
     keeper1: path.join(dir, 'keeper-01.wav'),
     keeper2: path.join(dir, 'keeper-02.wav'),
+    ledger: path.join(dir, 'ledger.pdf'),
+    drift: path.join(dir, 'drift.epub'),
+    driftAudio: path.join(dir, 'drift.wav'),
     echo1: path.join(dir, 'echo-one.wav'),
     echo2: path.join(dir, 'echo-two.wav')
   }
@@ -232,6 +278,9 @@ export function writeFixtures(dir) {
   writeFileSync(files.cbr, cbr())
   writeFileSync(files.track1, wav(6))
   writeFileSync(files.track2, wav(6))
+  writeFileSync(files.ledger, ledgerPdf())
+  writeFileSync(files.drift, driftEpub())
+  writeFileSync(files.driftAudio, wav(60))
   writeFileSync(files.keeper, keeperEpub())
   writeFileSync(files.keeper1, wav(150))
   writeFileSync(files.keeper2, wav(150))

@@ -1,6 +1,6 @@
 import { Op } from 'sequelize'
 import { canSeeWork, filterVisibleWorkIds, type Access } from '../auth/access.js'
-import { ReadingGroup, ReadingGroupMember, ReadingGroupNote, Recommendation, User, Work } from '../model/index.js'
+import { ReadingGroup, ReadingGroupMember, ReadingGroupNote, Recommendation, SocialComment, SocialFollow, SocialLike, User, Work } from '../model/index.js'
 import { publish } from '../notify/index.js'
 import { bookLines, placeIn, usernames } from './people.js'
 
@@ -168,6 +168,9 @@ export async function removeNote(userId: string, noteId: string): Promise<boolea
 
 /** Clears what a deleted account leaves in tables the database doesn't tidy by itself. */
 export async function forgetPerson(userId: string) {
+  await SocialFollow.destroy({ where: { followeeId: userId } })
+  await SocialLike.destroy({ where: { ownerId: userId } })
+  await SocialComment.destroy({ where: { ownerId: userId } })
   await Recommendation.destroy({ where: { toUserId: userId } })
   await ReadingGroupNote.destroy({ where: { userId } })
   const memberships = await ReadingGroupMember.findAll({ where: { userId } })

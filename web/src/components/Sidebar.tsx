@@ -46,6 +46,7 @@ import {
 import { useEffect, useState } from 'react'
 import { t, type StringKey } from '../i18n'
 import { href, type Route } from '../router'
+import { useTourStep } from '../tour/state'
 
 export type NavItem = { id: string; label: StringKey; icon: LucideIcon; adminOnly?: boolean; inKidsMode?: boolean }
 export type NavGroup = { id: string; label: StringKey; items: NavItem[]; /** Shut until opened, unless the page shown is in it. */ closed?: boolean }
@@ -219,6 +220,8 @@ export function Sidebar({
   onClose: () => void
 }) {
   const current = navId(route)
+  // The walkthrough opens the section it is talking about.
+  const tourGroup = useTourStep()?.group
   const [expanded, setExpanded] = useState<Record<string, boolean>>(storedOpen)
   useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(expanded)), [expanded])
 
@@ -252,9 +255,9 @@ export function Sidebar({
         </ul>
         {groups.map((g) => {
           const holdsCurrent = g.items.some((n) => n.id === current)
-          const isOpen = holdsCurrent || (expanded[g.id] ?? !g.closed)
+          const isOpen = holdsCurrent || tourGroup === g.id || (expanded[g.id] ?? !g.closed)
           return (
-            <div key={g.id} className="rail-group">
+            <div key={g.id} className="rail-group" data-tour={`group-${g.id}`}>
               <h2 className="rail-heading">
                 <button type="button" aria-expanded={isOpen} aria-controls={`rail-${g.id}`} onClick={() => setExpanded((e) => ({ ...e, [g.id]: !isOpen }))} disabled={holdsCurrent}>
                   <span>{t(g.label)}</span>

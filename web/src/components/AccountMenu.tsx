@@ -1,10 +1,13 @@
 import type { SessionUser } from '@biblionox/api-client'
 import type { Theme } from '@biblionox/ui'
-import { LogOut, SlidersHorizontal, UserRound } from 'lucide-react'
+import { LogOut, Map as MapIcon, SlidersHorizontal, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { t, type StringKey } from '../i18n'
 import { href } from '../router'
 import { THEMES } from '../theme'
+import { offerTour } from '../tour/state'
+import { partsFor } from '../tour/steps'
+import { w } from '../tour/strings'
 
 /** The person's button in the top bar: theme, their settings and signing out. */
 export function AccountMenu({ user, theme, onTheme, onSignOut }: { user: SessionUser; theme: Theme; onTheme: (t: Theme) => void; onSignOut: () => void }) {
@@ -53,6 +56,16 @@ export function AccountMenu({ user, theme, onTheme, onSignOut }: { user: Session
           <a className="menu-item" href={href.page('account')} onClick={() => setOpen(false)}>
             <UserRound size={16} aria-hidden="true" /> {t('nav.account')}
           </a>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false)
+              offerTour(partsFor(user.role))
+            }}
+          >
+            <MapIcon size={16} aria-hidden="true" /> {w('menu.start')}
+          </button>
           <button type="button" className="menu-item" onClick={onSignOut}>
             <LogOut size={16} aria-hidden="true" /> {t('login.signOut')}
           </button>

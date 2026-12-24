@@ -1,4 +1,4 @@
-import type { BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
+import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -10,31 +10,57 @@ const KINDS: { kind: GuideEntryInfo['kind']; label: StringKey }[] = [
   { kind: 'term', label: 'guide.terms' }
 ]
 
+/** What the recap is for: a book file that is open in a reader, or an audiobook that is playing. */
+export type GuideSource = { fileId: string; place: () => GuidePlace } | { holdingId: string; place: () => Pick<AudioGuidePlace, 'position'> }
+
+const estimateKey = (holdingId: string) => `biblionox.guide.estimate.${holdingId}`
+
 /**
  * The story so far and the guide to the book's characters, places and terms. The server only
- * ever answers with what lies before `place`, so nothing here can give away what comes next.
+ * ever answers with what lies before the place, so nothing here can give away what comes next.
  * Writing starts when the reader asks for it; after that it keeps up as they read.
+ *
+ * `placeKey` changes when the reader has moved far enough for the recap to be worth asking for again.
  */
-export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place: () => GuidePlace; placeKey: string }) {
+export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey: string }) {
   const { client } = useApp()
+  const holdingId = 'holdingId' in source ? source.holdingId : null
+  const id = 'holdingId' in source ? source.holdingId : source.fileId
+  // An audiobook with no read-along is placed by estimate only once the listener has said yes to that, for this book.
+  const [estimate, setEstimate] = useState(() => !!holdingId && localStorage.getItem(estimateKey(holdingId)) === '1')
+  const sourceRef = useRef(source)
+  sourceRef.current = source
+  const estimateRef = useRef(estimate)
+  estimateRef.current = estimate
+  const calls = useMemo(() => {
+    const at = () => sourceRef.current
+    return {
+      look: () => {
+        const s = at()
+        return 'holdingId' in s ? client.audioGuide(s.holdingId, { ...s.place(), estimate: estimateRef.current }) : client.bookGuide(s.fileId, s.place())
+      },
+      write: () => {
+        const s = at()
+        return 'holdingId' in s ? client.writeAudioGuide(s.holdingId, { ...s.place(), estimate: estimateRef.current }) : client.writeBookGuide(s.fileId, s.place())
+      }
+    }
+  }, [client])
   const [guide, setGuide] = useState<BookGuideInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'recap' | 'guide'>('recap')
   const [filter, setFilter] = useState('')
-  const placeRef = useRef(place)
-  placeRef.current = place
   // Once the reader has asked for this book's guide, it is kept up to date without asking again.
   const started = useRef(false)
 
   const write = () => {
     started.current = true
     setError(null)
-    client.writeBookGuide(fileId, placeRef.current()).then(setGuide, (e: Error) => setError(e.message))
+    calls.write().then(setGuide, (e: Error) => setError(e.message))
   }
 
   useEffect(() => {
     let current = true
-    client.bookGuide(fileId, placeRef.current()).then(
+    calls.look().then(
       (g) => {
         if (!current) return
         setGuide(g)
@@ -46,13 +72,13 @@ export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place:
     return () => {
       current = false
     }
-  }, [client, fileId, placeKey])
+  }, [calls, id, placeKey, estimate])
 
   // While it is being written, look again every few seconds.
   useEffect(() => {
     if (guide?.state !== 'working') return
     const timer = setInterval(() => {
-      client.bookGuide(fileId, placeRef.current()).then(
+      calls.look().then(
         (g) => {
           setGuide(g)
           // The reader moved on while it was writing.
@@ -62,7 +88,7 @@ export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place:
       )
     }, 4000)
     return () => clearInterval(timer)
-  }, [client, fileId, guide?.state])
+  }, [calls, id, guide?.state])
 
   const entries = useMemo(() => {
     const words = filter.trim().toLowerCase()
@@ -73,7 +99,24 @@ export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place:
   if (error && !guide) return <p className="error">{t('error.generic', { message: error })}</p>
   if (!guide) return <p aria-busy="true">{t('guide.loading')}</p>
   if (!guide.configured) return <p className="muted">{t('guide.notSetUp')}</p>
-  if (!guide.available) return <p className="muted">{t('guide.noText')}</p>
+  if (!guide.available && guide.reason === 'estimate' && holdingId) {
+    return (
+      <div className="guide">
+        <h2 className="guide-title">{t('guide.title')}</h2>
+        <p>{t('guide.estimateOffer')}</p>
+        <button
+          onClick={() => {
+            localStorage.setItem(estimateKey(holdingId), '1')
+            setGuide(null)
+            setEstimate(true)
+          }}
+        >
+          {t('guide.estimateUse')}
+        </button>
+      </div>
+    )
+  }
+  if (!guide.available) return <p className="muted">{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</p>
 
   const percent = guide.covers ? Math.round(guide.covers.fraction * 100) : 0
   return (
@@ -82,14 +125,15 @@ export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place:
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {guide.state === 'none' && (
         <>
-          <p>{t('guide.intro')}</p>
+          <p>{t(holdingId ? 'guide.introAudio' : 'guide.intro')}</p>
           <p className="muted small">{t('guide.privacy')}</p>
           <button className="primary" onClick={write}>
             {t('guide.start')}
           </button>
         </>
       )}
-      {guide.state === 'early' && <p className="muted">{t('guide.early')}</p>}
+      {guide.exact === false && <p className="muted small">{t('guide.estimated')}</p>}
+      {guide.state === 'early' && <p className="muted">{t(holdingId ? 'guide.earlyAudio' : 'guide.early')}</p>}
       {guide.state === 'working' && (
         <p aria-busy="true" role="status">
           {t('guide.working', { count: guide.waiting ?? 0 })}
@@ -104,7 +148,7 @@ export function GuidePanel({ fileId, place, placeKey }: { fileId: string; place:
       {guide.recap && (
         <>
           <p className="muted small">
-            {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t('guide.noSpoilers')}
+            {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t(holdingId ? 'guide.noSpoilersAudio' : 'guide.noSpoilers')}
           </p>
           <div className="row" role="tablist" aria-label={t('guide.title')}>
             <button role="tab" aria-selected={tab === 'recap'} onClick={() => setTab('recap')}>

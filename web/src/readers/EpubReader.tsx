@@ -228,7 +228,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       // Opened from a search hit: go to that part of the book and show the matches there.
       if (find?.at) await view.goTo(find.at).catch(() => view!.init({ showTextStart: true }))
-      else if (start.locator && !find) await view.init({ lastLocation: start.locator })
+      // A place saved by a reader that writes it another way (an e-reader, say) can't be opened here: go by how far through it was.
+      else if (start.locator?.startsWith('epubcfi(') && !find) await view.init({ lastLocation: start.locator })
       else if (start.fraction > 0 && !find) await view.goToFraction(start.fraction)
       else await view.init({ showTextStart: true })
       if (cancelled) return
@@ -544,7 +545,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
               </>
             )}
             {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />}
-            {panel === 'guide' && <GuidePanel fileId={file.id} place={guidePlace} placeKey={String(loc?.section?.current ?? '')} />}
+            {panel === 'guide' && <GuidePanel source={{ fileId: file.id, place: guidePlace }} placeKey={String(loc?.section?.current ?? '')} />}
             {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
           </aside>
         )}

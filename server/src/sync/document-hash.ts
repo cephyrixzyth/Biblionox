@@ -69,11 +69,17 @@ export async function hashAllFiles(onProgress?: (done: number, total: number) =>
   return n
 }
 
-/** Finds the holding a KOReader document id points at, by either hashing method. */
-export async function holdingForDocument(document: string): Promise<string | null> {
+/** Finds the file a KOReader document id points at, by either hashing method. */
+export async function fileForDocument(document: string): Promise<{ path: string; holdingId: string } | null> {
   if (!/^[0-9a-f]{32}$/.test(document)) return null
   const hit = await DocumentHash.findOne({ where: { [Op.or]: [{ partialMd5: document }, { nameMd5: document }] } })
   if (!hit) return null
-  const file = await File.findByPk(hit.get('fileId') as string, { attributes: ['holdingId'] })
-  return (file?.get('holdingId') as string) ?? null
+  const file = await File.findByPk(hit.get('fileId') as string, { attributes: ['path', 'holdingId'] })
+  const holdingId = file?.get('holdingId') as string | undefined
+  return file && holdingId ? { path: file.get('path') as string, holdingId } : null
+}
+
+/** Finds the holding a KOReader document id points at, by either hashing method. */
+export async function holdingForDocument(document: string): Promise<string | null> {
+  return (await fileForDocument(document))?.holdingId ?? null
 }

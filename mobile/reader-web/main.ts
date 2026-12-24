@@ -103,6 +103,16 @@ const phoneSpeaker: Speaker = {
 
 // Reflowable books
 
+/** The open section and how far into it the reader is, which is exact where a fraction of the whole book is not. The same sum as the web reader's. */
+function sectionPlace(view: View, d: RelocateDetail): { href: string; within: number } | undefined {
+  const index = d.section?.current
+  if (index === undefined) return undefined
+  const starts = view.getSectionFractions?.() ?? []
+  const id = view.book.sections?.[index]?.id
+  if (typeof id !== 'string' || starts[index + 1] === undefined || starts[index + 1] <= starts[index]) return undefined
+  return { href: id, within: Math.min(1, Math.max(0, (d.fraction - starts[index]) / (starts[index + 1] - starts[index]))) }
+}
+
 async function openFoliate(data: Uint8Array, name: string, locator: string | null, fraction: number, highlights: string[]) {
   const view = document.createElement('foliate-view') as View
   root.append(view)
@@ -125,7 +135,7 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   setLook()
   view.addEventListener('relocate', (e) => {
     const d = (e as CustomEvent<RelocateDetail>).detail
-    send({ type: 'relocate', fraction: d.fraction, locator: d.cfi, label: d.tocItem?.label ?? null, page: null, pages: null })
+    send({ type: 'relocate', fraction: d.fraction, locator: d.cfi, label: d.tocItem?.label ?? null, page: null, pages: null, section: sectionPlace(view, d) })
   })
   view.addEventListener('draw-annotation', (e) => {
     const { draw } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void }>).detail

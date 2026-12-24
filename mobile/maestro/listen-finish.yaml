@@ -16,16 +16,11 @@ appId: com.biblionox.app
           id: toggle
 - stopApp
 - launchApp
-# A slow simulator can drop the first tap after a launch; tap the tab again until the library shows.
-- retry:
-    maxRetries: 3
-    commands:
-      - tapOn:
-          id: tab-library
-      - extendedWaitUntil:
-          visible: "The Keeper.*"
-          timeout: 20000
-- tapOn: "The Keeper.*"
+# The sample library is taller than a small screen, so the book is found by searching for it.
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Keeper
 - extendedWaitUntil:
     visible: "Resume at [2-4]:[0-5][0-9]"
     timeout: 20000

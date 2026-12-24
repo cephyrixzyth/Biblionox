@@ -112,6 +112,13 @@ describe('admin', () => {
     expect(await StoreAccount.count({ where: { userId: made.body.id } })).toBe(0)
   })
 
+  it('leaves no account behind when its limits are refused', async () => {
+    const account = { username: 'half-made', password: 'long enough', role: 'user' }
+    expect((await request(app).post('/api/v2/admin/users').set(admin.auth).send({ ...account, access: { maxAgeRating: 99 } })).status).toBe(400)
+    expect(await User.count({ where: { username: 'half-made' } })).toBe(0)
+    expect((await request(app).post('/api/v2/admin/users').set(admin.auth).send({ ...account, access: { maxAgeRating: 12 } })).status).toBe(201)
+  })
+
   it('stores the inbox folder and lists folders to choose from', async () => {
     const dir = tempDir('inbox')
     mkdirSync(path.join(dir, 'incoming'))

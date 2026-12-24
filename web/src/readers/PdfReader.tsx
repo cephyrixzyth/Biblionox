@@ -14,6 +14,8 @@ import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
 import { api, download } from '../tools/api'
 import { pdfOcrPath } from './PdfOcrPanel'
+import { GuidePanel } from './GuidePanel'
+import { readingFeatures } from './LookupPanel'
 import { ColorPicker, MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
 import { MARKER_WIDTHS, MARK_COLORS, PEN_WIDTHS, hitRects, inkKey, marksOnPage, mergeRects, pageFromLocator, strokesOf, type MarkTool, type Rect } from './pdf-marks'
 
@@ -60,7 +62,11 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   const inkRef = useRef(ink)
   inkRef.current = ink
   const [history, setHistory] = useState<{ undo: InkStroke[][]; redo: InkStroke[][] }>({ undo: [], redo: [] })
-  const [panel, setPanel] = useState<null | 'search' | 'notes'>(null)
+  const [panel, setPanel] = useState<null | 'search' | 'notes' | 'guide'>(null)
+  const [hasGuide, setHasGuide] = useState(false)
+  useEffect(() => {
+    void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
+  }, [client])
   const [edit, setEdit] = useState<null | { id: string } | { at: [number, number] }>(null)
   const dirty = useRef(new Set<number>())
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -386,6 +392,11 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
         <button aria-pressed={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
           {t('reader.marks')}
         </button>
+        {hasGuide && (
+          <button aria-pressed={panel === 'guide'} onClick={() => setPanel(panel === 'guide' ? null : 'guide')}>
+            {t('guide.title')}
+          </button>
+        )}
         <form
           className="row"
           onSubmit={(e) => {
@@ -503,6 +514,12 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
                 </li>
               ))}
             </ul>
+          </aside>
+        )}
+        {panel === 'guide' && (
+          <aside className="reader-panel" aria-label={t('guide.title')}>
+            {/* The pages before the open one are behind the reader; the open page is not. */}
+            <GuidePanel source={{ fileId: file.id, place: () => ({ page, fraction: doc?.numPages ? (page - 1) / doc.numPages : 0 }) }} placeKey={String(page)} />
           </aside>
         )}
         {panel === 'notes' && (

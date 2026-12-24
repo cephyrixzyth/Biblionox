@@ -16,9 +16,10 @@ The phone app has the same search under **Search the library** on the home scree
 
 ## How searching inside books works
 
-Biblionox reads the text of each EPUB, FB2 and plain text book once and keeps it in the database
+Biblionox reads the text of each EPUB, FB2, plain text book and PDF once and keeps it in the database
 in short passages. It catches up every six hours and soon after a library scan finds new books;
-a changed file is read again. PDFs, comics and audiobooks are not read yet.
+a changed file is read again. A scanned PDF has no text to read until it has been through
+[text recognition](./pdf-ocr). PDFs over 100 MB, comics and audiobooks are not read.
 
 Under **Admin → Search inside books** you can see how many books have been read, which files
 couldn't be read and why, start a run now, read every book again, or switch the feature off.

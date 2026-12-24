@@ -12,8 +12,10 @@ import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
-import { api } from '../tools/api'
+import { api, download } from '../tools/api'
 import { pdfOcrPath } from './PdfOcrPanel'
+import { GuidePanel } from './GuidePanel'
+import { readingFeatures } from './LookupPanel'
 import { ColorPicker, MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
 import { MARKER_WIDTHS, MARK_COLORS, PEN_WIDTHS, hitRects, inkKey, marksOnPage, mergeRects, pageFromLocator, strokesOf, type MarkTool, type Rect } from './pdf-marks'
 
@@ -26,7 +28,7 @@ const SIZES = ['reader.size.thin', 'reader.size.medium', 'reader.size.thick'] as
 /** A drawing that hasn't reached the server yet carries an id that starts like this. */
 const UNSAVED = 'unsaved-ink-'
 
-export default function PdfReader({ work, holding, file, start, find }: ReaderProps) {
+export default function PdfReader({ work, holding, file, start, find, mark }: ReaderProps) {
   const { client } = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -60,7 +62,11 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
   const inkRef = useRef(ink)
   inkRef.current = ink
   const [history, setHistory] = useState<{ undo: InkStroke[][]; redo: InkStroke[][] }>({ undo: [], redo: [] })
-  const [panel, setPanel] = useState<null | 'search' | 'notes'>(null)
+  const [panel, setPanel] = useState<null | 'search' | 'notes' | 'guide'>(null)
+  const [hasGuide, setHasGuide] = useState(false)
+  useEffect(() => {
+    void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
+  }, [client])
   const [edit, setEdit] = useState<null | { id: string } | { at: [number, number] }>(null)
   const dirty = useRef(new Set<number>())
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -150,6 +156,31 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
     setHistory({ undo: [], redo: [] })
     setEdit(null)
   }, [page, marksLoaded, holding.id])
+
+  // Opened from the list of highlights: once the page is up, the highlight or note opens too.
+  const markShown = useRef(false)
+  useEffect(() => {
+    if (!mark?.id || markShown.current || !doc || !marksLoaded) return
+    const wanted = marksRef.current.find((a) => a.id === mark.id)
+    if (wanted && pageFromLocator(wanted.locator) !== page) return
+    markShown.current = true
+    if (wanted && wanted.kind !== 'drawing' && wanted.data) setEdit({ id: wanted.id })
+  }, [mark?.id, doc, marksLoaded, page])
+
+  /** Saves a copy of the PDF with the highlights, notes and handwriting written into it. */
+  const [copying, setCopying] = useState(false)
+  async function downloadCopy() {
+    setCopying(true)
+    try {
+      // Lines still on their way to the server belong in the copy.
+      await flushInk()
+      await download(`/files/${file.id}/with-notes`, t('reader.copyName', { name: file.name.replace(/\.pdf$/i, '') }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCopying(false)
+    }
+  }
 
   /** Sends one page's drawing to the server: the whole page under one key, or nothing if it was wiped clean. */
   const saveInk = useCallback(
@@ -361,6 +392,11 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
         <button aria-pressed={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
           {t('reader.marks')}
         </button>
+        {hasGuide && (
+          <button aria-pressed={panel === 'guide'} onClick={() => setPanel(panel === 'guide' ? null : 'guide')}>
+            {t('guide.title')}
+          </button>
+        )}
         <form
           className="row"
           onSubmit={(e) => {
@@ -480,9 +516,20 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
             </ul>
           </aside>
         )}
+        {panel === 'guide' && (
+          <aside className="reader-panel" aria-label={t('guide.title')}>
+            {/* The pages before the open one are behind the reader; the open page is not. */}
+            <GuidePanel source={{ fileId: file.id, place: () => ({ page, fraction: doc?.numPages ? (page - 1) / doc.numPages : 0 }) }} placeKey={String(page)} />
+          </aside>
+        )}
         {panel === 'notes' && (
           <aside className="reader-panel" aria-label={t('reader.marks')}>
             {listed.length === 0 && <p className="muted">{t('reader.noMarks')}</p>}
+            {!store.isLocal && listed.some(({ a, page: at }) => at && a.data) && (
+              <button onClick={() => void downloadCopy()} disabled={copying} aria-busy={copying} title={t('reader.downloadCopyHint')}>
+                {t('reader.downloadCopy')}
+              </button>
+            )}
             <ul className="plain">
               {listed.map(({ a, page: at }) => (
                 <li key={a.id} className="note">

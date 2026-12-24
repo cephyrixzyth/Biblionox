@@ -14,6 +14,11 @@ export async function setOverride(entityType: MetadataEntity, entityId: string, 
   return upsert(entityType, entityId, USER_SOURCE, field, value)
 }
 
+/** Stores a value under any source, such as what a book's own file says. */
+export async function recordSource(entityType: MetadataEntity, entityId: string, source: string, field: string, value: unknown) {
+  return upsert(entityType, entityId, source, field, value)
+}
+
 export async function clearOverride(entityType: MetadataEntity, entityId: string, field: string) {
   await MetadataValue.destroy({ where: { entityType, entityId, field, source: USER_SOURCE } })
 }

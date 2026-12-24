@@ -51,6 +51,11 @@ test('opens an EPUB, lists its contents and turns pages', async ({ page }) => {
   expect(opened.type === 'opened' && opened.toc.map((t) => t.label)).toEqual(['Chapter One', 'Chapter Two'])
   const first = await waitFor(page, (m) => m.type === 'relocate')
   const start = first.type === 'relocate' ? first.fraction : 0
+  // The recap goes by the open section and how far into it the reader is.
+  const section = first.type === 'relocate' ? first.section : undefined
+  expect(typeof section?.href).toBe('string')
+  expect(section!.within).toBeGreaterThanOrEqual(0)
+  expect(section!.within).toBeLessThanOrEqual(1)
   await send(page, { type: 'turn', dir: 'next' })
   await waitFor(page, (m) => m.type === 'relocate' && m.fraction > start)
   // Let the page-turn animation finish before jumping.

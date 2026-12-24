@@ -1,4 +1,7 @@
+import type { WorkDetail } from '@biblionox/api-client'
 import { useState } from 'react'
+import { pickFile } from '../readers/ReaderPage'
+import { href, navigate } from '../router'
 import { api, download, upload } from './api'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -6,6 +9,7 @@ import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 interface Annotation {
   id: string
   workId: string | null
+  holdingId: string | null
   workTitle: string | null
   bookTitle: string | null
   bookAuthor: string | null
@@ -16,6 +20,20 @@ interface Annotation {
   locator: string | null
   source: string
   createdAt: string
+}
+
+/** Places a reader can open at: a PDF or comic page, or a spot in an EPUB. */
+const canOpen = (a: Annotation) => !!a.workId && /^(page:\d+$|epubcfi\()/.test(a.locator ?? '')
+
+/** Opens the book at the mark. A mark brought in from a device has no copy of its own, so the first one that can be read here is used. */
+async function openMark(a: Annotation) {
+  let holdingId = a.holdingId
+  if (!holdingId) {
+    const work = await api<WorkDetail>(`/works/${a.workId}`)
+    holdingId = work.editions.flatMap((e) => e.holdings).find((h) => h.files && pickFile(h.files))?.id ?? null
+  }
+  if (!holdingId) throw new Error(s('annotations.noCopy'))
+  navigate(href.mark(a.workId!, holdingId, a.locator!, a.id))
 }
 
 const SOURCES = ['app', 'kindle-clippings', 'kobo', 'koreader'] as const
@@ -77,6 +95,11 @@ export function AnnotationsPage() {
                 {a.kind === 'drawing' && <p>{s('annotations.drawing')}</p>}
                 <p className="tools-muted">
                   {[a.chapter, a.locator, a.source, new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
+                  {canOpen(a) && (
+                    <button className="tools-link" onClick={() => action.run(() => openMark(a))}>
+                      {s('annotations.open')}
+                    </button>
+                  )}{' '}
                   <button className="tools-link" onClick={() => action.run(async () => (await api(`/annotations/${a.id}`, 'DELETE'), reload()))}>
                     {s('annotations.delete')}
                   </button>

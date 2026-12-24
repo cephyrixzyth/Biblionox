@@ -545,7 +545,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
               </>
             )}
             {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />}
-            {panel === 'guide' && <GuidePanel fileId={file.id} place={guidePlace} placeKey={String(loc?.section?.current ?? '')} />}
+            {panel === 'guide' && <GuidePanel source={{ fileId: file.id, place: guidePlace }} placeKey={String(loc?.section?.current ?? '')} />}
             {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
           </aside>
         )}

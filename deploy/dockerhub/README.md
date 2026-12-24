@@ -10,17 +10,23 @@ browser, the iOS and Android apps, a Kobo or KOReader e-reader, or any OPDS read
 ## What it does
 
 - Ebook, PDF and comic readers (CBZ, CBR, CB7, CBT) and an audiobook and podcast player in the
-  browser, with read-along that highlights the text as the narrator speaks.
+  browser, with read-along that highlights the text as the narrator speaks. PDFs can be marked
+  up with highlights, pinned notes and handwriting.
 - Reads your folders where they are and rescans them on a schedule. Nothing is moved or renamed
   unless you use the inbox.
 - iOS and Android apps with offline downloads, CarPlay, Android Auto and casting.
 - Kobo, KOReader, OPDS and send-to-e-reader, with your place kept in step everywhere.
-- Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, and
-  search across everything, including the text inside your books.
+- Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, a
+  Home each person arranges, and search across everything, including the text inside your books.
+- For the people sharing a server: activity, recommendations, reading a book together and
+  achievements. Nothing leaves the server.
 - Metadata for books, audiobooks, comics and manga; duplicate and health checks; scanned-PDF OCR;
   physical books with barcode scanning, loans and shelf locations.
 - Accounts with single sign-on, two-step codes and kids mode; notifications by push, webhook,
   ntfy or Apprise; plugins for anything else.
+- Comic reader apps, book manager tools and AI assistants (over MCP) can use the library, with
+  the same accounts, API keys and limits.
+- Optional, with an AI service set up: recaps and a book guide that stop at your place.
 - Optional: follows, a wanted list, requests, comic and manga sources, your own indexers and
   download clients.
 
@@ -62,3 +68,7 @@ already run: set `DATABASE_URL`, or `DB_DIALECT`, `DB_HOST`, `DB_NAME`, `DB_USER
 | `X.Y.Z`, `X.Y` | A specific release |
 
 The read-along alignment service is a separate, optional image: `cephyrixzyth/biblionox-aligner`.
+
+## More
+
+Source, the manual and the phone apps: https://github.com/cephyrixzyth/Biblionox

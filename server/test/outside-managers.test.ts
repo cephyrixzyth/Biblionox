@@ -235,6 +235,54 @@ describe('what each person may see and do', () => {
   })
 })
 
+describe('editing a book\'s details', () => {
+  const put = (id: number, body: object, key = adminKey) => request(app).put(`${BASE}/api/v1/book/${id}`).set('X-Api-Key', key).send(body)
+  const one = async (title: string) => {
+    fresh()
+    const row = (await get('/api/v1/book')).body.find((b: { title: string }) => b.title === title)
+    return (await get(`/api/v1/book/${row.id}`)).body as { id: number; title: string; overview: string; genres: string[]; releaseDate: string; monitored: boolean }
+  }
+
+  it('saves a new title, description, release date and genres as the app\'s own edits', async () => {
+    const book = await one('Brass Horizon')
+    expect(book).toMatchObject({ overview: '', genres: [] })
+    const res = await put(book.id, { ...book, title: 'Brass Horizons', overview: 'A voyage west.', releaseDate: '2024-06-05T00:00:00Z', genres: ['Adventure', 'Sea stories'] })
+    expect(res.status).toBe(202)
+    expect(res.body).toMatchObject({ id: book.id, title: 'Brass Horizons', overview: 'A voyage west.', genres: ['Adventure', 'Sea stories'], releaseDate: '2024-06-05T00:00:00.000Z' })
+    // The app shows the same, and knows a person made the change.
+    const meta = (await request(app).get(`/api/v2/works/${works['Brass Horizon']}/metadata`).set(admin.auth)).body
+    expect(meta.effective).toMatchObject({ title: 'Brass Horizons', description: 'A voyage west.', publishedDate: '2024-06-05', genres: ['Adventure', 'Sea stories'] })
+    expect(meta.effective.sources.title).toBe('user')
+    expect((await one('Brass Horizons')).overview).toBe('A voyage west.')
+  })
+
+  it('changes nothing when a book comes back as it was, or with the blanks a list has', async () => {
+    const book = await one('Brass Horizons')
+    const before = (await request(app).get(`/api/v2/works/${works['Brass Horizon']}/metadata`).set(admin.auth)).body.effective
+    expect((await put(book.id, book)).status).toBe(202)
+    // A row from the list has no description or genres; saving it must not wipe them.
+    const fromList = (await get('/api/v1/book')).body.find((b: { id: number }) => b.id === book.id)
+    expect(fromList).toMatchObject({ overview: '', genres: [] })
+    expect((await put(book.id, fromList)).body).toMatchObject({ overview: 'A voyage west.', genres: ['Adventure', 'Sea stories'] })
+    expect((await request(app).get(`/api/v2/works/${works['Brass Horizon']}/metadata`).set(admin.auth)).body.effective).toEqual(before)
+  })
+
+  it('is for admins; members can still switch a book between wanted and not', async () => {
+    const member = await keyFor((await User.create({ username: 'reader', role: 'user' })).get('id') as string)
+    const book = await one('Quiet Harbor')
+    const refused = await put(book.id, { ...book, title: 'Loud Harbor' }, member)
+    expect(refused.status).toBe(403)
+    expect(refused.body.message).toMatch(/admin/i)
+    expect((await one('Quiet Harbor')).title).toBe('Quiet Harbor')
+    const wanted = await put(book.id, { ...book, monitored: true }, member)
+    expect(wanted.status).toBe(202)
+    expect(wanted.body.monitored).toBe(true)
+    expect((await one('Quiet Harbor')).monitored).toBe(true)
+    expect((await put(book.id, { ...book, title: 'Loud Harbor' }, await keyFor(admin.id, true))).status).toBe(403)
+    expect((await put(999_999, { title: 'Nothing' })).status).toBe(404)
+  })
+})
+
 describe('an indexer manager keeping indexers in step', () => {
   const indexer = (name: string, id: number, fields: Record<string, unknown> = {}) => ({
     id: 0,

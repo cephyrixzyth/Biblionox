@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { hashPassword, newApiKey } from '../src/auth/index.js'
 import { addWork } from '../src/library/catalog.js'
-import { ApiKey, Library, User, UserLibraryGrant } from '../src/model/index.js'
+import { ApiKey, Library, ReadingShelf, ReadingShelfItem, Series, User, UserLibraryGrant, WorkSeries } from '../src/model/index.js'
 import { forgetComicIndexes } from '../src/outside/comic-server.js'
 import { resetOutsideSettingsCache } from '../src/outside/settings.js'
 import { forgetRememberedLogins } from '../src/sync/auth.js'
@@ -166,6 +166,87 @@ describe('browsing and reading', () => {
     expect(deck.body.content.map((b: { name: string }) => b.name)).toEqual(['Harbor 10'])
     expect((await request(app).delete(`${BASE}/api/v1/series/${ids.harbor}/read-progress`).set(admin.auth)).status).toBe(204)
     expect((await request(app).get(`${BASE}/api/v1/series/${ids.harbor}`).set(admin.auth)).body.booksUnreadCount).toBe(3)
+  })
+})
+
+describe('collections and read lists', () => {
+  const names = (res: { body: { content: { name: string }[] } }) => res.body.content.map((x) => x.name)
+  let shelfId = ''
+  let arcId = ''
+
+  beforeAll(async () => {
+    // A shelf of the admin's with two comics of one series, a lone comic, and a novel.
+    shelfId = (await ReadingShelf.create({ userId: admin.id, name: 'Favourites', kind: 'manual' })).get('id') as string
+    const novel = (await request(app).get('/api/v2/works?format=ebook').set(admin.auth)).body.works[0].id as string
+    for (const workId of [ids['Harbor 1'], ids['Harbor 2'], ids['Lone Lantern'], novel]) await ReadingShelfItem.create({ shelfId, workId })
+    await ReadingShelf.create({ userId: admin.id, name: 'Novels only', kind: 'manual' }).then((s) => ReadingShelfItem.create({ shelfId: s.get('id'), workId: novel }))
+    await ReadingShelf.create({ userId: admin.id, name: 'Unread comics', kind: 'smart', rules: { format: 'comic' } })
+    // A story arc that runs across two series, out of title order, with one adults-only issue.
+    arcId = (await Series.create({ name: 'Tide War', kind: 'arc', description: 'The crossover.' })).get('id') as string
+    const order = [['Midnight 1', '1'], ['Harbor 10', '2'], ['Harbor 1', '3']]
+    for (const [title, position] of order) await WorkSeries.create({ workId: ids[title], seriesId: arcId, position })
+    await Series.create({ name: 'Empty Arc', kind: 'arc' })
+    forgetComicIndexes()
+  })
+
+  it('shows the person\'s shelves as collections of series', async () => {
+    const list = await request(app).get(`${BASE}/api/v1/collections`).set(admin.auth)
+    // A shelf with no comics on it isn't a collection.
+    expect(names(list)).toEqual(['Favourites', 'Unread comics'])
+    const fav = list.body.content[0]
+    expect(fav).toMatchObject({ id: shelfId, ordered: false, filtered: false })
+    expect(fav.seriesIds).toHaveLength(2)
+    expect((await request(app).get(`${BASE}/api/v1/collections/${shelfId}`).set(admin.auth)).body.name).toBe('Favourites')
+    const series = await request(app).get(`${BASE}/api/v1/collections/${shelfId}/series`).set(admin.auth)
+    expect(names(series)).toEqual(['Harbor', 'Lone Lantern'])
+    expect(series.body.content[0].booksCount).toBe(3)
+    expect((await request(app).get(`${BASE}/api/v1/collections/${shelfId}/thumbnail`).set(admin.auth)).status).toBe(200)
+    const smart = list.body.content[1]
+    expect(names(await request(app).get(`${BASE}/api/v1/collections/${smart.id}/series`).set(admin.auth))).toEqual(['Grim Night', 'Harbor', 'Lone Lantern', 'Midnight'])
+    const of = await request(app).get(`${BASE}/api/v1/series/${ids.harbor}/collections`).set(admin.auth)
+    expect(of.body.map((c: { name: string }) => c.name)).toEqual(['Favourites', 'Unread comics'])
+    // The series list narrows to a collection, by the address or by the newer search.
+    expect(names(await request(app).get(`${BASE}/api/v1/series?collection_id=${shelfId}`).set(admin.auth))).toEqual(['Harbor', 'Lone Lantern'])
+    const searched = await request(app).post(`${BASE}/api/v1/series/list`).set(admin.auth).send({ condition: { collectionId: { operator: 'is', value: shelfId } } })
+    expect(names(searched)).toEqual(['Harbor', 'Lone Lantern'])
+    expect(names(await request(app).get(`${BASE}/api/v1/collections?search=fav`).set(admin.auth))).toEqual(['Favourites'])
+  })
+
+  it('shows story arcs as read lists in their own order', async () => {
+    const list = await request(app).get(`${BASE}/api/v1/readlists`).set(admin.auth)
+    expect(names(list)).toEqual(['Tide War'])
+    expect(list.body.content[0]).toMatchObject({ id: arcId, summary: 'The crossover.', ordered: true, bookIds: [ids['Midnight 1'], ids['Harbor 10'], ids['Harbor 1']] })
+    const books = await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books`).set(admin.auth)
+    expect(names(books)).toEqual(['Midnight 1', 'Harbor 10', 'Harbor 1'])
+    // Each book stays in its own series; the arc is a second way to it.
+    expect(books.body.content[1].seriesId).toBe(ids.harbor)
+    const next = await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books/${ids['Midnight 1']}/next`).set(admin.auth)
+    expect(next.body.name).toBe('Harbor 10')
+    expect((await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books/${ids['Harbor 10']}/previous`).set(admin.auth)).body.name).toBe('Midnight 1')
+    expect((await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books/${ids['Harbor 1']}/next`).set(admin.auth)).status).toBe(404)
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Harbor 1']}/readlists`).set(admin.auth)).body.map((l: { name: string }) => l.name)).toEqual(['Tide War'])
+    expect((await request(app).get(`${BASE}/api/v1/books/${ids['Lone Lantern']}/readlists`).set(admin.auth)).body).toEqual([])
+    expect(names(await request(app).get(`${BASE}/api/v1/books?read_list_id=${arcId}&sort=metadata.title,asc`).set(admin.auth))).toEqual(['Harbor 1', 'Harbor 10', 'Midnight 1'])
+  })
+
+  it('holds only what each person may see, and nobody else\'s shelves', async () => {
+    const teen = await User.create({ username: 'teen', role: 'user', allLibraries: false, maxAgeRating: 12, includeUnrated: true })
+    await UserLibraryGrant.create({ userId: teen.get('id'), libraryId: comicsId })
+    const auth = { 'X-API-Key': await apiKey(teen.get('id') as string) }
+    expect((await request(app).get(`${BASE}/api/v1/collections`).set(auth)).body.content).toEqual([])
+    expect((await request(app).get(`${BASE}/api/v1/collections/${shelfId}`).set(auth)).status).toBe(404)
+    expect((await request(app).get(`${BASE}/api/v1/collections/${shelfId}/series`).set(auth)).status).toBe(404)
+    const list = await request(app).get(`${BASE}/api/v1/readlists`).set(auth)
+    // The adults-only issue from the other library is left out of the arc.
+    expect(list.body.content[0].bookIds).toEqual([ids['Harbor 10'], ids['Harbor 1']])
+    expect(names(await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books`).set(auth))).toEqual(['Harbor 10', 'Harbor 1'])
+    expect((await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books/${ids['Harbor 10']}/previous`).set(auth)).status).toBe(404)
+  })
+
+  it('is for reading: apps can\'t change shelves or arcs from here', async () => {
+    expect((await request(app).post(`${BASE}/api/v1/collections`).set(admin.auth).send({ name: 'New', seriesIds: [ids.harbor] })).status).toBe(404)
+    expect((await request(app).delete(`${BASE}/api/v1/readlists/${arcId}`).set(admin.auth)).status).toBe(404)
+    expect(await Series.count({ where: { id: arcId } })).toBe(1)
   })
 })
 

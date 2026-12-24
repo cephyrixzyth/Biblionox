@@ -13,6 +13,7 @@ import { Book } from './pages/Book'
 import { Home } from './pages/Home'
 import { Library } from './pages/Library'
 import { Login } from './pages/Login'
+import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
@@ -349,6 +350,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
       return <YearPage year={route.year} />
+    case 'connect':
+      return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />

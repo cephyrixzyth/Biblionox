@@ -1,9 +1,13 @@
 import { DataTypes, Model, type Sequelize } from 'sequelize'
-import { uuidKey } from './columns.js'
+import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class AuthSession extends Model<any, any> {}
 export class ApiKey extends Model<any, any> {}
+/** An assistant that registered itself to ask people for access. */
+export class OAuthClient extends Model<any, any> {}
+/** An assistant a person has let into their library. */
+export class OAuthGrant extends Model<any, any> {}
 export class UserIdentity extends Model<any, any> {}
 export class UserLibraryGrant extends Model<any, any> {}
 export class WorkTag extends Model<any, any> {}
@@ -39,9 +43,36 @@ export function initAuthModels(sequelize: Sequelize) {
       expiresAt: DataTypes.DATE(3),
       lastUsedAt: DataTypes.DATE(3),
       revokedAt: DataTypes.DATE(3),
+      // Set on keys given to an assistant the person approved: where the key works, and which approval it came from.
+      audience: DataTypes.STRING(20),
+      grantId: DataTypes.UUID,
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'api_keys', updatedAt: false }
+  )
+  OAuthClient.init(
+    {
+      id: uuidKey,
+      name: { type: DataTypes.STRING(200), allowNull: false },
+      redirectUris: jsonColumn('redirectUris', []),
+      createdAt: DataTypes.DATE(3),
+      lastUsedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'oauth_clients', updatedAt: false }
+  )
+  OAuthGrant.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      clientId: { type: DataTypes.STRING(500), allowNull: false },
+      clientName: { type: DataTypes.STRING(200), allowNull: false },
+      readOnly: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      refreshHash: DataTypes.STRING(64),
+      createdAt: DataTypes.DATE(3),
+      lastUsedAt: { type: DataTypes.DATE(3), allowNull: false },
+      revokedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'oauth_grants', updatedAt: false }
   )
   UserIdentity.init(
     {

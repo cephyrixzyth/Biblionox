@@ -11,6 +11,8 @@ import type { V2Services } from '../api/v2.js'
 import { errorAnswer } from '../api/util.js'
 import { canSeeWork, holdingAllowed, requestAccess, visibleWorks, type Access } from '../auth/access.js'
 import { needLibrary, visibleDownloads, visibleWanted } from '../auth/listed.js'
+import { WRITE_FILES_JOB, writesFiles } from '../jobs/metadata.js'
+import { editBook, effectiveBook, type EditableField } from '../library/book-metadata.js'
 import { sizedCover, workCover } from '../library/covers.js'
 import { matchBook } from '../library/match.js'
 import { providerOrder } from '../library/providers.js'
@@ -426,9 +428,8 @@ export function bookManagerRouter(format: AcquireFormat, services: V2Services): 
       const cat = await catalogue(req)
       const b = cat.books.get(Number(req.params.id))
       if (!b) return none(res)
-      const work = await Work.findByPk(b.workId, { attributes: ['description'] })
       const author = b.author ? cat.authors.get(b.author) : undefined
-      res.json({ ...bookJson(base(req), b, author && authorJson(author, await followedAuthors())), overview: (work?.get('description') as string | null) ?? '' })
+      res.json({ ...bookJson(base(req), b, author && authorJson(author, await followedAuthors())), ...(await details(b)) })
     })
   )
   r.get(
@@ -552,15 +553,53 @@ export function bookManagerRouter(format: AcquireFormat, services: V2Services): 
       res.status(202).json(rows.map((row) => bookJson(base(req), row)))
     })
   )
+  /** The details a manager can edit, as the app shows them now. */
+  async function details(row: BookRow) {
+    const now = await effectiveBook(row.workId, providerOrder())
+    return { overview: now.description ?? '', genres: now.genres, releaseDate: day(now.publishedDate ?? null) ?? day(row.releaseDate) }
+  }
+  /**
+   * The edits in a book a manager sends back. These apps send the whole book each time, so only
+   * what differs from what is shown now counts, and an empty value changes nothing: lists carry
+   * no description or genres, and a book saved from a list must not lose them. Details are
+   * cleared in the app itself.
+   */
+  async function editsIn(row: BookRow, body: Record<string, unknown>): Promise<Partial<Record<EditableField, unknown>>> {
+    const now = await effectiveBook(row.workId, providerOrder())
+    const changes: Partial<Record<EditableField, unknown>> = {}
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 500) : ''
+    if (title && title !== now.title) changes.title = title
+    const overview = typeof body.overview === 'string' ? body.overview.trim().slice(0, 20_000) : ''
+    if (overview && overview !== (now.description ?? '')) changes.description = overview
+    const date = typeof body.releaseDate === 'string' ? /^\d{4}-\d{2}-\d{2}/.exec(body.releaseDate)?.[0] : undefined
+    if (date && Number.isFinite(Date.parse(date)) && day(date) !== day(now.publishedDate ?? null)) changes.publishedDate = date
+    if (Array.isArray(body.genres)) {
+      const genres = [...new Set(body.genres.filter((g): g is string => typeof g === 'string').map((g) => g.trim().slice(0, 500)).filter(Boolean))].slice(0, 50)
+      if (genres.length && JSON.stringify(genres) !== JSON.stringify(now.genres)) changes.genres = genres
+    }
+    return changes
+  }
+  // Saving a book: its wanted switch for members, and its title, description, release date and
+  // genres for admins, kept as the same kind of edit the app's own details page makes.
   r.put(
     '/api/v1/book/:id',
     member,
     wrap(async (req, res) => {
       const row = (await catalogue(req)).books.get(Number(req.params.id))
-      if (!row) return none(res)
-      if (typeof req.body?.monitored === 'boolean' && req.body.monitored !== row.monitored) await setMonitored(req, row, req.body.monitored)
+      // Checked afresh: the half-minute list is only for lists.
+      if (!row || !(await canSeeWork(await requestAccess(req), row.workId))) return none(res)
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
+      const changes = await editsIn(row, body)
+      const edited = Object.keys(changes).length > 0
+      if (edited && req.user!.get('role') !== 'admin') return fail(res, 403, "Only an admin can change a book's details")
+      if (typeof body.monitored === 'boolean' && body.monitored !== row.monitored) await setMonitored(req, row, body.monitored)
+      if (edited) {
+        const meta = await editBook(row.workId, changes, providerOrder())
+        if ((await writesFiles(row.workId)) && services.queue) await services.queue.enqueue(WRITE_FILES_JOB, { workId: row.workId })
+        row.title = meta.title
+      }
       catalogueOf.clear()
-      res.status(202).json(bookJson(base(req), row))
+      res.status(202).json({ ...bookJson(base(req), row), ...(await details(row)) })
     })
   )
   // "Delete" here only stops looking for the book. Books and files are removed in the app itself.

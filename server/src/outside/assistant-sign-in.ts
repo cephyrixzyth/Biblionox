@@ -5,6 +5,7 @@ import { publicUrl, wrap } from '../api/util.js'
 import { newApiKey, readTicket, requireUser, signTicket } from '../auth/index.js'
 import { clientIp } from '../auth/rate-limit.js'
 import { UUID } from '../ids.js'
+import { inTurn } from '../jobs/turns.js'
 import { APP_NAME } from '../meta.js'
 import { ApiKey, OAuthClient, OAuthGrant, User } from '../model/index.js'
 import { guardedFetch } from '../net/guard.js'
@@ -33,6 +34,8 @@ const CODE_MS = 5 * 60_000
 const TICKET_SECONDS = 15 * 60
 /** An approval nobody has used for this long is over. */
 const IDLE_MS = 90 * 86_400_000
+/** How long a renewal token that was just used gets the same answer again, for an answer lost on the way or two windows renewing at once. */
+const SAME_ANSWER_MS = 30_000
 const MAX_URL = 2000
 
 const base = (req: Request) => publicUrl(req).replace(/\/+$/, '')
@@ -332,6 +335,34 @@ async function keysFor(grant: OAuthGrant) {
   return { access_token: made.key, token_type: 'Bearer', expires_in: KEY_SECONDS, refresh_token: refresh.token, scope: grant.get('readOnly') ? 'read' : 'read write' }
 }
 
+/** The last renewal of each approval: the token it was asked with (as a hash) and what it was given. */
+const renewed = new Map<string, { hash: string; at: number; keys: Awaited<ReturnType<typeof keysFor>> }>()
+
+async function renew(grantId: string, refresh: string, clientId: unknown) {
+  const hash = sha(refresh)
+  const grant = await OAuthGrant.findByPk(grantId)
+  if (!grant || grant.get('revokedAt') || !grant.get('refreshHash')) throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
+  const itsOwn = clientId === undefined || clientId === grant.get('clientId')
+  const last = renewed.get(grantId)
+  if (itsOwn && last && last.at > Date.now() - SAME_ANSWER_MS && same(last.hash, hash)) return last.keys
+  if (!same(grant.get('refreshHash') as string, hash)) {
+    // An old renewal token coming back means a copy got out: the whole approval ends.
+    await endGrant(grant)
+    throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
+  }
+  if (!itsOwn) throw new OAuthError('invalid_grant', 'That token was given to another client')
+  const user = await User.findByPk(grant.get('userId') as string)
+  if (!user || user.get('disabled') || Date.now() - (grant.get('lastUsedAt') as Date).getTime() > IDLE_MS) {
+    await endGrant(grant)
+    throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
+  }
+  const keys = await keysFor(grant)
+  const now = Date.now()
+  for (const [k, v] of renewed) if (v.at <= now - SAME_ANSWER_MS) renewed.delete(k)
+  renewed.set(grantId, { hash, at: now, keys })
+  return keys
+}
+
 async function token(req: Request) {
   const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -355,20 +386,9 @@ async function token(req: Request) {
   }
   if (b.grant_type === 'refresh_token') {
     const m = REFRESH_PATTERN.exec(text(b.refresh_token))
-    const grant = m ? await OAuthGrant.findByPk(m.slice(1, 6).join('-')) : null
-    if (!grant || grant.get('revokedAt') || !grant.get('refreshHash')) throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
-    if (!same(grant.get('refreshHash') as string, sha(text(b.refresh_token)))) {
-      // An old renewal token coming back means a copy got out: the whole approval ends.
-      await endGrant(grant)
-      throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
-    }
-    if (b.client_id !== undefined && text(b.client_id) !== grant.get('clientId')) throw new OAuthError('invalid_grant', 'That token was given to another client')
-    const user = await User.findByPk(grant.get('userId') as string)
-    if (!user || user.get('disabled') || Date.now() - (grant.get('lastUsedAt') as Date).getTime() > IDLE_MS) {
-      await endGrant(grant)
-      throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
-    }
-    return keysFor(grant)
+    if (!m) throw new OAuthError('invalid_grant', 'This sign-in has ended. Connect again.')
+    const grantId = m.slice(1, 6).join('-')
+    return inTurn(`assistant.${grantId}`, () => renew(grantId, text(b.refresh_token), b.client_id))
   }
   throw new OAuthError('unsupported_grant_type', 'Use authorization_code or refresh_token')
 }

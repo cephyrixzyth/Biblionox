@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js'
 import { newApiKey } from '../src/auth/index.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
+import { recordProvider } from '../src/library/metadata.js'
 import { ApiKey, BookRequest, ClientConnection, Download, Follow, IndexerConnection, Job, Library, User, UserLibraryGrant, WantedItem } from '../src/model/index.js'
 import { forgetManagerCatalogues } from '../src/outside/book-manager.js'
 import { resetOutsideSettingsCache } from '../src/outside/settings.js'
@@ -280,6 +281,17 @@ describe('editing a book\'s details', () => {
     expect((await one('Quiet Harbor')).monitored).toBe(true)
     expect((await put(book.id, { ...book, title: 'Loud Harbor' }, await keyFor(admin.id, true))).status).toBe(403)
     expect((await put(999_999, { title: 'Nothing' })).status).toBe(404)
+    // A matched book's details differ from the library's own row, which is what the list shows:
+    // sending back either one changes nothing, so a member may still switch it.
+    const workId = works['Quiet Harbor']
+    await recordProvider('work', workId, 'catalogue', 'title', 'Quiet Harbour ')
+    await recordProvider('work', workId, 'catalogue', 'description', ' A still place. \n')
+    await recordProvider('work', workId, 'catalogue', 'publishedDate', '2001-02-03')
+    const matched = await one('Quiet Harbor')
+    expect((await put(book.id, { ...matched, monitored: false }, member)).status).toBe(202)
+    fresh()
+    const listed = (await get('/api/v1/book')).body.find((b: { id: number }) => b.id === book.id)
+    expect((await put(book.id, { ...listed, monitored: true }, member)).status).toBe(202)
   })
 })
 

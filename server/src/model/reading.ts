@@ -21,6 +21,7 @@ export function initReadingModels(sequelize: Sequelize) {
       locale: DataTypes.STRING(35),
       reader: jsonColumn('reader', {}),
       home: jsonColumn('home', null),
+      tour: jsonColumn('tour', null),
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },

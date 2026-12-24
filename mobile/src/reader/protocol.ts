@@ -46,7 +46,8 @@ export type ToReader =
 export type FromReader =
   | { type: 'ready' }
   | { type: 'opened'; toc: TocEntry[]; pages: number | null }
-  | { type: 'relocate'; fraction: number; locator: string; label: string | null; page: number | null; pages: number | null }
+  /** section: for a reflowable book, the open section's id and how far into it (0 to 1) the reader is; the recap goes by it. */
+  | { type: 'relocate'; fraction: number; locator: string; label: string | null; page: number | null; pages: number | null; section?: { href: string; within: number } }
   | { type: 'selection'; text: string | null }
   /** data: for a PDF, where the highlight sits on the page. */
   | { type: 'highlighted'; locator: string; text: string; data?: AnnotationData }

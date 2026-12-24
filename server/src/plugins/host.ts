@@ -13,6 +13,33 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const RUNTIME = compiled(here, 'worker-runtime')
 const PROCESS_RUNTIME = compiled(here, 'process-runtime')
 
+const MAX_MANIFEST_BYTES = 1024 * 1024
+const MAX_PLUGIN_BYTES = 20 * 1024 * 1024
+
+/**
+ * Fetches part of a plugin an admin is installing. The address is the admin's own choice and may
+ * be on the home network, so it is not held to public addresses; it is held to a time and a size,
+ * so a server that never answers or never stops can't tie up the request or fill the memory.
+ */
+async function download(url: string | URL, what: string, maxBytes: number): Promise<Buffer> {
+  if (!/^https?:$/.test(new URL(url).protocol)) throw new Error('The address must start with http:// or https://')
+  let res: Response
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  } catch (err) {
+    throw new Error(`Could not fetch ${what}: ${(err as Error).name === 'TimeoutError' ? 'no answer in 30 seconds' : (err as Error).message}`, { cause: err })
+  }
+  if (!res.ok) throw new Error(`Could not fetch ${what} (${res.status})`)
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.length
+    if (size > maxBytes) throw new Error(`The ${what} is larger than ${Math.round(maxBytes / (1024 * 1024))} MB`)
+    parts.push(part)
+  }
+  return Buffer.concat(parts)
+}
+
 /** What the host needs from wherever a plugin runs: a worker thread or a process of its own. */
 interface Runner {
   postMessage(message: unknown): void
@@ -97,17 +124,18 @@ export class PluginHost {
    * manifest or caller gives one, and saves it into the plugins folder. It starts disabled.
    */
   async installFromUrl(manifestUrl: string, expectedSha256?: string) {
-    const res = await fetch(manifestUrl)
-    if (!res.ok) throw new Error(`Could not fetch manifest (${res.status})`)
-    const manifest = (await res.json()) as PluginManifest
+    let manifest: PluginManifest
+    try {
+      manifest = JSON.parse((await download(manifestUrl, 'manifest', MAX_MANIFEST_BYTES)).toString('utf8')) as PluginManifest
+    } catch (err) {
+      throw err instanceof SyntaxError ? new Error('The manifest is not valid JSON') : err
+    }
     const problems = validateManifest(manifest)
     if (problems.length) throw new Error(`Invalid manifest: ${problems.join('; ')}`)
     if (!/^[a-z0-9][a-z0-9.-]*$/.test(manifest.id)) throw new Error('Invalid plugin id')
     const main = manifest.main ?? 'index.js'
     if (main.includes('..') || path.isAbsolute(main)) throw new Error('main must be a relative path inside the plugin')
-    const entryRes = await fetch(new URL(main, manifestUrl))
-    if (!entryRes.ok) throw new Error(`Could not fetch plugin code (${entryRes.status})`)
-    const code = Buffer.from(await entryRes.arrayBuffer())
+    const code = await download(new URL(main, manifestUrl), 'plugin code', MAX_PLUGIN_BYTES)
     const digest = createHash('sha256').update(code).digest('hex')
     const wanted = expectedSha256 ?? manifest.sha256
     if (wanted && wanted.toLowerCase() !== digest) throw new Error('Plugin code does not match its sha256')

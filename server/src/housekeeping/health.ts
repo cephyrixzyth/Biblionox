@@ -47,13 +47,24 @@ async function titles(ids: Iterable<string>) {
   return out
 }
 
-/** Maps every file to its work through holding and edition, in three flat queries. */
+// The report reads every book and file, so the big lists are asked for as plain rows with only
+// the columns used: building a model object for each of them took most of the time.
+interface FileRow {
+  id: string
+  holdingId: string
+  path: string
+  size: number | string | null
+  mime: string | null
+  durationSec: number | null
+}
+
+/** Maps every file to its work through holding and edition, in two flat queries. */
 async function fileWorks() {
-  const editions = new Map((await Edition.findAll({ attributes: ['id', 'workId', 'format'] })).map((e) => [e.get('id') as string, e]))
-  const holdings = new Map((await Holding.findAll({ attributes: ['id', 'editionId'] })).map((h) => [h.get('id') as string, h.get('editionId') as string]))
+  const editions = new Map(((await Edition.findAll({ attributes: ['id', 'workId'], raw: true })) as unknown as { id: string; workId: string }[]).map((e) => [e.id, e.workId]))
+  const holdings = new Map(((await Holding.findAll({ attributes: ['id', 'editionId'], raw: true })) as unknown as { id: string; editionId: string }[]).map((h) => [h.id, h.editionId]))
   return (holdingId: string) => {
-    const e = editions.get(holdings.get(holdingId) ?? '')
-    return e ? { workId: e.get('workId') as string, format: e.get('format') as string } : null
+    const workId = editions.get(holdings.get(holdingId) ?? '')
+    return workId ? { workId } : null
   }
 }
 
@@ -62,27 +73,37 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
   const issues: HealthIssue[] = []
   const want = new Set(kinds)
   const workOf = await fileWorks()
-  const files = await File.findAll({ attributes: ['id', 'holdingId', 'path', 'size', 'mime', 'contentHash', 'durationSec', 'createdAt'] })
+  const files = (await File.findAll({ attributes: ['id', 'holdingId', 'path', 'size', 'mime', 'durationSec'], raw: true })) as unknown as FileRow[]
+  // Asked once per file, whichever checks want it.
+  const onDisk = new Map<string, boolean>()
+  const exists = (p: string) => {
+    let there = onDisk.get(p)
+    if (there === undefined) onDisk.set(p, (there = existsSync(p)))
+    return there
+  }
 
   if (want.has('missing-metadata') || want.has('small-cover')) {
-    const works = await Work.findAll({ attributes: ['id', 'title', 'description'] })
-    const authored = new Set(
-      (await WorkContributor.findAll({ attributes: ['workId'], where: { role: { [Op.in]: ['author', 'writer'] } } })).map((c) => c.get('workId') as string)
+    // Whether there is a description, not the text of every one.
+    const noDescription = new Set(
+      ((await Work.findAll({ attributes: ['id'], where: { [Op.or]: [{ description: null }, { description: '' }] }, raw: true })) as unknown as { id: string }[]).map((w) => w.id)
     )
-    const provided = await MetadataValue.findAll({ attributes: ['entityId', 'field'], where: { entityType: 'work', field: { [Op.in]: ['coverUrl', 'description'] } } })
-    const hasCoverUrl = new Set(provided.filter((v) => v.get('field') === 'coverUrl').map((v) => v.get('entityId') as string))
-    const hasDescription = new Set(provided.filter((v) => v.get('field') === 'description').map((v) => v.get('entityId') as string))
-    const coverFiles = new Map<string, File>()
+    const works = (await Work.findAll({ attributes: ['id', 'title'], raw: true })) as unknown as { id: string; title: string }[]
+    const authored = new Set(
+      ((await WorkContributor.findAll({ attributes: ['workId'], where: { role: { [Op.in]: ['author', 'writer'] } }, raw: true })) as unknown as { workId: string }[]).map((c) => c.workId)
+    )
+    const provided = (await MetadataValue.findAll({ attributes: ['entityId', 'field'], where: { entityType: 'work', field: { [Op.in]: ['coverUrl', 'description'] } }, raw: true })) as unknown as { entityId: string; field: string }[]
+    const hasCoverUrl = new Set(provided.filter((v) => v.field === 'coverUrl').map((v) => v.entityId))
+    const hasDescription = new Set(provided.filter((v) => v.field === 'description').map((v) => v.entityId))
+    const coverFiles = new Map<string, FileRow>()
     for (const f of files) {
-      const mime = (f.get('mime') as string) ?? ''
-      if (!mime.startsWith('image/') && !IMAGE.test(f.get('path') as string)) continue
-      const w = workOf(f.get('holdingId') as string)
+      if (!(f.mime ?? '').startsWith('image/') && !IMAGE.test(f.path)) continue
+      const w = workOf(f.holdingId)
       if (w && !coverFiles.has(w.workId)) coverFiles.set(w.workId, f)
     }
     for (const w of works) {
-      const id = w.get('id') as string
+      const id = w.id
       const missing: string[] = []
-      if (!w.get('description') && !hasDescription.has(id)) missing.push('description')
+      if (noDescription.has(id) && !hasDescription.has(id)) missing.push('description')
       if (!authored.has(id)) missing.push('author')
       if (!coverFiles.has(id) && !hasCoverUrl.has(id)) missing.push('cover')
       if (want.has('missing-metadata') && missing.length) {
@@ -90,7 +111,7 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
           id: `missing-metadata:${id}`,
           kind: 'missing-metadata',
           severity: missing.includes('author') ? 'warning' : 'info',
-          title: w.get('title') as string,
+          title: w.title,
           detail: `No ${missing.join(', ')}`,
           workIds: [id],
           fixes: ['match', 'ignore']
@@ -98,16 +119,16 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
       }
       const cover = coverFiles.get(id)
       if (want.has('small-cover') && cover) {
-        const size = imageSize(cover.get('path') as string)
+        const size = imageSize(cover.path)
         if (size && (size.width < MIN_COVER.width || size.height < MIN_COVER.height)) {
           issues.push({
             id: `small-cover:${id}`,
             kind: 'small-cover',
             severity: 'info',
-            title: w.get('title') as string,
+            title: w.title,
             detail: `Cover is ${size.width} × ${size.height}`,
             workIds: [id],
-            fileIds: [cover.get('id') as string],
+            fileIds: [cover.id],
             fixes: ['match', 'ignore']
           })
         }
@@ -118,22 +139,24 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
   if (want.has('broken-audio')) {
     const broken = new Map<string, { reasons: Set<string>; fileIds: string[]; missing: boolean }>()
     for (const f of files) {
-      const p = f.get('path') as string
-      const mime = (f.get('mime') as string) ?? ''
-      if (!mime.startsWith('audio/') && !AUDIO.test(p)) continue
-      const w = workOf(f.get('holdingId') as string)
+      const p = f.path
+      if (!(f.mime ?? '').startsWith('audio/') && !AUDIO.test(p)) continue
+      const w = workOf(f.holdingId)
       if (!w) continue
       let reason: string | null = null
       let missing = false
-      if (!existsSync(p)) {
+      // One look at the disk says both whether the file is there and whether it is empty.
+      const onDiskSize = statSync(p, { throwIfNoEntry: false })?.size
+      onDisk.set(p, onDiskSize !== undefined)
+      if (onDiskSize === undefined) {
         reason = 'file missing'
         missing = true
-      } else if (statSync(p).size === 0 || Number(f.get('size')) === 0) reason = 'empty file'
-      else if (f.get('durationSec') === 0) reason = 'no playable audio'
+      } else if (onDiskSize === 0 || Number(f.size) === 0) reason = 'empty file'
+      else if (Number(f.durationSec) === 0 && f.durationSec !== null) reason = 'no playable audio'
       if (!reason) continue
       const entry = broken.get(w.workId) ?? { reasons: new Set<string>(), fileIds: [], missing: true }
       entry.reasons.add(reason)
-      entry.fileIds.push(f.get('id') as string)
+      entry.fileIds.push(f.id)
       entry.missing &&= missing
       broken.set(w.workId, entry)
     }
@@ -156,12 +179,11 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
     // Books and comics whose file is gone from disk (audio is covered by "broken audio").
     const gone = new Map<string, string[]>()
     for (const f of files) {
-      const p = f.get('path') as string
-      const mime = (f.get('mime') as string) ?? ''
-      if (mime.startsWith('audio/') || AUDIO.test(p) || existsSync(p)) continue
-      const w = workOf(f.get('holdingId') as string)
+      const p = f.path
+      if ((f.mime ?? '').startsWith('audio/') || AUDIO.test(p) || exists(p)) continue
+      const w = workOf(f.holdingId)
       if (!w) continue
-      gone.set(w.workId, [...(gone.get(w.workId) ?? []), f.get('id') as string])
+      gone.set(w.workId, [...(gone.get(w.workId) ?? []), f.id])
     }
     const names = await titles(gone.keys())
     for (const [workId, fileIds] of gone) {
@@ -198,12 +220,14 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
   }
 
   if (want.has('series-gap')) {
-    const links = await WorkSeries.findAll({ attributes: ['seriesId', 'position'] })
+    const links = (await WorkSeries.findAll({ attributes: ['seriesId', 'position'], raw: true })) as unknown as { seriesId: string; position: string | null }[]
     const bySeries = new Map<string, number[]>()
     for (const l of links) {
-      const n = Number.parseFloat((l.get('position') as string) ?? '')
+      const n = Number.parseFloat(l.position ?? '')
       if (!Number.isFinite(n)) continue
-      bySeries.set(l.get('seriesId') as string, [...(bySeries.get(l.get('seriesId') as string) ?? []), n])
+      const list = bySeries.get(l.seriesId)
+      if (list) list.push(n)
+      else bySeries.set(l.seriesId, [n])
     }
     const gapped: { id: string; gaps: number[] }[] = []
     for (const [id, positions] of bySeries) {

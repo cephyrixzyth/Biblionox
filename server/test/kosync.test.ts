@@ -149,6 +149,33 @@ describe('KOReader sync', () => {
     expect((await latestProgress(readerId, holdingId))?.get('fraction')).toBe(0.5)
   })
 
+  it('lands on the same line when moving between KOReader and the web reader', async () => {
+    const document = await partialMd5(bookPath)
+    const web = { Authorization: `Bearer ${await issueToken(readerId)}` }
+    const pull = async () => (await request(app).get(`/kosync/syncs/progress/${document}`).set(auth).expect(200)).body
+    // KOReader saves a place in the paragraph; other readers get it in the form they open.
+    await request(app).put('/kosync/syncs/progress').set(auth).send({ document, progress: '/body/DocFragment/body/p/text().5', percentage: 0.3, device: 'Clara', device_id: 'CLARA1' }).expect(200)
+    expect((await latestProgress(readerId, holdingId))?.get('locator')).toBe('epubcfi(/6/2!/4/4/1:5)')
+    // KOReader itself still gets back exactly what it sent.
+    expect(await pull()).toMatchObject({ progress: '/body/DocFragment/body/p/text().5', percentage: 0.3, device: 'Clara', device_id: 'CLARA1' })
+    // Reading on in the web app: KOReader is offered that place, as its own kind of position.
+    await new Promise((r) => setTimeout(r, 1100))
+    await request(app).post('/api/v2/progress').set(web).send({ holdingId, fraction: 0.6, locator: 'epubcfi(/6/2[c0]!/4/4,/1:24,/1:40)', device: 'Web' }).expect(201)
+    const offered = await pull()
+    expect(offered).toMatchObject({ document, progress: '/body/DocFragment/body/p/text().24', percentage: 0.6, device: 'Web', device_id: 'biblionox' })
+    expect(offered.timestamp).toBeGreaterThan(0)
+    // The add-on's "go to my place" gets the same exact place.
+    const book = await request(app).get(`/api/v2/koreader/books/${document}`).set(auth).expect(200)
+    expect(book.body.progress).toMatchObject({ fraction: 0.6, place: '/body/DocFragment/body/p/text().24' })
+    // Once KOReader saves again, it is the newest and gets its own place back.
+    await request(app).put('/kosync/syncs/progress').set(auth).send({ document, progress: '/body/DocFragment/body/p/text().30', percentage: 0.7, device: 'Clara', device_id: 'CLARA1' }).expect(200)
+    expect(await pull()).toMatchObject({ progress: '/body/DocFragment/body/p/text().30', device_id: 'CLARA1' })
+    // A place the web reader saved that can't be matched (only a percentage) leaves KOReader with its own.
+    await new Promise((r) => setTimeout(r, 1100))
+    await request(app).post('/api/v2/progress').set(web).send({ holdingId, fraction: 0.8, device: 'Web' }).expect(201)
+    expect(await pull()).toMatchObject({ progress: '/body/DocFragment/body/p/text().30', device_id: 'CLARA1' })
+  })
+
   it('finds the book for a position that came first, with nobody asking for it', async () => {
     await queue.drain()
     const late = path.join(dir, 'Late Arrival.epub')

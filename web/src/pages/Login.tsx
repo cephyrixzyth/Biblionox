@@ -2,6 +2,9 @@ import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } 
 import { useEffect, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 
+/** The page someone was headed for when they left for the single sign-on provider. */
+const AFTER_SIGN_ON = 'biblionox.afterSignOn'
+
 /** Takes the single sign-on hand-off (?sso= or ?ssoError=) out of the address, so a reload doesn't reuse it. */
 function takeSignOnParams(): { code: string | null; error: string | null } {
   const params = new URLSearchParams(window.location.search)
@@ -12,6 +15,11 @@ function takeSignOnParams(): { code: string | null; error: string | null } {
     params.delete('ssoError')
     const rest = params.toString()
     window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`)
+    // The provider sends people back to the front page: go on to where they were headed (a shared
+    // link, an AI assistant asking to connect).
+    const wanted = sessionStorage.getItem(AFTER_SIGN_ON)
+    sessionStorage.removeItem(AFTER_SIGN_ON)
+    if (wanted?.startsWith('#/') && !window.location.hash) window.location.hash = wanted
   }
   return { code, error }
 }
@@ -98,7 +106,9 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     setError(null)
     setBusy(true)
     try {
-      window.location.assign((await client.startSignOn()).url)
+      const { url } = await client.startSignOn()
+      sessionStorage.setItem(AFTER_SIGN_ON, window.location.hash)
+      window.location.assign(url)
     } catch (err) {
       setError(t('login.ssoError', { message: (err as Error).message }))
       setBusy(false)

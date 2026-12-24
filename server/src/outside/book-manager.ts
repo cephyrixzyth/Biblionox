@@ -562,20 +562,23 @@ export function bookManagerRouter(format: AcquireFormat, services: V2Services): 
    * The edits in a book a manager sends back. These apps send the whole book each time, so only
    * what differs from what is shown now counts, and an empty value changes nothing: lists carry
    * no description or genres, and a book saved from a list must not lose them. Details are
-   * cleared in the app itself.
+   * cleared in the app itself. Lists take the title and date from the library's own rows, which
+   * can differ from the details, so either one sent back is no edit.
    */
   async function editsIn(row: BookRow, body: Record<string, unknown>): Promise<Partial<Record<EditableField, unknown>>> {
     const now = await effectiveBook(row.workId, providerOrder())
     const changes: Partial<Record<EditableField, unknown>> = {}
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 500) : ''
-    if (title && title !== now.title) changes.title = title
+    const shown = (s: string | null | undefined, max: number) => (s ?? '').trim().slice(0, max)
+    if (title && title !== shown(now.title, 500) && title !== shown(row.title, 500)) changes.title = title
     const overview = typeof body.overview === 'string' ? body.overview.trim().slice(0, 20_000) : ''
-    if (overview && overview !== (now.description ?? '')) changes.description = overview
+    if (overview && overview !== shown(now.description, 20_000)) changes.description = overview
     const date = typeof body.releaseDate === 'string' ? /^\d{4}-\d{2}-\d{2}/.exec(body.releaseDate)?.[0] : undefined
-    if (date && Number.isFinite(Date.parse(date)) && day(date) !== day(now.publishedDate ?? null)) changes.publishedDate = date
+    if (date && Number.isFinite(Date.parse(date)) && ![day(now.publishedDate ?? null), day(row.releaseDate)].includes(day(date))) changes.publishedDate = date
     if (Array.isArray(body.genres)) {
-      const genres = [...new Set(body.genres.filter((g): g is string => typeof g === 'string').map((g) => g.trim().slice(0, 500)).filter(Boolean))].slice(0, 50)
-      if (genres.length && JSON.stringify(genres) !== JSON.stringify(now.genres)) changes.genres = genres
+      const tidy = (list: unknown[]) => [...new Set(list.filter((g): g is string => typeof g === 'string').map((g) => g.trim().slice(0, 500)).filter(Boolean))].slice(0, 50)
+      const genres = tidy(body.genres)
+      if (genres.length && JSON.stringify(genres) !== JSON.stringify(tidy(now.genres))) changes.genres = genres
     }
     return changes
   }

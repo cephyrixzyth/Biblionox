@@ -5,7 +5,7 @@ import path from 'node:path'
 import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { newApiKey } from '../src/auth/index.js'
 import { addWork } from '../src/library/catalog.js'
@@ -183,12 +183,26 @@ describe('an assistant signing in', () => {
     expect(second.access_token).not.toBe(tokens.access_token)
     expect(second.refresh_token).not.toBe(tokens.refresh_token)
     expect((await mcp(second.access_token)).status).toBe(200)
-    // A copy of the first token is being used by someone: everything from this approval stops.
+    // Asked again straight away, because the answer was lost or two windows renewed at once: the same keys.
+    expect(await (await renew(tokens.refresh_token)).json()).toEqual(second)
+    // Later, a copy of the first token is being used by someone: everything from this approval stops.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 })
     const replay = await renew(tokens.refresh_token)
+    vi.useRealTimers()
     expect(replay.status).toBe(400)
     expect(((await replay.json()) as { error: string }).error).toBe('invalid_grant')
     expect((await mcp(second.access_token)).status).toBe(401)
     expect((await renew(second.refresh_token)).status).toBe(400)
+  })
+
+  it('gives two renewals at the same moment the same keys', async () => {
+    const { body } = await register()
+    const { tokens } = await signIn(body.client_id)
+    const renew = async (refresh_token: string) => (await fetch(`${origin}/oauth/token`, form({ grant_type: 'refresh_token', refresh_token, client_id: body.client_id }))).json() as Promise<typeof tokens>
+    const [a, b] = await Promise.all([renew(tokens.refresh_token), renew(tokens.refresh_token)])
+    expect(b).toEqual(a)
+    expect((await mcp(a.access_token)).status).toBe(200)
+    expect((await renew(a.refresh_token)).access_token).toBeTruthy()
   })
 
   it('takes a read-only approval, by what the assistant asks or what the person ticks', async () => {

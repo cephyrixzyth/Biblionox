@@ -4,7 +4,7 @@ import path from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { afterAll, describe, expect, it } from 'vitest'
 import { buildComicInfo } from '../src/comics/comicinfo.js'
-import { scanInbox } from '../src/housekeeping/inbox.js'
+import { acceptInboxItem, scanInbox } from '../src/housekeeping/inbox.js'
 import { editBook, effectiveBook } from '../src/library/book-metadata.js'
 import { readFileDetails } from '../src/library/file-details.js'
 import { scanLibrary } from '../src/library/scan.js'
@@ -70,6 +70,14 @@ describe('details inside files', () => {
     // EPUB 3 series, and a file that isn't a zip at all.
     writeFileSync(file, epub('<dc:title>Low Water</dc:title><meta property="belongs-to-collection" id="c1">Saltmarsh</meta><meta refines="#c1" property="group-position">3</meta>'))
     expect(readFileDetails(file)).toEqual({ title: 'Low Water', series: 'Saltmarsh', position: '3' })
+    // Fields far longer than the library can store are cut, so the book can still be added.
+    writeFileSync(file, epub(`<dc:title>${'Long '.repeat(300)}</dc:title><dc:creator>${'N'.repeat(400)}</dc:creator><dc:publisher>${'P'.repeat(400)}</dc:publisher><dc:description>${'d'.repeat(90_000)}</dc:description>${Array.from({ length: 300 }, (_, i) => `<dc:subject>Tag ${i}</dc:subject>`).join('')}`))
+    const long = readFileDetails(file)!
+    expect(long.title!.length).toBeLessThanOrEqual(500)
+    expect(long.authors![0]).toHaveLength(255)
+    expect(long.publisher).toHaveLength(255)
+    expect(long.description).toHaveLength(20_000)
+    expect(long.subjects).toHaveLength(100)
     writeFileSync(file, 'not a zip')
     expect(readFileDetails(file)).toBeNull()
     expect(peekZip(path.join(dir, 'missing.epub'), () => 1)).toBeNull()
@@ -174,6 +182,33 @@ describe('scans and the details inside files', () => {
     expect(kept).toMatchObject({ title: 'Catalogue Title', people: ['Catalogue Author (author)'] })
     // Gaps are still filled.
     expect(kept.edition.get('publisher')).toBe('Filled In')
+  })
+
+  it('keeps the title a book was given when it was added, though its file is named after it', async () => {
+    // Reviewed in the inbox, where the person typed a better title than the one inside the file.
+    const inbox = path.join(dir, 'inbox-named')
+    mkdirSync(inbox)
+    writeFileSync(path.join(inbox, 'k2.epub'), epub('<dc:title>K2 retail v5</dc:title><dc:creator>Uploader</dc:creator><dc:publisher>Filled In</dc:publisher><meta name="calibre:series" content="Junk"/>'))
+    const { ids } = await scanInbox(inbox)
+    const { workId } = await acceptInboxItem(sequelize, ids[0], { libraryId, title: 'Kestrel Two', authors: ['Hana Moor'], series: 'Kestrel', position: '2' })
+    // Downloaded because someone asked for it by this title.
+    const got = path.join(root, 'Ivo Lund', 'Salt Road.epub')
+    mkdirSync(path.dirname(got))
+    writeFileSync(got, epub('<dc:title>salt_road_(retail)</dc:title><dc:creator>LUND I</dc:creator>'))
+    const { addWork } = await import('../src/library/catalog.js')
+    await addWork(sequelize, {
+      title: 'Salt Road',
+      contributors: [{ name: 'Ivo Lund', role: 'author' }],
+      editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, folder: path.dirname(got), files: [{ path: got, size: 1, mtime: new Date() }] }] }]
+    })
+    expect((await scanLibrary(sequelize, libraryId)).problems).toEqual([])
+    const holding = (await Edition.findOne({ where: { workId }, include: [{ association: 'holdings', include: [{ association: 'files' }] }] }))!
+    const filed = (holding.get('holdings') as { files: { path: string }[] }[])[0].files[0].path
+    expect(filed).toContain('Kestrel Two')
+    const book = await bookOf(filed)
+    expect(book).toMatchObject({ title: 'Kestrel Two', people: ['Hana Moor (author)'], series: ['Kestrel #2'] })
+    expect(book.edition.get('publisher')).toBe('Filled In')
+    expect(await bookOf(got)).toMatchObject({ title: 'Salt Road', people: ['Ivo Lund (author)'] })
   })
 
   it('can be turned off for a library', async () => {

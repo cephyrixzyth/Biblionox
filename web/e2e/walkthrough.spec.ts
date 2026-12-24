@@ -80,3 +80,18 @@ test('on a phone the menu slides in for the steps about it', async ({ page }) =>
   await card(page).getByRole('button', { name: 'End walkthrough' }).click()
   await expect(page.getByRole('link', { name: 'Series' })).not.toBeInViewport()
 })
+
+test('is not offered over an assistant asking to connect', async ({ page, request }) => {
+  const client = (await (await request.post('/oauth/register', { data: { client_name: 'Tour Assistant', redirect_uris: ['http://127.0.0.1:45872/callback'] } })).json()) as { client_id: string }
+  const ask = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: 'http://127.0.0.1:45872/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })
+  await signIn(page)
+  await expect(card(page)).toBeVisible()
+  const asked = page.waitForResponse('**/api/v2/me/preferences')
+  await page.goto(`/oauth/authorize?${ask}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Connect an AI assistant' })).toBeVisible()
+  await (await asked).finished()
+  await expect(card(page)).toBeHidden()
+  // It waits for the next page.
+  await page.goto('/#/')
+  await expect(card(page)).toBeVisible()
+})

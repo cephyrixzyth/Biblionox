@@ -42,8 +42,9 @@ export function TourHost({ client, user, seen, route }: { client: BiblionoxClien
   useEffect(() => claimTour(user.id), [user.id])
 
   useEffect(() => {
-    // Not over a book someone opened from a link, and not in kids mode, where most of it is hidden.
-    if (asked.current === user.id || user.kidsMode || route.name === 'read') return
+    // Not over a book someone opened from a link or an assistant waiting for a yes or no, and not in
+    // kids mode, where most of it is hidden.
+    if (asked.current === user.id || user.kidsMode || route.name === 'read' || route.name === 'connect') return
     const unseen = unseenParts(user.role, seen && { ...seen, ...localSeen(user.id) })
     if (!seen) return
     asked.current = user.id

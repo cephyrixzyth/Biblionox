@@ -194,6 +194,29 @@ describe('inbox, rename and undo', () => {
     // By title: the order two books come back in differs between databases.
     expect(preview.body.moves.find((m: { title: string }) => m.title === 'The Lantern Orchard').conflict).toMatch(/already exists/)
   })
+
+  it('gives a loose file a folder of its own inside the one it is in, and leaves a folder with other files alone', async () => {
+    const top = tempDir('loose')
+    const loose = path.join(top, 'Loose Pages.epub')
+    const tidy = path.join(top, 'Ada Example', 'Kept Straight.epub')
+    const shared = path.join(top, 'Ben Sample', 'With Notes.epub')
+    for (const p of [loose, tidy, shared, path.join(top, 'Ben Sample', 'cover.jpg')]) touch(p)
+    const lib = await Library.create({ name: 'Loose', type: 'books', folders: [top] })
+    const id = lib.get('id') as string
+    for (const [title, author, file] of [['Loose Pages', 'Cy Author', loose], ['Kept Straight', 'Ada Example', tidy], ['With Notes', 'Ben Sample', shared]])
+      await addWork(sequelize, { title, contributors: [{ name: author, role: 'author' }], editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId: id, folder: path.dirname(file), files: [{ path: file }] }] }] })
+    const body = { libraryId: id, template: '{author}/{title}' }
+    const { moves } = (await request(app).post('/api/v2/rename/preview').set(admin.auth).send(body).expect(200)).body
+    const conflicts = Object.fromEntries(moves.map((m: { title: string; conflict?: string }) => [m.title, m.conflict ?? null]))
+    expect(conflicts).toEqual({ 'Loose Pages': null, 'Kept Straight': null, 'With Notes': expect.stringContaining('holds other files') })
+    await request(app).post('/api/v2/rename/apply').set(admin.auth).send(body).expect(202)
+    await run()
+    expect(existsSync(path.join(top, 'Cy Author', 'Loose Pages', 'Loose Pages.epub'))).toBe(true)
+    expect(existsSync(path.join(top, 'Ada Example', 'Kept Straight', 'Kept Straight.epub'))).toBe(true)
+    expect(existsSync(shared)).toBe(true)
+    await request(app).post('/api/v2/rename/undo').set(admin.auth).expect(200)
+    expect([loose, tidy, shared].map((p) => existsSync(p))).toEqual([true, true, true])
+  })
 })
 
 describe('health', () => {

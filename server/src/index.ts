@@ -95,7 +95,12 @@ const stopReferenceFeeds = scheduleReferenceFeeds()
 
 const port = Number(process.env.PORT ?? 3333)
 const webDir = process.env.WEB_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist')
-const server = createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr, discovery }).listen(port, () => {
+const server = createApp(sequelize, { webDir, queue, plugins, aligner, pdfOcr, discovery }).listen(port, (err?: Error) => {
+  // The port is taken or not allowed: say so and stop, rather than run jobs nobody can reach.
+  if (err) {
+    console.error(`Could not listen on port ${port}: ${err.message}`)
+    process.exit(1)
+  }
   console.log(`Biblionox listening on port ${port} (${sequelize.getDialect()})`)
 })
 

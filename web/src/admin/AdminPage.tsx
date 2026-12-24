@@ -19,6 +19,7 @@ interface AdminLibrary {
   writeMetadata?: boolean
   joinBooks?: boolean
   readDetails?: boolean
+  lastScan?: { finishedAt: string | null; added: number; missing: number; error: string | null; problems: string[]; moreProblems: number } | null
 }
 interface LibraryTypeInfo {
   type: string
@@ -99,6 +100,29 @@ function FolderPicker({ label, onPick }: { label: string; onPick: (path: string)
             {!data.folders.length && <li className="muted">{t('admin.noSubfolders')}</li>}
           </ul>
         </>
+      )}
+    </div>
+  )
+}
+
+/** When the library was last looked over, and which files were left out and why. */
+function LastScan({ scan }: { scan: NonNullable<AdminLibrary['lastScan']> }) {
+  const left = scan.problems.length + scan.moreProblems
+  return (
+    <div className="muted">
+      {scan.finishedAt && <p>{t('admin.lastScan', { when: new Date(scan.finishedAt).toLocaleString(), added: String(scan.added) })}</p>}
+      {scan.error && <p>{t('admin.scanFailed', { message: scan.error })}</p>}
+      {scan.missing > 0 && <p>{t('admin.scanMissing', { count: scan.missing })}</p>}
+      {left > 0 && (
+        <details>
+          <summary>{t('admin.scanProblems', { count: left })}</summary>
+          <ul>
+            {scan.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+            {scan.moreProblems > 0 && <li>{t('admin.scanMore', { count: scan.moreProblems })}</li>}
+          </ul>
+        </details>
       )}
     </div>
   )
@@ -190,6 +214,7 @@ function Libraries() {
                   {t('admin.readDetails')}
                 </label>
               )}
+              {l.lastScan && <LastScan scan={l.lastScan} />}
             </div>
             <div className="row">
               {l.type !== 'physical' && (

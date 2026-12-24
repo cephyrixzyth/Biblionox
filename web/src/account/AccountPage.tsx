@@ -254,7 +254,7 @@ function Sessions() {
             action.run(async () => {
               const res = await api<{ sessions: number }>('/account/sessions/sign-out-everywhere', 'POST', {})
               reload()
-              return t('account.signedOutOthers', { count: String(res.sessions) })
+              return t('account.signedOutOthers', { count: res.sessions })
             })
           }
         >

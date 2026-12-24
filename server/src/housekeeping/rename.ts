@@ -65,6 +65,16 @@ const samePlace = (a: string, b: string) => {
   }
 }
 
+/** Whether a folder has nothing in it but these files, so none (a cover, say) is left behind when they go. */
+function holdsOnly(folder: string, files: string[]): boolean {
+  const own = new Set(files)
+  try {
+    return readdirSync(folder).every((name) => own.has(path.join(folder, name)))
+  } catch {
+    return false
+  }
+}
+
 export function valuesFor(work: Work, edition: Edition): TemplateValues {
   const credits = ((work.get('credits') as WorkContributor[]) ?? []).slice().sort((a, b) => (a.get('position') as number) - (b.get('position') as number))
   const name = (c: WorkContributor | EditionContributor) => (c.get('contributor') as Contributor).get('name') as string
@@ -177,9 +187,13 @@ export async function planRename(scope: PlanScope): Promise<RenamePlan> {
       move.files.push({ fileId: f.get('id') as string, from, to: path.join(move.toFolder, rel) })
     }
     if (move.mode === 'folder' && files.some((f) => !inside(path.resolve(f.get('path') as string), fromFolder))) move.mode = 'files'
+    // A folder can't move into itself, but the book in it can: a loose file at the top of the
+    // library, or one kept straight in its author's folder, gets a folder of its own there.
+    const deeper = inside(move.toFolder, fromFolder)
+    if (deeper && move.mode === 'folder' && (roots.some((r) => path.resolve(r) === fromFolder) || holdsOnly(fromFolder, files.map((f) => path.resolve(f.get('path') as string))))) move.mode = 'files'
     const clash = targets.get(move.toFolder)
     if (clash) move.conflict = `Same destination as "${clash.title}"`
-    else if (inside(move.toFolder, fromFolder)) move.conflict = 'The destination is inside the current folder'
+    else if (deeper && move.mode === 'folder') move.conflict = 'The destination is inside the current folder, which holds other files too'
     else if (move.mode === 'folder' && existsSync(move.toFolder) && !samePlace(move.toFolder, fromFolder)) move.conflict = 'A folder already exists there'
     else if (move.mode === 'files') {
       const taken = move.files.find((f) => existsSync(f.to) && !samePlace(f.to, f.from))

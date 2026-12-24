@@ -62,6 +62,15 @@ await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holding
 await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', holdings: local([files.echo1], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
+// For recaps away from the EPUB reader: a PDF with text on three pages, and an audiobook with an ebook but no read-along.
+await addWork(sequelize, { title: 'Slip Ledger', editions: [{ format: 'ebook', holdings: local([files.ledger]) }] })
+await addWork(sequelize, {
+  title: 'The Drift Net',
+  editions: [
+    { format: 'ebook', holdings: local([files.drift]) },
+    { format: 'audiobook', holdings: local([files.driftAudio], { audio: 60 }) }
+  ]
+})
 // A book with a finished read-along, as if the alignment service had made it.
 const keeper = await addWork(sequelize, {
   title: 'The Keeper',

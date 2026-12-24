@@ -1,5 +1,5 @@
-import type { SocialBook, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
-import { Lock } from 'lucide-react'
+import type { SocialBook, SocialComment, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
+import { Heart, Lock, MessageCircle } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
@@ -9,7 +9,7 @@ import { href } from '../router'
 import { Notice, useAction, useLoad } from '../tools/ui'
 import { achievementName, s } from './strings'
 
-type Tab = 'feed' | 'recommended' | 'together'
+type Tab = 'feed' | 'people' | 'recommended' | 'together'
 
 const percent = (fraction: number | null) => Math.round((fraction ?? 0) * 100)
 
@@ -57,13 +57,14 @@ export function CommunityPage() {
           </div>
           <Notice message={action.message} />
           <div className="row" role="tablist" aria-label={s('tabs')}>
-            {(['feed', 'recommended', 'together'] as const).map((id) => (
+            {(['feed', 'people', 'recommended', 'together'] as const).map((id) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
                 {s(`tab.${id}`)}
               </button>
             ))}
           </div>
           {tab === 'feed' && <Feed key={String(data.share)} />}
+          {tab === 'people' && <People />}
           {tab === 'recommended' && <Recommended />}
           {tab === 'together' && <Together />}
         </>
@@ -90,6 +91,7 @@ function FeedLine({ item }: { item: SocialFeedItem }) {
             </li>
           ))}
         </ul>
+        <Reactions item={item} />
       </li>
     )
   }
@@ -109,7 +111,131 @@ function FeedLine({ item }: { item: SocialFeedItem }) {
         ) : (
           <p className="description">{item.review}</p>
         ))}
+      <Reactions item={item} />
     </li>
+  )
+}
+
+/** The like button and comments under one line of activity. */
+function Reactions({ item }: { item: SocialFeedItem }) {
+  const { client } = useApp()
+  const [r, setR] = useState({ likes: item.likes, liked: item.liked, likedBy: item.likedBy, comments: item.comments })
+  const [open, setOpen] = useState(false)
+  const action = useAction()
+  const toggle = () =>
+    action.run(async () => {
+      if (r.liked) {
+        await client.unlikeActivity(item.id)
+        setR({ ...r, liked: false, likes: Math.max(0, r.likes - 1) })
+      } else setR(await client.likeActivity(item.id))
+    })
+  return (
+    <div className="social-reactions">
+      <div className="actions">
+        <button aria-pressed={r.liked} disabled={action.busy} onClick={toggle}>
+          <Heart size={16} aria-hidden="true" fill={r.liked ? 'currentColor' : 'none'} /> {r.liked ? s('like.undo') : s('like')}
+        </button>
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>
+          <MessageCircle size={16} aria-hidden="true" /> {r.comments ? s('comments.count', { count: r.comments }) : s('comments.add')}
+        </button>
+        {r.likes > 0 && <span className="muted">{s('likes.count', { count: r.likes })}</span>}
+      </div>
+      {r.likedBy.length > 0 && <p className="muted social-liked-by">{s('likedBy', { names: r.likedBy.join(', ') })}</p>}
+      <Notice message={action.message} />
+      {open && <Comments itemId={item.id} onCount={(comments) => setR((old) => ({ ...old, comments }))} />}
+    </div>
+  )
+}
+
+function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number) => void }) {
+  const { client } = useApp()
+  const [list, setList] = useState<SocialComment[] | null>(null)
+  const [text, setText] = useState('')
+  const action = useAction()
+  const show = (next: SocialComment[]) => {
+    setList(next)
+    onCount(next.length)
+  }
+  useEffect(() => {
+    void action.run(async () => show((await client.activityComments(itemId)).comments))
+  }, [client, itemId])
+
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    void action.run(async () => {
+      const made = await client.addActivityComment(itemId, text)
+      setText('')
+      show([...(list ?? []), made])
+    })
+  }
+  const remove = (id: string) =>
+    action.run(async () => {
+      await client.removeActivityComment(id)
+      show((list ?? []).filter((c) => c.id !== id))
+    })
+  return (
+    <div className="social-detail">
+      {list?.length === 0 && <p className="muted">{s('comments.none')}</p>}
+      <ul className="social-notes">
+        {(list ?? []).map((c) => (
+          <li key={c.id} className="social-note">
+            <p className="muted">
+              {s('comments.by', { name: c.mine ? s('feed.you') : c.username })} · {shortDate(c.at)}
+            </p>
+            <p className="description">{c.text}</p>
+            {c.canRemove && (
+              <button className="link" disabled={action.busy} onClick={() => remove(c.id)}>
+                {s('comments.remove')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form className="social-form" onSubmit={add}>
+        <label htmlFor={`comment-${itemId}`}>{s('comments.label')}</label>
+        <textarea id={`comment-${itemId}`} rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} required />
+        <div className="actions">
+          <button className="primary" disabled={action.busy || !text.trim()}>
+            {s('comments.send')}
+          </button>
+        </div>
+      </form>
+      <Notice message={action.message} />
+    </div>
+  )
+}
+
+/** Everyone else on the server, to follow or stop following. */
+function People() {
+  const { client } = useApp()
+  const { data, reload, error } = useLoad(() => client.socialFollowing())
+  const action = useAction()
+
+  if (error) return <p className="error">{error}</p>
+  if (!data) return null
+  return (
+    <section aria-label={s('tab.people')}>
+      <p className="muted">{s('follow.help')}</p>
+      <Notice message={action.message} />
+      {data.people.length === 0 && <p className="muted">{s('people.none')}</p>}
+      <ul className="social-list">
+        {data.people.map((p) => (
+          <li key={p.id} className="social-item social-person">
+            <span>
+              <strong>{p.username}</strong> {p.followsYou && <span className="chip">{s('follow.followsYou')}</span>}
+            </span>
+            <button
+              className={p.following ? undefined : 'primary'}
+              aria-label={s(p.following ? 'unfollow.name' : 'follow.name', { name: p.username })}
+              disabled={action.busy}
+              onClick={() => action.run(async () => void (await (p.following ? client.unfollow(p.id) : client.follow(p.id)), reload()))}
+            >
+              {p.following ? s('unfollow') : s('follow')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -118,9 +244,10 @@ function Feed() {
   const [items, setItems] = useState<SocialFeedItem[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [only, setOnly] = useState<'everyone' | 'following'>('everyone')
 
   const load = (before?: string) =>
-    client.socialFeed({ before, limit: 30 }).then(
+    client.socialFeed({ before, limit: 30, ...(only === 'following' ? { only } : {}) }).then(
       (r) => {
         setItems((old) => (before ? [...(old ?? []), ...r.items] : r.items))
         setNext(r.next)
@@ -128,17 +255,24 @@ function Feed() {
       (e: Error) => setError(e.message)
     )
   useEffect(() => {
+    setItems(null)
     void load()
-  }, [client])
+  }, [client, only])
 
   if (error) return <p className="error">{error}</p>
-  if (!items) return null
   return (
     <section aria-label={s('tab.feed')}>
-      {items.length === 0 && !next && <p className="muted">{s('feed.empty')}</p>}
+      <div className="row social-filter" role="group" aria-label={s('feed.show')}>
+        {(['everyone', 'following'] as const).map((id) => (
+          <button key={id} aria-pressed={only === id} onClick={() => setOnly(id)}>
+            {s(`feed.${id}`)}
+          </button>
+        ))}
+      </div>
+      {items?.length === 0 && !next && <p className="muted">{s(only === 'following' ? 'feed.following.empty' : 'feed.empty')}</p>}
       <ul className="social-list">
-        {items.map((item, i) => (
-          <FeedLine key={`${item.userId}/${item.kind}/${item.at}/${item.work?.id ?? i}`} item={item} />
+        {(items ?? []).map((item) => (
+          <FeedLine key={item.id} item={item} />
         ))}
       </ul>
       {next && <button onClick={() => void load(next)}>{s('feed.more')}</button>}

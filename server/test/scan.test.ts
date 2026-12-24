@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { applyHealthFix, healthReport } from '../src/housekeeping/health.js'
 import { JobQueue } from '../src/jobs/queue.js'
-import { defineLibraryJobs, LIBRARY_SCAN_ALL_JOB, LIBRARY_SCAN_JOB, scanEveryMinutes, scanLibrary, scheduleLibraryScans } from '../src/library/scan.js'
+import { defineLibraryJobs, lastScans, LIBRARY_SCAN_ALL_JOB, LIBRARY_SCAN_JOB, scanEveryMinutes, scanLibrary, scheduleLibraryScans } from '../src/library/scan.js'
 import { File, Holding, Job, Library, Work } from '../src/model/index.js'
 import { makeEpub } from './helpers/epub.js'
 import { freshDatabase } from './helpers.js'
@@ -73,5 +73,39 @@ describe('library scans', () => {
     // The "Away" library gets a scan; "Books" already had one waiting. The next round is queued.
     expect(await Job.count({ where: { type: LIBRARY_SCAN_JOB } })).toBe(2)
     expect(await Job.count({ where: { type: LIBRARY_SCAN_ALL_JOB, status: 'queued' } })).toBe(1)
+  })
+
+  it('joins an ebook and its audiobook when both libraries are scanned at the same moment', async () => {
+    const ebooks = path.join(dir, 'pair-books', 'Cy Author', 'Paper Tides')
+    const audiobooks = path.join(dir, 'pair-audio', 'Cy Author', 'Paper Tides')
+    mkdirSync(ebooks, { recursive: true })
+    mkdirSync(audiobooks, { recursive: true })
+    writeFileSync(path.join(ebooks, 'Paper Tides.epub'), makeEpub('Paper Tides', undefined, true, 'Cy Author'))
+    writeFileSync(path.join(audiobooks, '01.mp3'), Buffer.alloc(64, 9))
+    const queue = new JobQueue()
+    defineLibraryJobs(queue, sequelize)
+    queue.define('audio.probe', { stages: [] })
+    await Job.destroy({ where: {} })
+    for (const [name, type, folder] of [['Pair books', 'books', 'pair-books'], ['Pair audio', 'audiobooks', 'pair-audio']] as const) {
+      const lib = await Library.create({ name, type, folders: [path.join(dir, folder)] })
+      await queue.enqueue(LIBRARY_SCAN_JOB, { libraryId: lib.get('id') as string })
+    }
+    await queue.drain()
+    expect(await Work.count({ where: { title: 'Paper Tides' } })).toBe(1)
+  })
+
+  it('remembers what the last scan of a library left out, and why', async () => {
+    const folder = path.join(dir, 'gone-away')
+    const lib = await Library.create({ name: 'Gone', type: 'books', folders: [folder] })
+    const id = lib.get('id') as string
+    const queue = new JobQueue()
+    defineLibraryJobs(queue, sequelize)
+    expect((await lastScans()).has(id)).toBe(false)
+    await queue.enqueue(LIBRARY_SCAN_JOB, { libraryId: id })
+    await queue.drain()
+    const scan = (await lastScans()).get(id)!
+    expect(scan).toMatchObject({ added: 0, missing: 0, moreProblems: 0 })
+    expect(scan.problems[0]).toContain('does not exist')
+    expect(scan.finishedAt).toBeTruthy()
   })
 })

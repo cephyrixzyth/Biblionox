@@ -94,7 +94,7 @@ export function useReaderPrefs(): ReaderPrefs {
 }
 
 /** After signing in: the server's copy wins, so settings follow the person between devices. */
-export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null }> {
+export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null; tour: Record<string, number> | null | undefined }> {
   client = c
   const server = await c.preferences()
   if (server.reader && Object.keys(server.reader).length) {
@@ -103,7 +103,7 @@ export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | 
     applyEink()
     listeners.forEach((l) => l())
   }
-  return { locale: server.locale }
+  return { locale: server.locale, tour: server.tour }
 }
 
 export function stopSync() {

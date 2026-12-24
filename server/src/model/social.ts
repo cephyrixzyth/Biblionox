@@ -13,6 +13,12 @@ export class ReadingGroupMember extends Model<any, any> {}
 export class ReadingGroupNote extends Model<any, any> {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export class Achievement extends Model<any, any> {}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class SocialFollow extends Model<any, any> {}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class SocialLike extends Model<any, any> {}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class SocialComment extends Model<any, any> {}
 
 /** Called from initModels. */
 export function initSocialModels(sequelize: Sequelize) {
@@ -82,5 +88,24 @@ export function initSocialModels(sequelize: Sequelize) {
       earnedAt: { type: DataTypes.DATE(3), allowNull: false }
     },
     { sequelize, tableName: 'achievements', timestamps: false }
+  )
+  SocialFollow.init(
+    { id: uuidKey, followerId: person(), followeeId: person(), createdAt: DataTypes.DATE(3) },
+    { sequelize, tableName: 'social_follows', updatedAt: false }
+  )
+  SocialLike.init(
+    { id: uuidKey, itemKey: { type: DataTypes.STRING(120), allowNull: false }, ownerId: person(), userId: person(), createdAt: DataTypes.DATE(3) },
+    { sequelize, tableName: 'social_likes', updatedAt: false }
+  )
+  SocialComment.init(
+    {
+      id: uuidKey,
+      itemKey: { type: DataTypes.STRING(120), allowNull: false },
+      ownerId: person(),
+      userId: person(),
+      text: { type: DataTypes.TEXT, allowNull: false },
+      createdAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'social_comments', updatedAt: false }
   )
 }

@@ -8,7 +8,7 @@ import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { checkSecondFactor } from '../auth/second-factor.js'
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp.js'
 import { APP_NAME } from '../meta.js'
-import { ApiKey, AuthSession, User, UserIdentity } from '../model/index.js'
+import { ApiKey, AuthSession, OAuthGrant, User, UserIdentity } from '../model/index.js'
 import { sessionUserJson } from './auth.js'
 import { wrap } from './util.js'
 import { UUID } from '../ids.js'
@@ -187,6 +187,7 @@ export function accountRouter(): Router {
       let keys = 0
       if (everything) {
         ;[keys] = await ApiKey.update({ revokedAt: new Date() }, { where: { userId: user.get('id'), revokedAt: null } })
+        await OAuthGrant.update({ revokedAt: new Date(), refreshHash: null }, { where: { userId: user.get('id'), revokedAt: null } })
         await user.update({ tokensValidAfter: new Date() })
       }
       res.json({ sessions, apiKeys: keys })
@@ -197,7 +198,7 @@ export function accountRouter(): Router {
   r.get(
     '/account/api-keys',
     handle(async (req, res) => {
-      const rows = await ApiKey.findAll({ where: { userId: req.user!.get('id'), revokedAt: null }, order: [['createdAt', 'DESC']] })
+      const rows = await ApiKey.findAll({ where: { userId: req.user!.get('id'), revokedAt: null, grantId: null }, order: [['createdAt', 'DESC']] })
       res.json({ apiKeys: rows.map(keyJson) })
     })
   )
@@ -215,7 +216,7 @@ export function accountRouter(): Router {
         if (!Number.isInteger(d) || d < 1 || d > 3650) throw new Error('A key can last from 1 to 3650 days')
         expiresAt = new Date(Date.now() + d * 86_400_000)
       }
-      if ((await ApiKey.count({ where: { userId: user.get('id'), revokedAt: null } })) >= 50) throw new Error('You have 50 keys already; remove one first')
+      if ((await ApiKey.count({ where: { userId: user.get('id'), revokedAt: null, grantId: null } })) >= 50) throw new Error('You have 50 keys already; remove one first')
       await confirm(req, user)
       const made = newApiKey()
       const row = await ApiKey.create({ userId: user.get('id'), name: name.trim().slice(0, 120), prefix: made.prefix, keyHash: made.keyHash, readOnly: !!readOnly, expiresAt, createdAt: new Date() })
@@ -227,7 +228,7 @@ export function accountRouter(): Router {
     '/account/api-keys/:id',
     handle(async (req, res) => {
       const id = String(req.params.id)
-      const [n] = UUID.test(id) ? await ApiKey.update({ revokedAt: new Date() }, { where: { id, userId: req.user!.get('id'), revokedAt: null } }) : [0]
+      const [n] = UUID.test(id) ? await ApiKey.update({ revokedAt: new Date() }, { where: { id, userId: req.user!.get('id'), revokedAt: null, grantId: null } }) : [0]
       if (!n) return void res.status(404).json({ error: 'Key not found' })
       res.status(204).end()
     })

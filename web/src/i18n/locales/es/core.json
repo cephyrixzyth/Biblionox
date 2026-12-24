@@ -755,7 +755,7 @@
   "admin.outside.managers": "Herramientas de gestión de libros",
   "admin.outside.managersHelp": "Los paneles, los mandos para el móvil y los gestores de indexadores hechos para los gestores de libros *arr pueden mostrar la lista de buscados y las descargas, pedir libros y mantener los indexadores al día. Añade /audiobooks o /comics a la dirección para esos formatos. Dirección del servidor:",
   "admin.outside.assistants": "Asistentes de IA (MCP)",
-  "admin.outside.assistantsHelp": "Un asistente de IA puede consultar la biblioteca y llevar el diario de lectura de la persona cuya clave de API utiliza. Dirección del servidor:",
+  "admin.outside.assistantsHelp": "Un asistente de IA puede consultar la biblioteca y llevar el diario de lectura de la persona que lo conecta, iniciando sesión desde el asistente o con una clave de API. Dirección del servidor:",
   "guide.title": "La historia hasta aquí",
   "guide.loading": "Cargando…",
   "guide.notSetUp": "Los resúmenes no están configurados en este servidor.",

@@ -13,7 +13,8 @@ three ways in, each at its own address:
 All three follow the same rules as the rest of Biblionox:
 
 - They sign in with a Biblionox account, or with an API key made under **Account → API keys**.
-  A key can be read-only and can be revoked at any time.
+  A key can be read-only and can be revoked at any time. AI assistants can also be let in from
+  a sign-in page, with no key to copy.
 - Each person sees only what their account may see: their libraries, their age limit, and
   nothing with a tag hidden from them. Kids mode applies too.
 - People with two-step sign-in use an API key, since these apps can't ask for a code.
@@ -42,8 +43,17 @@ What you get:
 - Downloading whole files, unless downloads are turned off for the account. Reading pages
   still works then.
 
-What these apps show nothing for: collections, read lists, genres and tags. Books in formats
-other than CBZ, CBR, CB7 and CBT are left out.
+- Collections: each of your own shelves that has comics on it shows as a
+  collection of the series those comics belong to. Smart shelves count too.
+- Read lists: each story arc and reading list shows as a read list, in its own order, and the
+  app's next and previous buttons follow that order.
+
+Collections and read lists can be read from these apps but not changed: edit shelves and
+story arcs in Biblionox itself. They hold only what you may see, and one that would be empty
+for you isn't listed.
+
+What these apps show nothing for: genres and tags. Books in formats other than CBZ, CBR, CB7
+and CBT are left out.
 
 ## Book manager tools
 
@@ -61,12 +71,18 @@ What works, and who may do it:
 | Books, authors, the wanted list, the release calendar, downloads in progress and history | Anyone signed in, limited to what they may see |
 | Adding a book. This files a [request](acquisition.md), with the usual quota and approval | Anyone but guests |
 | Following an author, starting a search, taking a book off the wanted list, removing a download | Members and admins |
+| Changing a book's title, description, release date or genres | Admins |
 | Listing, adding, changing and removing indexers | Admins |
 
 Things to know:
 
 - Removing a book through these tools only stops Biblionox looking for it. Books and files are
   never deleted this way.
+- An edit made through these tools is kept like an edit on the book's own details page: it
+  wins over what metadata sources say, and is written into the book's files when the library
+  is set to do that. These tools send the whole book each time they save, so only what
+  actually differs counts, and a blank description or an empty genre list changes nothing.
+  Clear a detail in Biblionox itself. Authors, series and covers are also edited there.
 - Libraries stand in for "root folders" and show by name. Real folder paths are not given out.
 - Indexer API keys are stored encrypted and are never sent back; tools see `********`.
 - Refresh and rescan commands are accepted and do nothing, since Biblionox does those itself.
@@ -85,6 +101,37 @@ Biblionox can also copy indexers from Prowlarr itself, under **Getting books**; 
 
 Biblionox is an MCP server. An assistant that supports MCP over HTTP can search your library,
 answer questions about what you own and have read, and keep your reading journal.
+
+There are two ways to connect one.
+
+### Signing in from the assistant
+
+Give the assistant only the address, `https://your-server/mcp`. It opens Biblionox in your
+browser, where you sign in as usual (two-step sign-in and single sign-on included) and see a
+page that says which assistant is asking and where your answer will be sent. Choose **Allow**,
+and tick **Read only** if it should only look. The assistant is then connected, with no key
+to copy.
+
+- The page shows the assistant's own name for itself, which Biblionox can't check. Say yes
+  only when you started the connection yourself, a moment ago, in the assistant.
+- Connected assistants are listed under **Account → Connected AI assistants**. Removing one
+  there cuts it off at once.
+- What the assistant holds works only at the `/mcp` address, not on the rest of the server,
+  and renews itself every hour. An assistant that isn't used for 90 days has to be connected
+  again. Signing out everywhere, a new password set by an admin, or turning the account off
+  ends every connection.
+- Kids mode has to be off to connect an assistant.
+- Assistants that run on a company's servers, rather than on your computer, can only reach
+  Biblionox if your server has a public `https` address. Set `PUBLIC_URL` to that address so
+  the sign-in page is found.
+
+For people who set up clients by hand: this is OAuth 2.1 with PKCE as the MCP authorization
+specification describes it. The server publishes
+`/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`,
+takes clients that name themselves by a Client ID Metadata Document, and still offers dynamic
+client registration at `/oauth/register` for older clients. Scopes are `read` and `write`.
+
+### With an API key
 
 Set it up in the assistant with:
 
@@ -105,8 +152,9 @@ For example, in a client that reads a JSON settings file:
 }
 ```
 
-The assistant acts as the person whose key it uses. It can do what that key can do and no
-more. With a read-only key it is only offered the tools that read.
+Either way, the assistant acts as the person who connected it. It can do what that person's
+account can do and no more. With a read-only key or a read-only connection it is only offered
+the tools that read.
 
 | Tool | What it does |
 | --- | --- |
@@ -130,6 +178,4 @@ Things to know:
 
 - The assistant never gets book files, and never sees where files are kept on the server.
 - Whatever the assistant reads is sent to the company that runs it. Titles, notes and
-  highlights leave your server that way, so use a key for an account you are happy to share.
-- Sign-in is by API key only. Assistants that can only connect through an OAuth sign-in page
-  can't connect yet.
+  highlights leave your server that way, so connect an account you are happy to share.

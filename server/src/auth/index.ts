@@ -134,11 +134,13 @@ export interface Authenticated {
   apiKey?: ApiKey
 }
 
-async function fromApiKey(key: string): Promise<Authenticated | null> {
+async function fromApiKey(key: string, audience?: string): Promise<Authenticated | null> {
   const m = API_KEY_PATTERN.exec(key)
   if (!m) return null
   const row = await ApiKey.findOne({ where: { prefix: m[1] } })
   if (!row || row.get('revokedAt')) return null
+  // A key made for one way in (an approved assistant's, say) is no key anywhere else.
+  if (row.get('audience') && row.get('audience') !== audience) return null
   const want = Buffer.from(row.get('keyHash') as string, 'hex')
   if (!timingSafeEqual(want, Buffer.from(hashApiKey(key), 'hex'))) return null
   const expires = row.get('expiresAt') as Date | null
@@ -150,10 +152,13 @@ async function fromApiKey(key: string): Promise<Authenticated | null> {
   return { user, apiKey: row }
 }
 
-/** Finds who a bearer token or API key belongs to. Revoked, expired and disabled ones find no one. */
-export async function authenticateToken(token: string | undefined): Promise<Authenticated | null> {
+/**
+ * Finds who a bearer token or API key belongs to. Revoked, expired and disabled ones find no one.
+ * `audience` names the way in that is asking, for keys that only work at one.
+ */
+export async function authenticateToken(token: string | undefined, audience?: string): Promise<Authenticated | null> {
   if (!token) return null
-  if (token.startsWith('bnx_')) return fromApiKey(token)
+  if (token.startsWith('bnx_')) return fromApiKey(token, audience)
   let payload: { sub?: string; sid?: unknown; iat?: number; purpose?: unknown }
   try {
     payload = (await jwtVerify(token, await signingKey(), { algorithms: ['HS256'] })).payload
@@ -191,6 +196,20 @@ export async function signOutEverywhere(userId: string, keep?: string) {
   return count
 }
 
+// The server's own tools for assistants call its API over loopback with the assistant's key.
+// This mark, new each time the server starts, tells those calls from an assistant calling the
+// API itself, which a key made for the assistants' address may not do.
+const INSIDE_MARK = randomBytes(24).toString('base64url')
+export const INSIDE_HEADER = 'x-biblionox-inside'
+export const insideCall = (audience: string) => ({ [INSIDE_HEADER]: `${audience} ${INSIDE_MARK}` })
+
+function insideAudience(req: Request): string | undefined {
+  const [audience, mark] = String(req.headers[INSIDE_HEADER] ?? '').split(' ')
+  if (!audience || !mark || mark.length !== INSIDE_MARK.length || !timingSafeEqual(Buffer.from(mark), Buffer.from(INSIDE_MARK))) return undefined
+  const from = req.socket.remoteAddress ?? ''
+  return from === '127.0.0.1' || from === '::1' || from === '::ffff:127.0.0.1' || from === req.socket.localAddress ? audience : undefined
+}
+
 declare module 'express-serve-static-core' {
   interface Request {
     user?: User
@@ -211,6 +230,7 @@ export function requestToken(req: Request): string | undefined {
 /** Who sent a request: a token or API key, or a trusted reverse proxy's header. */
 export async function authenticate(req: Request): Promise<Authenticated | null> {
   const token = requestToken(req)
+  if (token?.startsWith('bnx_') && insideAudience(req)) return authenticateToken(token, insideAudience(req))
   // With no token, a failed proxy check (no database yet, say) is just "not signed in".
   const proxied = token ? await proxyUser(req) : await proxyUser(req).catch(() => null)
   const fromToken = await authenticateToken(token)

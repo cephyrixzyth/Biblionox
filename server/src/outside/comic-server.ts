@@ -11,6 +11,7 @@ import { latestEvents, recordProgress } from '../library/progress.js'
 import { APP_NAME } from '../meta.js'
 import { Contributor, Edition, File, Holding, Library, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 import { outsideAuth } from './auth.js'
+import { comicCollections, comicReadLists, mountComicLists } from './comic-lists.js'
 import { perPerson } from './snapshot.js'
 
 /**
@@ -25,7 +26,7 @@ const PAGED = /\.(cbz|cbr|cb7|cbt|zip)$/i
 const ONE = 'one-'
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-interface Book {
+export interface Book {
   id: string
   title: string
   sortTitle: string
@@ -48,7 +49,7 @@ interface Book {
   number: number
 }
 
-interface SeriesEntry {
+export interface SeriesEntry {
   id: string
   name: string
   oneshot: boolean
@@ -58,13 +59,13 @@ interface SeriesEntry {
   modified: Date
 }
 
-interface Index {
+export interface Index {
   books: Map<string, Book>
   series: Map<string, SeriesEntry>
 }
 
 const chunks = <T>(list: T[], size = 500) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size))
-const positionNumber = (p: string | null) => {
+export const positionNumber = (p: string | null) => {
   const n = parseFloat(p ?? '')
   return Number.isFinite(n) ? n : null
 }
@@ -151,7 +152,7 @@ async function buildIndex(a: Access): Promise<Index> {
 }
 
 /** This person's comics, read at most every half minute. */
-const comicIndex = perPerson(buildIndex)
+export const comicIndex = perPerson(buildIndex)
 
 export function forgetComicIndexes() {
   comicIndex.clear()
@@ -210,7 +211,7 @@ async function authorsOf(workIds: string[]) {
   return out
 }
 
-async function booksJson(books: Book[], index: Index, userId: string) {
+export async function booksJson(books: Book[], index: Index, userId: string) {
   const [progress, authors] = await Promise.all([marks(userId, books.map((b) => b.holdingId)), authorsOf(books.map((b) => b.id))])
   const out = []
   for (const b of books) {
@@ -285,7 +286,7 @@ async function booksJson(books: Book[], index: Index, userId: string) {
   return out
 }
 
-async function seriesJson(list: SeriesEntry[], userId: string) {
+export async function seriesJson(list: SeriesEntry[], userId: string) {
   const all = list.flatMap((s) => s.books)
   const [progress, authors] = await Promise.all([marks(userId, all.map((b) => b.holdingId)), authorsOf(list.map((s) => s.books[0].id))])
   return list.map((s) => {
@@ -353,7 +354,7 @@ async function seriesJson(list: SeriesEntry[], userId: string) {
 }
 
 /** A list cut into pages the way these apps expect (page numbers from 0). */
-function paged<T>(req: Request, items: T[], sorted: boolean) {
+export function paged<T>(req: Request, items: T[], sorted: boolean) {
   const unpaged = req.query.unpaged === 'true'
   const size = unpaged ? Math.max(items.length, 1) : Math.min(500, Math.max(1, Number.parseInt(String(req.query.size ?? '20'), 10) || 20))
   const number = unpaged ? 0 : Math.max(0, Number.parseInt(String(req.query.page ?? '0'), 10) || 0)
@@ -378,7 +379,7 @@ function paged<T>(req: Request, items: T[], sorted: boolean) {
 const emptyPage = (req: Request) => paged(req, [], false)
 
 /** A page of a list where only the shown rows are turned into full answers. */
-async function pageOf<T, U>(req: Request, items: T[], sorted: boolean, fill: (rows: T[]) => Promise<U[]>) {
+export async function pageOf<T, U>(req: Request, items: T[], sorted: boolean, fill: (rows: T[]) => Promise<U[]>) {
   const page = paged(req, items, sorted)
   return { ...page, content: await fill(page.content) }
 }
@@ -388,6 +389,8 @@ interface Condition {
   anyOf?: Condition[]
   libraryId?: { operator?: string; value?: string }
   seriesId?: { operator?: string; value?: string }
+  collectionId?: { operator?: string; value?: string }
+  readListId?: { operator?: string; value?: string }
   readStatus?: { operator?: string; value?: string }
   oneShot?: { operator?: string }
   title?: { operator?: string; value?: string }
@@ -400,6 +403,8 @@ interface Facts {
   title: string
   /** A book has one state; a series has every state its books are in. */
   states: ReadState[]
+  /** The collections or read lists it is in, by id. */
+  lists: Set<string>
 }
 
 /** Whether a search condition holds. Conditions this server keeps nothing about (genres, tags) always hold. */
@@ -410,6 +415,8 @@ function holds(cond: Condition | undefined, f: Facts): boolean {
   const is = (op: { operator?: string } | undefined, yes: boolean) => (op?.operator?.toLowerCase().startsWith('isnot') ? !yes : yes)
   if (cond.libraryId) return is(cond.libraryId, f.libraryId === cond.libraryId.value)
   if (cond.seriesId) return is(cond.seriesId, f.seriesId === cond.seriesId.value)
+  if (cond.collectionId) return is(cond.collectionId, f.lists.has(`c:${cond.collectionId.value}`))
+  if (cond.readListId) return is(cond.readListId, f.lists.has(`r:${cond.readListId.value}`))
   if (cond.oneShot) return cond.oneShot.operator?.toLowerCase() === 'isfalse' ? !f.oneshot : f.oneshot
   if (cond.readStatus) {
     const want = String(cond.readStatus.value ?? '').toUpperCase() as ReadState
@@ -426,17 +433,17 @@ function holds(cond: Condition | undefined, f: Facts): boolean {
   return true
 }
 
-const words = (q: unknown) =>
+export const words = (q: unknown) =>
   String(q ?? '')
     .toLowerCase()
     // Apps escape their search for the other server's query language; plain words are enough here.
     .replace(/\\(.)/g, '$1')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-const matches = (title: string, terms: string[]) => terms.every((t) => title.toLowerCase().includes(t))
-const list = (v: unknown) => (typeof v === 'string' ? v.split(',').filter(Boolean) : Array.isArray(v) ? v.map(String) : [])
+export const matches = (title: string, terms: string[]) => terms.every((t) => title.toLowerCase().includes(t))
+export const list = (v: unknown) => (typeof v === 'string' ? v.split(',').filter(Boolean) : Array.isArray(v) ? v.map(String) : [])
 
-function sortBy<T>(req: Request, items: T[], fields: Record<string, (x: T) => string | number>, fallback: string): boolean {
+export function sortBy<T>(req: Request, items: T[], fields: Record<string, (x: T) => string | number>, fallback: string): boolean {
   const raw = list(req.query.sort)
   const [field, dir] = raw.length ? [raw[0], raw[1] ?? 'asc'] : [fallback, 'asc']
   if (field === 'random') {
@@ -456,7 +463,7 @@ function sortBy<T>(req: Request, items: T[], fields: Record<string, (x: T) => st
   return true
 }
 
-const SERIES_SORTS: Record<string, (s: SeriesEntry) => string | number> = {
+export const SERIES_SORTS: Record<string, (s: SeriesEntry) => string | number> = {
   'metadata.titleSort': (s) => s.name,
   name: (s) => s.name,
   createdDate: (s) => s.created.getTime(),
@@ -465,7 +472,7 @@ const SERIES_SORTS: Record<string, (s: SeriesEntry) => string | number> = {
   lastModified: (s) => s.modified.getTime(),
   booksCount: (s) => s.books.length
 }
-const BOOK_SORTS: Record<string, (b: Book) => string | number> = {
+export const BOOK_SORTS: Record<string, (b: Book) => string | number> = {
   'metadata.title': (b) => b.sortTitle,
   name: (b) => b.sortTitle,
   'metadata.numberSort': (b) => positionNumber(b.position) ?? b.number,
@@ -569,14 +576,22 @@ export function comicServerRouter(): Router {
     const wantStates = list(req.query.read_status).map((s) => s.toUpperCase())
     const needStates = !!wantStates.length || JSON.stringify(body?.condition ?? {}).includes('readStatus')
     const progress = needStates ? await marks(uid(req)) : new Map<string, Mark>()
+    const condition = JSON.stringify(body?.condition ?? {})
+    const inCollections = list(req.query.collection_id)
+    const lists = new Map<string, Set<string>>()
+    const put = (id: string, key: string) => void lists.set(id, (lists.get(id) ?? new Set()).add(key))
+    if (inCollections.length || condition.includes('collectionId')) for (const c of await comicCollections(req, index)) for (const s of c.series) put(s.id, `c:${c.id}`)
+    if (condition.includes('readListId')) for (const l of await comicReadLists(req, index)) for (const b of l.books) put(b.seriesId, `r:${l.id}`)
+    const inNothing = new Set<string>()
     const found = [...index.series.values()].filter((s) => {
       if (terms.length && !matches(s.name, terms)) return false
       if (libs.length && !libs.includes(s.libraryId)) return false
+      if (inCollections.length && !inCollections.some((id) => lists.get(s.id)?.has(`c:${id}`))) return false
       if (req.query.oneshot !== undefined && String(req.query.oneshot) !== String(s.oneshot)) return false
       if (!needStates && !body?.condition) return true
       const states = needStates ? s.books.map((b) => stateOf(progress.get(b.holdingId))) : []
       if (wantStates.length && !wantStates.some((w) => (w === 'IN_PROGRESS' ? states.some((x) => x !== 'UNREAD') && !states.every((x) => x === 'READ') : states.every((x) => x === w)))) return false
-      return holds(body?.condition, { libraryId: s.libraryId, seriesId: s.id, oneshot: s.oneshot, title: s.name, states })
+      return holds(body?.condition, { libraryId: s.libraryId, seriesId: s.id, oneshot: s.oneshot, title: s.name, states, lists: lists.get(s.id) ?? inNothing })
     })
     const sorted = sortBy(req, found, SERIES_SORTS, 'metadata.titleSort')
     res.json(await pageOf(req, found, sorted, (rows) => seriesJson(rows, uid(req))))
@@ -626,12 +641,20 @@ export function comicServerRouter(): Router {
     const wantStates = list(req.query.read_status).map((s) => s.toUpperCase())
     const needStates = !!wantStates.length || JSON.stringify(body?.condition ?? {}).includes('readStatus')
     const progress = needStates ? await marks(uid(req)) : new Map<string, Mark>()
+    const condition = JSON.stringify(body?.condition ?? {})
+    const inReadLists = list(req.query.read_list_id)
+    const lists = new Map<string, Set<string>>()
+    const put = (id: string, key: string) => void lists.set(id, (lists.get(id) ?? new Set()).add(key))
+    if (inReadLists.length || condition.includes('readListId')) for (const l of await comicReadLists(req, index)) for (const b of l.books) put(b.id, `r:${l.id}`)
+    if (condition.includes('collectionId')) for (const c of await comicCollections(req, index)) for (const s of c.series) for (const b of s.books) put(b.id, `c:${c.id}`)
+    const inNothing = new Set<string>()
     const found = [...index.books.values()].filter((b) => {
       if (terms.length && !matches(`${index.series.get(b.seriesId)!.name} ${b.title}`, terms)) return false
       if (libs.length && !libs.includes(b.libraryId)) return false
+      if (inReadLists.length && !inReadLists.some((id) => lists.get(b.id)?.has(`r:${id}`))) return false
       const state = needStates ? stateOf(progress.get(b.holdingId)) : 'UNREAD'
       if (wantStates.length && !wantStates.includes(state)) return false
-      return holds(body?.condition, { libraryId: b.libraryId, seriesId: b.seriesId, oneshot: index.series.get(b.seriesId)!.oneshot, title: b.title, states: [state] })
+      return holds(body?.condition, { libraryId: b.libraryId, seriesId: b.seriesId, oneshot: index.series.get(b.seriesId)!.oneshot, title: b.title, states: [state], lists: lists.get(b.id) ?? inNothing })
     })
     const sorted = sortBy(req, found, BOOK_SORTS, 'metadata.title')
     res.json(await pageOf(req, found, sorted, (rows) => booksJson(rows, index, uid(req))))
@@ -821,8 +844,9 @@ export function comicServerRouter(): Router {
     })
   )
 
+  mountComicLists(r, sendCover)
+
   // Lists these apps ask for that this server keeps nothing for: empty, so their screens still load.
-  for (const p of ['collections', 'readlists']) r.get(`/api/v1/${p}`, (req, res) => void res.json(emptyPage(req)))
   for (const p of ['genres', 'tags', 'publishers', 'languages', 'age-ratings', 'sharing-labels', 'series/release-dates', 'authors', 'authors/names', 'authors/roles', 'tags/book', 'tags/series']) {
     r.get(`/api/v1/${p}`, (_req, res) => void res.json([]))
   }

@@ -61,6 +61,7 @@ export function AccountPage() {
       <TwoFactor info={info} reload={reload} />
       <Sessions />
       <ApiKeys info={info} />
+      <Assistants />
       <SignOn info={info} reload={reload} />
       <KidsMode />
     </>
@@ -349,6 +350,55 @@ function ApiKeys({ info }: { info: AccountInfo }) {
           {t('account.keyCreate')}
         </button>
       </form>
+      <Notice message={action.message} />
+    </Section>
+  )
+}
+
+interface AssistantRow {
+  id: string
+  name: string
+  site: string | null
+  readOnly: boolean
+  createdAt: string
+  lastUsedAt: string
+}
+
+/** AI assistants the person let in by signing in from the assistant, each of which they can remove. */
+function Assistants() {
+  const { data, reload } = useLoad(() => api<{ assistants: AssistantRow[] }>('/account/assistants'))
+  const action = useAction()
+  return (
+    <Section title={t('account.assistants')}>
+      <p className="muted">{t('account.assistantsHelp')}</p>
+      {data && !data.assistants.length && <p>{t('account.noAssistants')}</p>}
+      <ul className="session-list">
+        {data?.assistants.map((a) => (
+          <li key={a.id}>
+            <strong>{a.name}</strong>
+            {a.site ? ` · ${a.site}` : ''}
+            {a.readOnly ? ` · ${t('account.keyReadOnly')}` : ''}
+            <br />
+            <span className="muted">
+              {t('account.assistantSince', { when: when(a.createdAt) })}
+              {' · '}
+              {t('account.lastSeen', { when: when(a.lastUsedAt) })}
+            </span>
+            <button
+              className="danger"
+              disabled={action.busy}
+              onClick={() =>
+                action.run(async () => {
+                  await api(`/account/assistants/${a.id}`, 'DELETE')
+                  reload()
+                })
+              }
+            >
+              {t('account.keyRemove')}
+            </button>
+          </li>
+        ))}
+      </ul>
       <Notice message={action.message} />
     </Section>
   )

@@ -19,6 +19,29 @@ Three rules always hold:
   apply to the activity list, recommendations and shared reads the same as to the library.
 - Turning sharing off hides everything of yours at once, including what you did before.
 
+## Likes and comments
+
+Under each line on the **Activity** tab you can **Like** it or open **Comment** to write under
+it. The person whose activity it is gets a notification, and so can choose which of these they
+want under **Notifications**.
+
+- You can only like or comment on a line you can see. If its reader stops sharing, marks the
+  book private, or the book is outside your limits, the line and everything under it are shut,
+  and come back as they were if it is shared again.
+- A like or a comment is something you choose to show: your name appears on it even if you don't
+  share your own reading.
+- You can remove your own comments. The person whose activity it is can remove any comment under
+  it, and so can an admin.
+
+## Following people
+
+On the **People** tab choose **Follow** next to anyone on the server. On **Activity**, **People
+I follow** then narrows the list to them; **Everyone** shows the whole list again.
+
+Following never shows you more than the activity list already does: someone who doesn't share
+their reading shows nothing, followed or not. The people you follow are told, and see **Follows
+you** next to your name.
+
 An admin can turn sharing off for the whole server with **Sharing is on for this server** on the
 same page. Achievements keep working either way.
 
@@ -53,8 +76,8 @@ are, and once earned it is yours to keep.
 ## Kids mode
 
 In kids mode a person keeps their own achievements and can see books recommended to them (only
-ones they may open). The activity list, shared reads, recommending and the sharing setting are
-shut until kids mode is turned off.
+ones they may open). The activity list, likes, comments, following, shared reads, recommending
+and the sharing setting are shut until kids mode is turned off.
 
 ## On the phone
 

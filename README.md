@@ -12,7 +12,8 @@ e-reader, or any reading app that opens OPDS catalogues.
 
 - **Reads and plays in the browser.** Ebook, PDF and comic readers (CBZ, CBR, CB7, CBT), an
   audiobook and podcast player with chapters, bookmarks, sleep timer, speed and Up Next, and
-  read-along that highlights the text as the narrator speaks.
+  read-along that highlights the text as the narrator speaks. PDFs can be marked up with
+  highlights, pinned notes and handwriting, in the browser and in the phone apps.
 - **Reads your folders where they are.** Point a library at a folder and Biblionox finds the
   books, covers and series in it, and rescans on a schedule. Nothing is moved or renamed unless
   you drop files into the inbox to be filed.
@@ -26,12 +27,20 @@ e-reader, or any reading app that opens OPDS catalogues.
   yearly goals and stats, with tracker sync and history import from other apps.
 - **Shelves and search.** Manual shelves, smart shelves that fill themselves from a filter, and
   one search across titles, people, series and the text inside your books.
+- **A Home of your own.** Each person chooses the rows they see, with deals in shops and free
+  books alongside their own library.
 - **Housekeeping.** Metadata for books, audiobooks, comics and manga, written back into the files
   if you like; duplicate and health checks; highlights and notes; scanned-PDF OCR; physical books
   with barcode scanning, loans and shelf locations.
 - **Everyone in the house.** Accounts with single sign-on, two-step codes, proxy sign-in and API
   keys; per-person library access, age ratings and a kids mode; notifications by push, webhook,
   ntfy or Apprise; the interface in your language.
+- **Reading with others.** People on the same server can share what they read, recommend books
+  to each other, read a book together and earn achievements. Nothing leaves the server.
+- **Recaps and a book guide** (optional, with an AI service set up): the story so far and the
+  book's characters and terms, without giving away anything past your place.
+- **Works with other apps.** Comic reader apps, book manager tools and AI assistants (over MCP)
+  can use your library, with the same accounts, API keys and limits as everything else.
 - **Getting new books** (optional): follows, a wanted list, requests from other people, comic
   and manga sources, and your own indexers and download clients. Backing up your Audible and
   Kobo purchases is there too, off by default.

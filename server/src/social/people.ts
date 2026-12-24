@@ -1,7 +1,8 @@
-import { Op } from 'sequelize'
-import { Edition, Holding, Setting, SocialProfile, User, Work, WorkContributor, Contributor } from '../model/index.js'
+import { Op, UniqueConstraintError } from 'sequelize'
+import { Edition, Holding, Setting, SocialFollow, SocialProfile, User, Work, WorkContributor, Contributor } from '../model/index.js'
 import { latestEvents } from '../library/progress.js'
 import { cleanZone } from '../journal/stats.js'
+import { publish } from '../notify/index.js'
 
 /**
  * Social features are between the people on one server: nothing here leaves it. An admin can
@@ -55,6 +56,46 @@ export async function usernames(ids: string[]): Promise<Map<string, string>> {
 export async function others(userId: string) {
   const users = await User.findAll({ where: { id: { [Op.ne]: userId }, disabled: false }, attributes: ['id', 'username'], order: [['username', 'ASC']] })
   return users.map((u) => ({ id: u.get('id') as string, username: u.get('username') as string }))
+}
+
+/** The ids of the people this person follows. */
+export async function followedIds(userId: string): Promise<Set<string>> {
+  const rows = await SocialFollow.findAll({ where: { followerId: userId }, attributes: ['followeeId'] })
+  return new Set(rows.map((r) => r.get('followeeId') as string))
+}
+
+/**
+ * Everyone else on the server, with who this person follows and who follows them. Following
+ * narrows the activity list to chosen people and nothing more: it shows no more of anyone than
+ * the list already would, so it needs no approval, and the person followed can see who it is.
+ */
+export async function followList(userId: string) {
+  const [people, following, followers] = await Promise.all([
+    others(userId),
+    followedIds(userId),
+    SocialFollow.findAll({ where: { followeeId: userId }, attributes: ['followerId'] })
+  ])
+  const followsYou = new Set(followers.map((r) => r.get('followerId') as string))
+  return people.map((p) => ({ ...p, following: following.has(p.id), followsYou: followsYou.has(p.id) }))
+}
+
+export async function follow(from: User, followeeId: string): Promise<void> {
+  const followerId = from.get('id') as string
+  if (followeeId === followerId) throw Object.assign(new Error("You can't follow yourself"), { name: 'BadInput' })
+  if (!(await usernames([followeeId])).size) throw Object.assign(new Error('Not found'), { name: 'NotFound' })
+  if (await SocialFollow.count({ where: { followerId, followeeId } })) return
+  try {
+    await SocialFollow.create({ followerId, followeeId })
+  } catch (err) {
+    // Two clicks at once: the other one made the row.
+    if (!(err instanceof UniqueConstraintError)) throw err
+    return
+  }
+  await publish({ event: 'social.follow', title: `${from.get('username')} follows your reading`, userIds: [followeeId], link: '#/community' })
+}
+
+export async function unfollow(followerId: string, followeeId: string): Promise<void> {
+  await SocialFollow.destroy({ where: { followerId, followeeId } })
 }
 
 export interface BookLine {

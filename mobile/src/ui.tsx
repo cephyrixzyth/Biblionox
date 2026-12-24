@@ -128,6 +128,17 @@ export function Cover({ title, size = 56 }: { title: string; size?: number }) {
   )
 }
 
+/** Two or three choices side by side, one of them chosen. */
+export function Segments<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (id: T) => void; label: string }) {
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+      {options.map((o) => (
+        <Button key={o.id} testID={`segment-${o.id}`} kind={value === o.id ? 'primary' : 'secondary'} label={o.label} onPress={() => onChange(o.id)} />
+      ))}
+    </View>
+  )
+}
+
 export function Loading() {
   const p = usePalette()
   return (

@@ -1,0 +1,1 @@
+Self-hosted library for ebooks, audiobooks, comics, manga, podcasts, magazines and physical books

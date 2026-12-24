@@ -145,7 +145,8 @@ test('downloads a PDF copy with its marks, and opens a mark from the list of hig
   await expect(page.locator('.reader-status')).toHaveText(/Page \d of 2/)
   await page.getByRole('button', { name: 'Notes', exact: true }).click()
   const [copy] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download a copy with notes' }).click()])
-  expect(copy.suggestedFilename()).toBe('harbor (with notes).pdf')
+  // WebKit's test build reports the name with underscores where the page asked for spaces.
+  expect(copy.suggestedFilename()).toMatch(/^harbor[ _]\(with[ _]notes\)\.pdf$/)
   // What is in the copy is checked in the server's tests; here, that a PDF arrives.
   expect(readFileSync(await copy.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
 

@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import { refreshPlannerStats } from '../db/stats.js'
-import { detectGroup, mediaGroups } from '../housekeeping/inbox.js'
+import { detectGroup, mediaGroups, type Detected, type Group } from '../housekeeping/inbox.js'
+import { offload } from '../jobs/offload.js'
 import { indexSoon } from '../search/indexer.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
@@ -12,6 +13,8 @@ import { hashSoonForReaders } from '../sync/jobs.js'
 import { record } from '../activity/log.js'
 import { BookMatcher, personKey, titleKey } from '../housekeeping/duplicates.js'
 import { addEdition, addWork, type WorkInput } from './catalog.js'
+import { hasFileDetails, overlayDetails, type FileDetails } from './file-details.js'
+import { applyFileDetails, keepFileDetails } from './file-details-db.js'
 import { classifyFile } from './library-types.js'
 import { pathHash } from './paths.js'
 import { addPeriodicalIssue, readPeriodical } from './periodicals.js'
@@ -25,15 +28,54 @@ export interface ScanReport {
   known: number
   /** Files added to books the library already had (a new track in an audiobook's folder). */
   filesAdded: number
+  /** Books already here whose details were brought in line with what their files say. */
+  updated: number
   /** Files the library lists that are no longer on disk. They are kept and shown on the Health page. */
   missing: number
   /** Folders that could not be read, with the reason. */
   problems: string[]
 }
 
+/** What a group's folder and file names say about it, before anything is read from inside the files. */
+function guessGroup(type: LibraryType, g: Group, root: string): Detected {
+  const d = detectGroup(g, root)
+  // Comics and manga sit in "Series (Year)/issue files": the folder names the series, not who wrote it.
+  if ((type === 'comics' || type === 'manga') && d.from === 'filename' && !d.series && path.resolve(path.dirname(g.path)) !== root) {
+    const folder = path.basename(path.dirname(g.path))
+    d.series = folder.replace(/\s*\(\d{4}\)\s*$/, '').trim() || folder
+    d.position = /(\d+(?:\.\d+)?)\s*(?:\([^)]*\)\s*)*$/.exec(d.title)?.[1]?.replace(/^0+(?=\d)/, '')
+    if (d.authors.length === 1 && d.authors[0] === folder) d.authors = []
+  }
+  return d
+}
+
+/** The details inside a book file (see file-details.ts), read off the main thread. */
+const readDetails = (file: string) => offload<FileDetails | null>('library/file-details', 'readFileDetails', [file]).catch(() => null)
+
+/** The change time kept with what was read, to the millisecond every database holds. */
+const changeTime = (mtimeMs: number) => new Date(Math.floor(mtimeMs))
+
+/**
+ * Reads a known book's file again when it is new to this or has changed on disk, and brings the
+ * book in line with it. Returns whether the book changed.
+ */
+async function rereadDetails(type: LibraryType, g: Group, root: string, row: File): Promise<boolean> {
+  const st = await stat(g.files[0]).catch(() => null)
+  if (!st) return false
+  const readAt = row.get('detailsMtime') as Date | null
+  if (readAt && new Date(readAt).getTime() === changeTime(st.mtimeMs).getTime()) return false
+  const details = await readDetails(g.files[0])
+  const previous = (row.get('details') as FileDetails | null) ?? null
+  const changed = details && JSON.stringify(details) !== JSON.stringify(previous) ? await applyFileDetails({ holdingId: row.get('holdingId') as string }, details, guessGroup(type, g, root), previous) : false
+  await row.update({ detailsMtime: changeTime(st.mtimeMs), details })
+  return changed
+}
+
 /**
  * Adds the books already sitting in a library's folders, where they are: nothing is moved or
  * renamed. Files the library knows already are skipped, so a scan can run again at any time.
+ * Titles, authors and series come from inside the files where they say (EPUB, CBZ), else from a
+ * sidecar or the folder and file names.
  * New downloads and loose files go through the inbox instead, which files them by template.
  */
 export async function scanLibrary(sequelize: Sequelize, libraryId: string, onProgress?: (done: number, total: number) => Promise<void> | void, signal?: AbortSignal): Promise<ScanReport> {
@@ -41,12 +83,15 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   if (!library) throw new Error('Library not found')
   const type = library.get('type') as LibraryType
   const formats = LIBRARY_FORMATS[type]
-  const report: ScanReport = { added: 0, joined: 0, known: 0, filesAdded: 0, missing: 0, problems: [] }
+  const report: ScanReport = { added: 0, joined: 0, known: 0, filesAdded: 0, updated: 0, missing: 0, problems: [] }
   const folders = (library.get('folders') as string[] | null) ?? []
   // Episodes of subscribed shows are kept by the podcast feature, not as books.
   const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
   const inShowFolder = (p: string) => showFolders.some((f) => p === f || p.startsWith(f + path.sep))
   const joinBooks = type !== 'periodicals' && (library.get('settings') as { joinBooks?: boolean } | null)?.joinBooks !== false
+  // A periodical's title and date come from where its issue sits, not from the file.
+  const reads = type !== 'periodicals' && (library.get('settings') as { readDetails?: boolean } | null)?.readDetails !== false
+  const carries = (g: Group) => reads && g.files.length === 1 && hasFileDetails(g.files[0])
   let matcher: BookMatcher | null = null
   const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
   for (const folder of folders) {
@@ -67,7 +112,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       // Any file of the group being known makes it a known book: its first file may be the new one.
       const hashes = g.files.map((f) => pathHash(f))
       const have: File[] = []
-      for (let at = 0; at < hashes.length; at += 500) have.push(...(await File.findAll({ attributes: ['id', 'holdingId', 'pathHash'], where: { pathHash: { [Op.in]: hashes.slice(at, at + 500) } } })))
+      for (let at = 0; at < hashes.length; at += 500) have.push(...(await File.findAll({ attributes: ['id', 'holdingId', 'pathHash', 'detailsMtime', 'details'], where: { pathHash: { [Op.in]: hashes.slice(at, at + 500) } } })))
       if (have.length) {
         report.known++
         if (have.length < g.files.length) {
@@ -77,38 +122,41 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
             report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
           }
         }
+        if (carries(g)) {
+          try {
+            if (await rereadDetails(type, g, root, have[0])) report.updated++
+          } catch (err) {
+            report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        }
         continue
       }
       try {
-        const d = detectGroup(g, root)
-        // Comics and manga sit in "Series (Year)/issue files": the folder names the series, not who wrote it.
-        if ((type === 'comics' || type === 'manga') && d.from === 'filename' && !d.series && path.resolve(path.dirname(g.path)) !== root) {
-          const folder = path.basename(path.dirname(g.path))
-          d.series = folder.replace(/\s*\(\d{4}\)\s*$/, '').trim() || folder
-          d.position = /(\d+(?:\.\d+)?)\s*(?:\([^)]*\)\s*)*$/.exec(d.title)?.[1]?.replace(/^0+(?=\d)/, '')
-          if (d.authors.length === 1 && d.authors[0] === folder) d.authors = []
-        }
+        const details = carries(g) ? await readDetails(g.files[0]) : null
+        const d = overlayDetails(guessGroup(type, g, root), details)
+        const mtime = carries(g) ? await stat(g.files[0]).then((st) => changeTime(st.mtimeMs), () => undefined) : undefined
         const ownFolder = g.path !== d.files[0].path
         const issue = type === 'periodicals' ? readPeriodical(root, g.path) : null
+        const authors = (issue && d.from !== 'sidecar' ? [] : d.authors).filter(Boolean)
         const input: WorkInput = {
           title: d.title,
           description: d.description,
           language: d.language,
-          contributors: (issue && d.from !== 'sidecar' ? [] : d.authors).filter(Boolean).map((name) => ({ name, role: type === 'comics' || type === 'manga' ? ('writer' as const) : ('author' as const) })),
+          contributors: [...authors.map((name) => ({ name, role: type === 'comics' || type === 'manga' ? ('writer' as const) : ('author' as const) })), ...(details?.credits ?? [])],
           series: d.series ? [{ name: d.series, position: d.position }] : [],
           editions: [
             {
               format: g.format,
-              releaseDate: issue?.issueDate,
+              releaseDate: issue?.issueDate ?? details?.publishedDate,
               isbn: d.isbn,
               publisher: d.publisher,
               contributors: d.narrator ? [{ name: d.narrator, role: 'narrator' as const }] : [],
-              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex })) }]
+              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, ...(mtime ? { detailsMtime: mtime, details } : {}) })) }]
             }
           ]
         }
         const codes = [d.isbn]
-        const facts = { authors: new Set((input.contributors ?? []).map((c) => personKey(c.name))), language: d.language, series: d.series && d.position ? new Map([[titleKey(d.series), String(d.position)]]) : undefined }
+        const facts = { authors: new Set(authors.map((name) => personKey(name))), language: d.language, series: d.series && d.position ? new Map([[titleKey(d.series), String(d.position)]]) : undefined }
         if (issue) await addPeriodicalIssue(sequelize, input, issue)
         else {
           // A new format or copy of a book that is already here joins it, unless the library says not to.
@@ -121,6 +169,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
           } else {
             const work = await addWork(sequelize, input)
             matcher?.addKnown(work.get('id') as string, d.title, facts, codes)
+            if (details) await keepFileDetails(work.get('id') as string, { ...d, authors }, details)
           }
         }
         report.added++
@@ -193,7 +242,7 @@ export function defineLibraryJobs(queue: JobQueue, sequelize: Sequelize) {
           // Audiobooks need their lengths and chapters before the players can find their way around.
           for (const holdingId of await audioHoldingsToProbe(ctx.payload.libraryId)) await queue.enqueue('audio.probe', { holdingId })
           // New and changed books become searchable inside soon after a scan.
-          const changed = ctx.state.report.added + ctx.state.report.filesAdded
+          const changed = ctx.state.report.added + ctx.state.report.filesAdded + ctx.state.report.updated
           if (changed) await indexSoon(queue).catch(() => undefined)
           if (changed) await hashSoonForReaders(queue).catch(() => undefined)
         }

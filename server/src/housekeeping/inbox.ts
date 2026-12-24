@@ -15,6 +15,8 @@ import { parseOpf } from '../importers/opf.js'
 import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
 import { formatOfFile, mimeOf } from '../library/media-types.js'
+import { hasFileDetails, overlayDetails, type FileDetails } from '../library/file-details.js'
+import { offload } from '../jobs/offload.js'
 
 
 
@@ -190,7 +192,9 @@ export async function scanInbox(root: string, options: { skip?: Set<string> } = 
     const hash = pathHash(g.path)
     if (await InboxItem.findOne({ where: { pathHash: hash } })) continue
     if (await File.findOne({ where: { pathHash: pathHash(g.files[0]) } })) continue
-    const detected = detectGroup(g, path.resolve(root))
+    // What the file says about itself beats a guess from its name.
+    const inside = g.files.length === 1 && hasFileDetails(g.files[0]) ? await offload<FileDetails | null>('library/file-details', 'readFileDetails', [g.files[0]]).catch(() => null) : null
+    const detected = overlayDetails(detectGroup(g, path.resolve(root)), inside)
     const item = await InboxItem.create({
       path: g.path,
       pathHash: hash,

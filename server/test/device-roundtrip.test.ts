@@ -346,6 +346,8 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
       }
     ], { device_id: 'device-c' })
     there(action(byPlugin, 'report'), byPlugin.messages)
+    // The Kobo takes the new place as well, so the next test starts with nothing waiting for it.
+    await kobo.sync()
   })
 
   it('a book removed on the Kobo stays off it', async () => {

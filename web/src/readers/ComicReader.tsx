@@ -60,6 +60,7 @@ async function cropped(url: string): Promise<string> {
 
 export default function ComicReader({ work, holding, file, start }: ReaderProps) {
   const { client } = useApp()
+  const [empty, setEmpty] = useState(false)
   const [pages, setPages] = useState<string[]>([])
   const [wide, setWide] = useState<Set<number>>(new Set())
   const [page, setPage] = useState(0)
@@ -85,6 +86,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
         return URL.createObjectURL(new Blob([entries[name] as BlobPart], { type: MIME[ext] ?? 'image/jpeg' }))
       })
       setPages(urls)
+      setEmpty(urls.length === 0)
       const p = pageFromLocator(start.locator)
       setPage(Math.min(urls.length - 1, Math.max(0, p ? p - 1 : Math.round(start.fraction * (urls.length - 1)))))
     })().catch((e: Error) => !cancelled && setError(e.message))
@@ -191,6 +193,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
         </button>
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
+      {empty && !error && <p className="error">{t('reader.noPages')}</p>}
       <div className="reader-body">
         {settings.layout === 'webtoon' ? (
           <div className="strip" ref={strip} onScroll={onScroll}>

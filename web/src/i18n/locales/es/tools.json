@@ -7,7 +7,7 @@
   "common.library": "Biblioteca",
   "common.none": "Ninguna",
   "common.title": "Título",
-  "common.authors": "Autores (separados por comas)",
+  "common.authors": "Autores (coma entre nombres, o punto y coma si un nombre lleva coma)",
   "common.series": "Serie",
   "common.position": "Número en la serie",
   "common.isbn": "ISBN",

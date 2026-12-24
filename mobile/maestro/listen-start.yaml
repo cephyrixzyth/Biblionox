@@ -1,17 +1,11 @@
 # Plays a two-track audiobook and moves into the second track (past 150 s).
 appId: com.biblionox.app
 ---
-# A slow simulator can drop a tap made just as a flow starts, which left the Home tab showing;
-# so the tab is tapped again until the library is there.
-- retry:
-    maxRetries: 3
-    commands:
-      - tapOn:
-          id: tab-library
-      - extendedWaitUntil:
-          visible: "The Keeper.*"
-          timeout: 20000
-- tapOn: "The Keeper.*"
+# The sample library is taller than a small screen, so the book is found by searching for it.
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Keeper
 - tapOn:
     id: "listen-.*"
 - extendedWaitUntil:

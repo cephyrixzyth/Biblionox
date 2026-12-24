@@ -1,8 +1,17 @@
 # Plays a podcast episode, reads its transcript and jumps to a chapter.
 appId: com.biblionox.app
 ---
-- tapOn:
-    id: tab-more
+# A slow simulator can drop a tap made just as a flow starts, so the tab is tapped again until
+# the More screen is there.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: tab-more
+      - extendedWaitUntil:
+          visible:
+            id: open-podcasts
+          timeout: 15000
 - tapOn:
     id: open-podcasts
 - tapOn: "Beacon Talk.*"

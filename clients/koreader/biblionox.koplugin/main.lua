@@ -119,7 +119,15 @@ function Biblionox:pullPosition()
     if not body.book then return show(_("This book is not in your Biblionox library.")) end
     if not body.progress then return show(_("No position saved yet in other apps.")) end
     local percent = tonumber(body.progress.fraction) or 0
-    self.ui:handleEvent(Event:new("GotoPercent", percent * 100))
+    local place = body.progress.place
+    -- The exact place when the server could match it to this file; otherwise the same share of the way through.
+    if place and self.ui.paging and tonumber(place) then
+        self.ui:handleEvent(Event:new("GotoPage", tonumber(place)))
+    elseif place and self.ui.rolling and not tonumber(place) then
+        self.ui:handleEvent(Event:new("GotoXPointer", place))
+    else
+        self.ui:handleEvent(Event:new("GotoPercent", percent * 100))
+    end
     show(T(_("Moved to %1 % from %2."), math.floor(percent * 1000 + 0.5) / 10, body.progress.device or _("another app")))
 end
 

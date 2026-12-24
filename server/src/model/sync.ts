@@ -64,6 +64,8 @@ export function initSyncModels(sequelize: Sequelize) {
       metadata: DataTypes.TEXT,
       timestamp: { type: DataTypes.BIGINT, allowNull: false },
       holdingId: DataTypes.UUID,
+      // The shared progress entry this device's last save made, so a newer one is known to come from another reader.
+      eventId: DataTypes.UUID,
       ...stamps
     },
     { sequelize, tableName: 'kosync_progress' }

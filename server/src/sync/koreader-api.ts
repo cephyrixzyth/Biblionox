@@ -5,7 +5,8 @@ import { annotationJson, findWorkByTitle, softDeleteAnnotation, upsertAnnotation
 import { latestProgressForWork, recordProgress } from '../library/progress.js'
 import { accessFor, canSeeHolding, canSeeWork } from '../auth/access.js'
 import { Annotation, Contributor, Edition, Holding, KosyncProgress, type User, Work, WorkContributor } from '../model/index.js'
-import { holdingForDocument } from './document-hash.js'
+import { fileForDocument, holdingForDocument } from './document-hash.js'
+import { placeForKoreader } from './place/index.js'
 import { authenticate } from './kosync.js'
 
 /**
@@ -78,6 +79,9 @@ export function koreaderApiRouter(): Router {
       if (!book.workId) return void res.json({ book: null, progress: null })
       const work = await Work.findByPk(book.workId, { include: [{ model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] }] })
       const latest = await latestProgressForWork(userId(req), book.workId)
+      // The exact place in KOReader's own form, when the newest position is in this same file.
+      const file = latest && latest.get('holdingId') === book.holdingId ? await fileForDocument(document) : null
+      const place = file?.holdingId === book.holdingId ? await placeForKoreader(file.path, latest!.get('locator') as string | null) : null
       res.json({
         book: {
           workId: book.workId,
@@ -91,6 +95,8 @@ export function koreaderApiRouter(): Router {
               finished: latest.get('finished'),
               device: latest.get('device'),
               at: latest.get('at'),
+              // A path into an EPUB, or a page number for a PDF or comic. Absent when only the percentage is known.
+              ...(place ? { place } : {}),
               // True when the position came from another copy (the audiobook, say) of the same work.
               otherCopy: latest.get('holdingId') !== book.holdingId
             }

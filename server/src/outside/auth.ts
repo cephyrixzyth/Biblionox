@@ -15,6 +15,8 @@ export interface OutsideAuthOptions {
   queryKey?: string
   /** Requests that only read although they aren't GET (a search sent as POST, say). */
   readsOnly?: (req: Request) => boolean
+  /** What to send with a 401 in place of a plain "Bearer", so an app can find out how to sign in. */
+  challenge?: (req: Request) => string
   /** How to say no in the shape the app expects. */
   refuse?: (res: Response, status: number, message: string) => void
 }
@@ -47,9 +49,9 @@ export function outsideAuth(options: OutsideAuthOptions): RequestHandler {
       const queryKey = options.queryKey ? req.query[options.queryKey] : undefined
       if (typeof queryKey === 'string' && queryKey && !req.headers['x-api-key']) req.headers['x-api-key'] = queryKey
       const header = req.headers.authorization ?? ''
-      const who = options.basic && header.startsWith('Basic ') ? await basicSignIn(req, header) : await authenticateToken(requestToken(req))
+      const who = options.basic && header.startsWith('Basic ') ? await basicSignIn(req, header) : await authenticateToken(requestToken(req), options.api)
       if (!who) {
-        res.setHeader('WWW-Authenticate', options.basic ? `Basic realm="${APP_NAME}", charset="UTF-8"` : 'Bearer')
+        res.setHeader('WWW-Authenticate', options.basic ? `Basic realm="${APP_NAME}", charset="UTF-8"` : (options.challenge?.(req) ?? 'Bearer'))
         return refuse(res, 401, 'Sign in with an API key from your account page')
       }
       if (who.apiKey?.get('readOnly') && !READ_METHODS.has(req.method) && !options.readsOnly?.(req)) return refuse(res, 403, 'This API key can only read')

@@ -50,6 +50,7 @@ import * as m0105 from './migrations/0105-social-profiles.js'
 import * as m0106 from './migrations/0106-recommendations.js'
 import * as m0107 from './migrations/0107-reading-groups.js'
 import * as m0108 from './migrations/0108-achievements.js'
+import * as m0125 from './migrations/0125-assistant-sign-in.js'
 import * as m0130 from './migrations/0130-social-follows.js'
 import * as m0131 from './migrations/0131-social-likes.js'
 import * as m0132 from './migrations/0132-social-comments.js'
@@ -109,6 +110,7 @@ const MIGRATIONS = [
   { name: '0106-recommendations', ...m0106 },
   { name: '0107-reading-groups', ...m0107 },
   { name: '0108-achievements', ...m0108 },
+  { name: '0125-assistant-sign-in', ...m0125 },
   { name: '0130-social-follows', ...m0130 },
   { name: '0131-social-likes', ...m0131 },
   { name: '0132-social-comments', ...m0132 },

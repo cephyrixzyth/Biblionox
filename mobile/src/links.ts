@@ -13,6 +13,10 @@ export function appPathFor(link: string | null | undefined): string {
       return '/requests'
     case 'library':
       return '/library'
+    case 'community':
+      return '/community'
+    case 'achievements':
+      return '/achievements'
     case 'search':
       return parts[1] ? `/search?q=${encodeURIComponent(parts.slice(1).join('/'))}` : '/search'
     case undefined:
@@ -31,6 +35,8 @@ export function featurePath(feature: string | undefined): string {
   if (/notification|alert/.test(f)) return '/notifications'
   if (/search|find/.test(f)) return '/search'
   if (/request/.test(f)) return '/requests'
+  if (/communit|recommend|together/.test(f)) return '/community'
+  if (/achievement|badge/.test(f)) return '/achievements'
   if (/library|books/.test(f)) return '/library'
   return '/'
 }

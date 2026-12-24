@@ -664,6 +664,9 @@ export type NotifyEvent =
   | 'job.failed'
   | 'social.recommendation'
   | 'social.together'
+  | 'social.comment'
+  | 'social.like'
+  | 'social.follow'
   | 'server.message'
   | 'test'
 
@@ -676,6 +679,13 @@ export interface SocialBook {
 }
 
 export interface SocialFeedItem {
+  /** Names this line for likes and comments. */
+  id: string
+  likes: number
+  liked: boolean
+  /** Who else liked it, up to ten names. */
+  likedBy: string[]
+  comments: number
   kind: 'started' | 'finished' | 'rated' | 'reviewed' | 'achievements'
   at: string
   userId: string
@@ -687,6 +697,23 @@ export interface SocialFeedItem {
   reviewSpoilers?: boolean
   /** For "achievements": the keys earned together. */
   achievements?: string[]
+}
+
+export interface SocialComment {
+  id: string
+  userId: string
+  username: string
+  mine: boolean
+  text: string
+  at: string
+  canRemove: boolean
+}
+
+export interface SocialPerson {
+  id: string
+  username: string
+  following: boolean
+  followsYou: boolean
 }
 
 export interface SocialRecommendation {
@@ -1168,7 +1195,39 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/social/people')
   }
 
-  socialFeed(params: { before?: string; limit?: number } = {}): Promise<{ items: SocialFeedItem[]; next: string | null }> {
+  likeActivity(itemId: string): Promise<Pick<SocialFeedItem, 'likes' | 'liked' | 'likedBy' | 'comments'>> {
+    return this.request('PUT', `/api/v2/social/feed/${encodeURIComponent(itemId)}/like`)
+  }
+
+  unlikeActivity(itemId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/feed/${encodeURIComponent(itemId)}/like`)
+  }
+
+  activityComments(itemId: string): Promise<{ comments: SocialComment[] }> {
+    return this.request('GET', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`)
+  }
+
+  addActivityComment(itemId: string, text: string): Promise<SocialComment> {
+    return this.request('POST', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`, { text })
+  }
+
+  removeActivityComment(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/comments/${encodeURIComponent(id)}`)
+  }
+
+  socialFollowing(): Promise<{ people: SocialPerson[] }> {
+    return this.request('GET', '/api/v2/social/following')
+  }
+
+  follow(userId: string): Promise<void> {
+    return this.request('PUT', `/api/v2/social/following/${encodeURIComponent(userId)}`)
+  }
+
+  unfollow(userId: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/social/following/${encodeURIComponent(userId)}`)
+  }
+
+  socialFeed(params: { before?: string; limit?: number; only?: 'following' } = {}): Promise<{ items: SocialFeedItem[]; next: string | null }> {
     return this.request('GET', `/api/v2/social/feed${query(params)}`)
   }
 

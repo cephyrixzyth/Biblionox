@@ -12,7 +12,7 @@ import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
-import { api } from '../tools/api'
+import { api, download } from '../tools/api'
 import { pdfOcrPath } from './PdfOcrPanel'
 import { GuidePanel } from './GuidePanel'
 import { readingFeatures } from './LookupPanel'
@@ -28,7 +28,7 @@ const SIZES = ['reader.size.thin', 'reader.size.medium', 'reader.size.thick'] as
 /** A drawing that hasn't reached the server yet carries an id that starts like this. */
 const UNSAVED = 'unsaved-ink-'
 
-export default function PdfReader({ work, holding, file, start, find }: ReaderProps) {
+export default function PdfReader({ work, holding, file, start, find, mark }: ReaderProps) {
   const { client } = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -156,6 +156,31 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
     setHistory({ undo: [], redo: [] })
     setEdit(null)
   }, [page, marksLoaded, holding.id])
+
+  // Opened from the list of highlights: once the page is up, the highlight or note opens too.
+  const markShown = useRef(false)
+  useEffect(() => {
+    if (!mark?.id || markShown.current || !doc || !marksLoaded) return
+    const wanted = marksRef.current.find((a) => a.id === mark.id)
+    if (wanted && pageFromLocator(wanted.locator) !== page) return
+    markShown.current = true
+    if (wanted && wanted.kind !== 'drawing' && wanted.data) setEdit({ id: wanted.id })
+  }, [mark?.id, doc, marksLoaded, page])
+
+  /** Saves a copy of the PDF with the highlights, notes and handwriting written into it. */
+  const [copying, setCopying] = useState(false)
+  async function downloadCopy() {
+    setCopying(true)
+    try {
+      // Lines still on their way to the server belong in the copy.
+      await flushInk()
+      await download(`/files/${file.id}/with-notes`, t('reader.copyName', { name: file.name.replace(/\.pdf$/i, '') }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCopying(false)
+    }
+  }
 
   /** Sends one page's drawing to the server: the whole page under one key, or nothing if it was wiped clean. */
   const saveInk = useCallback(
@@ -500,6 +525,11 @@ export default function PdfReader({ work, holding, file, start, find }: ReaderPr
         {panel === 'notes' && (
           <aside className="reader-panel" aria-label={t('reader.marks')}>
             {listed.length === 0 && <p className="muted">{t('reader.noMarks')}</p>}
+            {!store.isLocal && listed.some(({ a, page: at }) => at && a.data) && (
+              <button onClick={() => void downloadCopy()} disabled={copying} aria-busy={copying} title={t('reader.downloadCopyHint')}>
+                {t('reader.downloadCopy')}
+              </button>
+            )}
             <ul className="plain">
               {listed.map(({ a, page: at }) => (
                 <li key={a.id} className="note">

@@ -1,6 +1,7 @@
 import type { Express } from 'express'
 import type { V2Services } from '../api/v2.js'
 import { assistantRouter } from './assistant.js'
+import { assistantSignInRouter, mountAssistantSignIn } from './assistant-sign-in.js'
 import { bookManagerRouter } from './book-manager.js'
 import { comicServerRouter } from './comic-server.js'
 
@@ -15,4 +16,7 @@ export function mountOutsideAccess(app: Express, services: V2Services) {
   app.use('/arr/comics', bookManagerRouter('comic', services))
   app.use('/arr', bookManagerRouter('ebook', services))
   app.use('/mcp', assistantRouter())
+  // Sign-in for assistants that can't be given an API key.
+  mountAssistantSignIn(app)
+  app.use('/api/v2', assistantSignInRouter())
 }

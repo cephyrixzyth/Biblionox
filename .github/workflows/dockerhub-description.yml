@@ -29,6 +29,8 @@ jobs:
           sparse-checkout: deploy/dockerhub
       - name: Send the description
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        # Named so that pipefail is on: without it a refusal from Docker Hub passes as a success.
+        shell: bash
         run: |
           token=$(jq -n --arg u "$DOCKERHUB_USERNAME" --arg p "$DOCKERHUB_TOKEN" '{identifier: $u, secret: $p}' \
             | curl -fsS -X POST -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/auth/token \

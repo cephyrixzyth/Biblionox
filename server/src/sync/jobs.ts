@@ -1,7 +1,8 @@
 import type { JobQueue } from '../jobs/queue.js'
 import { recordProgress } from '../library/progress.js'
 import { Device, Job, KosyncProgress } from '../model/index.js'
-import { hashAllFiles, holdingForDocument } from './document-hash.js'
+import { fileForDocument, hashAllFiles } from './document-hash.js'
+import { placeFromKoreader } from './place/index.js'
 import { defineSendJobs } from './send.js'
 
 export const HASH_FILES_JOB = 'device.hash-files'
@@ -35,19 +36,21 @@ export async function hashForUnknown(queue: JobQueue, firstTime: boolean) {
 export async function linkWaiting(): Promise<number> {
   let linked = 0
   for (const row of await KosyncProgress.findAll({ where: { holdingId: null } })) {
-    const holdingId = await holdingForDocument(row.get('document') as string)
-    if (!holdingId) continue
+    const file = await fileForDocument(row.get('document') as string)
+    if (!file) continue
+    const holdingId = file.holdingId
     const fraction = Number(row.get('percentage'))
-    await row.update({ holdingId })
-    await recordProgress({
+    const place = await placeFromKoreader(file.path, row.get('progress') as string)
+    const event = await recordProgress({
       userId: row.get('userId') as string,
       holdingId,
       fraction,
-      locator: JSON.stringify({ type: 'koreader', progress: row.get('progress') }),
+      locator: place ?? JSON.stringify({ type: 'koreader', progress: row.get('progress') }),
       finished: fraction >= 1,
       device: String(row.get('device')).slice(0, 120),
       at: new Date(Number(row.get('timestamp')) * 1000)
     })
+    await row.update({ holdingId, eventId: event.get('id') })
     linked++
   }
   return linked

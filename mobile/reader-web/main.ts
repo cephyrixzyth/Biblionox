@@ -150,7 +150,8 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
       else send({ type: 'tap', zone })
     })
   })
-  if (locator) await view.init({ lastLocation: locator })
+  // A place saved by a reader that writes it another way can't be opened here: go by how far through it was.
+  if (locator?.startsWith('epubcfi(')) await view.init({ lastLocation: locator })
   else if (fraction > 0) await view.goToFraction(fraction)
   else await view.init({ showTextStart: true })
   for (const m of marks) void view.addAnnotation({ value: m })

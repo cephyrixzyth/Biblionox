@@ -40,6 +40,18 @@ describe('language files', () => {
       }
     })
   }
+
+  it('has every text in Spanish', () => {
+    for (const area of areas) {
+      const es = read('es', area)
+      expect(Object.keys(read('en', area)).filter((key) => !(key in es)), area).toEqual([])
+    }
+  })
+
+  it('names every type of library', () => {
+    const types = [...readFileSync(path.join(__dirname, '../../server/src/model/types.ts'), 'utf8').matchAll(/LIBRARY_TYPES = \[([^\]]+)\]/g)][0][1].match(/\w+/g)!
+    for (const type of types) expect(read('en', 'core'), type).toHaveProperty([`libtype.${type}`])
+  })
 })
 
 describe('interface text', () => {

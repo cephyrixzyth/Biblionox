@@ -113,9 +113,15 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const turns = useRef(0)
   const [hasGuide, setHasGuide] = useState(false)
 
+  // Until the book has opened, or when its file can't be read, there are no pages to turn.
+  const turn = (to: 'next' | 'prev') => {
+    const view = viewRef.current
+    if (view?.book) void (to === 'next' ? view.goRight() : view.goLeft())
+  }
+
   const keyListener = useReaderKeys({
-    next: () => void viewRef.current?.goRight(),
-    prev: () => void viewRef.current?.goLeft(),
+    next: () => turn('next'),
+    prev: () => turn('prev'),
     contents: () => setPanel((p) => (p === 'toc' ? null : 'toc')),
     search: () => setPanel('search'),
     highlight: () => void highlightSelection(),
@@ -471,7 +477,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         </div>
       )}
       <div className="reader-body">
-        <button className="page-turn prev" onClick={() => void viewRef.current?.goLeft()} aria-label={t('reader.prev')} />
+        <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
         <div className="reader-stage">
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
@@ -494,7 +500,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
             </div>
           )}
         </div>
-        <button className="page-turn next" onClick={() => void viewRef.current?.goRight()} aria-label={t('reader.next')} />
+        <button className="page-turn next" onClick={() => turn('next')} aria-label={t('reader.next')} />
         {panel && (
           <aside className="reader-panel">
             {panel === 'toc' && <TocList items={toc} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />}

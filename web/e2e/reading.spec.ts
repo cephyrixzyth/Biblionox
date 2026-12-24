@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 async function signIn(page: Page) {
@@ -135,6 +136,28 @@ test('highlights, pins a note and draws on a PDF, and keeps them', async ({ page
   await list.locator('li.note', { hasText: 'Drawing' }).getByRole('button', { name: 'Delete' }).click()
   await expect(surface).toHaveAttribute('data-strokes', '0')
   await expect(list.locator('li.note')).toHaveCount(2)
+})
+
+test('downloads a PDF copy with its marks, and opens a mark from the list of highlights', async ({ page }) => {
+  // The test before this one left a highlight and a pinned note on page 1.
+  await openBook(page, 'Harbor Notes')
+  await page.getByRole('link', { name: /^(Read|Resume at \d+%)$/ }).click()
+  await expect(page.locator('.reader-status')).toHaveText(/Page \d of 2/)
+  await page.getByRole('button', { name: 'Notes', exact: true }).click()
+  const [copy] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download a copy with notes' }).click()])
+  // WebKit's test build reports the name with underscores where the page asked for spaces.
+  expect(copy.suggestedFilename()).toMatch(/^harbor[ _]\(with[ _]notes\)\.pdf$/)
+  // What is in the copy is checked in the server's tests; here, that a PDF arrives.
+  expect(readFileSync(await copy.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
+
+  // Leave the book on page 2, so opening a mark on page 1 has somewhere to go.
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 2 of 2')
+  await page.goto('/#/annotations')
+  const note = page.locator('.tools-annotation', { hasText: 'Check the tide tables' })
+  await note.getByRole('button', { name: 'Open in the book' }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
+  await expect(page.getByRole('dialog', { name: 'Pinned note' }).getByLabel('Note')).toHaveValue('Check the tide tables')
 })
 
 test('reads a comic in two-page, right-to-left and long-strip layouts', async ({ page }) => {

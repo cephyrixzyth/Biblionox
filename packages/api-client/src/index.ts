@@ -506,6 +506,11 @@ export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapte
 export interface Preferences {
   locale: string | null
   reader: Record<string, unknown>
+  /**
+   * The first-run walkthrough: the version of each part ("user", "admin") this person has seen or
+   * skipped. Null when the server owner turned the walkthrough off; missing on older servers.
+   */
+  tour?: Record<string, number> | null
 }
 
 export interface ReadingFeatures {

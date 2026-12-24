@@ -39,7 +39,8 @@ app shows up after the next scan.
 
 The scan never replaces a detail someone has had a say in. A detail is updated only while it has
 no hand edit and no match from a metadata source, and it still reads as the scan left it. Empty
-details are filled in. Clearing a hand edit goes back to what the file says.
+details are filled in. Clearing a hand edit goes back to what the file says. Books you accepted from
+the inbox, downloaded or imported keep the title, authors and series they were added with.
 
 To keep a library on folder and file names only, turn off **Take titles, authors and series from
 inside the files** for it under **Admin**, **Libraries**.

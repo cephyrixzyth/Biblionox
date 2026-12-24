@@ -52,7 +52,7 @@ export async function visibleItem(access: Access, key: string): Promise<VisibleI
     ownerId = state.get('userId') as string
     workId = state.get('workId') as string
   } else if (kind === 'achievements') {
-    if (!b || !/^\d{1,16}$/.test(b)) return null
+    if (!b || !/^\d{1,14}$/.test(b)) return null
     if (!(await Achievement.count({ where: { userId: a, earnedAt: new Date(Number(b)) } }))) return null
     ownerId = a
   } else return null

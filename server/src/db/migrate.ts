@@ -50,6 +50,7 @@ import * as m0105 from './migrations/0105-social-profiles.js'
 import * as m0106 from './migrations/0106-recommendations.js'
 import * as m0107 from './migrations/0107-reading-groups.js'
 import * as m0108 from './migrations/0108-achievements.js'
+import * as m0145 from './migrations/0145-file-details.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -102,7 +103,8 @@ const MIGRATIONS = [
   { name: '0105-social-profiles', ...m0105 },
   { name: '0106-recommendations', ...m0106 },
   { name: '0107-reading-groups', ...m0107 },
-  { name: '0108-achievements', ...m0108 }
+  { name: '0108-achievements', ...m0108 },
+  { name: '0145-file-details', ...m0145 }
 ]
 
 /**

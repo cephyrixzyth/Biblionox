@@ -17,6 +17,12 @@ app, straight from source.
   contents, text size, paged or scrolling text, right-to-left comics,
   highlights and bookmarks. Places are saved in the same form as the web app,
   so a book opens where it was left on any device.
+- A list of everything marked in a book (highlights, notes, bookmarks, pages drawn on), from
+  the book's page and inside the reader: go to a mark, change its note or remove it. It works
+  offline from the last list the server gave (`src/MarksList.tsx`, `app/marks/`).
+- "Story so far": the recap and the guide to characters, places and terms, never past the
+  reader's place, when the server has an AI service set up (`src/reader/GuidePanel.tsx`).
+- Community (activity, recommendations, reading together) and Achievements, under More.
 - Read aloud with the phone's own voices, sentence by sentence (`src/reader/speech.ts`).
 - Podcasts: your shows, new and started episodes, finding and following shows, and
   playing in the audiobook player. The place in an episode is kept offline and synced.

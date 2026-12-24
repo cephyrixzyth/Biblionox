@@ -25,6 +25,7 @@ import { addWork } from '../src/library/catalog.js'
 import { latestProgress } from '../src/library/progress.js'
 import { File, initModels, KosyncProgress, Library, User } from '../src/model/index.js'
 import { hashAllFiles, partialMd5 } from '../src/sync/document-hash.js'
+import { placeForKoreader } from '../src/sync/place/index.js'
 import { makeEpub } from './helpers/epub.js'
 import { KoboDevice, type KoboState } from './helpers/kobo-device.js'
 
@@ -43,6 +44,9 @@ function longBook(title: string) {
   )
   return makeEpub(title, chapters, true, 'Ada Example')
 }
+
+/** KOReader versions differ on writing "p[1]" or "p" for a first sibling; both mean the same place. */
+const firstIndexes = (p: string | null) => p?.replace(/\[1\]/g, '')
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
@@ -204,7 +208,10 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
     expect(row?.get('holdingId')).toBe(originals['Quiet Harbor'].holdingId)
     const latest = await latestProgress(userId, originals['Quiet Harbor'].holdingId)
     expect(latest?.get('fraction')).toBeCloseTo(rep.percent, 4)
-    expect(JSON.parse(latest?.get('locator') as string)).toEqual({ type: 'koreader', progress: rep.progress })
+    // Other readers get the place in the form they open, and it reads back as the very place KOReader sent.
+    const locator = latest?.get('locator') as string
+    expect(locator).toMatch(/^epubcfi\(\/6\/\d+!\/4\//)
+    expect(firstIndexes(await placeForKoreader(originals['Quiet Harbor'].path, locator))).toBe(firstIndexes(rep.progress))
   })
 
   it('a second KOReader pulls that position and lands on the same spot', async () => {
@@ -311,6 +318,34 @@ describe.skipIf(!KOREADER_DIR)('Round trips with KOReader and a Kobo', () => {
     const rep = action(r, 'report')
     expect(rep.percent, r.messages.join(' | ')).toBeGreaterThan(0.57)
     expect(rep.percent).toBeLessThan(0.63)
+  })
+
+  it('a place saved in the web reader opens at the same paragraph in KOReader', async () => {
+    // Chapter 8, paragraph 20, ten characters in. The percentage is wrong on purpose: only the exact place can land there.
+    await new Promise((r) => setTimeout(r, 1100))
+    await api('POST', '/api/v2/progress', { holdingId: originals['Salt Road'].holdingId, fraction: 0.2, locator: 'epubcfi(/6/16!/4/42,/1:10,/1:60)', device: 'web' })
+    const there = (rep: { progress: string; percent: number }, messages: string[]) => {
+      // KOReader reports the top of the page it shows, which is at or a little before the place it was sent to.
+      expect(rep.progress, messages.join(' | ')).toMatch(/^\/body\/DocFragment\[8\]\//)
+      expect(rep.percent).toBeGreaterThan(0.56)
+      expect(rep.percent).toBeLessThan(0.635)
+    }
+    const bySync = await koreader(homes.a, [
+      {
+        op: 'open',
+        file: downloaded['Salt Road'],
+        actions: [{ op: 'login', server: sync.server, username: sync.username, password: sync.password }, { op: 'goto_percent', value: 5 }, { op: 'pull' }, { op: 'report' }]
+      }
+    ], { device_id: 'device-a' })
+    there(action(bySync, 'report'), bySync.messages)
+    const byPlugin = await koreader(homes.c, [
+      {
+        op: 'open',
+        file: downloaded['Salt Road'],
+        actions: [{ op: 'biblionox', server: base, username: sync.username, password: sync.password }, { op: 'goto_percent', value: 5 }, { op: 'biblionox_pull' }, { op: 'report' }]
+      }
+    ], { device_id: 'device-c' })
+    there(action(byPlugin, 'report'), byPlugin.messages)
   })
 
   it('a book removed on the Kobo stays off it', async () => {

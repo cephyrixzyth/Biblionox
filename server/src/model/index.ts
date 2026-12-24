@@ -202,7 +202,10 @@ export function initModels(sequelize: Sequelize) {
       trackIndex: DataTypes.INTEGER,
       durationSec: DataTypes.DOUBLE,
       chapters: json('chapters', []),
-      tags: json('tags', {})
+      tags: json('tags', {}),
+      // What the scan read from inside the file, and the file's change time when it did.
+      detailsMtime: DataTypes.DATE(3),
+      details: json('details', null)
     },
     opts('files')
   )

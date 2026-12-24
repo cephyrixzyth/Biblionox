@@ -35,6 +35,7 @@ export default defineConfig({
       {
         text: 'Using Biblionox',
         items: [
+          { text: 'Getting around: the walkthrough', link: '/walkthrough' },
           { text: 'Listening', link: '/listening' },
           { text: 'Accounts, sign-in and access', link: '/accounts-and-sign-in' },
           { text: 'Home: your rows, deals and free books', link: '/home' },

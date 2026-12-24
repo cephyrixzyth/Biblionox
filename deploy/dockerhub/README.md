@@ -11,22 +11,24 @@ browser, the iOS and Android apps, a Kobo or KOReader e-reader, or any OPDS read
 
 - Ebook, PDF and comic readers (CBZ, CBR, CB7, CBT) and an audiobook and podcast player in the
   browser, with read-along that highlights the text as the narrator speaks. PDFs can be marked
-  up with highlights, pinned notes and handwriting.
-- Reads your folders where they are and rescans them on a schedule. Nothing is moved or renamed
+  up with highlights, pinned notes and handwriting, and saved as a copy with the marks in it.
+- Reads your folders where they are, takes titles, authors and series from inside EPUB and CBZ
+  files, and rescans on a schedule. Nothing is moved or renamed
   unless you use the inbox.
 - iOS and Android apps with offline downloads, CarPlay, Android Auto and casting.
 - Kobo, KOReader, OPDS and send-to-e-reader, with your place kept in step everywhere.
 - Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, a
   Home each person arranges, and search across everything, including the text inside your books.
-- For the people sharing a server: activity, recommendations, reading a book together and
-  achievements. Nothing leaves the server.
+- For the people sharing a server: activity with likes and comments, following,
+  recommendations, reading a book together and achievements. Nothing leaves the server.
 - Metadata for books, audiobooks, comics and manga; duplicate and health checks; scanned-PDF OCR;
   physical books with barcode scanning, loans and shelf locations.
 - Accounts with single sign-on, two-step codes and kids mode; notifications by push, webhook,
   ntfy or Apprise; plugins for anything else.
 - Comic reader apps, book manager tools and AI assistants (over MCP) can use the library, with
   the same accounts, API keys and limits.
-- Optional, with an AI service set up: recaps and a book guide that stop at your place.
+- Optional, with an AI service set up: recaps and a book guide for ebooks, PDFs and
+  audiobooks that hold back what is past your place.
 - Optional: follows, a wanted list, requests, comic and manga sources, your own indexers and
   download clients.
 

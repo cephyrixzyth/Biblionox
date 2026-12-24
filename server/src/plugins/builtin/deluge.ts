@@ -44,19 +44,29 @@ async function call<T>(settings: ConnectionSettings, method: string, params: unk
     await signIn(settings)
     body = await send()
   }
+  if (body.error && /^(core|label)\./.test(method) && (await attach(settings))) {
+    // Signed in, but the web UI had let go of its daemon (either one was restarted): it knows
+    // no daemon methods until it is attached again.
+    body = await send()
+  }
   if (body.error) throw new Error(`Deluge said: ${body.error.message}`)
   return body.result
+}
+
+/** Attaches the web UI to the first daemon it knows, unless it is attached already. Says whether it had to. */
+async function attach(settings: ConnectionSettings): Promise<boolean> {
+  if (await call<boolean>(settings, 'web.connected')) return false
+  const hosts = await call<[string, ...unknown[]][]>(settings, 'web.get_hosts')
+  if (!hosts.length) throw new Error('Deluge has no daemon to connect to')
+  await call(settings, 'web.connect', [hosts[0][0]])
+  return true
 }
 
 async function signIn(settings: ConnectionSettings) {
   const ok = await call<boolean>(settings, 'auth.login', [String(settings.password ?? '')])
   if (!ok) throw new Error('Deluge refused the password')
-  // The web UI may not be attached to a daemon yet; pick the first one it knows.
-  if (!(await call<boolean>(settings, 'web.connected'))) {
-    const hosts = await call<[string, ...unknown[]][]>(settings, 'web.get_hosts')
-    if (!hosts.length) throw new Error('Deluge has no daemon to connect to')
-    await call(settings, 'web.connect', [hosts[0][0]])
-  }
+  // The web UI may not be attached to a daemon yet.
+  await attach(settings)
 }
 
 interface Torrent {

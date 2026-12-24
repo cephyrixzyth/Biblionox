@@ -10,7 +10,7 @@ import { createApp } from '../src/app.js'
 import { defineNoctifluxJobs } from '../src/noctiflux/index.js'
 import { downloadName, signRequest } from '../src/noctiflux/client.js'
 import { fromNoctifluxPath, loadSettings, toNoctifluxPath } from '../src/noctiflux/config.js'
-import { parseSrt, transcriptSections, loudnormFilter } from '../src/noctiflux/forge.js'
+import { encoderFor, parseSrt, transcriptSections, loudnormFilter } from '../src/noctiflux/forge.js'
 import { buildBlueprint } from '../src/noctiflux/flows.js'
 import { swapIn } from '../src/noctiflux/swap.js'
 import { defineInboxJobs, INBOX_SCAN_JOB, INBOX_SETTING } from '../src/housekeeping/inbox.js'
@@ -603,7 +603,20 @@ describe('the Noctiflux bridge', () => {
     expect(run!.get('error')).toBeNull()
     expect(run!.get('status')).toBe('done')
     expect(existsSync(file)).toBe(true)
-    expect(readdirSync(path.join(b.folder, '.biblionox-originals'))).toHaveLength(1)
+    const originals = path.join(b.folder, '.biblionox-originals')
+    expect(readdirSync(originals)).toHaveLength(1)
+    // Written again as it was encoded, not at a fixed size and a higher sample rate.
+    const shape = JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate,bit_rate', '-of', 'json', file]).stdout.toString()) as { streams: { sample_rate: string; bit_rate: string }[] }
+    expect(shape.streams[0].bit_rate).toBe('32000')
+    expect(shape.streams[0].sample_rate).toBe('22050')
+  })
+
+  it('keeps the size and sample rate of a file whose loudness is evened out', () => {
+    expect(encoderFor('.mp3', { bitRate: 64_000, sampleRate: 44_100 })).toEqual(['-c:a', 'libmp3lame', '-b:a', '64k', '-ar', '44100'])
+    expect(encoderFor('.m4b', { bitRate: 900_000 })).toEqual(['-c:a', 'aac', '-b:a', '320k'])
+    expect(encoderFor('.opus', { bitRate: 8_000 })).toEqual(['-c:a', 'libopus', '-b:a', '16k'])
+    expect(encoderFor('.m4b')).toEqual(['-c:a', 'aac', '-b:a', '96k'])
+    expect(encoderFor('.flac', { bitRate: 700_000, sampleRate: 48_000 })).toEqual(['-c:a', 'flac', '-ar', '48000'])
   })
 
   it('cancels a run that has not started', async () => {

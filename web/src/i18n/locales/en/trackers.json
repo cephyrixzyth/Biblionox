@@ -59,7 +59,7 @@
   "meta.savedWriting": "Saved. Writing the details into the files.",
   "meta.field.title": "Title",
   "meta.field.subtitle": "Subtitle",
-  "meta.field.authors": "Authors (comma between names)",
+  "meta.field.authors": "Authors (comma between names, or semicolons if a name has a comma)",
   "meta.field.narrators": "Narrators (comma between names)",
   "meta.field.description": "Description",
   "meta.field.publisher": "Publisher",

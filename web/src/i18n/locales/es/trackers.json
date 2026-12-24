@@ -59,7 +59,7 @@
   "meta.savedWriting": "Guardado. Escribiendo los datos en los archivos.",
   "meta.field.title": "Título",
   "meta.field.subtitle": "Subtítulo",
-  "meta.field.authors": "Autores (coma entre nombres)",
+  "meta.field.authors": "Autores (coma entre nombres, o punto y coma si un nombre lleva coma)",
   "meta.field.narrators": "Narradores (coma entre nombres)",
   "meta.field.description": "Descripción",
   "meta.field.publisher": "Editorial",

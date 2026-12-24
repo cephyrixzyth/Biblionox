@@ -153,7 +153,8 @@ describe('plugin host', () => {
     const code = readFileSync(path.join(TEMPLATE, 'index.js'))
     const manifest = { ...JSON.parse(readFileSync(path.join(TEMPLATE, 'manifest.json'), 'utf8')), id: 'example.remote' }
     const server: Server = createServer((req, res) => {
-      if (req.url?.endsWith('/manifest.json')) res.end(JSON.stringify(manifest))
+      if (req.url?.endsWith('/big/manifest.json')) res.end(Buffer.alloc(1024 * 1024 + 1, 0x20))
+      else if (req.url?.endsWith('/manifest.json')) res.end(JSON.stringify(manifest))
       else if (req.url?.endsWith('/index.js')) res.end(code)
       else res.writeHead(404).end()
     })
@@ -161,6 +162,8 @@ describe('plugin host', () => {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/p/manifest.json`
     try {
       await expect(host.installFromUrl(url, 'a'.repeat(64))).rejects.toThrow(/sha256/)
+      await expect(host.installFromUrl(url.replace('/p/', '/big/'))).rejects.toThrow(/larger than 1 MB/)
+      await expect(host.installFromUrl('file:///etc/hostname')).rejects.toThrow(/http/)
       const sha = createHash('sha256').update(code).digest('hex')
       const installed = await host.installFromUrl(url, sha)
       expect(installed.id).toBe('example.remote')

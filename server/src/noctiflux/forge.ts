@@ -100,15 +100,62 @@ function srtFrom(result: Record<string, unknown>): string | null {
   return null
 }
 
-const ENCODER: Record<string, string[]> = {
-  '.mp3': ['-c:a', 'libmp3lame', '-q:a', '4'],
-  '.m4b': ['-c:a', 'aac', '-b:a', '96k'],
-  '.m4a': ['-c:a', 'aac', '-b:a', '96k'],
-  '.aac': ['-c:a', 'aac', '-b:a', '96k'],
-  '.ogg': ['-c:a', 'libvorbis', '-q:a', '4'],
-  '.oga': ['-c:a', 'libvorbis', '-q:a', '4'],
-  '.opus': ['-c:a', 'libopus', '-b:a', '64k'],
-  '.flac': ['-c:a', 'flac']
+const CODEC: Record<string, string> = {
+  '.mp3': 'libmp3lame',
+  '.m4b': 'aac',
+  '.m4a': 'aac',
+  '.aac': 'aac',
+  '.ogg': 'libvorbis',
+  '.oga': 'libvorbis',
+  '.opus': 'libopus',
+  '.flac': 'flac'
+}
+// Used when the file doesn't say how it was encoded.
+const USUAL: Record<string, string[]> = { libmp3lame: ['-q:a', '4'], aac: ['-b:a', '96k'], libvorbis: ['-q:a', '4'], libopus: ['-b:a', '64k'], flac: [] }
+// Below and above these an encoder refuses or gains nothing.
+const RANGE: Record<string, [number, number]> = { libmp3lame: [32, 320], aac: [32, 320], libvorbis: [48, 320], libopus: [16, 256] }
+
+export interface AudioShape {
+  /** Bits a second of the audio itself. */
+  bitRate?: number
+  sampleRate?: number
+}
+
+/**
+ * How to write the file again: the same kind of audio at the size it had, so a small spoken-word
+ * file doesn't grow and a fine one doesn't lose quality. The sample rate is kept too, as the
+ * loudness filter may raise it.
+ */
+export function encoderFor(ext: string, shape: AudioShape = {}): string[] {
+  const codec = CODEC[ext] ?? 'aac'
+  const range = RANGE[codec]
+  const kbps = range && shape.bitRate && shape.bitRate > 0 ? Math.min(range[1], Math.max(range[0], Math.round(shape.bitRate / 1000))) : null
+  return ['-c:a', codec, ...(kbps ? ['-b:a', `${kbps}k`] : USUAL[codec]), ...(shape.sampleRate && shape.sampleRate > 0 ? ['-ar', String(shape.sampleRate)] : [])]
+}
+
+/** What ffprobe says about a file's audio; nothing when it can't tell (the usual settings are used then). */
+function audioShape(file: string, signal: AbortSignal): Promise<AudioShape> {
+  const cmd = tool('ffprobe')
+  if (!cmd) return Promise.resolve({})
+  return new Promise((resolve) => {
+    const child = spawn(cmd, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=bit_rate,sample_rate:format=bit_rate', '-of', 'json', file], { stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    const stop = () => child.kill('SIGKILL')
+    signal.addEventListener('abort', stop, { once: true })
+    child.on('error', () => resolve({}))
+    child.on('close', () => {
+      signal.removeEventListener('abort', stop)
+      try {
+        const info = JSON.parse(out) as { streams?: { bit_rate?: string; sample_rate?: string }[]; format?: { bit_rate?: string } }
+        const stream = info.streams?.[0]
+        // Some containers only give the rate of the whole file; with a cover inside that reads a little high.
+        resolve({ bitRate: Number(stream?.bit_rate) || Number(info.format?.bit_rate) || undefined, sampleRate: Number(stream?.sample_rate) || undefined })
+      } catch {
+        resolve({})
+      }
+    })
+  })
 }
 
 /** The loudnorm filter Forge measured, or one built from its measurements. */
@@ -143,7 +190,7 @@ function ffmpeg(args: string[], signal: AbortSignal) {
 /** Applies Forge's measured loudness to a file, keeping its chapters, tags and cover. */
 async function applyLoudness(source: string, filter: string, out: string, signal: AbortSignal) {
   const ext = path.extname(source).toLowerCase()
-  const enc = ENCODER[ext] ?? ['-c:a', 'aac', '-b:a', '96k']
+  const enc = encoderFor(ext, await audioShape(source, signal))
   await ffmpeg(['-nostdin', '-v', 'error', '-y', '-i', source, '-map', '0:a:0', '-map', '0:v?', '-c:v', 'copy', '-map_metadata', '0', '-map_chapters', '0', '-af', filter, ...enc, ...(ext === '.m4b' || ext === '.m4a' ? ['-movflags', '+faststart'] : []), out], signal)
 }
 

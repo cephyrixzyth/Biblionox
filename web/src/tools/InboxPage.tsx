@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, waitForJob } from './api'
+import { joinNames, splitNames } from '../lib/names'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 
@@ -65,7 +66,7 @@ function ReviewSheet({ id, onClose }: { id: string; onClose: (changed: boolean) 
     setForm((f) => ({
       ...f,
       title: d.title,
-      authors: d.authors.join(', '),
+      authors: joinNames(d.authors),
       series: d.series ?? '',
       position: d.position ?? '',
       isbn: d.isbn ?? '',
@@ -81,7 +82,7 @@ function ReviewSheet({ id, onClose }: { id: string; onClose: (changed: boolean) 
     setForm({
       ...form,
       title: c.title,
-      authors: (c.authors ?? []).join(', '),
+      authors: joinNames(c.authors ?? []),
       series: c.series?.[0]?.name ?? form.series,
       position: c.series?.[0]?.position ?? form.position,
       isbn: c.isbn ?? form.isbn
@@ -158,7 +159,7 @@ function ReviewSheet({ id, onClose }: { id: string; onClose: (changed: boolean) 
               await api(`/inbox/${id}/accept`, 'POST', {
                 libraryId: form.libraryId,
                 title: form.title,
-                authors: form.authors.split(',').map((a) => a.trim()).filter(Boolean),
+                authors: splitNames(form.authors),
                 series: form.series || undefined,
                 position: form.position || undefined,
                 isbn: form.isbn || undefined,

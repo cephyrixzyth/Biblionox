@@ -622,3 +622,18 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .eink .markup-bar, .eink .mark-editor { border: 2px solid #000; }
 .reader-panel .note > .row { align-items: baseline; }
 .pdf-mark-host { display: contents; }
+
+/* The first-run walkthrough: the page dims, the thing being described stays lit, and a card explains it. */
+.tour-layer { position: fixed; inset: 0; z-index: 60; }
+.tour-layer.dim { background: rgb(0 0 0 / 0.55); }
+.tour-hole { position: fixed; border-radius: var(--radius-lg); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); outline: 2px solid var(--accent); outline-offset: -2px; pointer-events: none; transition: left var(--motion-normal) var(--easing), top var(--motion-normal) var(--easing), width var(--motion-normal) var(--easing), height var(--motion-normal) var(--easing); }
+.tour-card { position: fixed; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 18px 20px 16px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.tour-card:focus { outline: none; }
+.tour-card h2 { margin: 0 0 8px; font-size: 19px; padding-right: 28px; }
+.tour-card p { margin: 0 0 10px; line-height: 1.5; }
+.tour-count { font-size: 12.5px; padding-right: 28px; }
+.tour-close { position: absolute; top: 10px; right: 10px; }
+.tour-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.tour-welcome { position: static; width: min(480px, calc(100vw - 24px)); margin: 14vh auto 0; }
+.tour-welcome h2 { font-size: 22px; padding-right: 0; }
+.tour-welcome .tour-actions { justify-content: flex-start; }

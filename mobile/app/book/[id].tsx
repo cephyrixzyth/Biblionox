@@ -10,6 +10,7 @@ import { ListenLater } from '../../src/player/panels'
 import { bestPosition } from '../../src/progress'
 import { readerFormat } from '../../src/reader/protocol'
 import { useSession } from '../../src/session'
+import { BookSocial } from '../../src/social'
 import { space } from '../../src/theme'
 import { Body, Button, Cover, Heading, Loading, Notice, ProgressBar, Title } from '../../src/ui'
 import { useAsync } from '../../src/useAsync'
@@ -107,6 +108,8 @@ export default function Book() {
           </View>
         )
       })}
+      {holdings.some(({ holding }) => readableFile(holding)) ? <Button testID="open-marks" kind="secondary" label={t('marks.title')} onPress={() => router.push({ pathname: '/marks/[workId]', params: { workId: work.id } })} /> : null}
+      <BookSocial workId={work.id} />
       {holdings.every(({ holding }) => holding.kind === 'physical') ? <Body muted>{t('book.noFiles')}</Body> : null}
       {work.description ? <Body>{work.description.replace(/<[^>]+>/g, '')}</Body> : null}
     </ScrollView>

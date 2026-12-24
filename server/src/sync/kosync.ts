@@ -2,9 +2,10 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { UniqueConstraintError } from 'sequelize'
 import { accessFor, canSeeHolding } from '../auth/access.js'
 import { Device, KosyncProgress, User } from '../model/index.js'
-import { recordProgress } from '../library/progress.js'
+import { latestProgress, recordProgress } from '../library/progress.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { holdingForDocument } from './document-hash.js'
+import { fileForDocument } from './document-hash.js'
+import { placeForKoreader, placeFromKoreader } from './place/index.js'
 import { hashForUnknown } from './jobs.js'
 import { safeEqual, sha256, touch } from './devices.js'
 
@@ -78,6 +79,32 @@ function progressJson(row: KosyncProgress) {
   return out
 }
 
+/**
+ * The place to offer KOReader when the book was last read in another reader (the web app, a
+ * phone), in KOReader's own form. Null when KOReader was the last to save, or when the other
+ * reader's place can't be matched to this file; KOReader then gets what it last saved itself.
+ */
+async function readElsewhere(user: User, document: string, row: KosyncProgress | null) {
+  const file = await fileForDocument(document)
+  if (!file || (row?.get('holdingId') && row.get('holdingId') !== file.holdingId)) return null
+  if (!(await canSeeHolding(await accessFor(user), file.holdingId))) return null
+  const latest = await latestProgress(user.get('id') as string, file.holdingId)
+  if (!latest || latest.get('id') === row?.get('eventId')) return null
+  const at = (latest.get('at') as Date).getTime()
+  if (row && at <= Number(row.get('timestamp')) * 1000) return null
+  const progress = await placeForKoreader(file.path, latest.get('locator') as string | null)
+  if (!progress) return null
+  return {
+    document,
+    percentage: latest.get('fraction'),
+    progress,
+    device: (latest.get('device') as string | null) || 'Biblionox',
+    // Never a KOReader device's own id, so KOReader treats this as coming from somewhere else.
+    device_id: 'biblionox',
+    timestamp: Math.floor(at / 1000)
+  }
+}
+
 export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
   const r = express.Router()
 
@@ -132,7 +159,8 @@ export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
       const meta = body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? (body.metadata as Record<string, unknown>) : null
       if (meta) values.metadata = JSON.stringify({ ...(row?.get('metadata') ? JSON.parse(row.get('metadata') as string) : {}), ...meta })
       let holdingId = (row?.get('holdingId') as string | null) ?? null
-      if (!holdingId) holdingId = await holdingForDocument(document)
+      const file = await fileForDocument(document)
+      if (!holdingId) holdingId = file?.holdingId ?? null
       // A file hash can match a book in a library this person may not open; their place is
       // still kept for KOReader, but it isn't tied to that book.
       if (holdingId && !(await canSeeHolding(await accessFor(req.kosyncUser!), holdingId))) holdingId = null
@@ -150,15 +178,19 @@ export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
 
       if (holdingId) {
         // Shared with every other reader, so the web app and the Kobo see where KOReader got to.
-        await recordProgress({
+        // Saved in the form the web and phone readers open, so they land on the same line. When the
+        // place can't be matched to the book, KOReader's own form is kept and they go by the percentage.
+        const place = file?.holdingId === holdingId ? await placeFromKoreader(file.path, String(progress)) : null
+        const event = await recordProgress({
           userId,
           holdingId,
           // KOReader sends a share between 0 and 1; anything else is held to that range.
           fraction: Math.min(1, Math.max(0, percentage)),
-          locator: JSON.stringify({ type: 'koreader', progress: String(progress) }),
+          locator: place ?? JSON.stringify({ type: 'koreader', progress: String(progress) }),
           finished: percentage >= 1,
           device: String(device).slice(0, 120)
-        }).catch((err) => console.error('kosync: could not record shared progress', err))
+        }).catch((err) => void console.error('kosync: could not record shared progress', err))
+        if (event) await KosyncProgress.update({ eventId: event.get('id') }, { where: { userId, document } })
       } else if (services.queue) {
         await hashForUnknown(services.queue, !row).catch((err) => console.error('kosync: could not look for the book', err))
       }
@@ -173,7 +205,8 @@ export function kosyncRouter(services: { queue?: JobQueue } = {}): Router {
       const document = String(req.params.document)
       if (!validKeyField(document)) return fail(res, 'document')
       const row = await KosyncProgress.findOne({ where: { userId: req.kosyncUser!.get('id'), document } })
-      res.json(row ? progressJson(row) : {})
+      const elsewhere = await readElsewhere(req.kosyncUser!, document, row)
+      res.json(elsewhere ?? (row ? progressJson(row) : {}))
     })
   )
 

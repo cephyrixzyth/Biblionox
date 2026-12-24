@@ -24,8 +24,15 @@ To undo it, put back the original `api_endpoint` line, which is `https://storeap
 ## KOReader
 
 KOReader sends its reading position to Biblionox, and several KOReader devices stay in step with each
-other. To also continue in KOReader from where you stopped on the web, the phone or a Kobo, add the
+other. The web and phone readers open at the place KOReader saved, and KOReader's own progress sync
+offers the place you reached on the web or the phone. For EPUBs that is the same paragraph and
+character, and for PDFs and comics the same page. Other formats, and positions from a Kobo or an
+audiobook, go by how far through the book you are. To continue in KOReader from a Kobo or from the
+audiobook of the same book, add the
 [Biblionox plugin](https://github.com/cephyrixzyth/Biblionox/tree/main/clients/koreader).
+
+The exact place is worked out from the book's file, so it needs the same file on both sides. In a
+book whose style sheet lays its text out in an unusual way, KOReader can land a line or two away.
 
 1. Under **E-readers and apps**, choose **KOReader**.
 2. In KOReader, open **Tools**, **Progress sync**, **Custom sync server**, and enter the server

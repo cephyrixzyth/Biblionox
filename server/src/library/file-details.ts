@@ -28,6 +28,24 @@ const real = (s: string | undefined): string | undefined => {
   const t = s?.replace(/\s+/g, ' ').trim()
   return t && !PLACEHOLDER.test(t) ? t : undefined
 }
+// As long as the library keeps them. A file can hold anything, and one runaway field must not keep the book out.
+const MAX = { title: 500, name: 255, position: 20, language: 35, description: 20_000, tags: 100 }
+const upTo = (s: string | undefined, max: number) => s?.slice(0, max).trim() || undefined
+/** The same details, each no longer than the library can store. */
+const fitted = (d: FileDetails): FileDetails =>
+  compact<FileDetails>({
+    ...d,
+    title: upTo(d.title, MAX.title),
+    authors: d.authors?.slice(0, MAX.tags).map((a) => a.slice(0, MAX.name).trim()),
+    series: upTo(d.series, MAX.name),
+    position: upTo(d.position, MAX.position),
+    description: upTo(d.description, MAX.description),
+    publisher: upTo(d.publisher, MAX.name),
+    language: upTo(d.language, MAX.language),
+    subjects: d.subjects?.slice(0, MAX.tags).map((s) => s.slice(0, MAX.name).trim()),
+    genres: d.genres?.slice(0, MAX.tags).map((s) => s.slice(0, MAX.name).trim()),
+    credits: d.credits?.slice(0, MAX.tags).map((c) => ({ ...c, name: c.name.slice(0, MAX.name).trim() }))
+  })
 const list = (s: string | undefined): string[] => [...new Set((s ?? '').split(/[,;]/).map((x) => real(x)).filter((x): x is string => !!x))]
 /** "3.0" is how calibre writes book 3. */
 const number = (s: string | undefined) => real(s)?.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
@@ -127,7 +145,8 @@ export const hasFileDetails = (file: string) => ['.epub', '.cbz'].includes(path.
 export function readFileDetails(file: string): FileDetails | null {
   const ext = path.extname(file).toLowerCase()
   const found = ext === '.epub' ? fromEpub(file) : ext === '.cbz' ? fromCbz(file) : null
-  return found && Object.keys(found).length ? found : null
+  const details = found && fitted(found)
+  return details && Object.keys(details).length ? details : null
 }
 
 /** A name guess with the file's own details laid over it; what a sidecar gave is kept. */

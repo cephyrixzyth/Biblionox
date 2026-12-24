@@ -10,7 +10,9 @@ export default defineConfig({
       workbox: {
         // pdf.js worker and reader chunks are large; keep them precached so books open offline.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//, /^\/healthz/],
+        // The app lives at the one address and tells its pages apart by the part after "#". Every other
+        // address is the server's to answer: an AI assistant's sign-in, e-reader catalogues, the API.
+        navigateFallbackAllowlist: [/^\/(index\.html)?(\?|$)/],
         runtimeCaching: [
           {
             // Files saved for offline are put in this cache by the app; the token query is ignored when matching.

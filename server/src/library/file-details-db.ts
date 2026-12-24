@@ -1,4 +1,5 @@
-import { Contributor, Edition, Holding, MetadataValue, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
+import { Op } from 'sequelize'
+import { Contributor, Edition, File, Holding, ImportMap, InboxItem, MetadataValue, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 import { FILE_SOURCE, fromRows, rememberFileValues, storedValues } from './book-metadata.js'
 import { sortKey } from './catalog.js'
 import type { FileDetails } from './file-details.js'
@@ -51,6 +52,24 @@ export async function keepFileDetails(workId: string, shown: { title: string; au
 }
 
 /**
+ * Whether a book's details were chosen when it was added, and not guessed by a scan: someone
+ * reviewed it in the inbox, it was asked for by title and downloaded, or it came from another
+ * library. The app names such a book's file after those details, so its name matching them says
+ * nothing about where they came from.
+ */
+async function wasNamed(workId: string, holdingId: string): Promise<boolean> {
+  if (await InboxItem.count({ where: { workId } })) return true
+  if (await ImportMap.count({ where: { [Op.or]: [{ targetType: 'work', targetId: workId }, { targetType: 'holding', targetId: holdingId }] } })) return true
+  // A scan leaves a file's time empty; downloads, store titles and free books are filed with one.
+  const filed = await File.findOne({
+    attributes: ['id'],
+    where: { mtime: { [Op.ne]: null } },
+    include: [{ model: Holding, as: 'holding', attributes: [], required: true, include: [{ model: Edition, as: 'edition', attributes: [], required: true, where: { workId } }] }]
+  })
+  return !!filed
+}
+
+/**
  * Brings a book that is already in the library in line with what its file says. A detail is
  * replaced only while nobody has had a say in it: it has no edit and no match from a metadata
  * source, and it still reads as the scan left it (the guess from the file's name, or what the
@@ -66,7 +85,7 @@ export async function applyFileDetails(file: { holdingId: string }, details: Fil
   const stored = await storedValues(workId)
   const decided = (field: string) => [...(stored.get(field)?.keys() ?? [])].some((s) => s === USER_SOURCE || s.startsWith('provider:'))
   // A sidecar's word is not a guess: only what the file itself said before may be replaced then.
-  const fromName = guess.from === 'filename'
+  const fromName = guess.from === 'filename' && !(await wasNamed(workId, file.holdingId))
   const open = (field: string, current: unknown, guessed: unknown, before: unknown) =>
     !decided(field) && (empty(current) || (fromName && !empty(guessed) && same(current, guessed)) || (!empty(before) && same(current, before)))
 

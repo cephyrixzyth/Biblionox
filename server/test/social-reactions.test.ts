@@ -147,6 +147,9 @@ describe('the privacy rules', () => {
     await shut(kid, { id: 'started:00000000-0000-4000-8000-000000000000' })
     await shut(kid, { id: 'nonsense' })
     await shut(kid, { id: `achievements:${ada.id}:12` })
+    // A time no calendar holds, and one no database does.
+    await shut(ben, { id: `achievements:${ada.id}:9999999999999999` })
+    await shut(ben, { id: `achievements:${ada.id}:999999999999999` })
   })
 
   it('shut a line when its book is made private, and open it again with what was there', async () => {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 
 // Apps made for other servers sign in with the same account, and an admin can shut each way in.
 const basic = { Authorization: 'Basic ' + Buffer.from('reader:turn the page').toString('base64') }
@@ -74,4 +74,40 @@ test('an AI assistant is let in from the sign-in page, read only, and removed ag
   await section.getByRole('button', { name: 'Remove' }).click()
   await expect(section.getByText('No assistants connected.')).toBeVisible()
   expect((await call()).status()).toBe(401)
+})
+
+const askToConnect = async (request: APIRequestContext) => {
+  const redirect = 'http://127.0.0.1:45873/callback'
+  const client = (await (await request.post('/oauth/register', { data: { client_name: 'Window Assistant', redirect_uris: [redirect] } })).json()) as { client_id: string }
+  return `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: redirect, code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`
+}
+
+test('an AI assistant reaches the server in a browser that keeps the app for offline use', async ({ page, request }) => {
+  await page.goto('/')
+  // The kept copy answers page loads from here on, but only the app's own.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    if (!navigator.serviceWorker.controller) await new Promise((done) => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }))
+  })
+  const home = await page.goto('/')
+  expect(home!.fromServiceWorker()).toBe(true)
+  await page.getByLabel('Username').fill('reader')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await page.goto(await askToConnect(request))
+  await expect(page.getByRole('heading', { level: 1, name: 'Connect an AI assistant' })).toBeVisible()
+  await expect(page.getByText('Window Assistant')).toBeVisible()
+})
+
+test('single sign-on comes back to the assistant that was asking', async ({ page, request }) => {
+  // Stands in for the provider: straight back to the front page with a one-time code, as the server sends people.
+  const session = await (await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })).json()
+  await page.route('**/api/v2/auth/methods', (route) => route.fulfill({ json: { password: true, sso: { label: 'Sign in with Example' }, proxy: false } }))
+  await page.route('**/api/v2/auth/oidc/start', (route) => route.fulfill({ json: { url: '/?sso=one-time' } }))
+  await page.route('**/api/v2/auth/oidc/finish', (route) => route.fulfill({ json: session }))
+  await page.goto(await askToConnect(request))
+  await page.getByRole('button', { name: 'Sign in with Example' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Connect an AI assistant' })).toBeVisible()
+  await expect(page.getByText('Window Assistant')).toBeVisible()
 })

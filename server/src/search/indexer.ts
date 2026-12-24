@@ -2,7 +2,8 @@ import { stat } from 'node:fs/promises'
 import { Op, type Sequelize } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
 import { BookText, BookTextFile, Edition, File, Holding, Job, Setting } from '../model/index.js'
-import { isPdf, pdfOcrSetting, storedOcrSections } from '../ocr/store.js'
+import { offload } from '../jobs/offload.js'
+import { isPdf, storedOcrSections } from '../ocr/store.js'
 import { extOf, normalise, readSections, type Section, TEXT_FORMATS, toPassages } from './text.js'
 
 export const SEARCH_INDEX_JOB = 'search.index'
@@ -46,9 +47,7 @@ export async function filesToIndex(limit: number): Promise<File[]> {
     const page = await File.findAll({ where: after ? { id: { [Op.gt]: after } } : {}, attributes: ['id', 'path', 'size', 'mtime', 'holdingId'], order: [['id', 'ASC']], limit: 500 })
     if (!page.length) return out
     after = page[page.length - 1].get('id') as string
-    const pdfs = page.filter(isPdf)
-    const ocr = new Set((pdfs.length ? await Setting.findAll({ where: { key: { [Op.in]: pdfs.map((f) => pdfOcrSetting(f.get('id') as string)) } }, attributes: ['key'] }) : []).map((s) => s.get('key')))
-    const readable = page.filter((f) => TEXT_FORMATS.includes(extOf(f.get('path') as string)) || ocr.has(pdfOcrSetting(f.get('id') as string)))
+    const readable = page.filter((f) => TEXT_FORMATS.includes(extOf(f.get('path') as string)) || isPdf(f))
     if (!readable.length) continue
     const done = new Map((await BookTextFile.findAll({ where: { fileId: { [Op.in]: readable.map((f) => f.get('id') as string) } } })).map((t) => [t.get('fileId') as string, t]))
     for (const f of readable) {
@@ -58,6 +57,12 @@ export async function filesToIndex(limit: number): Promise<File[]> {
       if (out.length >= limit) return out
     }
   }
+}
+
+/** A PDF's text page by page: what text recognition made of it when that has been run, otherwise the text the PDF itself carries. */
+async function pdfSections(file: File): Promise<Section[]> {
+  const recognised = await storedOcrSections(file)
+  return recognised.length ? recognised : offload<Section[]>('search/pdf-text', 'pdfSectionsOf', [file.get('path') as string])
 }
 
 /** Reads one file and stores its passages, replacing any older ones. */
@@ -76,7 +81,7 @@ export async function indexFile(sequelize: Sequelize, file: File, options: { sec
     mtime ??= info.mtime
     size ??= info.size
     if (options.storeError) throw new Error(options.storeError)
-    passages = toPassages(options.sections ?? (isPdf(file) ? await storedOcrSections(file) : await readSections(file.get('path') as string))).slice(0, MAX_PASSAGES)
+    passages = toPassages(options.sections ?? (isPdf(file) ? await pdfSections(file) : await readSections(file.get('path') as string))).slice(0, MAX_PASSAGES)
     if (!passages.length) status = 'empty'
   } catch (err) {
     status = 'failed'

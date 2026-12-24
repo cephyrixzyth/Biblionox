@@ -132,6 +132,8 @@
   "annotations.readwise": "CSV de Readwise",
   "annotations.drawing": "Dibujo",
   "annotations.delete": "Borrar",
+  "annotations.open": "Abrir en el libro",
+  "annotations.noCopy": "No hay ninguna copia de este libro que se pueda abrir aquí.",
   "annotations.note": "Nota: {note}",
   "dupes.help": "Libros que están más de una vez en la biblioteca: el mismo título del mismo autor, o el mismo ISBN. Al unirlos, todos los formatos y copias quedan en un solo libro, y se conservan el progreso, los subrayados, las valoraciones y las estanterías de todos.",
   "dupes.none": "No hay duplicados.",

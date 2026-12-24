@@ -66,6 +66,9 @@ function Gate() {
         <Stack.Screen name="podcasts/[id]" options={{ title: '' }} />
         <Stack.Screen name="search" options={{ title: t('search.title') }} />
         <Stack.Screen name="notifications" options={{ title: t('notify.title') }} />
+        <Stack.Screen name="community" options={{ title: t('more.community') }} />
+        <Stack.Screen name="achievements" options={{ title: t('more.achievements') }} />
+        <Stack.Screen name="marks/[workId]" options={{ title: t('marks.title') }} />
         <Stack.Screen name="resume" options={{ title: '' }} />
         <Stack.Screen name="feature" options={{ headerShown: false }} />
       </Stack>

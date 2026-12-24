@@ -99,6 +99,19 @@ export interface Place {
   within?: number | null
   /** How far into the whole book, 0 to 1. */
   fraction?: number | null
+  /** The page that is open in a PDF, counted from 1. The pages before it have been read; the open one has not. */
+  page?: number | null
+  /**
+   * The first passage not yet read or heard, when the caller has worked that out itself (an
+   * audiobook matched to this text). Never taken from a request.
+   */
+  readSeq?: number | null
+}
+
+/** The page a stored section stands for ("page:12"), for a PDF's text. */
+const pageOf = (href: string | null) => {
+  const m = href ? /^page:(\d+)$/.exec(href) : null
+  return m ? Number(m[1]) : null
 }
 
 /** A fraction of the whole book counts pictures and markup the text does not, so this much is held back. */
@@ -134,6 +147,20 @@ export async function lastPartRead(guide: BookGuide, parts: BookGuidePart[], pla
   const clamp = (n: number) => Math.min(1, Math.max(0, n))
   let through = -1
   const fraction = typeof place.fraction === 'number' && Number.isFinite(place.fraction) ? clamp(place.fraction) : null
+  const before = (readSeq: number) => {
+    for (const p of parts) if ((p.get('toSeq') as number) < readSeq) through = Math.max(through, p.get('idx') as number)
+    return through
+  }
+  if (typeof place.readSeq === 'number' && Number.isFinite(place.readSeq)) return before(place.readSeq)
+  if (typeof place.page === 'number' && Number.isFinite(place.page)) {
+    const rows = await BookText.findAll({ where: { textFileId: guide.get('textFileId') as string }, attributes: ['seq', 'href'], order: [['seq', 'ASC']] })
+    const paged = rows.filter((r) => pageOf(r.get('href') as string | null) !== null)
+    // Text that is not kept page by page can't be placed by a page number; the fraction is used instead.
+    if (paged.length === rows.length && rows.length) {
+      const next = rows.find((r) => pageOf(r.get('href') as string)! >= place.page!)
+      return before(next ? (next.get('seq') as number) : (rows[rows.length - 1].get('seq') as number) + 1)
+    }
+  }
   if (place.href && typeof place.within === 'number' && Number.isFinite(place.within)) {
     const textFileId = guide.get('textFileId') as string
     const rows = await BookText.findAll({ where: { textFileId, href: { [Op.ne]: null } }, attributes: ['seq', 'href'], order: [['seq', 'ASC']] })
@@ -150,8 +177,7 @@ export async function lastPartRead(guide: BookGuide, parts: BookGuidePart[], pla
         if (at > upTo) break
         readSeq = (p.get('seq') as number) + 1
       }
-      for (const p of parts) if ((p.get('toSeq') as number) < readSeq) through = Math.max(through, p.get('idx') as number)
-      return through
+      return before(readSeq)
     }
   }
   if (fraction === null) return -1

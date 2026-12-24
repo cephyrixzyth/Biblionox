@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
 import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
+import { splitNames } from '../lib/names'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 
@@ -270,7 +271,7 @@ export function PhysicalPage() {
               void add({
                 isbn: lookup.code.kind === 'isbn' ? lookup.code.value : undefined,
                 title: manual.title,
-                authors: manual.authors.split(',').map((a) => a.trim()).filter(Boolean)
+                authors: splitNames(manual.authors)
               })
             }}
           >

@@ -13,6 +13,8 @@ interface PdfOcrStatus {
 }
 
 const pending = (status?: OcrState) => status === 'queued' || status === 'running' || status === 'paused'
+/** Status checks that may fail in a row before the panel stops asking. */
+const GIVE_UP_AFTER = 5
 export const pdfOcrPath = (fileId: string) => `/files/${encodeURIComponent(fileId)}/ocr`
 
 export function PdfOcrPanel({ fileId, name }: { fileId: string; name: string }) {
@@ -22,29 +24,44 @@ export function PdfOcrPanel({ fileId, name }: { fileId: string; name: string }) 
   const action = useAction()
   const route = pdfOcrPath(fileId)
   const waiting = pending(status?.status)
+  const [lost, setLost] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!opened) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0
     const load = async () => {
       const next = await api<PdfOcrStatus>(route).catch(() => null)
       if (!live) return
-      setStatus(next)
-      if (next === null || pending(next.status)) timer = setTimeout(() => void load(), 2000)
+      // The last known state stays on screen while the server can't be reached.
+      if (next) setStatus(next)
+      failures = next ? 0 : failures + 1
+      setLost(failures >= GIVE_UP_AFTER)
+      // A failed check is tried again, each time after a longer wait, and then no more.
+      if (next ? pending(next.status) : failures < GIVE_UP_AFTER) timer = setTimeout(() => void load(), 2000 * 2 ** Math.min(failures, 4))
     }
     void load()
     return () => {
       live = false
       if (timer) clearTimeout(timer)
     }
-  }, [opened, route, waiting])
+  }, [opened, route, waiting, attempt])
 
   const refresh = async () => setStatus(await api<PdfOcrStatus>(route))
   return (
     <details className="edition" onToggle={(e) => setOpened(e.currentTarget.open)}>
       <summary>{t('ocr.heading', { name })}</summary>
-      {opened && status === null && <p aria-busy="true">{t('reader.loading')}</p>}
+      {opened && status === null && !lost && <p aria-busy="true">{t('reader.loading')}</p>}
+      {lost && (
+        <p role="alert">
+          {t('ocr.lost')}{' '}
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            {t('ocr.retry')}
+          </button>
+        </p>
+      )}
       {status && (
         <>
           <p role="status">{t(`ocr.${status.status}` as StringKey)}{status.pages ? ` · ${t('ocr.pages', { pages: status.pages })}` : ''}</p>

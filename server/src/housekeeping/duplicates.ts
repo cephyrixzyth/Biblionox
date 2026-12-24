@@ -187,67 +187,91 @@ class Unions {
   }
 }
 
-/** Looks through the whole library for books that are there more than once. Ignored groups are left out. */
+interface EditionRow {
+  id: string
+  workId: string
+  format: string
+  isbn: string | null
+  asin: string | null
+}
+interface HoldingRow {
+  id: string
+  editionId: string
+  libraryId: string
+}
+interface WorkRow {
+  id: string
+  title: string
+  language: string | null
+}
+
+/**
+ * Looks through the whole library for books that are there more than once. Ignored groups are left out.
+ *
+ * The first pass reads every book, so it asks for plain rows and only the columns it compares;
+ * the rest (folders, sizes, dates) is loaded for the few books that turn out to be in a group.
+ */
 export async function findDuplicates(): Promise<DuplicateGroup[]> {
   const libraries = new Map((await Library.findAll({ attributes: ['id', 'name', 'type'] })).map((l) => [l.get('id') as string, l]))
-  const editions = await Edition.findAll({ attributes: ['id', 'workId', 'format', 'isbn', 'asin', 'language'] })
-  const holdings = await Holding.findAll({ attributes: ['id', 'editionId', 'libraryId', 'kind', 'folder', 'createdAt'] })
-  const editionById = new Map(editions.map((e) => [e.get('id') as string, e]))
-  const holdingsByWork = new Map<string, Holding[]>()
+  const editions = (await Edition.findAll({ attributes: ['id', 'workId', 'format', 'isbn', 'asin'], raw: true })) as unknown as EditionRow[]
+  const holdings = (await Holding.findAll({ attributes: ['id', 'editionId', 'libraryId'], raw: true })) as unknown as HoldingRow[]
+  const editionById = new Map(editions.map((e) => [e.id, e]))
+  const holdingsByWork = new Map<string, HoldingRow[]>()
   const skipWork = new Set<string>()
   for (const h of holdings) {
-    const e = editionById.get(h.get('editionId') as string)
+    const e = editionById.get(h.editionId)
     if (!e) continue
-    const workId = e.get('workId') as string
-    const type = libraries.get(h.get('libraryId') as string)?.get('type') as string | undefined
-    if (type && SKIP_LIBRARY_TYPES.has(type)) skipWork.add(workId)
-    holdingsByWork.set(workId, [...(holdingsByWork.get(workId) ?? []), h])
+    const type = libraries.get(h.libraryId)?.get('type') as string | undefined
+    if (type && SKIP_LIBRARY_TYPES.has(type)) skipWork.add(e.workId)
+    const list = holdingsByWork.get(e.workId)
+    if (list) list.push(h)
+    else holdingsByWork.set(e.workId, [h])
   }
 
-  const works = (await Work.findAll({ attributes: ['id', 'title', 'language'] })).filter((w) => !skipWork.has(w.get('id') as string))
-  const credits = await WorkContributor.findAll({
-    attributes: ['workId', 'role'],
+  const works = ((await Work.findAll({ attributes: ['id', 'title', 'language'], raw: true })) as unknown as WorkRow[]).filter((w) => !skipWork.has(w.id))
+  const credits = (await WorkContributor.findAll({
+    attributes: ['workId'],
     where: { role: { [Op.in]: ['author', 'writer'] } },
-    include: [{ model: Contributor, as: 'contributor', attributes: ['name'] }]
-  })
+    include: [{ model: Contributor, as: 'contributor', attributes: ['name'] }],
+    raw: true
+  })) as unknown as { workId: string; 'contributor.name': string | null }[]
   const authorsOf = new Map<string, Set<string>>()
   for (const c of credits) {
-    const name = (c.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
+    const name = c['contributor.name']
     if (!name) continue
-    const id = c.get('workId') as string
-    authorsOf.set(id, (authorsOf.get(id) ?? new Set()).add(personKey(name)))
+    authorsOf.set(c.workId, (authorsOf.get(c.workId) ?? new Set()).add(personKey(name)))
   }
   const seriesOf = new Map<string, Map<string, string>>()
-  for (const s of await WorkSeries.findAll({ attributes: ['workId', 'seriesId', 'position'] })) {
-    const pos = s.get('position') as string | null
-    if (!pos) continue
-    const id = s.get('workId') as string
-    seriesOf.set(id, (seriesOf.get(id) ?? new Map()).set(s.get('seriesId') as string, pos.trim()))
+  for (const s of (await WorkSeries.findAll({ attributes: ['workId', 'seriesId', 'position'], raw: true })) as unknown as { workId: string; seriesId: string; position: string | null }[]) {
+    if (!s.position) continue
+    seriesOf.set(s.workId, (seriesOf.get(s.workId) ?? new Map()).set(s.seriesId, s.position.trim()))
   }
 
-  const factsOf = (w: Work): BookFacts => ({ authors: authorsOf.get(w.get('id') as string), language: w.get('language') as string | null, series: seriesOf.get(w.get('id') as string) })
+  const factsOf = (w: WorkRow): BookFacts => ({ authors: authorsOf.get(w.id), language: w.language, series: seriesOf.get(w.id) })
 
   const unions = new Unions()
   const reason = new Map<string, DuplicateGroup['reason']>()
-  const byTitle = new Map<string, Work[]>()
+  const byTitle = new Map<string, WorkRow[]>()
   for (const w of works) {
-    const key = titleKey(w.get('title') as string)
+    const key = titleKey(w.title)
     if (!key) continue
-    byTitle.set(key, [...(byTitle.get(key) ?? []), w])
+    const list = byTitle.get(key)
+    if (list) list.push(w)
+    else byTitle.set(key, [w])
   }
   for (const list of byTitle.values()) {
     if (list.length < 2 || list.length > 200) continue
-    for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) if (sameBook(factsOf(list[i]), factsOf(list[j]))) unions.join(list[i].get('id') as string, list[j].get('id') as string)
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (sameBook(factsOf(list[i]), factsOf(list[j]))) unions.join(list[i].id, list[j].id)
   }
   // A shared ISBN or ASIN is the same book whatever the titles say. One used by many books is a placeholder.
-  const workIds = new Set(works.map((w) => w.get('id') as string))
+  const workIds = new Set(works.map((w) => w.id))
   const byCode = new Map<string, Set<string>>()
+  const isbnOf = new Map<string, string>()
   for (const e of editions) {
-    const workId = e.get('workId') as string
-    if (!workIds.has(workId)) continue
-    for (const code of [isbnKey(e.get('isbn') as string | null), (e.get('asin') as string | null)?.trim().toUpperCase() || null]) {
-      if (code) byCode.set(code, (byCode.get(code) ?? new Set()).add(workId))
+    if (!workIds.has(e.workId)) continue
+    if (e.isbn && !isbnOf.has(e.workId)) isbnOf.set(e.workId, e.isbn)
+    for (const code of [isbnKey(e.isbn), e.asin?.trim().toUpperCase() || null]) {
+      if (code) byCode.set(code, (byCode.get(code) ?? new Set()).add(e.workId))
     }
   }
   for (const ids of byCode.values()) {
@@ -261,11 +285,11 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
 
   // Byte-for-byte the same file (imports bring a content hash) is the same book.
   const workOfHolding = new Map<string, string>()
-  for (const [workId, hs] of holdingsByWork) for (const h of hs) workOfHolding.set(h.get('id') as string, workId)
+  for (const [workId, hs] of holdingsByWork) for (const h of hs) workOfHolding.set(h.id, workId)
   const byHash = new Map<string, Set<string>>()
-  for (const f of await File.findAll({ attributes: ['holdingId', 'contentHash'], where: { contentHash: { [Op.ne]: null } } })) {
-    const workId = workOfHolding.get(f.get('holdingId') as string)
-    if (workId && workIds.has(workId)) byHash.set(f.get('contentHash') as string, (byHash.get(f.get('contentHash') as string) ?? new Set()).add(workId))
+  for (const f of (await File.findAll({ attributes: ['holdingId', 'contentHash'], where: { contentHash: { [Op.ne]: null } }, raw: true })) as unknown as { holdingId: string; contentHash: string }[]) {
+    const workId = workOfHolding.get(f.holdingId)
+    if (workId && workIds.has(workId)) byHash.set(f.contentHash, (byHash.get(f.contentHash) ?? new Set()).add(workId))
   }
   for (const ids of byHash.values()) {
     const [first, ...rest] = [...ids]
@@ -278,14 +302,16 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
   const groups = new Map<string, string[]>()
   for (const id of workIds) {
     const root = unions.find(id)
-    groups.set(root, [...(groups.get(root) ?? []), id])
+    const list = groups.get(root)
+    if (list) list.push(id)
+    else groups.set(root, [id])
   }
 
-  // Files only for the books that are in a group, or that hold more than one copy of a format.
+  // The details only for the books that are in a group, or that hold more than one copy of a format.
   const formatCount = (id: string) => {
     const seen = new Set<string>()
     for (const h of holdingsByWork.get(id) ?? []) {
-      const f = editionById.get(h.get('editionId') as string)?.get('format') as string
+      const f = editionById.get(h.editionId)!.format
       if (seen.has(f)) return true
       seen.add(f)
     }
@@ -293,7 +319,10 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
   }
   const candidates = [...groups.values()].filter((ids) => ids.length > 1 || formatCount(ids[0]))
   if (!candidates.length) return []
-  const candidateHoldings = candidates.flat().flatMap((id) => (holdingsByWork.get(id) ?? []).map((h) => h.get('id') as string))
+  const candidateHoldings = candidates.flat().flatMap((id) => (holdingsByWork.get(id) ?? []).map((h) => h.id))
+  const holdingDetail = new Map(
+    (await inChunks(candidateHoldings, (chunk) => Holding.findAll({ attributes: ['id', 'kind', 'folder', 'createdAt'], where: { id: { [Op.in]: chunk } } }))).map((h) => [h.get('id') as string, h])
+  )
   const files = await inChunks(candidateHoldings, (chunk) =>
     File.findAll({ attributes: ['holdingId', 'path', 'size', 'durationSec'], where: { holdingId: { [Op.in]: chunk } } })
   )
@@ -312,28 +341,32 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
       w
     ])
   )
+  const wanted = new Set(candidates.flat())
   const authorNames = new Map<string, string[]>()
   for (const c of credits) {
-    const name = (c.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
-    if (name) authorNames.set(c.get('workId') as string, [...(authorNames.get(c.get('workId') as string) ?? []), name])
+    const name = c['contributor.name']
+    if (name && wanted.has(c.workId)) authorNames.set(c.workId, [...(authorNames.get(c.workId) ?? []), name])
   }
 
   const ignored = new Set((await HealthIgnore.findAll({ attributes: ['issue'], where: { issue: { [Op.like]: 'duplicate:%' } } })).map((i) => i.get('issue') as string))
   const out: DuplicateGroup[] = []
   for (const ids of candidates) {
     const copies: DuplicateCopy[] = ids.flatMap((workId) =>
-      (holdingsByWork.get(workId) ?? []).map((h) => {
-        const hid = h.get('id') as string
+      (holdingsByWork.get(workId) ?? []).flatMap((row) => {
+        const hid = row.id
+        // Gone since the first pass (a scan or a merge running at the same time).
+        const h = holdingDetail.get(hid)
+        if (!h) return []
         const fs = filesOf.get(hid) ?? []
         const main = fs.map((f) => path.extname(f.get('path') as string).slice(1).toLowerCase()).find((x) => x && !SIDECAR.test(x)) ?? null
         const dur = fs.reduce((n, f) => n + (Number(f.get('durationSec')) || 0), 0)
-        return {
+        const copy: DuplicateCopy = {
           holdingId: hid,
           workId,
-          format: editionById.get(h.get('editionId') as string)?.get('format') as string,
+          format: editionById.get(row.editionId)!.format,
           fileType: main,
           kind: h.get('kind') as string,
-          library: (libraries.get(h.get('libraryId') as string)?.get('name') as string) ?? null,
+          library: (libraries.get(row.libraryId)?.get('name') as string) ?? null,
           folder: (h.get('folder') as string | null) ?? (fs[0] ? path.dirname(fs[0].get('path') as string) : null),
           files: fs.length,
           size: fs.reduce((n, f) => n + (Number(f.get('size')) || 0), 0),
@@ -341,12 +374,14 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
           readers: readers.get(hid) ?? 0,
           createdAt: new Date(h.get('createdAt') as Date).toISOString()
         }
+        return [copy]
       })
     )
-    const books: DuplicateBook[] = ids.map((id) => {
-      const w = detail.get(id)!
+    const books: DuplicateBook[] = ids.flatMap((id) => {
+      const w = detail.get(id)
+      if (!w) return []
       const own = copies.filter((c) => c.workId === id)
-      const isbn = editions.find((e) => e.get('workId') === id && e.get('isbn'))?.get('isbn') as string | undefined
+      const isbn = isbnOf.get(id)
       return {
         id,
         title: w.get('title') as string,
@@ -359,6 +394,7 @@ export async function findDuplicates(): Promise<DuplicateGroup[]> {
         createdAt: new Date(w.get('createdAt') as Date).toISOString()
       }
     })
+    if (!books.length) continue
     // Keep the book people have read most, then the one with more copies and details, then the oldest.
     const keep = [...books].sort(
       (a, b) =>

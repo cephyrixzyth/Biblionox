@@ -20,6 +20,22 @@ export default function SignIn() {
   // Kept with the address it was asked of, so a button never points at another server.
   const [offer, setOffer] = useState<{ server: string; methods: SignInMethods } | null>(null)
   const asking = useRef('')
+  // The return key can be pressed again while a request is out; only one is sent.
+  const working = useRef(false)
+  const once = async (work: () => Promise<unknown>) => {
+    if (working.current) return
+    working.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      working.current = false
+      setBusy(false)
+    }
+  }
   const usernameRef = useRef<ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null)
 
@@ -35,44 +51,17 @@ export default function SignIn() {
   }, [lastServer, askMethods])
   const sso = offer?.server === server ? offer.methods.sso : null
 
-  const signOn = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await signInWithSso(server)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const signOn = () => once(() => signInWithSso(server))
 
-  const submit = async () => {
-    setBusy(true)
-    setError(null)
-    try {
+  const submit = () =>
+    once(async () => {
       if ((await signIn(server, username, password)) === 'code') {
         setCode('')
         setAskCode(true)
       }
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
-  const verify = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await confirmCode(code)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const verify = () => once(() => confirmCode(code))
 
   if (askCode)
     return (

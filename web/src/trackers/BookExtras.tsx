@@ -3,6 +3,7 @@ import { useApp } from '../context'
 import { href } from '../router'
 import { api } from '../tools/api'
 import { Notice, useAction, useLoad } from '../tools/ui'
+import { joinNames, splitNames } from '../lib/names'
 import { tr, type TrackerKey } from './strings'
 
 interface TrackerLine {
@@ -107,7 +108,7 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
   const startEdit = () => {
     const f: Record<string, string> = {}
     for (const k of TEXT_FIELDS) f[k] = (e[k] as string | undefined) ?? ''
-    for (const k of LIST_FIELDS) f[k] = e[k].join(', ')
+    for (const k of LIST_FIELDS) f[k] = joinNames(e[k])
     f.description = e.description ?? ''
     f.series = e.series?.name ?? ''
     f.position = e.series?.position ?? ''
@@ -118,7 +119,7 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
     action.run(async () => {
       const body: Record<string, unknown> = {}
       for (const k of TEXT_FIELDS) body[k] = form[k]?.trim() || null
-      for (const k of LIST_FIELDS) body[k] = form[k] ? form[k].split(',').map((x) => x.trim()).filter(Boolean) : null
+      for (const k of LIST_FIELDS) body[k] = form[k] ? splitNames(form[k]) : null
       body.description = form.description?.trim() || null
       body.series = form.series?.trim() ? { name: form.series.trim(), position: form.position?.trim() || undefined } : null
       const r = await api<{ writeJobId: string | null }>(`/works/${workId}/metadata`, 'PATCH', body)

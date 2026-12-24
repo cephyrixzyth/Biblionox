@@ -72,7 +72,7 @@ One request per part, and only for parts a reader has reached. A typical novel i
 ## Good to know
 
 - It works for EPUB, FB2, plain text and HTML books, and PDFs that have been through [text recognition](./pdf-ocr). The book's text has to have been read for [search](./search) first, which happens by itself a little while after a book is added. Search inside books must be left on.
-- The button is in the web reader for EPUB books. Audiobooks, comics and the phone apps do not have it yet.
+- The button is in the web reader for EPUB books, and in the phone apps' reader for EPUB, FB2 and Kindle books (the sparkle button in the bottom bar). Audiobooks and comics do not have it yet.
 - The recap is written in the language of the book.
 - An admin can throw a book's write-up away so it is written afresh, for example after changing the model: `DELETE /api/v2/files/<file id>/guide`.
 - If a book's file changes, its write-up starts again.

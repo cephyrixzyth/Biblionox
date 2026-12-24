@@ -3,14 +3,16 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, AppState, FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { fileForReading, savedWork } from '../../src/downloads'
 import { t } from '../../src/i18n'
 import { listMarks, patchMark, putMark, removeMark } from '../../src/marks'
+import { MarksList } from '../../src/MarksList'
 import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
+import { GuidePanel } from '../../src/reader/GuidePanel'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
 import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
@@ -26,7 +28,8 @@ const highlightLocators = (list: Annotation[]) => list.filter((a) => a.kind === 
 const ReaderView = WebView<object>
 
 export default function Reader() {
-  const { fileId, holdingId, workId } = useLocalSearchParams<{ fileId: string; holdingId: string; workId: string }>()
+  // at: a mark's place to open the book at, when it was picked from the book's list of marks.
+  const { fileId, holdingId, workId, at } = useLocalSearchParams<{ fileId: string; holdingId: string; workId: string; at?: string }>()
   const { client } = useSession()
   const p = usePalette()
   const web = useRef<WebView<object>>(null)
@@ -35,9 +38,11 @@ export default function Reader() {
   const [error, setError] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)
   const [chrome, setChrome] = useState(true)
-  const [where, setWhere] = useState<{ label: string | null; page: number | null; pages: number | null; fraction: number; locator: string } | null>(null)
+  const [where, setWhere] = useState<Extract<FromReader, { type: 'relocate' }> | null>(null)
   const [toc, setToc] = useState<TocEntry[]>([])
-  const [panel, setPanel] = useState<null | 'toc' | 'look' | 'voice'>(null)
+  const [panel, setPanel] = useState<null | 'toc' | 'look' | 'voice' | 'guide' | 'marks'>(null)
+  // Whether the server's owner set up recaps.
+  const [hasGuide, setHasGuide] = useState(false)
   const [selection, setSelection] = useState<string | null>(null)
   const [look, setLook] = useState<LookSettings>(loadLook)
   // Every mark on this copy: highlights, notes, bookmarks, and for a PDF the drawing on each page.
@@ -102,6 +107,17 @@ export default function Reader() {
     post({ type: 'aloud', do: 'stop' })
     setAloud(null)
   }
+
+  useEffect(() => {
+    let live = true
+    client.readingFeatures().then(
+      (f) => live && setHasGuide(!!f.guide),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [client])
 
   // Find the file: from the server, or from the copy saved on this device.
   useEffect(() => {
@@ -180,7 +196,7 @@ export default function Reader() {
       type: 'open',
       format,
       name: found.file.name,
-      locator: start.locator,
+      locator: at || start.locator,
       fraction: start.fraction,
       look: readerLook(look, p),
       highlights: highlightLocators(marksRef.current),
@@ -315,6 +331,18 @@ export default function Reader() {
     }
   }
 
+  const reflowable = format !== null && format !== 'pdf' && format !== 'comic'
+  const removeFromList = (a: Annotation) => {
+    setMarks((list) => list.filter((x) => x.id !== a.id))
+    void removeMark(client, a).catch(() => undefined)
+  }
+  const editFromList = (a: Annotation) => {
+    setPanel(null)
+    setNoteText(a.note ?? '')
+    // An iPhone won't show the note sheet while the list is still sliding away.
+    setTimeout(() => setNoting({ id: a.id }), 400)
+  }
+
   const bookmark = () => {
     if (!where) return
     void putMark(client, { workId, holdingId, locator: where.locator, kind: 'bookmark', text: where.label })
@@ -395,9 +423,11 @@ export default function Reader() {
           <SafeAreaView edges={['bottom']} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: p.surface + 'f0' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space[3] }}>
               {icon('chevron-back-circle-outline', 'Previous page', () => post({ type: 'turn', dir: 'prev' }), 'reader-prev')}
+              {icon('albums-outline', t('reader.marks'), () => setPanel('marks'), 'reader-marks')}
               <Text testID="reader-where" style={{ color: p.muted, fontSize: typeScale.sm }}>
                 {where?.page && where.pages ? t('reader.page', { page: where.page, total: where.pages }) : where ? `${Math.round(where.fraction * 100)}%` : ''}
               </Text>
+              {hasGuide && reflowable ? icon('sparkles-outline', t('guide.title'), () => setPanel('guide'), 'reader-guide') : null}
               {icon('chevron-forward-circle-outline', 'Next page', () => post({ type: 'turn', dir: 'next' }), 'reader-next')}
             </View>
           </SafeAreaView>
@@ -515,6 +545,22 @@ export default function Reader() {
                 </Pressable>
               )}
             />
+          ) : panel === 'guide' ? (
+            <GuidePanel fileId={fileId} place={where?.section ? { ...where.section, fraction: where.fraction } : { fraction: where?.fraction ?? 0 }} />
+          ) : panel === 'marks' ? (
+            <ScrollView contentContainerStyle={{ gap: space[3], paddingBottom: space[6] }}>
+              <MarksList
+                marks={marks}
+                onOpen={(a) => {
+                  post({ type: 'goto', target: a.locator })
+                  setPanel(null)
+                }}
+                onEdit={editFromList}
+                onRemove={removeFromList}
+                // A drawing is rubbed out on its page, with the eraser.
+                canRemove={(a) => a.kind !== 'drawing'}
+              />
+            </ScrollView>
           ) : panel === 'voice' ? (
             <FlatList
               data={[null, ...voices]}

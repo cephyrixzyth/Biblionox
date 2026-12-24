@@ -63,6 +63,23 @@ describe('sittings and read-throughs from progress', () => {
     await ProgressEvent.destroy({ where: { userId, holdingId: h } })
   })
 
+  it('keeps one sitting when the saves are stored out of order', async () => {
+    const h = await holdingOf('Quiet Fields')
+    // The last one made gets there first, then the first, then the one in between.
+    await recordProgress({ userId, holdingId: h, fraction: 0.03, device: 'web', at: at('2026-05-02T08:01:00Z') })
+    await recordProgress({ userId, holdingId: h, fraction: 0.01, device: 'web', at: at('2026-05-02T08:00:00Z') })
+    await recordProgress({ userId, holdingId: h, fraction: 0.02, device: 'phone', at: at('2026-05-02T08:00:30Z') })
+    const sittings = await ReadingSession.findAll({ where: { userId, holdingId: h } })
+    expect(sittings).toHaveLength(1)
+    expect(sittings[0].get('seconds')).toBe(60)
+    expect(Number(sittings[0].get('fromFraction'))).toBeCloseTo(0.01)
+    expect(Number(sittings[0].get('toFraction'))).toBeCloseTo(0.03)
+    expect(await Read.count({ where: { userId, workId: ids['Quiet Fields'] } })).toBe(1)
+    await ReadingSession.destroy({ where: { userId, holdingId: h } })
+    await Read.destroy({ where: { userId, workId: ids['Quiet Fields'] } })
+    await ProgressEvent.destroy({ where: { userId, holdingId: h } })
+  })
+
   it('joins positions a few minutes apart into one sitting and splits after a long gap', async () => {
     const h = await holdingOf('Orbit Notes')
     await recordProgress({ userId, holdingId: h, fraction: 0.1, device: 'web', at: at('2026-03-02T20:00:00Z') })

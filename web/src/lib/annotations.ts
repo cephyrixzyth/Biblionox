@@ -38,7 +38,11 @@ export class AnnotationStore {
     try {
       const { annotations } = await this.client.annotations(this.workId)
       this.local = false
-      return [...annotations, ...(await this.sendWaiting())]
+      // A page's drawing that was kept here and also reached the server (the save was cut off
+      // by a reload, say) comes back as the same note; listed twice, its lines showed double.
+      const sent = await this.sendWaiting()
+      const again = new Set(sent.map((a) => a.id))
+      return [...annotations.filter((a) => !again.has(a.id)), ...sent]
     } catch (err) {
       if (!useLocal(err)) throw err
       this.local = true

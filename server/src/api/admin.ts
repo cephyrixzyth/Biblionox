@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { forgetPerson } from '../social/together.js'
 import path from 'node:path'
 import express, { type Request, type Router } from 'express'
-import { Op } from 'sequelize'
+import { Op, type Transaction } from 'sequelize'
 import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
 import { resetOidcCache } from '../auth/oidc.js'
@@ -11,7 +11,7 @@ import { runDoctor } from '../housekeeping/doctor.js'
 import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
-import { LIBRARY_SCAN_JOB } from '../library/scan.js'
+import { lastScans, LIBRARY_SCAN_JOB } from '../library/scan.js'
 import { ApiKey, OAuthGrant, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
@@ -61,7 +61,7 @@ async function userJson(u: User) {
 }
 
 /** Applies the access settings from the Admin page. Throws a readable message. */
-async function applyAccess(user: User, input: unknown) {
+async function applyAccess(user: User, input: unknown, transaction?: Transaction) {
   if (input === undefined) return
   if (!input || typeof input !== 'object') throw new Error('access must be an object')
   const a = input as Record<string, unknown>
@@ -81,11 +81,11 @@ async function applyAccess(user: User, input: unknown) {
   if (a.libraryIds !== undefined) {
     if (!Array.isArray(a.libraryIds)) throw new Error('libraryIds must be a list')
     const ids = [...new Set(a.libraryIds.map(String))].filter((x) => UUID.test(x))
-    const known = ids.length ? (await Library.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id'] })).map((l) => l.get('id') as string) : []
+    const known = ids.length ? (await Library.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id'], transaction })).map((l) => l.get('id') as string) : []
     const userId = user.get('id') as string
-    await UserLibraryGrant.destroy({ where: { userId, ...(known.length ? { libraryId: { [Op.notIn]: known } } : {}) } })
-    const have = new Set((await UserLibraryGrant.findAll({ where: { userId }, attributes: ['libraryId'] })).map((g) => g.get('libraryId') as string))
-    for (const libraryId of known) if (!have.has(libraryId)) await UserLibraryGrant.create({ userId, libraryId, createdAt: new Date() })
+    await UserLibraryGrant.destroy({ where: { userId, ...(known.length ? { libraryId: { [Op.notIn]: known } } : {}) }, transaction })
+    const have = new Set((await UserLibraryGrant.findAll({ where: { userId }, attributes: ['libraryId'], transaction })).map((g) => g.get('libraryId') as string))
+    for (const libraryId of known) if (!have.has(libraryId)) await UserLibraryGrant.create({ userId, libraryId, createdAt: new Date() }, { transaction })
   }
 }
 
@@ -111,8 +111,8 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     '/admin/libraries',
     ...guard,
     wrap(async (_req, res) => {
-      const libs = await Library.findAll({ order: [['name', 'ASC']] })
-      res.json({ libraries: libs.map(libraryJson), types: LIBRARY_TYPES.map((t) => ({ type: t, description: LIBRARY_RULES[t].description })) })
+      const [libs, scans] = await Promise.all([Library.findAll({ order: [['name', 'ASC']] }), lastScans()])
+      res.json({ libraries: libs.map((l) => ({ ...libraryJson(l), lastScan: scans.get(l.get('id') as string) ?? null })), types: LIBRARY_TYPES.map((t) => ({ type: t, description: LIBRARY_RULES[t].description })) })
     })
   )
   r.post(
@@ -239,10 +239,12 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       if (!password || password.length < 8) throw new Error('The password needs at least 8 characters')
       if (!ROLES.includes(role as (typeof ROLES)[number])) throw new Error(`Choose a role: ${ROLES.join(', ')}`)
       if (await User.findOne({ where: { username: username.trim() } })) throw new Error('That username is taken')
-      const user = await User.sequelize!.transaction(async () => {
-        const u = await User.create({ username: username.trim(), role, passwordHash: await hashPassword(password) })
-        await applyAccess(u, access)
-        await u.save()
+      const passwordHash = await hashPassword(password)
+      // All or nothing: limits that can't be saved must not leave an account without them.
+      const user = await User.sequelize!.transaction(async (transaction) => {
+        const u = await User.create({ username: username.trim(), role, passwordHash }, { transaction })
+        await applyAccess(u, access, transaction)
+        await u.save({ transaction })
         return u
       })
       res.status(201).json(await userJson(user))

@@ -244,6 +244,19 @@ describe('achievements', () => {
     expect(res.fresh).not.toContain('marathon')
   })
 
+  it('counts a book kept in two formats as the one it was finished in', async () => {
+    const libraryId = (await Library.findOne())!.get('id') as string
+    const both = await addWork(sequelize, {
+      title: 'Two Ways Home',
+      contributors: [{ name: 'Ada Example', role: 'author' }],
+      editions: (['ebook', 'audiobook'] as const).map((format) => ({ format, holdings: [{ kind: 'local' as const, libraryId, files: [{ path: `/books/two-ways.${format}` }] }] }))
+    })
+    const cal = await userWithToken('cal', 'user')
+    const ebook = await Holding.findOne({ include: [{ model: Edition, as: 'edition', where: { workId: both.get('id') as string, format: 'ebook' } }] })
+    await recordProgress({ userId: cal.id, holdingId: ebook!.get('id') as string, fraction: 1, finished: true, at: at('2026-03-12T12:00:00Z') })
+    expect(await tally(cal.id, 'UTC', at('2026-03-20T12:00:00Z'))).toMatchObject({ books: 1, audiobooks: 0, formats: 1 })
+  })
+
   it('work in kids mode, and the daily check reaches recent readers', async () => {
     await kid.user.update({ kidsMode: true })
     await api(kid).get('/achievements').expect(200)

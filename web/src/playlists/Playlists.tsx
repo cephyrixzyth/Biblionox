@@ -270,7 +270,7 @@ export function ListenLater({ workId, holdingId }: { workId: string; holdingId: 
       </div>
       {lists && (
         <details className="shelf-picker">
-          <summary>{t('playlists.onPlaylists', { count: String(lists.filter((l) => l.contains).length) })}</summary>
+          <summary>{t('playlists.onPlaylists', { count: lists.filter((l) => l.contains).length })}</summary>
           <fieldset>
             <legend className="sr-only">{t('nav.playlists')}</legend>
             {lists.map((l) => (

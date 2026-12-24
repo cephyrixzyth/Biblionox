@@ -1,0 +1,64 @@
+# Shares reading with the server, looks through Community, then Achievements and a book's marks.
+appId: com.biblionox.app
+---
+# A slow simulator can drop a tap made just as a flow starts, so the tab is tapped again until
+# the More screen is there.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: tab-more
+      - extendedWaitUntil:
+          visible:
+            id: open-community
+          timeout: 15000
+- tapOn:
+    id: open-community
+- extendedWaitUntil:
+    visible:
+      id: social-share
+    timeout: 20000
+- tapOn:
+    id: social-share
+# The books read in the earlier flows show once sharing is on.
+- scrollUntilVisible:
+    element:
+      id: segment-recommended
+    centerElement: true
+- tapOn:
+    id: segment-recommended
+- extendedWaitUntil:
+    visible: "Recommended to you"
+    timeout: 20000
+- tapOn:
+    id: segment-together
+- extendedWaitUntil:
+    visible:
+      id: community-together
+    timeout: 20000
+- assertNotVisible:
+    id: community-error
+- runFlow: go-back.yaml
+- tapOn:
+    id: open-achievements
+- extendedWaitUntil:
+    visible:
+      id: achievements-count
+      text: "[0-9]+ of [0-9]+.*"
+    timeout: 20000
+- runFlow: go-back.yaml
+- runFlow:
+    file: open-book.yaml
+    env:
+      BOOK: Harbor Notes
+- scrollUntilVisible:
+    element:
+      id: open-marks
+    centerElement: true
+- tapOn:
+    id: open-marks
+- extendedWaitUntil:
+    visible: "Nothing marked in this book yet.*"
+    timeout: 20000
+- runFlow: go-back.yaml
+- runFlow: go-back.yaml

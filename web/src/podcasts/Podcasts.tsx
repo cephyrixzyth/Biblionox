@@ -211,7 +211,7 @@ function AddShow({ onAdded }: { onAdded: () => void }) {
               <div>
                 <strong>{r.title}</strong>
                 <div className="muted">
-                  {[r.author, r.episodeCount ? t('podcasts.episodeCount', { count: String(r.episodeCount) }) : null, r.categories.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
+                  {[r.author, r.episodeCount ? t('podcasts.episodeCount', { count: r.episodeCount }) : null, r.categories.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
                 </div>
               </div>
               {r.subscribed && r.podcastId ? (
@@ -329,7 +329,7 @@ export function PodcastsPage({ onEnabledChange }: { onEnabledChange?: (enabled: 
                 <a className="card" href={href.podcast(s.id)}>
                   <Artwork src={s.imageUrl} title={s.title} size={160} />
                   <span className="card-title">{s.title}</span>
-                  <span className="card-by">{s.unplayed ? t('podcasts.unplayed', { count: String(s.unplayed) }) : t('podcasts.allPlayed')}</span>
+                  <span className="card-by">{s.unplayed ? t('podcasts.unplayed', { count: s.unplayed }) : t('podcasts.allPlayed')}</span>
                   {s.lastError && <span className="error">{t('podcasts.feedProblem')}</span>}
                 </a>
               </li>
@@ -361,7 +361,7 @@ function ShowSettings({ show, onSaved }: { show: PodcastShow; onSaved: (s: Podca
     try {
       const r = await client.updatePodcast(show.id, form)
       onSaved({ ...show, ...r })
-      setMessage(r.removed ? t('podcasts.savedRemoved', { count: String(r.removed) }) : t('podcasts.saved'))
+      setMessage(r.removed ? t('podcasts.savedRemoved', { count: r.removed }) : t('podcasts.saved'))
     } catch (err) {
       setError((err as Error).message)
     }
@@ -392,7 +392,7 @@ function ShowSettings({ show, onSaved }: { show: PodcastShow; onSaved: (s: Podca
               .sort((a, b) => a - b)
               .map((m) => (
                 <option key={m} value={m}>
-                  {m < 60 ? t('podcasts.minutes', { count: String(m) }) : m < 1440 ? t('podcasts.hours', { count: String(m / 60) }) : t('podcasts.days', { count: String(m / 1440) })}
+                  {m < 60 ? t('podcasts.minutes', { count: m }) : m < 1440 ? t('podcasts.hours', { count: m / 60 }) : t('podcasts.days', { count: m / 1440 })}
                 </option>
               ))}
           </select>
@@ -491,7 +491,7 @@ export function PodcastShowPage({ id }: { id: string }) {
                 run(async () => {
                   const r = await client.refreshPodcast(show.id)
                   await load(0)
-                  return r.found ? t('podcasts.foundNew', { count: String(r.found) }) : t('podcasts.upToDate')
+                  return r.found ? t('podcasts.foundNew', { count: r.found }) : t('podcasts.upToDate')
                 })
               }
             >
@@ -532,7 +532,7 @@ export function PodcastShowPage({ id }: { id: string }) {
         </div>
       </div>
       <div className="toolbar">
-        <h2>{t('podcasts.episodes', { count: String(show.total) })}</h2>
+        <h2>{t('podcasts.episodes', { count: show.total })}</h2>
         <label>
           <span className="sr">{t('podcasts.filter')}</span>
           <select value={filter} onChange={(e) => setFilter(e.target.value as '' | 'downloaded')}>

@@ -1,6 +1,6 @@
 import { Op } from 'sequelize'
 import { cleanZone, goalsWithProgress, streaks } from '../journal/stats.js'
-import { Achievement, Edition, Read, ReadingGroupMember, ReadingSession, Recommendation, SocialProfile, User, WorkUserState } from '../model/index.js'
+import { Achievement, Edition, Holding, ProgressEvent, Read, ReadingGroupMember, ReadingSession, Recommendation, SocialProfile, User, WorkUserState } from '../model/index.js'
 
 /**
  * Achievements, earned from the reading journal: books finished, hours spent, streaks and a few
@@ -43,11 +43,28 @@ export async function tally(userId: string, tz: string, now = new Date()): Promi
   for (const r of reads) times.set(r.workId, (times.get(r.workId) ?? 0) + 1)
   const finished = [...times.keys()]
 
-  const formats = new Map<string, Set<string>>()
+  const owned = new Map<string, Set<string>>()
   for (let i = 0; i < finished.length; i += 500) {
     const editions = (await Edition.findAll({ attributes: ['workId', 'format'], where: { workId: { [Op.in]: finished.slice(i, i + 500) } }, raw: true })) as unknown as { workId: string; format: string }[]
-    for (const e of editions) formats.set(e.format, (formats.get(e.format) ?? new Set()).add(e.workId))
+    for (const e of editions) owned.set(e.workId, (owned.get(e.workId) ?? new Set()).add(e.format))
   }
+  // A book here in several formats counts as the one it was finished in: reading the ebook to the
+  // end isn't finishing the audiobook. A finish written into the journal by hand doesn't say which.
+  const finishedIn = new Map<string, Set<string>>()
+  if ([...owned.values()].some((f) => f.size > 1)) {
+    const ends = await ProgressEvent.findAll({
+      attributes: ['holdingId'],
+      where: { userId, finished: true },
+      include: [{ model: Holding, as: 'holding', attributes: ['id'], required: true, include: [{ model: Edition, as: 'edition', attributes: ['workId', 'format'], required: true }] }]
+    })
+    for (const e of ends) {
+      const edition = (e.get('holding') as Holding).get('edition') as Edition
+      const workId = edition.get('workId') as string
+      finishedIn.set(workId, (finishedIn.get(workId) ?? new Set()).add(edition.get('format') as string))
+    }
+  }
+  const formats = new Map<string, Set<string>>()
+  for (const [workId, all] of owned) for (const f of finishedIn.get(workId) ?? all) formats.set(f, (formats.get(f) ?? new Set()).add(workId))
 
   const sessions = (await ReadingSession.findAll({ attributes: ['startedAt', 'seconds'], where: { userId, seconds: { [Op.gt]: 0 } }, raw: true })) as unknown as { startedAt: Date; seconds: number }[]
   // One formatter for all rows: making one per row is what takes the time.

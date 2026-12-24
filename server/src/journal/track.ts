@@ -51,17 +51,27 @@ async function trackOne(input: TrackInput, transaction?: Transaction): Promise<v
   const at = input.at
   const since = new Date(at.getTime() - SESSION_GAP_MS)
 
+  // Saves don't always get here in the order they were made (three sent together are stored by
+  // three connections, and the last made can be the first stored), so a position from just
+  // before a sitting belongs to it as much as one from just after.
+  const until = new Date(at.getTime() + SESSION_GAP_MS)
   const open = await ReadingSession.findOne({
-    where: { userId: input.userId, holdingId: input.holdingId, endedAt: { [Op.gte]: since, [Op.lte]: at } },
+    where: { userId: input.userId, holdingId: input.holdingId, endedAt: { [Op.gte]: since }, startedAt: { [Op.lte]: until } },
     order: [['endedAt', 'DESC']],
     transaction
   })
   if (open) {
-    const added = Math.round((at.getTime() - (open.get('endedAt') as Date).getTime()) / 1000)
-    await open.update(
-      { endedAt: at, seconds: (open.get('seconds') as number) + Math.max(0, added), toFraction: input.fraction, ...(input.device ? { device: input.device } : {}) },
-      { transaction }
-    )
+    const started = (open.get('startedAt') as Date).getTime()
+    const ended = (open.get('endedAt') as Date).getTime()
+    const seconds = open.get('seconds') as number
+    if (at.getTime() >= ended) {
+      await open.update(
+        { endedAt: at, seconds: seconds + Math.round((at.getTime() - ended) / 1000), toFraction: input.fraction, ...(input.device ? { device: input.device } : {}) },
+        { transaction }
+      )
+    } else if (at.getTime() < started) {
+      await open.update({ startedAt: at, seconds: seconds + Math.round((started - at.getTime()) / 1000), fromFraction: input.fraction }, { transaction })
+    }
   } else {
     await ReadingSession.create(
       { userId: input.userId, holdingId: input.holdingId, kind, device: input.device ?? null, startedAt: at, endedAt: at, seconds: 0, fromFraction: input.fraction, toFraction: input.fraction },

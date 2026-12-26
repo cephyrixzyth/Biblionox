@@ -52,13 +52,14 @@ function ConfirmField({ info, value, onChange }: { info: AccountInfo; value: str
 const proof = (info: AccountInfo, value: string) => (info.hasPassword ? { password: value } : { code: value })
 
 /** Each person's own sign-in settings: password, two-step sign-in, sessions, API keys, sign-on and kids mode. */
-export function AccountPage() {
+export function AccountPage({ session }: { session?: string }) {
   const { user } = useApp()
   const { data: info, reload } = useLoad(() => api<AccountInfo>('/account'))
   if (!info) return null
   return (
     <>
       <p>{t('account.signedInAs', { name: user.username, role: t(`role.${user.role}` as StringKey) })}</p>
+      {session && <NewSignIn id={session} />}
       <Password info={info} />
       {info.hasPassword && <ResetAddress info={info} reload={reload} />}
       <TwoFactor info={info} reload={reload} />
@@ -68,6 +69,50 @@ export function AccountPage() {
       <SignOn info={info} reload={reload} />
       <KidsMode />
     </>
+  )
+}
+
+/** What a notification about a new sign-in opens: which one it was, and a way to end it. */
+function NewSignIn({ id }: { id: string }) {
+  const { data, reload } = useLoad(() => api<{ sessions: SessionRow[] }>('/account/sessions'))
+  const action = useAction()
+  if (!data) return null
+  const s = data.sessions.find((x) => x.id === id)
+  return (
+    <Section title={t('account.newSignIn')}>
+      {!s && <p role="status">{t('account.newSignInEnded')}</p>}
+      {s && (
+        <>
+          <p>
+            <strong>{s.client ?? t('account.unknownClient')}</strong>{' '}
+            <span className="muted">
+              {t('account.signedInWith', { method: t(`method.${s.method}` as StringKey), when: when(s.createdAt) })}
+              {s.ip ? ` · ${s.ip}` : ''}
+            </span>
+          </p>
+          {s.current ? (
+            <p>{t('account.newSignInHere')}</p>
+          ) : (
+            <>
+              <p>{t('account.newSignInHelp')}</p>
+              <button
+                className="danger"
+                disabled={action.busy}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api(`/account/sessions/${s.id}`, 'DELETE')
+                    reload()
+                  })
+                }
+              >
+                {t('account.newSignInEnd')}
+              </button>
+            </>
+          )}
+        </>
+      )}
+      <Notice message={action.message} />
+    </Section>
   )
 }
 

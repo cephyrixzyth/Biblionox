@@ -358,6 +358,13 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <YearPage year={route.year} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
+    case 'session':
+      return (
+        <>
+          <h1>{t('nav.account')}</h1>
+          <AccountPage session={route.id} />
+        </>
+      )
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />

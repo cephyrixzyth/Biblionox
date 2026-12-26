@@ -3,6 +3,8 @@ import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class AuthSession extends Model<any, any> {}
+/** A browser or app someone has signed in from before (see auth/devices.ts). */
+export class KnownDevice extends Model<any, any> {}
 /** A one-time link to choose a new password or take up an invitation (see auth/links.ts). */
 export class AccountLink extends Model<any, any> {}
 export class ApiKey extends Model<any, any> {}
@@ -33,6 +35,18 @@ export function initAuthModels(sequelize: Sequelize) {
       revokedAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'auth_sessions', updatedAt: false }
+  )
+  KnownDevice.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      markHash: { type: DataTypes.STRING(64), allowNull: false },
+      client: DataTypes.STRING(200),
+      ip: DataTypes.STRING(64),
+      createdAt: DataTypes.DATE(3),
+      lastSeenAt: { type: DataTypes.DATE(3), allowNull: false }
+    },
+    { sequelize, tableName: 'known_devices', timestamps: false }
   )
   AccountLink.init(
     {

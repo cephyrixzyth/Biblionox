@@ -1,7 +1,7 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
-import { CHANNEL_KINDS, Notification, NotificationChannel, NotificationPrefs, PushDevice, Setting, type ChannelKind } from '../model/index.js'
+import { CHANNEL_KINDS, Notification, NotificationChannel, NotificationPrefs, PushDevice, Setting, UserPreferences, type ChannelKind } from '../model/index.js'
 import { CHANNEL_FIELDS, maskedConfig, sealConfig } from '../notify/channels.js'
 import { cleanPrefs, eventsFor, isNotifyEvent, NOTIFY_EVENTS, wants } from '../notify/events.js'
 import { deliverToChannel, prefsOf, publish } from '../notify/index.js'
@@ -9,6 +9,9 @@ import { isPushToken, pushMode } from '../notify/push.js'
 import { sendingEnabled } from '../sync/send.js'
 import { wrap } from './util.js'
 import { UUID } from '../ids.js'
+import { inLanguage, say } from '../i18n/index.js'
+
+const TEST = { title: say('Test notification'), body: say('Notifications from Biblionox reach you here.') }
 
 const USER_CHANNELS = 'notifications.userChannels'
 
@@ -179,7 +182,7 @@ export function notificationsRouter(): Router {
   r.post(
     '/notifications/test',
     wrap(async (req, res) => {
-      await publish({ event: 'test', title: 'Test notification', body: 'Notifications from Biblionox reach you here.', userIds: [me(req)], link: '#/notifications' })
+      await publish({ event: 'test', ...TEST, userIds: [me(req)], link: '#/notifications' })
       res.status(202).json({ ok: true })
     })
   )
@@ -248,8 +251,9 @@ export function notificationsRouter(): Router {
     wrap(async (req, res) => {
       const c = await own(req)
       if (!c) return void res.status(404).json({ error: 'Not found' })
+      const locale = (await UserPreferences.findByPk(me(req)))?.get('locale') as string | null | undefined
       try {
-        await deliverToChannel(c.get('id') as string, { event: 'test', title: 'Test notification', body: 'Notifications from Biblionox reach you here.', level: 'info', url: null, at: new Date().toISOString() })
+        await deliverToChannel(c.get('id') as string, { event: 'test', title: inLanguage(TEST.title, locale), body: inLanguage(TEST.body, locale), level: 'info', url: null, at: new Date().toISOString() })
         res.json({ ok: true })
       } catch (err) {
         res.status(502).json({ ok: false, error: (err as Error).message })

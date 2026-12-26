@@ -19,6 +19,7 @@ import { formatOf } from './sync.js'
 import { offload } from '../jobs/offload.js'
 import { finishAudio } from './unlock.js'
 import { mimeOf } from '../library/media-types.js'
+import { say } from '../i18n/index.js'
 
 export const DAILY_CAP_SETTING = 'stores.dailyCap'
 export const AUDIO_FORMAT_SETTING = 'stores.audioFormat'
@@ -326,5 +327,5 @@ export async function stageFile(sequelize: Sequelize, host: PluginHost | undefin
   await setTitle(title, { status: 'imported', progress: 1, localHoldingId: holding.get('id'), downloadedAt: new Date(), error: null, errorKind: null, retryAfter: null })
   if (title.get('workId')) await Work.update({ status: 'available' }, { where: { id: title.get('workId') } })
   rmSync(workDirFor(titleId), { recursive: true, force: true })
-  await notify(host, { event: 'store.added', title: 'Store purchase added', body: `${title.get('title')} from ${account.get('name')} is now in ${library.get('name')}.` })
+  await notify(host, { event: 'store.added', title: say('Store purchase added'), body: say('{title} from {account} is now in {library}.', { title: title.get('title') as string, account: account.get('name') as string, library: library.get('name') as string }) })
 }

@@ -3,6 +3,7 @@ import { canSeeWork, filterVisibleWorkIds, type Access } from '../auth/access.js
 import { ReadingGroup, ReadingGroupMember, ReadingGroupNote, Recommendation, SocialComment, SocialFollow, SocialLike, User, Work } from '../model/index.js'
 import { publish } from '../notify/index.js'
 import { bookLines, placeIn, usernames } from './people.js'
+import { say } from '../i18n/index.js'
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 const notFound = () => Object.assign(new Error('Not found'), { name: 'NotFound' })
@@ -30,7 +31,7 @@ async function invite(group: ReadingGroup, from: User, userIds: string[]) {
     const userId = person.get('id') as string
     if (await ReadingGroupMember.findOne({ where: { groupId, userId } })) continue
     await ReadingGroupMember.create({ groupId, userId, invitedBy: fromId, joinedAt: null })
-    await publish({ event: 'social.together', title: `${from.get('username')} invites you to read ${title} together`, userIds: [userId], workId, link: '#/community' })
+    await publish({ event: 'social.together', title: say('{name} invites you to read {title} together', { name: from.get('username') as string, title: title as string }), userIds: [userId], workId, link: '#/community' })
   }
 }
 

@@ -1,12 +1,12 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { accessFor, requestAccess } from '../auth/access.js'
+import { accessFor, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
 import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisition/engine.js'
-import { createFollow, followJson } from '../acquisition/follow.js'
+import { createFollow, followJson, wantOther } from '../acquisition/follow.js'
 import { M4B_BITRATE_SETTING, MP3_TO_M4B_SETTING } from '../acquisition/import.js'
 import { FOLLOWS_JOB, IMPORT_JOB, SEARCH_JOB } from '../acquisition/jobs.js'
 import { syncProwlarr } from '../acquisition/prowlarr.js'
@@ -299,7 +299,28 @@ export function acquisitionRouter(services: V2Services): Router {
   )
 
   // Follows.
-  r.get('/acquisition/follows', ...read, wrap(async (req, res) => res.json({ follows: await Promise.all((await visibleFollows(await requestAccess(req), await Follow.findAll({ order: [['name', 'ASC']] }))).map(followJson)) })))
+  const seesOthers = (a: Access) => a.maxAge === null && !a.hiddenTags.length
+  r.get(
+    '/acquisition/follows',
+    ...read,
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      const rows = await visibleFollows(access, await Follow.findAll({ order: [['name', 'ASC']] }))
+      res.json({ follows: await Promise.all(rows.map((f) => followJson(f, seesOthers(access)))) })
+    })
+  )
+  // A listing the follow set aside, wanted after all.
+  r.post(
+    '/acquisition/follows/:id/others/want',
+    ...member,
+    wrap(async (req, res) => {
+      const follow = await followRow(req)
+      if (!follow || !seesOthers(await requestAccess(req))) return void res.status(404).json({ error: 'Follow not found' })
+      const ready = await wantOther(sequelize(), String(req.params.id), String(req.body?.key ?? ''))
+      if (services.queue) for (const wantedId of ready) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      res.status(202).json({ wanted: ready.length })
+    })
+  )
   r.post(
     '/acquisition/follows',
     ...member,
@@ -307,7 +328,7 @@ export function acquisitionRouter(services: V2Services): Router {
       needLibrary(await requestAccess(req), req.body?.libraryId)
       const follow = await createFollow({ ...(req.body ?? {}), createdBy: uid(req) })
       const job = services.queue ? await services.queue.enqueue(FOLLOWS_JOB, { followId: follow.get('id') }) : null
-      res.status(201).json({ ...(await followJson(follow)), jobId: job?.get('id') ?? null })
+      res.status(201).json({ ...(await followJson(follow, seesOthers(await requestAccess(req)))), jobId: job?.get('id') ?? null })
     })
   )
   r.post(

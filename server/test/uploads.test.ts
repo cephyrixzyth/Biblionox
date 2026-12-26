@@ -114,7 +114,7 @@ describe('adding books from the browser', () => {
     expect((await request(app).put(`${v2}/admin/uploads`).set(admin.auth).send({ maxSizeMb: 0 })).status).toBe(400)
     const fake = await finish([await send('page.epub', Buffer.from('<html>hello</html>'))])
     expect(fake.status).toBe(400)
-    expect(fake.body.error).toMatch(/not really/)
+    expect(fake.body.error).toMatch(/something else/)
     expect((await finish([await send('tool.mp3', Buffer.from('MZ\x90'))])).status).toBe(400)
     // A comic with the wrong one of the comic endings is fine.
     expect((await finish([await send('misnamed.cbr', zip())])).status).toBe(200)

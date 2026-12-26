@@ -61,6 +61,9 @@ import * as m0170 from './migrations/0170-reading-views.js'
 import * as m0172 from './migrations/0172-highlight-of-the-day.js'
 import * as m0173 from './migrations/0173-annotation-topics.js'
 import * as m0175 from './migrations/0175-work-genres.js'
+import * as m0181 from './migrations/0181-follow-others.js'
+import * as m0182 from './migrations/0182-acquire-retries.js'
+import * as m0183 from './migrations/0183-reading-list-lines.js'
 import * as m0184 from './migrations/0184-narration-chapters.js'
 import * as m0185 from './migrations/0185-pronunciations.js'
 import * as m0186 from './migrations/0186-copy-details.js'
@@ -128,6 +131,9 @@ const MIGRATIONS = [
   { name: '0172-highlight-of-the-day', ...m0172 },
   { name: '0173-annotation-topics', ...m0173 },
   { name: '0175-work-genres', ...m0175 },
+  { name: '0181-follow-others', ...m0181 },
+  { name: '0182-acquire-retries', ...m0182 },
+  { name: '0183-reading-list-lines', ...m0183 },
   { name: '0184-narration-chapters', ...m0184 },
   { name: '0185-pronunciations', ...m0185 },
   { name: '0186-copy-details', ...m0186 }

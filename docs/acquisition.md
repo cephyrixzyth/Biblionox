@@ -21,6 +21,15 @@ Only use it for material you have the right to download.
 Indexers and download clients are plugins, so a plugin in the local
 `plugins/` folder can add a new kind of either (see below).
 
+## What a follow sets aside
+
+A follow wants books by the author or in the series. Summaries and study
+guides, box sets and omnibuses, adaptations (unless it follows comics), books
+in a language its quality profiles don't accept and second listings of a book
+are kept in an **Other** list under the follow, each with the reason. **Want
+anyway** puts one on the wanted list. A book already in the library or already
+wanted is never set aside, and one you stopped wanting stays stopped.
+
 ## What happens automatically
 
 1. A wanted book is searched for when it is added, every 6 hours while it
@@ -32,8 +41,16 @@ Indexers and download clients are plugins, so a plugin in the local
    profile's preferred words add the rest. A release is passed over when it is
    on the blocklist, the wrong kind, an unwanted format or language, the wrong
    size, has too few seeders, misses a required word or has a forbidden one, or
-   its name does not match the book. **Pick a release** on the Wanted page shows
-   every result with its score and reasons.
+   its name does not match the book.
+
+   A release is also passed over when it looks like a box set or omnibus, a
+   summary, study guide or sample, another number of the series, another book
+   whose title fits better, only the series name, or an author with a similar
+   name. A book whose own title says "Collection" or "Omnibus" is not held
+   against it.
+
+   **Pick a release** on the Wanted page shows every result with its score and
+   reasons, and you can still download one that was passed over.
 
    **Custom formats** are named patterns (regular expressions, case ignored)
    matched against the release name. Each match adds its score, which can be
@@ -64,8 +81,58 @@ Indexers and download clients are plugins, so a plugin in the local
    torrent keeps seeding from the same data; across drives they are copied.
    With **Join MP3 audiobooks into one M4B** on, MP3 tracks become one tagged
    M4B with a chapter per track instead.
+
+   Tracks are ordered by their disc and track tags when every file has its
+   own, else by disc folder (CD 2 before CD 10) and number. Chapters are named
+   from the title tags or file names. The narrator, year and ISBN are read from
+   the files or the catalogue, for the naming template and the new edition.
 7. The book gets a new edition and copy, the request (if any) turns
    **In the library**, and notifier plugins are told.
+
+## Requests that answer themselves
+
+A request turns **In the library**, and the person is told, when the book
+arrives in the asked format by any route: a download, a folder scan, the inbox
+or an upload. It is matched by ISBN, or by the same title and author (a leading
+article, brackets and a subtitle only one side gives are ignored), and only if
+the person can see that copy. When the names are too different, an admin can
+use **Link to a book** on the Requests page.
+
+## One format first, the other if it does not turn up
+
+On the **Wanted** page an audiobook can fall back to the ebook, and an ebook to
+the audiobook, after a number of hours. The second format is not searched for
+until the first has been searched for, is not downloading and has had its
+hours, counted from when you chose this or from the release day. When the first
+format arrives, the second stops being wanted. Releases you pick yourself are
+never held back.
+
+## Reading lists
+
+Under **Wanted → Add from a reading list**, paste or upload a list: one book a
+line as an ISBN or `Title - Author`, or a Goodreads or StoryGraph export (its
+to-read books are taken). **Preview** shows what was found, what is already
+here or wanted, and what was not found. Only the books you then pick are added,
+and each line is added once, so pasting the list again brings nothing back.
+
+Lists go up to 2000 lines or 2 MB. Each preview asks the metadata providers
+about at most 60 books; **Check more** carries on. Accounts with age or tag
+limits can't use lists.
+
+## When a download fails or sticks
+
+- A release the download client refuses is followed at once by the next best.
+  After three refusals in a row the book waits.
+- A download that fails is put on the blocklist and the next best release is
+  taken. Further failures of the same book wait longer each time: 30 minutes,
+  2 hours, 8 hours, then a day.
+- A download with no progress for 6 hours counts as failed, is removed from the
+  client with its unfinished files and is blocklisted. Time in the client's
+  queue, and time the server or client was off, is not counted.
+- A book is downloaded automatically at most 3 times a week.
+
+The hours and the weekly limit are under **Sources → Import and request
+settings**. **Search now** and releases you pick yourself are never held back.
 
 ## Paths
 

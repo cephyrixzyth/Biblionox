@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { moveIntoPlace } from '../library/place.js'
@@ -9,8 +10,9 @@ import { bookOf, loadWork } from '../acquisition/wanted.js'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment } from '../housekeeping/template.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { pathHash } from '../library/paths.js'
+import { publish } from '../notify/index.js'
 import { Edition, File, Holding, Library, Narration, Work } from '../model/index.js'
-import { chunkText, epubChapters, type Chapter } from './epub-text.js'
+import { epubChapters, narrationPieces, PAUSE_MS, type Chapter, type Piece } from './epub-text.js'
 import { speechConfig, synthesize, type SpeechConfig } from './speech.js'
 
 export const NARRATE_JOB = 'reading.narrate'
@@ -20,7 +22,7 @@ interface Payload extends Record<string, unknown> {
 }
 
 interface Plan {
-  chapters: { title: string; pieces: string[] }[]
+  chapters: { title: string; pieces: Piece[] }[]
   total: number
 }
 
@@ -28,10 +30,45 @@ const workRoot = () => path.join(process.env.CACHE_DIR || path.join(os.tmpdir(),
 const dirOf = (id: string) => path.join(workRoot(), id)
 const pieceFile = (dir: string, c: number, k: number, format: string) => path.join(dir, `c${String(c + 1).padStart(4, '0')}-p${String(k + 1).padStart(5, '0')}.${format}`)
 
-/** The chapters and the pieces each is spoken in. Worked out again in each stage from the file, so nothing big is stored. */
+/** The chapters to read: the ones picked by their place in the book, else all but front matter and reference lists. */
+export function chosenChapters(chapters: Chapter[], picked: number[] | null): Chapter[] {
+  if (picked?.length) return chapters.filter((_, i) => picked.includes(i))
+  const body = chapters.filter((c) => !c.skip)
+  // A book that looks like nothing but front matter is read as it is.
+  return body.length ? body : chapters
+}
+
+/** The chapters and the pieces each is spoken in, with the quiet after each. */
 export function planOf(chapters: Chapter[], language: string, max = Number(process.env.TTS_CHUNK_CHARS ?? 1500)): Plan {
-  const list = chapters.map((c) => ({ title: c.title, pieces: chunkText(c.text, language, max) })).filter((c) => c.pieces.length)
+  const list = chapters.map((c) => ({ title: c.title, pieces: narrationPieces(c, language, max) })).filter((c) => c.pieces.length)
+  // A longer breath between chapters, and none after the last word of the book.
+  for (const [i, c] of list.entries()) c.pieces[c.pieces.length - 1].pause = i < list.length - 1 ? PAUSE_MS.chapter : 0
   return { chapters: list, total: list.reduce((n, c) => n + c.pieces.length, 0) }
+}
+
+/** The plan is written down once, so a restart and the joining see the very pieces that were spoken. */
+const planFile = (dir: string) => path.join(dir, 'plan.json')
+const savedPlan = (dir: string): Plan | null => (existsSync(planFile(dir)) ? (JSON.parse(readFileSync(planFile(dir), 'utf8')) as Plan) : null)
+
+const SILENCE_CODECS: Record<string, string> = { mp3: 'libmp3lame', opus: 'libopus', vorbis: 'libvorbis' }
+
+/**
+ * A file of quiet matching the spoken pieces, so they can be joined end to end with it between
+ * them. Null when it can't be made: the pieces then follow each other as before.
+ */
+function silence(dir: string, like: string, ms: number, format: string): string | null {
+  const out = path.join(dir, `quiet-${ms}.${format}`)
+  if (existsSync(out)) return out
+  const ffprobe = tool('ffprobe')
+  const ffmpeg = tool('ffmpeg')
+  if (!ffprobe || !ffmpeg) return null
+  const seen = spawnSync(ffprobe, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels', '-of', 'json', like], { encoding: 'utf8', timeout: 30_000 })
+  if (seen.status !== 0) return null
+  const s = (JSON.parse(seen.stdout || '{}') as { streams?: { codec_name?: string; sample_rate?: string; channels?: number }[] }).streams?.[0]
+  if (!s?.codec_name || !s.sample_rate) return null
+  const source = `anullsrc=r=${Number(s.sample_rate)}:cl=${s.channels === 2 ? 'stereo' : 'mono'}`
+  const made = spawnSync(ffmpeg, ['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', source, '-t', String(ms / 1000), '-c:a', SILENCE_CODECS[s.codec_name] ?? s.codec_name, out], { timeout: 60_000 })
+  return made.status === 0 && existsSync(out) ? out : null
 }
 
 async function load(id: string) {
@@ -83,17 +120,23 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           const row = await load(ctx.payload.narrationId)
           await row.update({ status: 'running', stage: 'speak', error: null })
           const { filePath, language } = await sourceOf(row)
-          const plan = planOf(epubChapters(filePath), language)
-          if (!plan.total) throw new Error('This book has no text to read')
           const dir = dirOf(row.get('id') as string)
-          mkdirSync(dir, { recursive: true })
+          let plan = savedPlan(dir)
+          if (!plan) {
+            plan = planOf(chosenChapters(epubChapters(filePath), row.get('chapters') as number[] | null), language)
+            if (!plan.total) throw new Error('This book has no text to read')
+            // Pieces from an earlier try may not match these.
+            rmSync(dir, { recursive: true, force: true })
+            mkdirSync(dir, { recursive: true })
+            writeFileSync(planFile(dir), JSON.stringify(plan))
+          }
           let done = 0
           for (const [ci, chapter] of plan.chapters.entries()) {
             for (const [ki, piece] of chapter.pieces.entries()) {
               if (ctx.signal.aborted) return
               const out = pieceFile(dir, ci, ki, c.format)
               if (!existsSync(out) || statSync(out).size === 0) {
-                const audio = await speakWithRetry(c, piece, row.get('voice') as string, row.get('speed') as number, ctx.signal)
+                const audio = await speakWithRetry(c, piece.text, row.get('voice') as string, row.get('speed') as number, ctx.signal)
                 writeFileSync(`${out}.part`, audio)
                 renameSync(`${out}.part`, out)
               }
@@ -114,9 +157,10 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           if (!tool('ffmpeg')) throw new Error('ffmpeg is not installed')
           const row = await load(ctx.payload.narrationId)
           await row.update({ stage: 'join' })
-          const { filePath, language } = await sourceOf(row)
-          const plan = planOf(epubChapters(filePath), language)
           const dir = dirOf(row.get('id') as string)
+          const plan = savedPlan(dir)
+          if (!plan) throw new Error('A spoken piece is missing; run the job again')
+          const quiet = new Map<number, { file: string; seconds: number } | null>()
           const files: string[] = []
           const chapters: { title: string; durationSec: number }[] = []
           for (const [ci, chapter] of plan.chapters.entries()) {
@@ -126,6 +170,16 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
               if (!existsSync(f)) throw new Error('A spoken piece is missing; run the job again')
               seconds += (await probe(f))?.durationSec ?? 0
               files.push(f)
+              const ms = chapter.pieces[ki].pause
+              if (!ms) continue
+              if (!quiet.has(ms)) {
+                const made = silence(dir, f, ms, c.format)
+                quiet.set(ms, made ? { file: made, seconds: (await probe(made))?.durationSec ?? ms / 1000 } : null)
+              }
+              const gap = quiet.get(ms)
+              if (!gap) continue
+              seconds += gap.seconds
+              files.push(gap.file)
             }
             chapters.push({ title: chapter.title, durationSec: seconds })
           }
@@ -172,6 +226,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           })
           await row.update({ status: 'ready', stage: null, progress: 1, holdingId: holding.get('id') })
           rmSync(dir, { recursive: true, force: true })
+          await publish({ event: 'narration.ready', userIds: row.get('createdBy') ? [row.get('createdBy') as string] : [], workId: work.get('id') as string, title: 'Audiobook ready', body: work.get('title') as string, link: `#/work/${work.get('id')}` })
           await ctx.progress(1)
         }
       }
@@ -181,7 +236,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
 }
 
 /** Starts a narration of one EPUB file. */
-export async function startNarration(queue: JobQueue, input: { workId: string; textFileId: string; voice: string; speed: number; userId: string }) {
+export async function startNarration(queue: JobQueue, input: { workId: string; textFileId: string; voice: string; speed: number; userId: string; chapters: number[] | null }) {
   const row = await Narration.create({ ...input, status: 'queued', progress: 0, createdBy: input.userId })
   const job = await queue.enqueue(NARRATE_JOB, { narrationId: row.get('id') })
   await row.update({ jobId: job.get('id') })

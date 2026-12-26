@@ -611,6 +611,18 @@ export interface VocabularyWord {
   updatedAt: string
 }
 
+export interface NarrationChapter {
+  /** Its place in the book. */
+  index: number
+  title: string
+  characters: number
+  /** Ticked to begin with: front matter and reference lists are not. */
+  selected: boolean
+}
+
+/** Roughly how long a synthetic voice takes to say this many characters, in seconds. */
+export const narrationSeconds = (characters: number, speed = 1) => characters / (15 * (speed || 1))
+
 export interface NarrationInfo {
   id: string
   workId: string
@@ -673,6 +685,7 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'narration.ready'
   | 'social.recommendation'
   | 'social.together'
   | 'social.comment'
@@ -1697,7 +1710,12 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations`)
   }
 
-  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number } = {}): Promise<NarrationInfo> {
+  /** An ebook's chapters, to choose what a narration reads, with a few words to try a voice on. */
+  narrationChapters(workId: string): Promise<{ chapters: NarrationChapter[]; sample: string }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations/chapters`)
+  }
+
+  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number; chapters?: number[] } = {}): Promise<NarrationInfo> {
     return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/narrations`, input)
   }
 

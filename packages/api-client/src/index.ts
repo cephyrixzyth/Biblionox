@@ -88,6 +88,8 @@ export interface LibraryFacets {
   years: { min: number; max: number } | null
 }
 
+export type PickReason = { code: 'reading' | 'paused' | 'want' | 'recent' | 'unread' } | { code: 'series'; series: string }
+
 /** How one book of a selection went. */
 export interface SelectionResult {
   workId: string
@@ -1124,6 +1126,11 @@ export class BiblionoxClient {
   /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
   libraryFacets(): Promise<LibraryFacets> {
     return this.request('GET', '/api/v2/library/facets')
+  }
+
+  /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */
+  pickWork(rules: WorkRules = {}, skip: string[] = []): Promise<{ work: WorkSummary | null; reason?: PickReason }> {
+    return this.request('GET', `/api/v2/library/pick${query({ ...rules, skip: skip.join(',') })}`)
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */

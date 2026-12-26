@@ -29,3 +29,9 @@ was added, and also by genre, tag, publisher, language and the years it was publ
 several genres (or tags, publishers or languages) shows books with any of them; different filters
 must all match. The lists offer only what is on books you can see. The filters are part of the page
 address, so a filtered view can be bookmarked, and **Save as smart shelf** keeps them as a shelf.
+
+## Pick for me
+
+**Pick for me** offers one book you haven't finished (and haven't given up on) from whatever the page
+is filtered to, with a line saying why it might suit you. **Another one** tries again, without
+repeating until it has to.

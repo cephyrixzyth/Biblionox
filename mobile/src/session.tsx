@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
-import { t } from './i18n'
+import { currentLocale, t } from './i18n'
 import { claimPlaces } from './places'
 import { unregisterPush } from './push'
 import { kv } from './storage'
@@ -42,6 +42,13 @@ export function deviceName(): string {
 }
 
 /** Accepts "host:port", "http://host" and trailing slashes; plain names get http://. */
+/** A client that asks for error messages in the language the app is showing. */
+function connectTo(...args: ConstructorParameters<typeof BiblionoxClient>): BiblionoxClient {
+  const client = new BiblionoxClient(...args)
+  client.language = currentLocale
+  return client
+}
+
 export function normaliseServer(input: string): string {
   let s = input.trim().replace(/\/+$/, '')
   if (!/^https?:\/\//i.test(s)) s = `http://${s}`
@@ -59,7 +66,7 @@ export async function checkServer(server: string, fetchImpl: typeof fetch = fetc
     return fetchImpl(input, { ...init, signal: abort.signal }).finally(() => clearTimeout(timer))
   }
   try {
-    const about = await new BiblionoxClient(server, undefined, timed).about()
+    const about = await connectTo(server, undefined, timed).about()
     name = about.name
   } catch (e) {
     if (e instanceof ApiError) throw new Error(t('signin.notBiblionox'))
@@ -73,7 +80,7 @@ export async function signInMethods(address: string): Promise<SignInMethods | nu
   try {
     const base = normaliseServer(address)
     await checkServer(base)
-    return await new BiblionoxClient(base).signInMethods()
+    return await connectTo(base).signInMethods()
   } catch {
     return null
   }
@@ -94,7 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [server, setServer] = useState<string | null>(() => kv.get<string | null>(SERVER_KEY, null))
   const [user, setUser] = useState<SessionUser | null>(() => kv.get<SessionUser | null>(USER_KEY, null))
   // Replaced on sign-in by one that already has its token, so no screen asks the server without it.
-  const [client, setClient] = useState(() => new BiblionoxClient(server ?? 'http://localhost'))
+  const [client, setClient] = useState(() => connectTo(server ?? 'http://localhost'))
   const stored = useRef(client)
 
   useEffect(() => {
@@ -143,7 +150,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     kv.set(SERVER_KEY, base)
     kv.set(USER_KEY, u)
     claimPlaces(`${base}|${u.id}`)
-    setClient(new BiblionoxClient(base, token))
+    setClient(connectTo(base, token))
     setServer(base)
     setUser(u)
   }, [])
@@ -152,7 +159,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (address: string, username: string, password: string): Promise<void | 'code'> => {
       const base = normaliseServer(address)
       await checkServer(base)
-      const c = new BiblionoxClient(base)
+      const c = connectTo(base)
       let login: Awaited<ReturnType<BiblionoxClient['login']>>
       try {
         login = await c.login(username, password, deviceName())
@@ -175,7 +182,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const p = pending.current
       if (!p) throw new Error(t('signin.codeExpired'))
       try {
-        const { token, user: u } = await new BiblionoxClient(p.base).loginTwoFactor(p.ticket, code)
+        const { token, user: u } = await connectTo(p.base).loginTwoFactor(p.ticket, code)
         pending.current = null
         await finish(p.base, token, u)
       } catch (e) {
@@ -190,7 +197,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (address: string): Promise<void | 'cancelled'> => {
       const base = normaliseServer(address)
       await checkServer(base)
-      const c = new BiblionoxClient(base)
+      const c = connectTo(base)
       try {
         const { url, proof } = await c.startSignOn({ returnTo: SIGN_ON_RETURN })
         const result = await WebBrowser.openAuthSessionAsync(url, SIGN_ON_RETURN)

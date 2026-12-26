@@ -824,7 +824,9 @@ export interface NotifySettings {
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    /** Why, in a word an app can act on, for the few errors that need it: "expired" when a sign-in has to start over. */
+    readonly code?: string
   ) {
     super(message)
   }
@@ -960,6 +962,14 @@ export class BiblionoxClient {
     this.token = token
   }
 
+  /** The language the app is showing, such as "es". Error messages come back in it when the server has them. */
+  language?: () => string
+
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
+    const language = this.language?.()
+    return { ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...(language ? { 'Accept-Language': language } : {}), ...extra }
+  }
+
   /**
    * Called when the server says the session this client holds is no longer valid (it expired, or
    * was ended from another device). Not called for a wrong password or code.
@@ -967,11 +977,10 @@ export class BiblionoxClient {
   onSignedOut?: () => void
 
   private async request<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
-    const headers: Record<string, string> = {}
+    const headers = this.headers()
     // The token this request carries. A request sent before the stored token was read (or with an
     // older sign-in) must not end the session the client holds by the time the answer comes back.
     const sent = this.token
-    if (sent) headers.Authorization = `Bearer ${sent}`
     // A picture or other file goes as it is; anything else as JSON.
     const raw = typeof Blob !== 'undefined' && body instanceof Blob
     if (body !== undefined) headers['Content-Type'] = raw ? (body as Blob).type || 'application/octet-stream' : 'application/json'
@@ -979,13 +988,15 @@ export class BiblionoxClient {
     if (!res.ok) {
       if (res.status === 401 && sent && sent === this.token && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) this.onSignedOut?.()
       let message = `${method} ${path} failed with ${res.status}`
+      let code: string | undefined
       try {
-        const data = (await res.json()) as { error?: string }
+        const data = (await res.json()) as { error?: string; code?: unknown }
         if (data.error) message = data.error
+        if (typeof data.code === 'string') code = data.code
       } catch {
         /* not JSON */
       }
-      throw new ApiError(res.status, message)
+      throw new ApiError(res.status, message, code)
     }
     if (res.status === 204) return undefined as T
     return (await res.json()) as T
@@ -1676,8 +1687,7 @@ export class BiblionoxClient {
 
   /** Speech from the server's voices, as audio. */
   async speech(input: { text: string; voice?: string; speed?: number }, signal?: AbortSignal): Promise<Blob> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (this.token) headers.Authorization = `Bearer ${this.token}`
+    const headers = this.headers({ 'Content-Type': 'application/json' })
     const res = await this.fetchImpl(new URL('/api/v2/speech', this.baseUrl), { method: 'POST', headers, body: JSON.stringify(input), signal })
     if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Speech failed with ${res.status}`)
     return res.blob()
@@ -1688,8 +1698,7 @@ export class BiblionoxClient {
   }
 
   async uploadFont(family: string, data: Blob | ArrayBuffer): Promise<ReaderFontInfo> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
-    if (this.token) headers.Authorization = `Bearer ${this.token}`
+    const headers = this.headers({ 'Content-Type': 'application/octet-stream' })
     const res = await this.fetchImpl(new URL(`/api/v2/fonts${query({ family })}`, this.baseUrl), { method: 'POST', headers, body: data })
     if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Upload failed with ${res.status}`)
     return (await res.json()) as ReaderFontInfo

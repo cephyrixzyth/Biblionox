@@ -153,3 +153,12 @@ test('lists achievements with what is earned and what comes next', async ({ page
   await expect(earned.getByText('Recommended a book to someone')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Still to earn' }).getByText('First book finished')).toBeVisible()
 })
+
+test('a book page shows other books by the same author', async ({ page }) => {
+  await signIn(page, PAL)
+  await openBook(page, 'The Lantern')
+  const similar = page.locator('.similar-books')
+  await expect(similar.locator('.card-title').first()).toBeVisible()
+  await expect(similar.getByText('Ada Example').first()).toBeVisible()
+  await expect(similar.locator('.card-title', { hasText: 'The Lantern' })).toHaveCount(0)
+})

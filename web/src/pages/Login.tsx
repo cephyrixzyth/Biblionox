@@ -96,7 +96,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
       onSignedIn(token, user)
     } catch (err) {
       // An expired ticket means starting over.
-      if (err instanceof ApiError && err.status === 401 && /again/i.test(err.message)) setTicket(null)
+      if (err instanceof ApiError && err.code === 'expired') setTicket(null)
       setError(failed(err, (err as Error).message))
     } finally {
       setBusy(false)

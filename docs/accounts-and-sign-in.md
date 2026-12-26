@@ -25,7 +25,7 @@ a code. Make an API key and use it as their password.
 
 A passkey signs you in with your fingerprint, face or PIN, or with a security key, instead of a
 password. Add one on your **Account** page, once for each device or password manager you use; the
-sign-in screen then shows **Sign in with a passkey**. You don't type a username, and since the device
+sign-in screen then shows **Use a passkey**. You don't type a username, and since the device
 checks it is you, the two-step code isn't asked for either. Your password keeps working.
 
 - Browsers only allow passkeys on `https` and at a name, not at a plain IP address. A passkey works

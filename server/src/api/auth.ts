@@ -90,9 +90,9 @@ export function authRouter(): Router {
     wrap(async (req, res) => {
       const { ticket, code } = (req.body ?? {}) as { ticket?: string; code?: string }
       const claims = ticket ? await readTicket(ticket, 'two-factor') : null
-      if (!claims) return void res.status(401).json({ error: 'That took too long. Sign in again.' })
+      if (!claims) return void res.status(401).json({ error: 'That took too long. Sign in again.', code: 'expired' })
       const user = await User.findByPk(claims.sub as string)
-      if (!user || user.get('disabled')) return void res.status(401).json({ error: 'Sign in again' })
+      if (!user || user.get('disabled')) return void res.status(401).json({ error: 'Sign in again', code: 'expired' })
       const account = `${user.get('username')}#code`
       const wait = retryAfter(req, account)
       if (wait) return tooMany(res, wait)

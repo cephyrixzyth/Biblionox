@@ -440,7 +440,7 @@
   "audio.save": "Guardar capítulos",
   "audio.writeToFile": "Escribir los capítulos en el archivo",
   "playlists.addToNew": "Añadir a una lista nueva",
-  "login.passkey": "Entrar con una llave de acceso",
+  "login.passkey": "Usar una llave de acceso",
   "login.passkeyFailed": "La llave de acceso no funcionó: {message}",
   "login.sso": "O bien",
   "login.ssoError": "El inicio de sesión único no ha funcionado: {message}",

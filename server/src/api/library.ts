@@ -2,12 +2,13 @@ import { existsSync } from 'node:fs'
 import { seriesProgress } from '../library/series-progress.js'
 import { letterStarts } from '../library/letters.js'
 import express, { type Router } from 'express'
-import { Op } from 'sequelize'
+import { Op, type WhereOptions } from 'sequelize'
 import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
-import { cleanRules, workOrder, forgiving, type WorkRules } from '../library/work-filters.js'
+import { cleanRules, forgiving, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
@@ -250,8 +251,11 @@ export function libraryRouter(): Router {
         return void res.status(400).json({ error: (err as Error).message })
       }
       const access = await requestAccess(req)
-      const { where, total, corrected } = await forgiving(rules, req.user!.get('id') as string, access)
-      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
+      const mine = req.user!.get('id') as string
+      const pageOf = (where: WhereOptions) => Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, mine), offset, limit })
+      const [found, asked] = await Promise.all([forgiving(rules, mine, access), pageOf(workWhere(rules, mine, access))])
+      const { total, corrected } = found
+      const page = corrected ? await pageOf(found.where) : asked
       const works = await loadForList(page.map((w) => w.get('id') as string))
       res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access), ...(corrected ? { corrected } : {}) })
     })
@@ -267,6 +271,19 @@ export function libraryRouter(): Router {
       const userId = req.user!.get('id') as string
       const states = await statesFor(userId, [id])
       res.json({ ...(await workJson(work, userId, true, undefined, access)), mine: mineJson(states.get(id)) })
+    })
+  )
+
+  // Books like this one, with what they share.
+  authed.get(
+    '/works/:id/similar',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!UUID.test(id) || !(await canSeeWork(access, id))) return void res.status(404).json({ error: 'Not found' })
+      const similar = await similarFor(access, id)
+      const works = new Map((await worksJson(await loadForList(similar.map((x) => x.workId)), req.user!.get('id') as string, access)).map((w) => [w.id as string, w]))
+      res.json({ works: similar.filter((x) => works.has(x.workId)).map((x) => ({ ...works.get(x.workId)!, shares: { author: x.author, tags: x.tags } })) })
     })
   )
 

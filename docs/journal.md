@@ -32,6 +32,14 @@ The readers and the book page show how long is left, such as “About 3 h 10 min
 
 The book page also gives a likely finish date, from how much you have read in the last two weeks. When there is too little to go on, nothing is shown.
 
+## More like this
+
+Lower on a book's page are up to twelve others from your library that are most like it, each with
+what they share: an author, or tags. A tag that few books have counts for more than one that many
+do, no author gets more than four places, and other books of the same series are left out, since the
+series lists them. It is worked out from your library alone; nothing is sent anywhere. The phone app
+shows the first six.
+
 ## Stats
 
 The **Stats** page shows reading and listening time per day over the last week, month, quarter

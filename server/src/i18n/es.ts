@@ -28,6 +28,7 @@ export const es: Record<string, string> = {
   '{name} finished {title}': '{name} terminó {title}',
   '{name} recommends {title}': '{name} recomienda {title}',
   '{name} liked your activity': 'A {name} le gusta tu actividad',
+  '{name} replied to your comment': '{name} respondió a tu comentario',
   '{name} commented on your activity': '{name} comentó tu actividad',
   '{name} invites you to read {title} together': '{name} te invita a leer {title} en compañía',
   'Test notification': 'Notificación de prueba',

@@ -11,12 +11,24 @@ test('an admin uploads a cover for a book, then goes back to automatic', async (
   await page.goto('/#/library')
   await page.locator('.card-title', { hasText: 'Harbor Notes' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Harbor Notes' })).toBeVisible()
-  // A PDF has no cover of its own, so the stand-in shows.
-  await expect(page.locator('.book-cover .cover')).toHaveClass(/cover-none/)
+  // A PDF's cover is its first page.
+  const shown = page.locator('.book-cover .cover img')
+  await expect(page.locator('.book-cover .cover')).toHaveClass(/cover-shown/)
+  const width = () => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)
+  expect(await width()).toBeGreaterThan(1)
   await page.getByRole('button', { name: 'Change cover' }).click()
   await page.getByLabel('Upload a picture').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PNG })
   await expect(page.getByRole('status').filter({ hasText: 'Cover changed.' })).toBeVisible()
-  await expect(page.locator('.book-cover .cover')).toHaveClass(/cover-shown/)
+  await expect.poll(width).toBe(1)
   await page.getByRole('button', { name: 'Use the cover found in the book’s files' }).click()
-  await expect(page.locator('.book-cover .cover')).toHaveClass(/cover-none/)
+  await expect.poll(width).toBeGreaterThan(1)
+
+  // The pictures the book's own files have can be picked by hand too.
+  await page.getByLabel('Upload a picture').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PNG })
+  await expect.poll(width).toBe(1)
+  await page.getByRole('button', { name: 'Find other covers' }).click()
+  const found = page.getByRole('list', { name: 'Covers found' })
+  await found.getByRole('button', { name: /^Use the cover from .*\.pdf$/ }).click()
+  await expect.poll(width).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Use the cover found in the book’s files' }).click()
 })

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import type { Sequelize } from 'sequelize'
+import { translateErrors } from './i18n/errors.js'
 import { accountRouter } from './api/account.js'
 import { acquisitionRouter } from './api/acquisition.js'
 import { authRouter } from './api/auth.js'
@@ -91,6 +92,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
 
   app.use(publicFeedsRouter())
   app.use(metricsRouter(sequelize.getDialect()))
+  app.use('/api/v2', translateErrors)
   app.use('/api/v2', activityLog)
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))

@@ -440,7 +440,7 @@
   "audio.save": "Save chapters",
   "audio.writeToFile": "Write chapters into the file",
   "playlists.addToNew": "Add to new playlist",
-  "login.passkey": "Sign in with a passkey",
+  "login.passkey": "Use a passkey",
   "login.passkeyFailed": "The passkey didn't work: {message}",
   "login.sso": "Or",
   "login.ssoError": "Single sign-on didn't work: {message}",

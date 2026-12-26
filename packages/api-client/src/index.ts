@@ -500,6 +500,13 @@ export interface AudioJob {
   chapters: { title: string; start: number }[] | null
 }
 
+/** Files an audio tool replaced, kept beside the book. */
+export interface KeptOriginals {
+  id: string
+  size: number
+  files: string[]
+}
+
 export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapters/detect'
 
 /** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
@@ -1470,6 +1477,20 @@ export class BiblionoxClient {
   /** Starts an audio tool on a copy; follow it with audioJob(). */
   runAudioTool(holdingId: string, tool: AudioTool, options: { keepOriginals?: boolean; bitrate?: string; minChapterSec?: number } = {}): Promise<AudioJob> {
     return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/${tool}`, options)
+  }
+
+  /** The files audio tools replaced on a copy, newest first. */
+  audioOriginals(holdingId: string): Promise<{ originals: KeptOriginals[] }> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals`)
+  }
+
+  /** Puts replaced files back as the book's files; follow it with audioJob(). */
+  restoreAudioOriginals(holdingId: string, id: string): Promise<AudioJob> {
+    return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals/${encodeURIComponent(id)}/restore`, {})
+  }
+
+  deleteAudioOriginals(holdingId: string, id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals/${encodeURIComponent(id)}`)
   }
 
   audioJob(id: string): Promise<AudioJob> {

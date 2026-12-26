@@ -2,7 +2,7 @@ import express, { type Request, type Response, type Router } from 'express'
 import { canSeeHolding, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { AUDIO_JOBS } from '../audio/jobs.js'
-import { bookChapters, saveChapters, silenceMap, tracksOf } from '../audio/tools.js'
+import { bookChapters, deleteKept, keptOriginals, saveChapters, silenceMap, tracksOf } from '../audio/tools.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Job } from '../model/index.js'
 import { memberOnly, wrap } from './util.js'
@@ -98,6 +98,33 @@ export function audioRouter(options: { queue?: JobQueue }): Router {
     minSec: typeof b.minSec === 'number' ? b.minSec : undefined,
     minChapterSec: typeof b.minChapterSec === 'number' ? b.minChapterSec : undefined
   }))
+
+  // The files audio tools replaced, kept beside the book: list, put back, delete for good.
+  r.get(
+    '/holdings/:id/originals',
+    ...member,
+    wrap(async (req, res) => {
+      if (!(await audioCopy(req, res))) return
+      res.json({ originals: await keptOriginals(String(req.params.id)) })
+    })
+  )
+  r.delete(
+    '/holdings/:id/originals/:set',
+    ...member,
+    wrap(async (req, res) => {
+      if (!(await audioCopy(req, res))) return
+      await deleteKept(String(req.params.id), String(req.params.set))
+      res.status(204).end()
+    })
+  )
+  r.post(
+    '/holdings/:id/originals/:set/restore',
+    ...member,
+    wrap(async (req, res) => {
+      if (!(await audioCopy(req, res))) return
+      await start(res, AUDIO_JOBS.restore, { holdingId: String(req.params.id), set: String(req.params.set) })
+    })
+  )
 
   // The pause map players use to skip silence. Any listener can ask for it to be made.
   r.get(

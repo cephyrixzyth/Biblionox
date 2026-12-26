@@ -123,6 +123,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
             report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
           }
         }
+        if (g.files.length > 1) await renumberTracks(g.files, have[0].get('holdingId') as string)
         if (carries(g)) {
           try {
             if (await rereadDetails(type, g, root, have[0])) report.updated++
@@ -183,6 +184,23 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   report.missing = await countMissing(libraryId, folders, signal)
   if (report.added) await refreshPlannerStats(sequelize)
   return report
+}
+
+/**
+ * Puts a book's tracks in number order when they are listed in plain alphabetical order, where
+ * "10" comes before "2". Any other order was chosen (by an import, say) and is left alone.
+ */
+async function renumberTracks(files: string[], holdingId: string) {
+  const rows = await File.findAll({ attributes: ['id', 'path', 'trackIndex'], where: { holdingId } })
+  if (rows.length !== files.length) return
+  const place = new Map(files.map((f, i) => [pathHash(f), i]))
+  const pathOf = (f: File) => f.get('path') as string
+  if (rows.some((r) => !place.has(pathHash(pathOf(r))) || r.get('trackIndex') == null)) return
+  const listed = rows.slice().sort((a, b) => (a.get('trackIndex') as number) - (b.get('trackIndex') as number))
+  const alphabetical = rows.map(pathOf).sort()
+  if (listed.some((r, i) => pathOf(r) !== alphabetical[i])) return
+  if (listed.every((r, i) => place.get(pathHash(pathOf(r))) === i)) return
+  for (const r of rows) await r.update({ trackIndex: place.get(pathHash(pathOf(r)))! + 1 })
 }
 
 /** Adds the files of a known book that the library doesn't list yet, to the copy the rest belong to. */

@@ -1,5 +1,6 @@
 import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
+import { BookOpen } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 
@@ -24,6 +25,15 @@ function takeSignOnParams(): { code: string | null; error: string | null } {
   }
   return { code, error }
 }
+
+const Brand = () => (
+  <p className="brand">
+    <span className="brand-mark" aria-hidden="true">
+      <BookOpen size={18} strokeWidth={2} />
+    </span>
+    <span className="wordmark">{t('app.name')}</span>
+  </p>
+)
 
 /**
  * Sign-in: password (with a second step for two-step sign-in), single sign-on, or a trusted
@@ -156,7 +166,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     return (
       <main className="login" id="main">
         <form onSubmit={verify} aria-labelledby="login-title">
-          <p className="wordmark">{t('app.name')}</p>
+          <Brand />
           <h1 id="login-title">{t('login.twoFactorTitle')}</h1>
           <p>{t('login.twoFactorHelp')}</p>
           <label>
@@ -185,7 +195,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
   return (
     <main className="login" id="main">
       <form onSubmit={submit} aria-labelledby="login-title">
-        <p className="wordmark">{t('app.name')}</p>
+        <Brand />
         <h1 id="login-title">{setup ? t('setup.title') : t('login.title')}</h1>
         {setup && <p>{t('setup.intro')}</p>}
         {!setup && methods.proxy && (

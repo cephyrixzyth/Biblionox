@@ -1,0 +1,80 @@
+/* Library: a panelled reading room. Rows of books stand spine out, whole pages of them face out on boards. */
+:root[data-look='library'] { --wood: #b88a59; --wood-dark: #8d6439; --wood-light: #dcb581; --case: #d8bd95; }
+:root[data-look='library'][data-tone='dark'] { --wood: #67432a; --wood-dark: #452b19; --wood-light: #93663e; --case: #21150d; }
+
+:root[data-look='library']:not(.eink) {
+  /* The wood leans towards the colours of the theme. */
+  --oak: color-mix(in oklab, var(--wood) 93%, var(--accent));
+  --oak-dark: color-mix(in oklab, var(--wood-dark) 86%, var(--bg));
+  --oak-light: color-mix(in oklab, var(--wood-light) 95%, var(--accent));
+  --board-face: linear-gradient(var(--oak-light) 0 2px, var(--oak) 3px, var(--oak-dark));
+  --back: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 74px), linear-gradient(rgb(0 0 0 / 0.28), transparent 60px), var(--case);
+  --radius-md: 4px !important;
+  --radius-lg: 6px !important;
+
+  /* Panels: dark walnut with cream lettering in every theme. */
+  & .rail, & main > :is(h1, .page-head):first-child {
+    --text: #f5e9d4; --muted: #d3bd9b; --accent: #e6bf70; --accent-text: #24160b; --surface: #3a2517; --bg: #2a1a10;
+    --border: rgb(230 191 112 / 0.24); --hover: rgb(245 233 212 / 0.09); --accent-soft: rgb(230 191 112 / 0.17); --accent-line: rgb(230 191 112 / 0.5); --control-line: #8d7452;
+    color: var(--text);
+    background: repeating-linear-gradient(91deg, rgb(255 255 255 / 0.022) 0 2px, transparent 2px 9px, rgb(0 0 0 / 0.07) 9px 10px, transparent 10px 23px), #2d1c11;
+  }
+  & .rail { border-right: 6px solid var(--oak-dark); }
+  & .rail-full { background: inherit; }
+  & .brand-mark { background: linear-gradient(#f0d08c, #c0933f); color: #24160b; }
+  & .wordmark { font-family: var(--font-reading); }
+  & .rail-heading button { font-family: var(--font-reading); font-size: 14px; color: var(--accent); }
+  & .rail .navlink[aria-current='page'] { box-shadow: inset 3px 0 0 var(--accent); }
+
+  & .appbar { border-bottom: 5px solid var(--oak-dark); box-shadow: inset 0 -1px 0 var(--oak-light); }
+  & .miniplayer { border-top: 5px solid var(--oak-dark); }
+  & .shell:not(.reading) main { background: radial-gradient(ellipse 70% 420px at 50% -40px, color-mix(in srgb, #ffcf7a 11%, transparent), transparent) var(--bg); }
+
+  /* The room's cornice, with the page's name on it. */
+  & main > :is(h1, .page-head):first-child { min-height: 116px; border: 0; border-radius: 4px 4px 0 0; box-shadow: inset 0 0 0 5px #4b2f1c, inset 0 0 0 6px rgb(230 191 112 / 0.4), inset 0 -14px 0 #4b2f1c, 0 8px 16px rgb(0 0 0 / 0.25); padding: 18px 30px 28px; }
+  & main > :is(h1, .page-head):first-child::after { opacity: 0.5; inset: 6px 6px 14px auto; background: linear-gradient(90deg, #8a3b2a, #c79a4a 30%, #3f6a52 55%, #7a4a6a 75%, #c79a4a); }
+
+  /* Brass plates name the shelves. */
+  & .row-head { align-items: center; }
+  & .home-row h2, & main > section:has(.shelf) > h2 { display: inline-block; position: relative; margin: 0 0 12px; padding: 5px 26px; border-radius: 3px; font-family: var(--font-reading); font-size: 16px; color: #24160b; background: linear-gradient(#f1d797, #cfa552); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 1px 3px rgb(0 0 0 / 0.45); }
+  & :is(.home-row h2, main > section:has(.shelf) > h2)::before, & :is(.home-row h2, main > section:has(.shelf) > h2)::after { content: ''; position: absolute; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3cf, #7d5c22); }
+  & :is(.home-row h2, main > section:has(.shelf) > h2)::before { left: 9px; }
+  & :is(.home-row h2, main > section:has(.shelf) > h2)::after { right: 9px; }
+
+  /* The cases. */
+  & :is(.home-row, main > section:has(.shelf)) .shelf, & .grid:has(> .card), & .spine-row, & .people-grid { border: 11px solid var(--oak); border-color: var(--oak-light) var(--oak) var(--oak-dark); border-radius: 3px; background: var(--back); box-shadow: inset 0 8px 16px rgb(0 0 0 / 0.35), 0 6px 16px rgb(0 0 0 / 0.22); }
+  & :is(.home-row:not(.discovery-row), main > section:has(.shelf)) .shelf { display: flex; align-items: flex-end; gap: 3px; padding: 18px 110px 16px 14px; background: var(--board-face) bottom / 100% 16px no-repeat, var(--back); scroll-snap-type: none; }
+  & .discovery-row .shelf { padding: 18px 16px 14px; gap: 18px; }
+
+  & .grid:has(> .card) { gap: 0 24px; padding: 22px 22px 6px; overflow: clip; }
+  & .grid > .card { padding-bottom: 20px; }
+  & .grid > .card .card-art { margin: 0 0 24px; transform: none; border-radius: 0; }
+  & .grid > .card .cover { border-radius: 2px 3px 3px 2px; box-shadow: 0 0 6px rgb(0 0 0 / 0.5); transition: transform var(--motion-normal) var(--easing), box-shadow var(--motion-normal) var(--easing); }
+  & .grid > .card a:hover .cover { transform: translateY(-5px) scale(1.02); }
+  & .grid > .card .card-art::after { content: ''; position: absolute; top: 100%; left: -60px; width: 300vw; height: 15px; background: var(--board-face); }
+  /* A card in a holder on the edge of the board. */
+  & :is(.grid, .discovery-row .shelf) > .card { & > a { gap: 0; align-content: start; } & > a > :not(.card-art), & > :not(a) { position: relative; margin: 0; padding: 0 9px; background: var(--surface); } & > a > .card-title { padding-top: 6px; border-top: 2px solid #cfa552; } & > a > :last-child, & > :not(a):last-child { padding-bottom: 6px; } }
+  & .grid > .card button.link { width: 100%; }
+
+  & .people-grid { gap: 0; padding: 0 0 4px; overflow: clip; }
+  & .people-grid > li { padding: 20px 20px 14px; }
+  & .people-grid .stack { margin-bottom: 26px; }
+  & .people-grid .stack::after { content: ''; position: absolute; top: 100%; left: -60px; width: 300vw; height: 15px; background: var(--board-face); }
+  & .people-grid a { gap: 0; }
+  & .people-grid a > :not(.stack) { position: relative; padding: 0 9px; background: var(--surface); }
+  & .people-grid a > .card-title { padding-top: 6px; border-top: 2px solid #cfa552; }
+  & .people-grid a > .card-by { padding-bottom: 6px; }
+
+  /* Drawers and doors. */
+  & .library-tiles a { border: 0; border-radius: 3px; box-shadow: inset 0 0 0 4px var(--oak), inset 0 0 0 5px var(--oak-dark), 0 3px 8px rgb(0 0 0 / 0.25); padding: 20px 22px; font-family: var(--font-reading); }
+
+  /* A bound volume: boards, then the edges of its pages. */
+  & .book-cover .cover-lg { border-radius: 2px 4px 4px 2px; box-shadow: 1px 0 0 #efe4cb, 3px 1px 0 #cdbd9b, 5px 2px 0 #efe4cb, 7px 3px 0 #bba983, 9px 4px 0 var(--oak-dark), 14px 14px 30px rgb(0 0 0 / 0.45); }
+}
+@media (max-width: 720px) {
+  :root[data-look='library']:not(.eink) {
+    & .rail { border-right: 0; border-top: 5px solid var(--oak-dark); }
+    & .grid:has(> .card) { gap: 0 14px; padding: 14px 12px 4px; border-width: 7px; }
+    & main > :is(h1, .page-head):first-child { padding: 14px 20px 26px; }
+  }
+}

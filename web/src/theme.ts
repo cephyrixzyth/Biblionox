@@ -25,7 +25,9 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
   root.dataset.theme = theme
-  root.style.colorScheme = LIGHT.includes(theme) ? 'light' : 'dark'
+  // The looks pick lighter or darker materials to go with the theme.
+  root.dataset.tone = LIGHT.includes(theme) ? 'light' : 'dark'
+  root.style.colorScheme = root.dataset.tone
 }
 
 /** The saved choice, or else whatever the system's light/dark setting asks for. */

@@ -1,0 +1,66 @@
+/* Gallery: a quiet hall with a lot of wall. Covers hang framed under their own light, with a placard beside. */
+:root[data-look='gallery'] { --mat: #fbfaf7; --wall: color-mix(in srgb, #fff 45%, var(--bg)); --light: rgb(255 255 255 / 0.95); }
+:root[data-look='gallery'][data-tone='dark'] { --mat: #eceae4; --wall: var(--bg); --light: rgb(255 236 200 / 0.24); }
+:root[data-look='gallery']:not(.eink) {
+  --rail-width: 200px;
+  --radius-md: 0px !important;
+  --radius-lg: 0px !important;
+
+  & .menu-icons { --rail-width: 62px; }
+  & .menu-hidden { --rail-width: 0px; }
+  & .appbar { border-bottom: 0; background: var(--bg); }
+  & .shell:not(.reading) main { padding: 40px clamp(20px, 6vw, 96px) 96px; }
+  & .rail { background: var(--bg); border-right: 0; }
+  & .brand { border: 0; }
+  & .brand-mark { border-radius: 0; background: var(--text); color: var(--bg); }
+  & .rail .navlink { border: 0; font-size: 14px; font-weight: 400; }
+  & .rail .navlink[aria-current='page'] { background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--accent); }
+  & .shell:not(.menu-icons) .rail-full .navicon { display: none; }
+  & .rail-heading button { color: var(--muted); font-weight: 400; }
+
+  & main > :is(h1, .page-head):first-child { align-items: flex-end; min-height: 0; margin-bottom: 56px; padding: 12px 0 22px; border: 0; border-bottom: 1px solid var(--text); border-radius: 0; background: none; }
+  & main > :is(h1, .page-head):first-child::after { display: none; }
+  & h1 { font-size: clamp(38px, 6vw, 78px); font-weight: 400; letter-spacing: -0.045em; }
+  & .home-row { margin-bottom: 72px; }
+  & .home-row h2 { font-family: var(--font-reading); font-size: 27px; font-weight: 400; letter-spacing: -0.02em; }
+
+  /* Hung works. */
+  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 72px 56px; padding-top: 34px; }
+  & .shelf { grid-auto-columns: 214px; gap: 52px; padding: 34px 24px 36px; scroll-padding-inline: 24px; background: linear-gradient(var(--wall), var(--wall)); }
+  & .home-row:first-of-type .shelf { grid-auto-columns: 270px; }
+  & :is(.grid, .shelf) > .card { position: relative; isolation: isolate; }
+  & :is(.grid, .shelf) > .card::before { content: ''; position: absolute; z-index: -1; inset: -30px -26px auto; aspect-ratio: 0.72; background: radial-gradient(ellipse 58% 62% at 50% 34%, var(--light), transparent); pointer-events: none; }
+  & :is(.grid, .shelf) .card-art { --frame: #1a1816; margin-bottom: 20px; padding: 9.5%; border-radius: 0; background: var(--mat); border: 7px solid var(--frame); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 1px rgb(0 0 0 / 0.5), 0 14px 26px rgb(0 0 0 / 0.32); }
+  & :is(.grid, .shelf) > .card:nth-child(3n + 2) .card-art { --frame: #a67a45; }
+  & :is(.grid, .shelf) > .card:nth-child(5n + 3) .card-art { --frame: #c9a95c; }
+  & .card a:hover .card-art { transform: none; box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 1px rgb(0 0 0 / 0.5), 0 22px 40px rgb(0 0 0 / 0.42); }
+  & :is(.grid, .shelf) .cover, & .card a:hover .cover { border-radius: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
+  & .card-done { top: auto; bottom: -13px; left: 50%; transform: translateX(-50%); border-radius: 0; }
+  & .badges { right: 2px; bottom: 3px; gap: 0; }
+  & .badge { width: 18px; height: 18px; background: none; color: #35312c; backdrop-filter: none; }
+  & .bar.on-cover { inset: auto 0 0; height: 3px; border-radius: 0; background: none; }
+  /* The placard. */
+  & :is(.grid, .shelf) > .card > a { gap: 0; justify-items: start; }
+  & :is(.grid, .shelf) .card-art { width: 100%; }
+  & :is(.grid, .shelf) > .card > a > :not(.card-art) { width: min(100%, 190px); padding: 0 10px; background: var(--surface); }
+  & :is(.grid, .shelf) > .card > a > .card-title { padding-top: 8px; font-family: var(--font-reading); font-style: italic; font-weight: 400; }
+  & :is(.grid, .shelf) > .card > a > :last-child { padding-bottom: 8px; }
+
+  & .library-tiles { gap: 0; }
+  & .library-tiles a { border: 0; border-top: 1px solid var(--text); background: none; padding: 18px 0; font-weight: 400; }
+  & .work-row a { padding: 16px 0; }
+  & .book { grid-template-columns: 320px minmax(0, 1fr); gap: 64px; max-width: 1180px; }
+  & .backdrop { display: none; }
+  & .book-cover .cover-lg { width: 100%; border: 26px solid var(--mat); border-radius: 0; outline: 9px solid #1a1816; margin: 9px; box-shadow: 0 26px 46px rgb(0 0 0 / 0.45); aspect-ratio: auto; height: 460px; }
+  & .book h1 { font-size: clamp(36px, 4.6vw, 62px); }
+}
+@media (max-width: 720px) {
+  :root[data-look='gallery']:not(.eink) {
+    & .shell:not(.reading) main { padding: 18px 18px 48px; }
+    & main > :is(h1, .page-head):first-child { margin-bottom: 28px; }
+    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 40px 22px; }
+    & .shelf, & .home-row:first-of-type .shelf { grid-auto-columns: 172px; gap: 30px; }
+    & .book { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    & .book-cover .cover-lg { width: 232px; height: 330px; border-width: 18px; }
+  }
+}

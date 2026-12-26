@@ -26,7 +26,7 @@ it('gives an admin key the counts, with no titles or names of people', async () 
     'biblionox_books 2',
     'biblionox_editions{format="ebook"} 1',
     'biblionox_editions{format="audiobook"} 1',
-    'biblionox_library_books{library="The \\"Study\\"",type="books"} 1',
+    `biblionox_library_books{library="The \\"Study\\"",type="books",id="${lib.get('id')}"} 1`,
     'biblionox_files 1',
     'biblionox_files_bytes 1200',
     'biblionox_users 1',
@@ -36,6 +36,17 @@ it('gives an admin key the counts, with no titles or names of people', async () 
   expect(res.text).not.toMatch(/Secret Title|someone/)
   // Every line is one the format allows, and every metric is described.
   for (const l of lines.filter(Boolean)) expect(l).toMatch(/^(# (HELP|TYPE) \w+ .+|\w+(\{(\w+="([^"\\]|\\.)*",?)*\})? -?[\d.e+-]+)$/)
+})
+
+it('tells libraries with the same name apart', async () => {
+  const twins = await Library.bulkCreate([1, 2].map((n) => ({ name: 'Twin', type: 'books', folders: [`/twin${n}`] })))
+  const { auth } = await userWithToken('counter')
+  // Its own app, since counts are kept for a few seconds.
+  const text = (await request(createApp(sequelize)).get('/metrics').set(auth).expect(200)).text
+  const series = text.split('\n').filter((l) => l.startsWith('biblionox_library_books{') && l.includes('"Twin"')).map((l) => l.split('} ')[0])
+  expect(series).toHaveLength(2)
+  expect(new Set(series).size).toBe(2)
+  await Library.destroy({ where: { id: twins.map((l) => l.get('id') as string) } })
 })
 
 it('is closed to everyone else', async () => {

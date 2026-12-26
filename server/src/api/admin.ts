@@ -12,7 +12,7 @@ import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { lastScans, LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { ApiKey, OAuthGrant, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
+import { ApiKey, OAuthGrant, Passkey, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
 import { adminOnly, publicUrl, wrap } from './util.js'
@@ -289,6 +289,8 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
         if (!self || disabled) await ApiKey.update({ revokedAt: new Date() }, { where: { userId: user.get('id'), revokedAt: null } })
         if (!self || disabled) await OAuthGrant.update({ revokedAt: new Date(), refreshHash: null }, { where: { userId: user.get('id'), revokedAt: null } })
         if (!self) await user.update({ tokensValidAfter: new Date() })
+        // A passkey stands in for the password, so it goes when the password does. Signing someone out leaves it.
+        if (!self && (password !== undefined || disabled === true || resetTwoFactor === true)) await Passkey.destroy({ where: { userId: user.get('id') } })
       }
       res.json(await userJson(user))
     })

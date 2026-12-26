@@ -355,7 +355,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
   download.set({ status: 'imported', progress: 1, report, holdingId: holding.get('id'), error: null })
   await download.save()
   if (wanted) {
-    wanted.set('status', 'imported')
+    wanted.set({ status: 'imported', failures: 0, nextSearchAt: null })
     await wanted.save()
   }
   work.set('status', 'available')

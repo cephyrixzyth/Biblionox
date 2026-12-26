@@ -136,6 +136,8 @@
   "sources.profileUnabridged": "Solo versiones íntegras",
   "sources.mp3ToM4b": "Unir audiolibros MP3 en un solo M4B con capítulos (necesita ffmpeg)",
   "sources.m4bBitrate": "Tasa de bits del M4B",
+  "sources.stallHours": "Abandonar una descarga sin avances tras estas horas (0: nunca)",
+  "sources.triesPerWeek": "Descargas automáticas por libro cada semana (0: sin límite)",
   "sources.quotaLimit": "Peticiones por persona",
   "sources.quotaDays": "Cada tantos días",
   "sources.autoApprove": "Aprobar al momento para",

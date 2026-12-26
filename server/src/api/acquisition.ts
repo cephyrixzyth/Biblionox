@@ -9,6 +9,7 @@ import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisi
 import { createFollow, followJson, wantOther } from '../acquisition/follow.js'
 import { M4B_BITRATE_SETTING, MP3_TO_M4B_SETTING } from '../acquisition/import.js'
 import { FOLLOWS_JOB, IMPORT_JOB, SEARCH_JOB } from '../acquisition/jobs.js'
+import { STALL_HOURS_SETTING, stallHours, TRIES_SETTING, triesPerWeek } from '../acquisition/retry.js'
 import { syncProwlarr } from '../acquisition/prowlarr.js'
 import { customPattern, DEFAULT_RULES, type CustomFormat, type ProfileRules } from '../acquisition/release.js'
 import { approveRequest, AUTO_APPROVE_SETTING, autoApproveRoles, createRequest, declineRequest, quotaFor, quotaUsage, QUOTA_SETTING, requestJson } from '../acquisition/requests.js'
@@ -237,7 +238,9 @@ export function acquisitionRouter(services: V2Services): Router {
         mp3ToM4b: (await get(MP3_TO_M4B_SETTING)) === 'true',
         m4bBitrate: (await get(M4B_BITRATE_SETTING)) ?? '64k',
         quota: JSON.parse((await get(QUOTA_SETTING)) ?? 'null') ?? { limit: 10, days: 7 },
-        autoApprove: await autoApproveRoles()
+        autoApprove: await autoApproveRoles(),
+        stallHours: await stallHours(),
+        triesPerWeek: await triesPerWeek()
       })
     })
   )
@@ -245,7 +248,17 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/settings',
     ...admin,
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { mp3ToM4b?: boolean; m4bBitrate?: string; quota?: { limit: number; days: number }; autoApprove?: string[] }
+      const b = (req.body ?? {}) as { mp3ToM4b?: boolean; m4bBitrate?: string; quota?: { limit: number; days: number }; autoApprove?: string[]; stallHours?: number; triesPerWeek?: number }
+      for (const [value, key, max] of [
+        [b.stallHours, STALL_HOURS_SETTING, 720],
+        [b.triesPerWeek, TRIES_SETTING, 100]
+      ] as const) {
+        if (value === undefined) continue
+        if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`Hours and tries must be whole numbers from 0 to ${max}`)
+        await Setting.upsert({ key, value: String(value) })
+      }
+      // A higher limit counts from now, not from when a held book would next have been looked at.
+      if (b.triesPerWeek !== undefined) await WantedItem.update({ nextSearchAt: null }, { where: { status: 'wanted' } })
       if (b.mp3ToM4b !== undefined) await Setting.upsert({ key: MP3_TO_M4B_SETTING, value: String(!!b.mp3ToM4b) })
       if (b.m4bBitrate !== undefined) {
         if (!/^\d{2,3}k$/.test(b.m4bBitrate)) throw new Error('Bitrate must look like 64k')
@@ -387,7 +400,7 @@ export function acquisitionRouter(services: V2Services): Router {
       if (b.status !== undefined) {
         if (!['wanted', 'ignored'].includes(String(b.status))) throw new Error('Status can be set to wanted or ignored')
         const date = row.get('releaseDate') as string | null
-        row.set('status', b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted')
+        row.set({ status: b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted', failures: 0, nextSearchAt: null })
       }
       if (b.profileId !== undefined) row.set('profileId', b.profileId || null)
       needLibrary(await requestAccess(req), b.libraryId)
@@ -402,7 +415,7 @@ export function acquisitionRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       if (!(await wantedRow(req))) return void res.status(404).json({ error: 'Not on the wanted list' })
-      const job = await queue().enqueue(SEARCH_JOB, { wantedId: String(req.params.id) })
+      const job = await queue().enqueue(SEARCH_JOB, { wantedId: String(req.params.id), manual: true })
       res.status(202).json({ jobId: job.get('id') })
     })
   )
@@ -487,10 +500,10 @@ export function acquisitionRouter(services: V2Services): Router {
           // Gone from the client already.
         }
       }
-      const wantedId = ['imported', 'failed', 'removed'].includes(d.get('status') as string) ? null : await failDownload(d, 'Removed by hand', { blocklist })
+      const wantedId = ['imported', 'failed', 'removed'].includes(d.get('status') as string) ? null : await failDownload(d, 'Removed by hand', { blocklist, backoff: false })
       d.set('status', 'removed')
       await d.save()
-      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId, manual: true })
       res.status(204).end()
     })
   )

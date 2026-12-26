@@ -92,6 +92,8 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       requestId: DataTypes.UUID,
       lastSearchedAt: DataTypes.DATE(3),
       searchCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      nextSearchAt: DataTypes.DATE(3),
+      failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       ...stamps
     },
     { sequelize, tableName: 'wanted_items' }
@@ -112,6 +114,8 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       status: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(DOWNLOAD_STATUSES) },
       progress: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 0 },
       outputPath: DataTypes.TEXT,
+      progressAt: DataTypes.DATE(3),
+      seenAt: DataTypes.DATE(3),
       error: DataTypes.TEXT,
       report: jsonColumn('report', null),
       holdingId: DataTypes.UUID,

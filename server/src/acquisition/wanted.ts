@@ -90,7 +90,8 @@ export async function want(input: WantInput) {
     const fields: Record<string, unknown> = { releaseDate }
     for (const k of ['libraryId', 'profileId', 'followId', 'requestId'] as const) if (input[k]) fields[k] = input[k]
     // Asking again revives an ignored or finished item.
-    if (['ignored', 'imported'].includes(row.get('status') as string) || (row.get('status') === 'upcoming' && status === 'wanted')) fields.status = status
+    if (['ignored', 'imported'].includes(row.get('status') as string)) Object.assign(fields, { status, failures: 0, nextSearchAt: null })
+    else if (row.get('status') === 'upcoming' && status === 'wanted') fields.status = status
     row.set(fields)
     await row.save()
   } else {
@@ -167,6 +168,7 @@ export async function wantedJson(w: WantedItem) {
     requestId: w.get('requestId') ?? null,
     lastSearchedAt: w.get('lastSearchedAt') ?? null,
     searchCount: w.get('searchCount'),
+    nextSearchAt: w.get('nextSearchAt') ?? null,
     title: book?.title ?? '(removed)',
     authors: book?.authors ?? [],
     series: book?.series ?? null,

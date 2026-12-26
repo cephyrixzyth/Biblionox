@@ -6,7 +6,7 @@ import { cleanZone } from '../journal/stats.js'
 import { evaluate } from '../social/achievements.js'
 import { feed } from '../social/feed.js'
 import { follow, followList, others, profileOf, saveProfile, setSocialEnabled, socialEnabled, unfollow } from '../social/people.js'
-import { addComment, comments, like, removeComment, unlike } from '../social/reactions.js'
+import { addComment, comments, editComment, like, removeComment, unlike } from '../social/reactions.js'
 import { recommend, recommendations, removeRecommendation } from '../social/recommend.js'
 import { addNote, endGroup, groupDetail, groups, inviteMore, join, leave, removeNote, startGroup } from '../social/together.js'
 import { adminOnly, memberOnly, wrap } from './util.js'
@@ -135,6 +135,14 @@ export function socialRouter(): Router {
     memberOnly,
     wrap(async (req, res) => {
       res.status(201).json(await addComment(req.user!, await requestAccess(req), key(req), (req.body as { text?: unknown } | undefined)?.text))
+    })
+  )
+
+  r.patch(
+    '/social/comments/:id',
+    memberOnly,
+    wrap(async (req, res) => {
+      res.json(await editComment(req.user!, await requestAccess(req), id(req), (req.body as { text?: unknown } | undefined)?.text))
     })
   )
 

@@ -247,6 +247,11 @@ describe('health', () => {
       editions: [{ format: 'audiobook', holdings: [{ kind: 'local', folder: path.join(dir, 'c'), files: [{ path: path.join(dir, 'c', 'empty.mp3'), size: 0 }, { path: path.join(dir, 'c', 'gone.mp3'), size: 10 }] }] }]
     })
 
+    // A book nobody has looked for a cover for yet isn't called coverless; looking settles it.
+    const quiet = (await Work.findOne({ where: { title: 'Quiet Track' } }))!.get('id') as string
+    expect((await healthReport(['missing-metadata'])).find((i) => i.workIds[0] === quiet)!.detail).toBe('No description, author')
+    await request(app).get(`/api/v2/works/${quiet}/cover`).set(admin.auth)
+
     const res = await request(app).get('/api/v2/health').set(admin.auth)
     const ids = res.body.issues.map((i: { id: string }) => i.id) as string[]
     expect(ids).toContain(`small-cover:${a.get('id')}`)

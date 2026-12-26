@@ -1,4 +1,4 @@
-import type { Annotation, FileInfo, HoldingInfo, ProgressInfo } from '@biblionox/api-client'
+import type { Annotation, FileInfo, GuidePlace, HoldingInfo, ProgressInfo } from '@biblionox/api-client'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -336,6 +336,12 @@ export default function Reader() {
   }
 
   const reflowable = format !== null && format !== 'pdf' && format !== 'comic'
+  const guidePlace = (): GuidePlace => {
+    if (where?.section) return { ...where.section, fraction: where.fraction }
+    // The pages before the open one are behind the reader; the open page is not.
+    if (format === 'pdf' && where?.page) return { page: where.page, fraction: where.pages ? (where.page - 1) / where.pages : 0 }
+    return { fraction: where?.fraction ?? 0 }
+  }
   const removeFromList = (a: Annotation) => {
     setMarks((list) => list.filter((x) => x.id !== a.id))
     void removeMark(client, a).catch(() => undefined)
@@ -431,7 +437,7 @@ export default function Reader() {
               <Text testID="reader-where" style={{ color: p.muted, fontSize: typeScale.sm }}>
                 {where?.page && where.pages ? t('reader.page', { page: where.page, total: where.pages }) : where ? `${Math.round(where.fraction * 100)}%` : ''}
               </Text>
-              {hasGuide && reflowable ? icon('sparkles-outline', t('guide.title'), () => setPanel('guide'), 'reader-guide') : null}
+              {hasGuide && (reflowable || format === 'pdf') ? icon('sparkles-outline', t('guide.title'), () => setPanel('guide'), 'reader-guide') : null}
               {icon('chevron-forward-circle-outline', 'Next page', () => post({ type: 'turn', dir: 'next' }), 'reader-next')}
             </View>
           </SafeAreaView>
@@ -550,7 +556,7 @@ export default function Reader() {
               )}
             />
           ) : panel === 'guide' ? (
-            <GuidePanel fileId={fileId} place={where?.section ? { ...where.section, fraction: where.fraction } : { fraction: where?.fraction ?? 0 }} />
+            <GuidePanel source={{ fileId, place: guidePlace() }} />
           ) : panel === 'marks' ? (
             <ScrollView contentContainerStyle={{ gap: space[3], paddingBottom: space[6] }}>
               <MarksList

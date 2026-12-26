@@ -12,6 +12,7 @@ import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { usePlayer } from '../player/Player'
 import { ShareHighlight } from '../share/ShareHighlight'
+import { TopicEditor } from '../tools/TopicEditor'
 import { useTimeLeft } from '../lib/timeLeft'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
@@ -101,6 +102,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const [panel, setPanel] = useState<Panel>(null)
   const [error, setError] = useState<string | null>(null)
   const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [topicNames, setTopicNames] = useState<string[]>([])
   const [results, setResults] = useState<{ cfi: string; text: string }[] | null>(null)
   const [query, setQuery] = useState(find?.words ?? '')
   const store = useMemo(() => new AnnotationStore(client, work.id), [client, work.id])
@@ -152,6 +154,15 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   })
   const keyRef = useRef(keyListener)
   keyRef.current = keyListener
+
+  // The names already in use, offered while typing one.
+  useEffect(() => {
+    if (panel !== 'notes') return
+    void Promise.resolve()
+      .then(() => client.topics())
+      .then((r) => setTopicNames(r.topics.map((x) => x.name)))
+      .catch(() => undefined)
+  }, [client, panel, annotations])
 
   useEffect(() => {
     void loadFonts(client).then(setFonts)
@@ -568,6 +579,17 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                           if (e.target.value !== (a.note ?? '')) void store.update(a.id, { note: e.target.value })
                         }}
                       />
+                      {!store.isLocal && (
+                        <TopicEditor
+                          topics={a.topics ?? []}
+                          all={topicNames}
+                          onSave={async (next) => {
+                            const saved = (await client.setTopics(a.id, next)).topics
+                            setAnnotations((l) => l.map((x) => (x.id === a.id ? { ...x, topics: saved } : x)))
+                            return saved
+                          }}
+                        />
+                      )}
                       {a.text && <ShareHighlight quote={{ text: a.text, title: work.title, author: authorsOf(work), workId: work.id }} />}
                       <button onClick={() => void removeAnnotation(a)}>{t('reader.delete')}</button>
                     </li>

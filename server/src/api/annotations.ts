@@ -10,6 +10,7 @@ import { cleanZone } from '../journal/stats.js'
 import { parseKindleClippings, parseKoreaderJson, readKoboDatabase, importAnnotations, type ImportedAnnotation } from '../importers/annotations.js'
 import { toMarkdown, toReadwiseCsv } from '../library/annotation-export.js'
 import { cleanAnnotationData } from '../library/annotation-data.js'
+import { cleanTopics, listTopics, setTopics, topicsOf } from '../library/topics.js'
 import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation } from '../library/annotations.js'
 import { highlightOfTheDay, skipDaily } from '../library/daily-highlight.js'
 import type { PdfMark } from '../library/pdf-export.js'
@@ -50,17 +51,21 @@ export function annotationsRouter(): Router {
       const rows = await listAnnotations(req.user!.get('id') as string, {
         workId: q('workId'),
         source: q('source'),
+        topic: q('topic'),
         q: q('q'),
         limit: q('limit') ? Number(q('limit')) : undefined,
         offset: q('offset') ? Number(q('offset')) : undefined
       })
-      const titles = await titlesFor(rows)
+      // Books this person may no longer see keep only what the highlight itself says.
+      const titles = await titlesFor(rows, await requestAccess(req))
+      const topics = await topicsOf(req.user!.get('id') as string, rows.map((a) => a.get('id') as string))
       // A reader opening one book needs where each mark sits; the list of everything doesn't.
       const withData = !!q('workId')
       res.json({ annotations: rows.map((a) => ({
           ...annotationJson(a, withData),
           workTitle: titles.get(a.get('workId') as string)?.title ?? null,
-          workAuthor: titles.get(a.get('workId') as string)?.author || null
+          workAuthor: titles.get(a.get('workId') as string)?.author || null,
+          topics: topics.get(a.get('id') as string) ?? []
         })) })
     })
   )
@@ -81,6 +86,24 @@ export function annotationsRouter(): Router {
           workAuthor: work?.author || null
         }
       })
+    })
+  )
+  r.get(
+    '/annotations/topics',
+    ...json,
+    wrap(async (req, res) => {
+      res.json({ topics: await listTopics(req.user!.get('id') as string) })
+    })
+  )
+  r.put(
+    '/annotations/:id/topics',
+    ...json,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const topics = cleanTopics((req.body ?? {}).topics)
+      const saved = EXPORT_UUID.test(id) ? await setTopics(req.user!.get('id') as string, id, topics) : null
+      if (!saved) return void res.status(404).json({ error: 'Not found' })
+      res.json({ topics: saved })
     })
   )
   r.post(
@@ -199,6 +222,7 @@ export function annotationsRouter(): Router {
         const edition = holdingId ? editions.get(holdingId) : undefined
         return (!workId || titles.has(workId)) && (!holdingId || (!!edition && titles.has(edition.workId) && (!workId || workId === edition.workId)))
       })
+      const topics = await topicsOf(req.user!.get('id') as string, rows.map((row) => row.get('id') as string))
       if (req.params.format === 'json') {
         res.attachment('highlights.json').json({
           version: 1,
@@ -208,6 +232,7 @@ export function annotationsRouter(): Router {
             const locatorKind = locator?.startsWith('epubcfi(') ? 'epubcfi' : /^(page|location):/.exec(locator ?? '')?.[1] ?? (locator ? 'opaque' : null)
             return {
               ...annotation,
+              topics: topics.get(annotation.id as string) ?? [],
               bookTitle: titles.get(annotation.workId as string)?.title ?? annotation.bookTitle,
               bookAuthor: titles.get(annotation.workId as string)?.author ?? annotation.bookAuthor,
               editionId: editions.get(annotation.holdingId as string)?.id ?? null,
@@ -216,9 +241,9 @@ export function annotationsRouter(): Router {
           })
         })
       } else if (req.params.format === 'markdown') {
-        res.type('text/markdown').attachment('highlights.md').send(toMarkdown(rows, titles))
+        res.type('text/markdown').attachment('highlights.md').send(toMarkdown(rows, titles, topics))
       } else if (req.params.format === 'readwise') {
-        res.type('text/csv').attachment('highlights-readwise.csv').send(toReadwiseCsv(rows, titles))
+        res.type('text/csv').attachment('highlights-readwise.csv').send(toReadwiseCsv(rows, titles, topics))
       } else res.status(400).json({ error: 'Export as json, markdown or readwise' })
     })
   )

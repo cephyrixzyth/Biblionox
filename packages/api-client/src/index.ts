@@ -321,6 +321,8 @@ export interface Annotation {
   text: string | null
   note: string | null
   color: string | null
+  /** Short tags the person put on it; sent with lists. */
+  topics?: string[]
   /** Sent when the annotations of one work are listed. */
   data?: AnnotationData | null
   createdAt: string
@@ -1348,6 +1350,16 @@ export class BiblionoxClient {
 
   deleteGoal(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/journal/goals/${encodeURIComponent(id)}`)
+  }
+
+  /** Every topic on your highlights, with how many carry it. */
+  topics(): Promise<{ topics: { name: string; count: number }[] }> {
+    return this.request('GET', '/api/v2/annotations/topics')
+  }
+
+  /** Replaces the topics on one highlight. */
+  setTopics(annotationId: string, topics: string[]): Promise<{ topics: string[] }> {
+    return this.request('PUT', `/api/v2/annotations/${encodeURIComponent(annotationId)}/topics`, { topics })
   }
 
   /** One of your highlights, the same all day; null when there is none to show. */

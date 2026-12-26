@@ -1,4 +1,4 @@
-# Looks and colours
+# Looks
 
 The button with the palette, in the top bar, holds two choices that work together:
 

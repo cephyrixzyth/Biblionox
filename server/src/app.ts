@@ -129,7 +129,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     }
     app.use(express.static(webDir, { index: false, maxAge: '1h' }))
     app.get(/^(?!\/api\/|\/healthz$).*/, (_req, res) => {
-      res.sendFile(path.join(webDir, 'index.html'))
+      res.sendFile(path.join(webDir, 'index.html'), { dotfiles: 'allow' })
     })
   }
 

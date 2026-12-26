@@ -1,0 +1,41 @@
+/* Books spine out on a board. The one pointed at slides out to show its cover, over its neighbours. */
+.spine-row { list-style: none; margin: 0; padding: 18px 110px 0 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 3px; overflow: clip; }
+:is(.spine-row, :root[data-look='library']:not(.eink) :is(.home-row:not(.discovery-row), main > section:has(.shelf)) .shelf) {
+  --board: 16px;
+
+  & > .card { position: relative; flex: none; width: 44px; height: 214px; scroll-snap-align: none; }
+  & > .card:nth-child(3n + 2) { width: 38px; height: 198px; }
+  & > .card:nth-child(4n + 3) { width: 52px; height: 206px; }
+  & > .card:nth-child(5n + 1) { width: 41px; height: 190px; }
+  & > .card:nth-child(7n + 5) { width: 48px; height: 218px; }
+  & > .card > a { position: absolute; inset: 0 auto 0 0; display: block; width: 100%; border-radius: 3px 3px 1px 1px; overflow: hidden; box-shadow: 1px 0 3px rgb(0 0 0 / 0.45); transition: width var(--motion-normal) var(--easing); }
+  & .card-art { position: absolute; inset: 0; margin: 0; border-radius: 0; transform: none !important; }
+  & .cover { height: 100%; width: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  /* A dark wash keeps the lettering readable on any cover; the bright edge rounds the spine. */
+  & .card-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.12) 22%, transparent 45%, rgb(0 0 0 / 0.35)), linear-gradient(rgb(0 0 0 / 0.56), rgb(0 0 0 / 0.56)); transition: opacity var(--motion-normal) var(--easing); }
+  & .cover-text { opacity: 0; }
+  & .card-title, & .card-by { position: absolute; z-index: 1; top: 12px; bottom: 14px; display: block; writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; transition: opacity var(--motion-normal) var(--easing); }
+  & .card-title { right: 6px; width: 20px; font-family: var(--font-reading); font-size: 14px; line-height: 20px; }
+  & .card-by { left: 4px; width: 14px; font-size: 10px; line-height: 14px; }
+  & .card:nth-child(3n + 2) .card-by { display: none; }
+  & .card:nth-child(3n + 2) .card-title { right: 9px; }
+  & :is(.badges, .card-done, .card-series, .card-mine) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  & .bar.on-cover { z-index: 2; height: 5px; border-radius: 0; }
+
+  @media (hover: hover) {
+    & > .card:hover { z-index: 4; }
+    & > .card:hover > a { width: 142px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), 8px 4px 18px rgb(0 0 0 / 0.5); }
+    & > .card:hover :is(.card-art::after, .card-title, .card-by) { opacity: 0; }
+    & > .card:hover .card-art::after { opacity: 0; }
+    & > .card:hover .cover-text { opacity: 1; }
+  }
+  & > .card:has(a:focus-visible) { z-index: 4; }
+  & > .card > a:focus-visible { width: 142px; outline-offset: -3px; }
+  & > .card > a:focus-visible .card-art::after { opacity: 0; }
+  & > .card > a:focus-visible :is(.card-title, .card-by) { opacity: 0; }
+  & > .card > a:focus-visible .cover-text { opacity: 1; }
+}
+/* Each row of spines gets its own board, drawn from every book to the end of the row and cut off at the edge. */
+.spine-row > .card { margin-bottom: 34px; }
+.spine-row > .card::after { content: ''; position: absolute; z-index: -1; top: 100%; left: -20px; width: 300vw; height: var(--board); background: var(--board-face, linear-gradient(var(--control-line), color-mix(in srgb, var(--muted) 26%, var(--bg)))); }
+.spine-row { isolation: isolate; }

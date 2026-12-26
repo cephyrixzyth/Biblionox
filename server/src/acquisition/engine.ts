@@ -5,7 +5,7 @@ import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, ty
 import type { PluginHost } from '../plugins/host.js'
 import { clientFor, liveSettings, searchIndexers, type FoundRelease } from './connections.js'
 import { decide, rank, waitMinutes, type Decision } from './release.js'
-import { bookOf, loadWork, profileRules } from './wanted.js'
+import { bookWithSiblings, loadWork, profileRules } from './wanted.js'
 
 export const ACTIVE_DOWNLOAD = ['sent', 'downloading', 'completed', 'importing'] as const
 
@@ -21,7 +21,7 @@ export async function searchWanted(host: PluginHost, wantedId: string, options: 
   const work = await loadWork(wanted.get('workId') as string)
   if (!work) throw new Error('The book for this wanted item was removed')
   const kind = wanted.get('format') as AcquireFormat
-  const book = bookOf(work)
+  const book = await bookWithSiblings(work)
   const { rules } = await profileRules(wanted.get('profileId') as string | null, kind)
   const surname = book.authors[0]?.split(/\s+/).pop()
   const term = [book.title.replace(/[:(].*$/, '').trim(), surname].filter(Boolean).join(' ')

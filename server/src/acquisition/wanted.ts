@@ -41,6 +41,21 @@ export function bookOf(work: Work): WantedBook {
   }
 }
 
+/** bookOf, with the other titles of its series and authors, for telling releases apart. */
+export async function bookWithSiblings(work: Work): Promise<WantedBook> {
+  const workId = work.get('id') as string
+  const seriesIds = ((work.get('seriesLinks') as WorkSeries[]) ?? []).map((l) => (l.get('series') as Series).get('id') as string)
+  const authorIds = ((work.get('credits') as WorkContributor[]) ?? []).filter((c) => ['author', 'writer'].includes(c.get('role') as string)).map((c) => (c.get('contributor') as Contributor).get('id') as string)
+  const ids = new Set<string>()
+  if (seriesIds.length) for (const l of await WorkSeries.findAll({ where: { seriesId: seriesIds }, attributes: ['workId'], limit: 300 })) ids.add(l.get('workId') as string)
+  if (authorIds.length) for (const c of await WorkContributor.findAll({ where: { contributorId: authorIds }, attributes: ['workId'], limit: 300 })) ids.add(c.get('workId') as string)
+  ids.delete(workId)
+  const book = bookOf(work)
+  const others = ids.size ? await Work.findAll({ where: { id: [...ids] }, attributes: ['title'] }) : []
+  // The same title again is this book in another record, not a different one.
+  return { ...book, siblings: [...new Set(others.map((w) => w.get('title') as string))].filter((t) => normalise(t) !== normalise(book.title)) }
+}
+
 /** True when the work already has a file-backed copy in this format. */
 export function hasLocalCopy(work: Work, format: AcquireFormat) {
   return ((work.get('editions') as Edition[]) ?? []).some((e) => e.get('format') === format && ((e.get('holdings') as Holding[]) ?? []).some((h) => h.get('kind') === 'local'))

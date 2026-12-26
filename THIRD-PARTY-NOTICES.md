@@ -24,6 +24,7 @@ packages below, under their own licences.
 | qrcode | MIT |
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
+| IBM Plex Sans and IBM Plex Mono (fonts in `web/src/fonts`) | OFL-1.1 |
 
 The iOS and Android apps (`mobile/`) also bundle:
 

@@ -29,6 +29,14 @@ too (Ctrl K).
 Use **Next** and **Back**, or the right and left arrow keys. Esc, or the cross on the card, ends it
 where you are.
 
+## The menu and the colours
+
+- Click a heading in the menu to fold that group. The arrow on the edge of the menu (Ctrl+\) shrinks it
+  to icons, and the button at the left of the top bar (Ctrl+Shift+\) hides it.
+- The palette button in the top bar changes the colours: Night study, True black, Daylight, Parchment,
+  Green lamp, Tape room, Aurora or Listening room. Daylight and Parchment are light. The choice stays in
+  this browser. For e-paper screens, turn on **E-ink mode** under Preferences.
+
 ## Details
 
 - The answer is remembered for the person, not the browser, so it is not offered again on another

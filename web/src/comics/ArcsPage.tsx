@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useEffect, useState } from 'react'
 import { href } from '../router'
 import { storedUser } from '../session'
@@ -173,8 +174,8 @@ function ArcEditor({ id, onRemoved }: { id: string; onRemoved: () => void }) {
             </button>
             <button
               disabled={action.busy}
-              onClick={() => {
-                if (!window.confirm(c('arcs.removeConfirm', { name: data.name }))) return
+              onClick={async () => {
+                if (!(await confirmRemove(c('arcs.removeConfirm', { name: data.name }), c('arcs.remove')))) return
                 void action.run(async () => {
                   await api(`/comics/arcs/${id}`, 'DELETE')
                   onRemoved()

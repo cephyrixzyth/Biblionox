@@ -3,6 +3,7 @@ import { canSeeWork, filterVisibleWorkIds, type Access } from '../auth/access.js
 import { Recommendation, User, Work } from '../model/index.js'
 import { publish } from '../notify/index.js'
 import { bookLines, usernames } from './people.js'
+import { say } from '../i18n/index.js'
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 
@@ -33,7 +34,7 @@ export async function recommend(from: User, access: Access, input: { workId: str
     }
     await Recommendation.create({ ...where, note })
     // publish leaves out anyone who may not see the book, kids mode included.
-    await publish({ event: 'social.recommendation', title: `${from.get('username')} recommends ${title}`, body: note, userIds: [toUserId], workId: input.workId, link: `#/work/${input.workId}` })
+    await publish({ event: 'social.recommendation', title: say('{name} recommends {title}', { name: from.get('username') as string, title: title as string }), body: note, userIds: [toUserId], workId: input.workId, link: `#/work/${input.workId}` })
   }
   return to.length
 }

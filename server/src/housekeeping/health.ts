@@ -106,7 +106,11 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
     const paths = new Map<string, string[]>()
     for (const f of files) {
       const w = workOf(f.holdingId)
-      if (w) paths.get(w.workId)?.push(f.path) ?? paths.set(w.workId, [f.path])
+      if (w) {
+        const known = paths.get(w.workId)
+        if (known) known.push(f.path)
+        else paths.set(w.workId, [f.path])
+      }
       if (!(f.mime ?? '').startsWith('image/') && !IMAGE.test(f.path)) continue
       if (w && !coverFiles.has(w.workId)) coverFiles.set(w.workId, f)
     }

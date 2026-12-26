@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AddBooksSection } from './AddBooks'
 import { api, waitForJob } from './api'
 import { joinNames, splitNames } from '../lib/names'
 import { s } from './strings'
@@ -373,6 +374,8 @@ export function InboxPage() {
       <p id="inbox-help" className="tools-help">
         {s('inbox.folderHelp')}
       </p>
+      {/* The scan that picks new files up runs just after; the list is read again once it had a moment. */}
+      {data?.folder && <AddBooksSection key={data.folder} onAdded={() => setTimeout(reload, 2500)} />}
       {error && <p role="alert">{error}</p>}
       <Notice message={action.message} />
       {data && !data.items.length && <p>{s('inbox.empty')}</p>}

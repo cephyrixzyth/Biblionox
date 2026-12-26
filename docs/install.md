@@ -124,6 +124,14 @@ Under **Admin**, **Accounts**, add an account for each person:
 
 - **Inbox**: under **Admin**, **Server**, set the inbox folder (for example `/inbox`). Files
   dropped there wait in the Inbox for you to check the match, then are filed into a library.
+- **Add books in the browser**: on the Inbox page, drag files or folders in or choose them; they go
+  to the inbox for review. Under **Admin**, **Adding books in the browser**, choose whether members
+  may add books too (they get an **Add books** button on the Library page) and the biggest file
+  taken. Only the book, comic and audio files Biblionox reads are accepted, and nothing in the inbox
+  is ever written over: a second file of the same name gets a number. Big files are sent in parts of
+  8 MB. If a reverse proxy allows less, smaller parts are tried by themselves, down to 256 KB. After a
+  broken connection, choose the same files again and they go on from where they stopped. Files left
+  half-way are cleared after a week.
 - **E-readers and reading apps**: open **E-readers and apps** in the menu; see [E-readers and reading apps](devices.md).
 - **Phone apps**: install Biblionox on your phone, enter the address from `PUBLIC_URL` and sign
   in with your account. The Android app is the `.apk` file on the

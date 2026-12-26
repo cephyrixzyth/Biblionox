@@ -8,6 +8,7 @@ import { tidyActivity } from '../activity/log.js'
 import { evaluateRecentReaders } from '../social/achievements.js'
 import { emptyOldTrash } from './duplicates.js'
 import { applyMoves, planRename } from './rename.js'
+import { tidyUploads } from './uploads.js'
 
 export const RENAME_APPLY_JOB = 'rename.apply'
 export const CALIBRE_IMPORT_JOB = 'calibre.import'
@@ -117,6 +118,7 @@ export function defineHousekeepingJobs(queue: JobQueue) {
           await tidyOldRows()
           await thinProgressHistory()
           await emptyOldTrash()
+          await tidyUploads()
           await tidyActivity()
           await evaluateRecentReaders()
           await refreshPlannerStats(Work.sequelize!)

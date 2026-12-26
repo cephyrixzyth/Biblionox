@@ -61,7 +61,7 @@ import * as m0155 from './migrations/0155-comment-edits.js'
 import * as m0156 from './migrations/0156-comment-replies.js'
 import * as m0157 from './migrations/0157-passkeys.js'
 import * as m0158 from './migrations/0158-library-books-index.js'
-import * as m0160 from './migrations/0160-page-layouts.js'
+import * as m0190 from './migrations/0190-page-layouts.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -126,7 +126,7 @@ const MIGRATIONS = [
   { name: '0156-comment-replies', ...m0156 },
   { name: '0157-passkeys', ...m0157 },
   { name: '0158-library-books-index', ...m0158 },
-  { name: '0160-page-layouts', ...m0160 }
+  { name: '0190-page-layouts', ...m0190 }
 ]
 
 /**

@@ -126,7 +126,7 @@ limits can't use lists.
 - A download that fails is put on the blocklist and the next best release is
   taken. Further failures of the same book wait longer each time: 30 minutes,
   2 hours, 8 hours, then a day.
-- A download with no progress for 6 hours counts as failed, is removed from the
+- A download with no progress for 6 hours (not counting time it is paused or queued) counts as failed, is removed from the
   client with its unfinished files and is blocklisted. Time in the client's
   queue, and time the server or client was off, is not counted.
 - A book is downloaded automatically at most 3 times a week.

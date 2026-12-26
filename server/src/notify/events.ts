@@ -19,6 +19,7 @@ export const NOTIFY_EVENTS = {
   'social.comment': { audience: 'requester', push: true },
   'social.like': { audience: 'requester', push: false },
   'social.follow': { audience: 'requester', push: false },
+  'account.sign-in': { audience: 'requester', push: true },
   'server.message': { audience: 'admins', push: false },
   test: { audience: 'requester', push: true }
 } as const satisfies Record<string, { audience: 'admins' | 'requester' | 'everyone'; push: boolean }>

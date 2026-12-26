@@ -61,6 +61,10 @@ import * as m0170 from './migrations/0170-reading-views.js'
 import * as m0172 from './migrations/0172-highlight-of-the-day.js'
 import * as m0173 from './migrations/0173-annotation-topics.js'
 import * as m0175 from './migrations/0175-work-genres.js'
+import * as m0177 from './migrations/0177-file-fingerprints.js'
+import * as m0178 from './migrations/0178-account-links.js'
+import * as m0179 from './migrations/0179-known-devices.js'
+import * as m0180 from './migrations/0180-uploads.js'
 import * as m0181 from './migrations/0181-follow-others.js'
 import * as m0182 from './migrations/0182-acquire-retries.js'
 import * as m0183 from './migrations/0183-reading-list-lines.js'
@@ -131,6 +135,10 @@ const MIGRATIONS = [
   { name: '0172-highlight-of-the-day', ...m0172 },
   { name: '0173-annotation-topics', ...m0173 },
   { name: '0175-work-genres', ...m0175 },
+  { name: '0177-file-fingerprints', ...m0177 },
+  { name: '0178-account-links', ...m0178 },
+  { name: '0179-known-devices', ...m0179 },
+  { name: '0180-uploads', ...m0180 },
   { name: '0181-follow-others', ...m0181 },
   { name: '0182-acquire-retries', ...m0182 },
   { name: '0183-reading-list-lines', ...m0183 },

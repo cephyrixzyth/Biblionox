@@ -121,11 +121,12 @@ describe('a stuck download', () => {
     expect(await BlocklistEntry.count({ where: { guid: 'a' } })).toBe(1)
   })
 
-  it('counts only time it was watched, progress and being queued', async () => {
+  it('does not count progress, waiting in the queue, being paused, or time it was not watched', async () => {
     await autoSearch(host, wantedId)
     for (const [next, seen] of [
       [{ state: 'downloading', progress: 0.3 }, new Date()],
       [{ state: 'queued', progress: 0.2 }, new Date()],
+      [{ state: 'paused', progress: 0.2 }, new Date()],
       // The server was off: nothing is known about those hours.
       [{ state: 'downloading', progress: 0.2 }, hours(8)]
     ] as const) {

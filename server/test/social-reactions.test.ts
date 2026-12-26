@@ -1,6 +1,6 @@
 import request from 'supertest'
 import type { Sequelize } from 'sequelize'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { addWork } from '../src/library/catalog.js'
 import { recordProgress } from '../src/library/progress.js'
@@ -117,6 +117,46 @@ describe('comments', () => {
     await api(ben).post(at(item, '/comments'), { text: '   ' }).expect(400)
     await api(ben).post(at(item, '/comments'), { text: 'x'.repeat(2001) }).expect(400)
     await api(ben).post(at(item, '/comments'), {}).expect(400)
+  })
+
+  it('can be changed by its writer only, and says so', async () => {
+    const item = (await line(ben, 'Orbit Notes'))!
+    const mine = (await api(ben).post(at(item, '/comments'), { text: 'Frist!' }).expect(201)).body
+    expect(mine.editedAt).toBeNull()
+    const before = await told(ada, 'social.comment')
+    expect((await api(ben).patch(`/social/comments/${mine.id}`, { text: ' First! ' }).expect(200)).body).toMatchObject({ text: 'First!', mine: true, at: mine.at, editedAt: expect.any(String) })
+    expect(await told(ada, 'social.comment')).toBe(before)
+    for (const who of [ada, admin, cy]) await api(who).patch(`/social/comments/${mine.id}`, { text: 'Not yours' }).expect(404)
+    await api(ben).patch(`/social/comments/${mine.id}`, { text: '' }).expect(400)
+    expect((await api(cy).get(at(item, '/comments'))).body.comments.find((c: { id: string }) => c.id === mine.id)).toMatchObject({ text: 'First!', editedAt: expect.any(String) })
+    await api(ada).patch('/social', { share: false }).expect(200)
+    await api(ben).patch(`/social/comments/${mine.id}`, { text: 'Hidden now' }).expect(404)
+    await api(ada).patch('/social', { share: true }).expect(200)
+    await api(ben).delete(`/social/comments/${mine.id}`).expect(204)
+  })
+
+  it('can be answered, with answers under the comment they are for and its writer told', async () => {
+    const item = (await line(cy, 'Orbit Notes'))!
+    const say = async (who: Person, text: string, replyTo?: string) => (await api(who).post(at(item, '/comments'), { text, replyTo }).expect(201)).body
+    const list = async () => (await api(cy).get(at(item, '/comments')).expect(200)).body.comments as { id: string; text: string; replyTo: { username: string; mine: boolean } | null }[]
+    const before = { ada: await told(ada, 'social.comment'), ben: await told(ben, 'social.comment'), cy: await told(cy, 'social.comment') }
+    const first = await say(ben, 'Which edition?')
+    const later = await say(cy, 'Unrelated.')
+    const answer = await say(ada, 'The old one.', first.id)
+    expect(answer.replyTo).toEqual({ id: first.id, username: 'ben', mine: false })
+    const deeper = await say(cy, 'Mine too.', answer.id)
+    // Answers sit under the comment that started it, before anything said later.
+    expect((await list()).slice(-4).map((c) => c.text)).toEqual(['Which edition?', 'The old one.', 'Mine too.', 'Unrelated.'])
+    // Ada hears of Ben's and Cy's comments on her activity, and once of Cy's answer to her; Ben of Ada's answer.
+    expect(await told(ada, 'social.comment')).toBe(before.ada + 3)
+    expect(await told(ben, 'social.comment')).toBe(before.ben + 1)
+    expect(await told(cy, 'social.comment')).toBe(before.cy)
+    // With the middle one gone, its answers stay in the thread.
+    await api(ada).delete(`/social/comments/${answer.id}`).expect(204)
+    expect((await list()).slice(-3).map((c) => [c.text, c.replyTo?.username ?? null])).toEqual([['Which edition?', null], ['Mine too.', 'ben'], ['Unrelated.', null]])
+    for (const id of ['nonsense', item.id]) await api(cy).post(at(item, '/comments'), { text: 'Hm', replyTo: id }).expect(400)
+    for (const id of [first.id, deeper.id, later.id]) await api(admin).delete(`/social/comments/${id}`).expect(204)
+    await api(cy).post(at(item, '/comments'), { text: 'Too late', replyTo: first.id }).expect(400)
   })
 
   it('can be removed by its writer, the owner of the line or an admin, and nobody else', async () => {
@@ -236,6 +276,35 @@ describe('following', () => {
     // Following someone who doesn't share shows nothing of theirs.
     await api(ada).put(`/social/following/${ben.id}`).expect(204)
     expect(await feedOf(ada, '?only=following')).toEqual([])
+  })
+
+  it('tells followers once when the person finishes a book, by the same rules', async () => {
+    const finish = async (who: Person, title: string, when = new Date()) => {
+      await recordProgress({ userId: who.id, holdingId: await holdingOf(title), fraction: 1, finished: true, at: when })
+      await new Promise((r) => setTimeout(r, 150))
+    }
+    await api(cy).put(`/social/following/${ada.id}`).expect(204)
+    await api(kid).put(`/social/following/${ada.id}`).expect(204)
+    // She reads it again.
+    await recordProgress({ userId: ada.id, holdingId: await holdingOf('Orbit Notes'), fraction: 0.2, at: new Date(Date.now() - 3_600_000) })
+    await finish(ada, 'Orbit Notes')
+    await finish(ada, 'Orbit Notes')
+    await vi.waitFor(async () => expect(await told(cy, 'social.finished')).toBe(1), 5000)
+    expect((await Notification.findOne({ where: { userId: cy.id, event: 'social.finished' } }))!.get('title')).toBe('ada finished Orbit Notes')
+    expect(await told(kid, 'social.finished')).toBe(1)
+    expect(await told(ada, 'social.finished')).toBe(0)
+    expect(await told(admin, 'social.finished')).toBe(0)
+    // The adults-only book isn't named to the child.
+    await finish(ada, 'Grown-up Matters')
+    await vi.waitFor(async () => expect(await told(cy, 'social.finished')).toBe(2), 5000)
+    expect(await told(kid, 'social.finished')).toBe(1)
+    // A book kept private, and one finished long ago on a device that only now synced, are not news.
+    await api(ada).patch(`/journal/works/${ids['Harbor Signal']}`, { private: true }).expect(200)
+    await finish(ada, 'Harbor Signal')
+    await api(cy).put(`/social/following/${ben.id}`).expect(204)
+    await api(ben).patch('/social', { share: true }).expect(200)
+    await finish(ben, 'Orbit Notes', new Date(Date.now() - 10 * 86_400_000))
+    expect(await told(cy, 'social.finished')).toBe(2)
   })
 
   it('refuses yourself and strangers, and can be undone', async () => {

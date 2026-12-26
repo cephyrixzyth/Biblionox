@@ -66,6 +66,12 @@ For e-readers with their own email address. The server needs `SMTP_URL` and `SMT
 2. Add the server's sending address (`SMTP_FROM`) to the e-reader's list of approved senders.
 3. Send books from any book's page.
 
+Amazon's Kindle service refuses some EPUBs that other readers open, usually with error E999. Before an
+EPUB is emailed, the usual causes are mended in the copy that is sent: pages that don't say they are
+UTF-8, contents entries that point at a whole page by its id, a missing or made-up language, and
+pictures with no source. The book in your library stays as it was, and a locked book is sent
+untouched.
+
 ## Lost a link or password?
 
 They are only shown once. Choose **Make a new link** on the device to get a new one; the old

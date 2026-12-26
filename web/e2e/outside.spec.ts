@@ -100,14 +100,19 @@ test('an AI assistant reaches the server in a browser that keeps the app for off
   await expect(page.getByText('Window Assistant')).toBeVisible()
 })
 
-test('single sign-on comes back to the assistant that was asking', async ({ page, request }) => {
-  // Stands in for the provider: straight back to the front page with a one-time code, as the server sends people.
-  const session = await (await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })).json()
-  await page.route('**/api/v2/auth/methods', (route) => route.fulfill({ json: { password: true, sso: { label: 'Sign in with Example' }, proxy: false } }))
-  await page.route('**/api/v2/auth/oidc/start', (route) => route.fulfill({ json: { url: '/?sso=one-time' } }))
-  await page.route('**/api/v2/auth/oidc/finish', (route) => route.fulfill({ json: session }))
-  await page.goto(await askToConnect(request))
-  await page.getByRole('button', { name: 'Sign in with Example' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Connect an AI assistant' })).toBeVisible()
-  await expect(page.getByText('Window Assistant')).toBeVisible()
+test.describe('without the offline copy', () => {
+  // In WebKit, requests go past the stand-in answers below once the offline copy has taken over the page.
+  test.use({ serviceWorkers: 'block' })
+
+  test('single sign-on comes back to the assistant that was asking', async ({ page, request }) => {
+    // Stands in for the provider: straight back to the front page with a one-time code, as the server sends people.
+    const session = await (await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })).json()
+    await page.route('**/api/v2/auth/methods', (route) => route.fulfill({ json: { password: true, sso: { label: 'Sign in with Example' }, proxy: false } }))
+    await page.route('**/api/v2/auth/oidc/start', (route) => route.fulfill({ json: { url: '/?sso=one-time' } }))
+    await page.route('**/api/v2/auth/oidc/finish', (route) => route.fulfill({ json: session }))
+    await page.goto(await askToConnect(request))
+    await page.getByRole('button', { name: 'Sign in with Example' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Connect an AI assistant' })).toBeVisible()
+    await expect(page.getByText('Window Assistant')).toBeVisible()
+  })
 })

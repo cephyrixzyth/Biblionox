@@ -67,6 +67,7 @@ const work: WorkDetail = {
 const okFetch = (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch
 const mockClient = new BiblionoxClient('http://nas.local', 'tok', okFetch)
 mockClient.work = jest.fn(async () => work)
+mockClient.similarWorks = jest.fn(async () => ({ works: [{ ...work, id: 'w2', title: 'Another Light', series: [], shares: { author: null, tags: ['lighthouses', 'storms'] } }] }))
 
 jest.mock('../src/session', () => ({
   useSession: () => ({ client: mockClient, ready: true, server: 'http://nas.local', user: { id: 'u1', username: 'reader', role: 'admin' } }),
@@ -84,6 +85,8 @@ describe('book page', () => {
     expect(screen.getByText('Printed copy: Study, B3')).toBeTruthy()
     expect(screen.getByText('Lights, book 2')).toBeTruthy()
     expect(screen.getByText('A keeper and a storm.')).toBeTruthy()
+    expect(await screen.findByText('Another Light')).toBeTruthy()
+    expect(screen.getByText('Also about: lighthouses, storms')).toBeTruthy()
 
     fireEvent.press(screen.getByTestId('listen-h1'))
     await waitFor(() => expect(TrackPlayer.play).toHaveBeenCalled())

@@ -8,12 +8,13 @@ export class ApiKey extends Model<any, any> {}
 export class OAuthClient extends Model<any, any> {}
 /** An assistant a person has let into their library. */
 export class OAuthGrant extends Model<any, any> {}
+export class Passkey extends Model<any, any> {}
 export class UserIdentity extends Model<any, any> {}
 export class UserLibraryGrant extends Model<any, any> {}
 export class WorkTag extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr'] as const
+export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr', 'passkey'] as const
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number]
 
 /** Called from initModels. */
@@ -73,6 +74,22 @@ export function initAuthModels(sequelize: Sequelize) {
       revokedAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'oauth_grants', updatedAt: false }
+  )
+  Passkey.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      name: { type: DataTypes.STRING(120), allowNull: false },
+      credentialHash: { type: DataTypes.STRING(64), allowNull: false },
+      credentialId: { type: DataTypes.TEXT, allowNull: false },
+      publicKey: { type: DataTypes.TEXT, allowNull: false },
+      site: { type: DataTypes.STRING(255), allowNull: false },
+      counter: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0 },
+      transports: { type: DataTypes.STRING(200), allowNull: false, defaultValue: '' },
+      createdAt: DataTypes.DATE(3),
+      lastUsedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'passkeys', updatedAt: false }
   )
   UserIdentity.init(
     {

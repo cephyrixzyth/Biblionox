@@ -6,6 +6,7 @@ import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
@@ -249,8 +250,10 @@ export function libraryRouter(): Router {
       }
       const access = await requestAccess(req)
       const where = workWhere(rules, req.user!.get('id') as string, access)
-      const total = await Work.count({ where })
-      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
+      const [total, page] = await Promise.all([
+        Work.count({ where }),
+        Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
+      ])
       const works = await loadForList(page.map((w) => w.get('id') as string))
       res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access) })
     })
@@ -266,6 +269,19 @@ export function libraryRouter(): Router {
       const userId = req.user!.get('id') as string
       const states = await statesFor(userId, [id])
       res.json({ ...(await workJson(work, userId, true, undefined, access)), mine: mineJson(states.get(id)) })
+    })
+  )
+
+  // Books like this one, with what they share.
+  authed.get(
+    '/works/:id/similar',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!UUID.test(id) || !(await canSeeWork(access, id))) return void res.status(404).json({ error: 'Not found' })
+      const similar = await similarFor(access, id)
+      const works = new Map((await worksJson(await loadForList(similar.map((x) => x.workId)), req.user!.get('id') as string, access)).map((w) => [w.id as string, w]))
+      res.json({ works: similar.filter((x) => works.has(x.workId)).map((x) => ({ ...works.get(x.workId)!, shares: { author: x.author, tags: x.tags } })) })
     })
   )
 

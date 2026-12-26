@@ -4,13 +4,14 @@ import QRCode from 'qrcode'
 import { Op } from 'sequelize'
 import { decrypt, encrypt } from '../acquisition/secrets.js'
 import { checkPassword, hashPassword, hasTwoFactor, newApiKey, requireUser, signOutEverywhere } from '../auth/index.js'
+import { finishAdding, passkeySite, startAdding } from '../auth/passkeys.js'
 import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { checkSecondFactor } from '../auth/second-factor.js'
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp.js'
 import { APP_NAME } from '../meta.js'
-import { ApiKey, AuthSession, OAuthGrant, User, UserIdentity } from '../model/index.js'
+import { ApiKey, AuthSession, OAuthGrant, Passkey, User, UserIdentity } from '../model/index.js'
 import { sessionUserJson } from './auth.js'
-import { wrap } from './util.js'
+import { publicUrl, wrap } from './util.js'
 import { UUID } from '../ids.js'
 
 
@@ -230,6 +231,45 @@ export function accountRouter(): Router {
       const id = String(req.params.id)
       const [n] = UUID.test(id) ? await ApiKey.update({ revokedAt: new Date() }, { where: { id, userId: req.user!.get('id'), revokedAt: null, grantId: null } }) : [0]
       if (!n) return void res.status(404).json({ error: 'Key not found' })
+      res.status(204).end()
+    })
+  )
+
+  // Passkeys. Adding one takes two steps: options for the browser, then what the device answered.
+  const passkeyJson = (p: Passkey) => ({ id: p.get('id'), name: p.get('name'), site: p.get('site'), createdAt: p.get('createdAt'), lastUsedAt: p.get('lastUsedAt') ?? null })
+  r.get(
+    '/account/passkeys',
+    handle(async (req, res) => {
+      const rows = await Passkey.findAll({ where: { userId: req.user!.get('id') }, order: [['createdAt', 'ASC']] })
+      res.json({ possible: !!passkeySite(publicUrl(req)), passkeys: rows.map(passkeyJson) })
+    })
+  )
+
+  r.post(
+    '/account/passkeys/start',
+    handle(async (req, res) => {
+      if (req.apiKey) throw Object.assign(new Error('API keys cannot add passkeys'), { status: 403 })
+      const site = passkeySite(publicUrl(req))
+      await confirm(req, req.user!)
+      res.json(await startAdding(req.user!, site))
+    })
+  )
+
+  r.post(
+    '/account/passkeys',
+    handle(async (req, res) => {
+      if (req.apiKey) throw Object.assign(new Error('API keys cannot add passkeys'), { status: 403 })
+      const { response, name } = (req.body ?? {}) as { response?: unknown; name?: unknown }
+      res.status(201).json(passkeyJson(await finishAdding(req.user!, passkeySite(publicUrl(req)), response, name)))
+    })
+  )
+
+  r.delete(
+    '/account/passkeys/:id',
+    handle(async (req, res) => {
+      const id = String(req.params.id)
+      const n = UUID.test(id) ? await Passkey.destroy({ where: { id, userId: req.user!.get('id') } }) : 0
+      if (!n) return void res.status(404).json({ error: 'Passkey not found' })
       res.status(204).end()
     })
   )

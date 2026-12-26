@@ -41,6 +41,21 @@ export function bookOf(work: Work): WantedBook {
   }
 }
 
+/** bookOf, with the other titles of its series and authors, for telling releases apart. */
+export async function bookWithSiblings(work: Work): Promise<WantedBook> {
+  const workId = work.get('id') as string
+  const seriesIds = ((work.get('seriesLinks') as WorkSeries[]) ?? []).map((l) => (l.get('series') as Series).get('id') as string)
+  const authorIds = ((work.get('credits') as WorkContributor[]) ?? []).filter((c) => ['author', 'writer'].includes(c.get('role') as string)).map((c) => (c.get('contributor') as Contributor).get('id') as string)
+  const ids = new Set<string>()
+  if (seriesIds.length) for (const l of await WorkSeries.findAll({ where: { seriesId: seriesIds }, attributes: ['workId'], limit: 300 })) ids.add(l.get('workId') as string)
+  if (authorIds.length) for (const c of await WorkContributor.findAll({ where: { contributorId: authorIds }, attributes: ['workId'], limit: 300 })) ids.add(c.get('workId') as string)
+  ids.delete(workId)
+  const book = bookOf(work)
+  const others = ids.size ? await Work.findAll({ where: { id: [...ids] }, attributes: ['title'] }) : []
+  // The same title again is this book in another record, not a different one.
+  return { ...book, siblings: [...new Set(others.map((w) => w.get('title') as string))].filter((t) => normalise(t) !== normalise(book.title)) }
+}
+
 /** True when the work already has a file-backed copy in this format. */
 export function hasLocalCopy(work: Work, format: AcquireFormat) {
   return ((work.get('editions') as Edition[]) ?? []).some((e) => e.get('format') === format && ((e.get('holdings') as Holding[]) ?? []).some((h) => h.get('kind') === 'local'))
@@ -75,7 +90,8 @@ export async function want(input: WantInput) {
     const fields: Record<string, unknown> = { releaseDate }
     for (const k of ['libraryId', 'profileId', 'followId', 'requestId'] as const) if (input[k]) fields[k] = input[k]
     // Asking again revives an ignored or finished item.
-    if (['ignored', 'imported'].includes(row.get('status') as string) || (row.get('status') === 'upcoming' && status === 'wanted')) fields.status = status
+    if (['ignored', 'imported'].includes(row.get('status') as string)) Object.assign(fields, { status, failures: 0, nextSearchAt: null, preferId: null, holdHours: null, holdFrom: null })
+    else if (row.get('status') === 'upcoming' && status === 'wanted') fields.status = status
     row.set(fields)
     await row.save()
   } else {
@@ -99,11 +115,11 @@ export interface BookFacts {
   externalIds?: Record<string, string>
 }
 
-/** Finds a work by ISBN, or by title and an author; otherwise adds one (with no copies yet). */
-export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): Promise<{ work: Work; created: boolean }> {
+/** The catalogue's record of a book, by ISBN or by title and an author. Null when there is none. */
+export async function findWork(sequelize: Sequelize, facts: BookFacts): Promise<Work | null> {
   if (facts.isbn) {
     const ed = await Edition.findOne({ where: { isbn: facts.isbn } })
-    if (ed) return { work: (await Work.findByPk(ed.get('workId') as string))!, created: false }
+    if (ed) return Work.findByPk(ed.get('workId') as string)
   }
   const wantedTitle = normalise(facts.title)
   const wantedAuthors = new Set((facts.authors ?? []).map(normalise))
@@ -117,8 +133,15 @@ export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): 
   for (const w of candidates) {
     if (normalise(w.get('title') as string) !== wantedTitle) continue
     const names = ((w.get('credits') as WorkContributor[]) ?? []).map((c) => normalise((c.get('contributor') as Contributor).get('name') as string))
-    if (!wantedAuthors.size || !names.length || names.some((n) => wantedAuthors.has(n))) return { work: w, created: false }
+    if (!wantedAuthors.size || !names.length || names.some((n) => wantedAuthors.has(n))) return w
   }
+  return null
+}
+
+/** Finds a work by ISBN, or by title and an author; otherwise adds one (with no copies yet). */
+export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): Promise<{ work: Work; created: boolean }> {
+  const found = await findWork(sequelize, facts)
+  if (found) return { work: found, created: false }
   const work = await addWork(sequelize, {
     title: facts.title,
     description: facts.description,
@@ -133,7 +156,11 @@ export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): 
 export async function wantedJson(w: WantedItem) {
   const work = await loadWork(w.get('workId') as string)
   const book = work ? bookOf(work) : null
+  const second = await WantedItem.findOne({ where: { preferId: w.get('id') } })
+  const first = w.get('preferId') ? await WantedItem.findByPk(w.get('preferId') as string) : null
   return {
+    fallback: second ? { format: second.get('format'), hours: second.get('holdHours') } : null,
+    after: first && first.get('status') !== 'ignored' ? { format: first.get('format'), hours: w.get('holdHours') } : null,
     id: w.get('id'),
     workId: w.get('workId'),
     format: w.get('format'),
@@ -145,6 +172,7 @@ export async function wantedJson(w: WantedItem) {
     requestId: w.get('requestId') ?? null,
     lastSearchedAt: w.get('lastSearchedAt') ?? null,
     searchCount: w.get('searchCount'),
+    nextSearchAt: w.get('nextSearchAt') ?? null,
     title: book?.title ?? '(removed)',
     authors: book?.authors ?? [],
     series: book?.series ?? null,

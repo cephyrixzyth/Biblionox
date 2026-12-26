@@ -115,6 +115,8 @@ export interface WantedBook {
   series?: string
   position?: string
   year?: number
+  /** Other titles in the series or by the author, so a release naming one of them is passed over. */
+  siblings?: string[]
 }
 
 /**
@@ -137,6 +139,133 @@ export function matchScore(releaseName: string, book: WantedBook): number {
     if (year && Math.abs(year - book.year) > 1 && found === 1) score -= 0.05
   }
   return Math.max(0, Math.min(1, score))
+}
+
+/** "Title: Subtitle" and "Title (Series #2)" without what follows. */
+const mainTitle = (t: string) => t.replace(/[:(].*$/, '')
+/** Dots and underscores as spaces, keeping decimals such as "2.5". */
+const spaced = (name: string) => name.replace(/_+|\.(?!\d)|(?<!\d)\./g, ' ').replace(/\s+/g, ' ')
+
+/** Several books in one, whatever kind of release. */
+export const BUNDLE =
+  /\b(box(?:ed)?[ -]?set|omnibus|(?:complete|entire) (?:\w+ )?(?:series|collection|saga|works)|(?:books|book|vols?|volumes) ?#?\d+ ?(?:-|–|to|&) ?#?\d+|\d+[ -]books? (?:collection|set|bundle)|book bundle|collection|(?:complete )?(?:trilogy|duology|quartet) (?:set|collection)|complete (?:trilogy|duology|quartet))\b/i
+/** Something about a book, or a piece of one. */
+export const COMPANION =
+  /\b(summary (?:of|and|&)|study guide|sparknotes|cliffs ?notes|workbook (?:for|to)|analysis of|sampler|sample|excerpt|free preview|preview edition|conversation starters)\b/i
+
+/** A pattern found in the release that the book's own title doesn't explain. */
+function beyondTitle(re: RegExp, name: string, title: string) {
+  const found = re.exec(name)?.[0]
+  return !!found && !re.test(title)
+}
+
+/** The part of a title that tells books of a series apart. */
+function ownTitle(title: string, series?: string) {
+  const main = mainTitle(title)
+  const inSeries = new Set(words(series ?? ''))
+  const sub = /:\s*(.+)$/.exec(title)?.[1]
+  return sub && words(main).every((w) => inSeries.has(w)) ? mainTitle(sub) : main
+}
+
+/** The series numbers a release names: "Book 3", "#3", "Vol. 3" or the series name and a number. */
+function numbersNamed(name: string, book: WantedBook) {
+  let text = spaced(name)
+  // A number that is part of the title is not a place in the series.
+  const inTitle = new Set(normalise(book.title).split(' '))
+  const found: number[] = []
+  const series = words(book.series ?? '').length ? book.series!.replace(/^(the|a|an)\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null
+  const patterns = [/(?:\b(?:book|bk|vol|volume)\b ?|#) ?(\d{1,3}(?:\.\d)?)(?![\d-])/gi]
+  if (series) patterns.push(new RegExp(`\\b${series}[ ,\\[\\(-]{0,4}(?:(?:book|bk|vol|volume) ?|#)?(\\d{1,2}(?:\\.\\d)?)(?![\\d-])`, 'gi'))
+  text = text.replace(/\b(19|20)\d{2}\b/g, ' ')
+  for (const re of patterns) for (const m of text.matchAll(re)) if (!inTitle.has(m[1])) found.push(Number(m[1]))
+  return found
+}
+
+interface Person {
+  first: string
+  last: string
+  shown: string
+}
+
+/** The people a release name seems to credit: "First Last - Title", "Title by First Last", "Last, First". */
+function creditsIn(name: string, title: string[]): Person[] {
+  const parts = spaced(name.replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, ' '))
+    .split(/ [-–—] | by /i)
+    .flatMap((p) => p.split(/ (?:&|and) |;/i))
+  const people: Person[] = []
+  for (let part of parts) {
+    const swapped = /^ *([\p{L}'-]+), +([\p{L}'. -]+?) *$/u.exec(part)
+    if (swapped) part = `${swapped[2]} ${swapped[1]}`
+    const shown = part.replace(new RegExp(`\\b(${Object.keys(FILE_TYPES).join('|')}|retail|unabridged|abridged|audiobook|ebook|(?:19|20)\\d{2})\\b`, 'gi'), ' ').replace(/\s+/g, ' ').trim()
+    const tokens = normalise(shown).split(' ')
+    if (tokens.length < 2 || tokens.length > 4 || !/^[\p{L}'. -]+$/u.test(shown) || title.every((w) => tokens.includes(w))) continue
+    people.push({ first: tokens[0], last: tokens[tokens.length - 1], shown })
+  }
+  return people
+}
+
+/** "M", "Mira" and "JRR" against "J": one is the start of the other. */
+const sameFirst = (a: string, b: string) => a.startsWith(b) || b.startsWith(a)
+
+/** One letter added, dropped or changed: close enough to be mistaken for each other. */
+function nearly(a: string, b: string) {
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1 || a === b) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
+}
+
+/** The other person a release credits, when it is someone with a similar name and not the author. */
+function namesake(name: string, book: WantedBook): string | null {
+  const authors = book.authors.map((a) => normalise(a).split(' ')).filter((t) => t.length > 1)
+  if (!authors.length) return null
+  const have = new Set(normalise(name).split(' '))
+  const people = creditsIn(name, words(mainTitle(book.title)))
+  const isAuthor = (p: Person) => authors.some((a) => p.last === a[a.length - 1] && sameFirst(p.first, a[0]))
+  if (people.some(isAuthor)) return null
+  const similar = people.find((p) =>
+    authors.some((a) => {
+      const last = a[a.length - 1]
+      if (p.last === last || nearly(p.last, last)) return !sameFirst(p.first, a[0]) || p.last !== last
+      return p.first === a[0] && a[0].length > 2 && !have.has(last)
+    })
+  )
+  return similar?.shown ?? null
+}
+
+/**
+ * Why a release that fits by its words is still not this book: several books in one, something
+ * about the book, another book of the series, or another author.
+ */
+export function identityProblems(name: string, book: WantedBook, kind: AcquireFormat, parsed: ParsedRelease): string[] {
+  const problems: string[] = []
+  const text = spaced(name)
+  const comicPack = kind === 'comic' && !!parsed.range
+  if (!comicPack && beyondTitle(BUNDLE, text, book.title)) problems.push('A box set or omnibus, not one book')
+  if (beyondTitle(COMPANION, text, book.title)) problems.push('A summary, study guide or sample')
+
+  const want = Number(book.position)
+  const numbers = kind === 'comic' || !book.position || !Number.isFinite(want) ? [] : numbersNamed(name, book)
+  const rightNumber = numbers.includes(want)
+  if (numbers.length && !rightNumber) problems.push(`Number ${numbers[0]} in the series, not ${book.position}`)
+
+  const have = new Set(words(name))
+  const own = words(ownTitle(book.title, book.series))
+  const inSeries = new Set(words(book.series ?? ''))
+  const hasAll = own.every((w) => have.has(w))
+  const sibling = (book.siblings ?? []).find((s) => {
+    const other = words(ownTitle(s, book.series))
+    if (!other.length || !other.every((w) => have.has(w)) || other.every((w) => own.includes(w))) return false
+    // Both titles are there: the longer one wins, and so does a title over the bare series name.
+    return !hasAll || own.every((w) => other.includes(w)) || own.every((w) => inSeries.has(w))
+  })
+  if (sibling) problems.push(`Looks like another book: ${sibling}`)
+  else if (book.series && kind !== 'comic' && !rightNumber && ownTitle(book.title, book.series) !== mainTitle(book.title) && !hasAll)
+    problems.push('Only the series name matches, not the title')
+
+  const other = namesake(name, book)
+  if (other) problems.push(`By another author: ${other}`)
+  return problems
 }
 
 export interface ProfileRules {
@@ -257,6 +386,7 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
     }
   }
   if (effective < 0.6) rejections.push('Name does not match the book')
+  else rejections.push(...identityProblems(release.title, book, kind, parsed))
   breakdown.match = Math.round(effective * 50)
 
   const mb = release.size ? release.size / 1_048_576 : undefined

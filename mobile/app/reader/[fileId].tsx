@@ -22,7 +22,7 @@ import { space, typeScale, usePalette } from '../../src/theme'
 import { Button, Notice } from '../../src/ui'
 
 /** The places of the highlights a reflowable book draws itself. */
-const highlightLocators = (list: Annotation[]) => list.filter((a) => a.kind === 'highlight').map((a) => a.locator)
+const highlightLocators = (list: Annotation[]) => list.filter((a) => (a.kind === 'highlight' || a.kind === 'note') && a.locator?.startsWith('epubcfi(')).map((a) => a.locator)
 
 // The library's default type parameter collapses its props to `never`; name it explicitly.
 const ReaderView = WebView<object>

@@ -92,3 +92,39 @@ export async function koreaderFromCfi(file: string, cfi: string): Promise<string
   if (!epub || !root) return null
   return koreaderPath(root, spotFromCfi(root, parsed.steps), parsed.spine, epub.book.chapters.length)
 }
+
+/** Two places in one chapter as a CFI range: the steps they share, then the rest of each. */
+function rangeCfi(chapter: string, from: string, to: string): string {
+  const a = from.split('/').slice(1)
+  const b = to.split('/').slice(1)
+  let shared = 0
+  while (shared < a.length - 1 && shared < b.length - 1 && a[shared] === b[shared]) shared++
+  const steps = (list: string[]) => list.map((s) => `/${s}`).join('')
+  return `epubcfi(${chapter}!${steps(a.slice(0, shared))},${steps(a.slice(shared))},${steps(b.slice(shared))})`
+}
+
+/**
+ * Highlights KOReader made in an EPUB file, as the ranges the web and phone readers draw. One that
+ * runs into another chapter, or has no end, becomes the place it starts at; one that can't be
+ * worked out is null. Taken together so the book is opened once for all of them.
+ */
+export async function rangesFromKoreader(file: string, marks: { from: string; to?: string | null }[]): Promise<(string | null)[]> {
+  const epub = await open(file)
+  if (!epub) return marks.map(() => null)
+  const spotIn = async (position: string) => {
+    const parsed = parseKoreaderPath(position)
+    const root = parsed && (await epub.chapter(parsed.spine))
+    const spot = root && spotFromKoreaderPath(root, parsed)
+    return spot ? { spine: parsed.spine, steps: cfiSteps(root, spot), exact: !!spot.text } : null
+  }
+  const out: (string | null)[] = []
+  for (const mark of marks) {
+    const from = await spotIn(mark.from)
+    const to = from && mark.to ? await spotIn(mark.to) : null
+    const chapter = from && `/${epub.book.spineStep}/${(from.spine + 1) * 2}`
+    if (!from) out.push(null)
+    else if (to && to.spine === from.spine && from.exact && to.exact && to.steps !== from.steps) out.push(rangeCfi(chapter!, from.steps, to.steps))
+    else out.push(`epubcfi(${chapter}!${from.steps})`)
+  }
+  return out
+}

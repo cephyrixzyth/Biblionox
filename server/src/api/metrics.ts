@@ -46,7 +46,8 @@ async function collect(dialect: string): Promise<Metric[]> {
     Library.findAll({ attributes: ['id', 'name', 'type'], order: [['createdAt', 'ASC']] }),
     Holding.findAll({ attributes: ['libraryId', [fn('COUNT', literal('1')), 'n']], where: { libraryId: { [Op.ne]: null } }, group: ['libraryId'], raw: true }) as unknown as Promise<{ libraryId: string; n: number | string }[]>,
     File.count(),
-    File.findOne({ attributes: [[fn('SUM', col('size')), 'bytes']], raw: true }) as unknown as Promise<{ bytes: number | string | null } | null>,
+    // Not findOne: SQL Server is then asked to sort a sum by id, and refuses.
+    File.findAll({ attributes: [[fn('SUM', col('size')), 'bytes']], raw: true }) as unknown as Promise<{ bytes: number | string | null }[]>,
     User.count(),
     AuthSession.count({ where: { revokedAt: null, expiresAt: { [Op.gt]: now }, lastSeenAt: { [Op.gt]: new Date(now.getTime() - 86_400_000) } } }),
     countBy(Job, 'status', ['queued', 'running', 'failed']),
@@ -61,7 +62,7 @@ async function collect(dialect: string): Promise<Metric[]> {
     gauge('editions', 'Editions of those books, by format.', formats),
     gauge('library_books', 'Copies in each library.', libraries.map((l) => ({ labels: { library: l.get('name') as string, type: l.get('type') as string }, value: held.get(l.get('id') as string) ?? 0 }))),
     gauge('files', 'Files in every library.', files),
-    gauge('files_bytes', 'Size of those files.', Number(bytes?.bytes ?? 0)),
+    gauge('files_bytes', 'Size of those files.', Number(bytes[0]?.bytes ?? 0)),
     gauge('users', 'Accounts.', users),
     gauge('sessions_active', 'Signed-in apps and browsers used in the last day.', sessions),
     gauge('jobs', 'Background jobs the server remembers, by status.', jobs),

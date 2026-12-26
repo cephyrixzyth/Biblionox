@@ -1,4 +1,4 @@
-import type { SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
+import type { SocialComment, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
@@ -37,6 +37,100 @@ function Card({ children, label }: { children: ReactNode; label?: string }) {
 
 const VERB = { started: 'social.feed.started', finished: 'social.feed.finished', rated: 'social.feed.rated', reviewed: 'social.feed.reviewed' } as const
 
+/** The like button and comments under one line of activity. */
+function Reactions({ item }: { item: SocialFeedItem }) {
+  const { client } = useSession()
+  const [r, setR] = useState({ likes: item.likes, liked: item.liked, likedBy: item.likedBy, comments: item.comments })
+  const [open, setOpen] = useState(false)
+  const action = useAction()
+  const toggle = () =>
+    action.run(async () => {
+      if (r.liked) {
+        await client.unlikeActivity(item.id)
+        setR((old) => ({ ...old, liked: false, likes: Math.max(0, old.likes - 1) }))
+      } else setR(await client.likeActivity(item.id))
+    })
+  return (
+    <View style={{ gap: space[2] }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] }}>
+        <Button kind={r.liked ? 'primary' : 'secondary'} testID={`like-${item.id}`} disabled={action.busy} label={r.liked ? t('social.like.undo') : t('social.like')} onPress={toggle} />
+        <Button kind="secondary" testID={`comments-${item.id}`} label={r.comments ? t('social.comments.count', { count: r.comments }) : t('social.comments.add')} onPress={() => setOpen(!open)} />
+        {r.likes > 0 ? <Body muted>{t('social.likes.count', { count: r.likes })}</Body> : null}
+      </View>
+      {r.likedBy.length ? <Body muted>{t('social.likedBy', { names: r.likedBy.join(', ') })}</Body> : null}
+      <Notice kind="error" message={action.error} />
+      {open ? <Comments itemId={item.id} onCount={(comments) => setR((old) => ({ ...old, comments }))} /> : null}
+    </View>
+  )
+}
+
+function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number) => void }) {
+  const { client } = useSession()
+  const [list, setList] = useState<SocialComment[] | null>(null)
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const action = useAction()
+  const show = (next: SocialComment[]) => {
+    setList(next)
+    onCount(next.length)
+  }
+  useEffect(() => {
+    action.run(async () => show((await client.activityComments(itemId)).comments))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, itemId])
+
+  const add = () =>
+    action.run(async () => {
+      const made = await client.addActivityComment(itemId, text)
+      setText('')
+      show([...(list ?? []), made])
+    })
+  const save = (id: string, changed: string) =>
+    action.run(async () => {
+      const next = await client.editActivityComment(id, changed)
+      setEditing(null)
+      show((list ?? []).map((c) => (c.id === id ? next : c)))
+    })
+  const remove = (id: string) =>
+    action.run(async () => {
+      await client.removeActivityComment(id)
+      show((list ?? []).filter((c) => c.id !== id))
+    })
+  return (
+    <View style={{ gap: space[2] }}>
+      {list?.length === 0 ? <Body muted>{t('social.comments.none')}</Body> : null}
+      {(list ?? []).map((c) => (
+        <View key={c.id} style={{ gap: space[1] }}>
+          <Body muted>
+            {t('social.comments.by', { name: c.mine ? t('social.feed.you') : c.username })} · {shortDate(c.at)}
+            {c.editedAt ? ` · ${t('social.comments.edited')}` : ''}
+          </Body>
+          {editing?.id === c.id ? (
+            <>
+              <Field testID="comment-edit" label={t('social.comments.editLabel')} value={editing.text} onChangeText={(v) => setEditing({ id: c.id, text: v })} multiline maxLength={2000} />
+              <View style={{ flexDirection: 'row', gap: space[2] }}>
+                <Button testID="comment-save" disabled={action.busy || !editing.text.trim()} label={t('social.comments.save')} onPress={() => save(c.id, editing.text)} />
+                <Button kind="secondary" label={t('social.comments.cancel')} onPress={() => setEditing(null)} />
+              </View>
+            </>
+          ) : (
+            <>
+              <Body>{c.text}</Body>
+              <View style={{ flexDirection: 'row', gap: space[2] }}>
+                {c.mine ? <Button kind="secondary" testID={`comment-edit-${c.id}`} disabled={action.busy} label={t('social.comments.edit')} onPress={() => setEditing({ id: c.id, text: c.text })} /> : null}
+                {c.canRemove ? <Button kind="secondary" testID={`comment-remove-${c.id}`} disabled={action.busy} label={t('social.comments.remove')} onPress={() => remove(c.id)} /> : null}
+              </View>
+            </>
+          )}
+        </View>
+      ))}
+      <Field testID="comment-text" label={t('social.comments.label')} value={text} onChangeText={setText} multiline maxLength={2000} />
+      <Button testID="comment-send" disabled={action.busy || !text.trim()} label={t('social.comments.send')} onPress={add} />
+      <Notice kind="error" message={action.error} />
+    </View>
+  )
+}
+
 function FeedLine({ item }: { item: SocialFeedItem }) {
   const p = usePalette()
   const [shown, setShown] = useState(!item.reviewSpoilers)
@@ -57,6 +151,7 @@ function FeedLine({ item }: { item: SocialFeedItem }) {
             {achievementName(k, Number(k.split('-').pop()) || 1)}
           </Body>
         ))}
+        <Reactions item={item} />
       </Card>
     )
   }
@@ -71,6 +166,7 @@ function FeedLine({ item }: { item: SocialFeedItem }) {
         </Text>
       ) : null}
       {item.review ? shown ? <Body>{item.review}</Body> : <Button kind="secondary" label={t('social.feed.spoilers')} onPress={() => setShown(true)} /> : null}
+      <Reactions item={item} />
     </Card>
   )
 }

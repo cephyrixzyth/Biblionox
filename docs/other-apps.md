@@ -48,9 +48,16 @@ What you get:
 - Read lists: each story arc and reading list shows as a read list, in its own order, and the
   app's next and previous buttons follow that order.
 
-Collections and read lists can be read from these apps but not changed: edit shelves and
-story arcs in Biblionox itself. They hold only what you may see, and one that would be empty
-for you isn't listed.
+Apps that can edit collections and read lists change them here too. A new collection is a new
+shelf of yours with every issue of the series you chose; adding or removing a series puts its
+issues on the shelf or takes them off. Removing a collection removes the shelf, unless it also
+has other books on it: then only the comics come off. Smart shelves are changed only by their
+rules, in Biblionox. A read list is a story arc, which everyone on the server shares, so guests
+can't change one, and neither can someone who can't see every issue in it. Some apps offer
+these changes only to admins.
+
+Collections and read lists hold only what you may see, and one that would be empty for you isn't
+listed.
 
 What these apps show nothing for: genres and tags. Books in formats other than CBZ, CBR, CB7
 and CBT are left out.

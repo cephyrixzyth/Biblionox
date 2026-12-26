@@ -1,4 +1,4 @@
-import { BiblionoxClient, type Annotation, type BookGuideInfo, type WorkDetail } from '@biblionox/api-client'
+import { BiblionoxClient, type Annotation, type BookGuideInfo, type SocialComment, type WorkDetail } from '@biblionox/api-client'
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library'
 import { render } from '@testing-library/react-native'
 import { fileForMark, sortMarks } from '../src/MarksList'
@@ -31,6 +31,8 @@ function server() {
   const state = {
     enabled: true,
     share: false,
+    comments: [{ id: 'c1', userId: 'u2', username: 'grace', mine: false, text: 'What an ending.', at: '2026-03-05T01:00:00.000Z', editedAt: null, canRemove: false }] as SocialComment[],
+    audioGuide: { configured: true, available: false, reason: 'estimate' } as BookGuideInfo,
     guide: { configured: true, available: true, state: 'none' } as BookGuideInfo,
     marks: [
       mark('m1', { text: 'The lamp was lit at dusk.', note: 'Every night?' }),
@@ -67,9 +69,9 @@ function server() {
     if (path === '/api/v2/social/feed')
       return json({
         items: [
-          { kind: 'finished', at: '2026-03-05T00:00:00.000Z', userId: 'u2', username: 'grace', mine: false, work: book },
-          { kind: 'reviewed', at: '2026-03-04T00:00:00.000Z', userId: 'u2', username: 'grace', mine: false, work: book, rating: 4.5, review: 'The keeper did it.', reviewSpoilers: true },
-          { kind: 'achievements', at: '2026-03-03T00:00:00.000Z', userId: 'u1', username: 'ada', mine: true, achievements: ['books-5', 'night-owl'] }
+          { id: 'finished:1', likes: 1, liked: false, likedBy: ['joan'], comments: state.comments.length, kind: 'finished', at: '2026-03-05T00:00:00.000Z', userId: 'u2', username: 'grace', mine: false, work: book },
+          { id: 'review:1', likes: 0, liked: false, likedBy: [], comments: 0, kind: 'reviewed', at: '2026-03-04T00:00:00.000Z', userId: 'u2', username: 'grace', mine: false, work: book, rating: 4.5, review: 'The keeper did it.', reviewSpoilers: true },
+          { id: 'achievements:1', likes: 0, liked: false, likedBy: [], comments: 0, kind: 'achievements', at: '2026-03-03T00:00:00.000Z', userId: 'u1', username: 'ada', mine: true, achievements: ['books-5', 'night-owl'] }
         ],
         next: null
       })
@@ -101,6 +103,18 @@ function server() {
         ],
         fresh: ['night-owl']
       })
+    if (path === '/api/v2/social/feed/finished%3A1/like') return json({ likes: 2, liked: true, likedBy: ['joan'], comments: state.comments.length })
+    if (path === '/api/v2/social/feed/finished%3A1/comments') {
+      if (method === 'GET') return json({ comments: state.comments })
+      const made = { id: 'c2', userId: 'u1', username: 'ada', mine: true, text: String(body.text), at: '2026-03-06T00:00:00.000Z', editedAt: null, canRemove: true }
+      state.comments.push(made)
+      return json(made, 201)
+    }
+    if (path === '/api/v2/social/comments/c2') {
+      if (method === 'DELETE') return new Response(null, { status: 204 })
+      return json({ ...state.comments[1], text: body.text, editedAt: '2026-03-06T01:00:00.000Z' })
+    }
+    if (path === '/api/v2/holdings/h9/guide') return json(search.includes('estimate=1') ? { configured: true, available: true, state: 'none', exact: false } : state.audioGuide)
     if (path === '/api/v2/files/b1/guide') {
       if (method === 'POST') state.guide = { configured: true, available: true, state: 'ready', covers: { chapter: 'Chapter Two', fraction: 0.31 }, recap: { story: 'A keeper minds a lamp.', recent: [{ chapter: 'Chapter Two', summary: 'The storm arrives.' }] }, entries: [{ name: 'Mara', kind: 'character', aliases: ['the keeper'], notes: [{ chapter: 'Chapter One', note: 'Keeps the light.' }], earlierNotes: 0 }] }
       return json(state.guide)
@@ -151,6 +165,25 @@ describe('community', () => {
 
     await fireEvent(screen.getByTestId('social-share'), 'valueChange', true)
     await waitFor(() => expect(srv.calls.some((c) => c.method === 'PATCH' && c.path === '/api/v2/social' && c.body?.share === true)).toBe(true))
+  })
+
+  it('likes a line, and adds, changes and removes a comment', async () => {
+    await renderRouter(routes(), { initialUrl: '/community' })
+    await fireEvent.press(await screen.findByTestId('like-finished:1'))
+    expect(await screen.findByText('2 likes')).toBeTruthy()
+    await fireEvent.press(screen.getByTestId('comments-finished:1'))
+    expect(await screen.findByText('What an ending.')).toBeTruthy()
+    expect(screen.queryByTestId('comment-edit-c1')).toBeNull()
+    await fireEvent.changeText(screen.getByTestId('comment-text'), 'Agred.')
+    await fireEvent.press(screen.getByTestId('comment-send'))
+    await fireEvent.press(await screen.findByTestId('comment-edit-c2'))
+    await fireEvent.changeText(screen.getByTestId('comment-edit'), 'Agreed.')
+    await fireEvent.press(screen.getByTestId('comment-save'))
+    expect(await screen.findByText('Agreed.')).toBeTruthy()
+    expect(screen.getByText(/· edited/)).toBeTruthy()
+    await fireEvent.press(screen.getByTestId('comment-remove-c2'))
+    await waitFor(() => expect(screen.queryByText('Agreed.')).toBeNull())
+    expect(screen.getByText('1 comment')).toBeTruthy()
   })
 
   it('lists recommendations and joins a shared read, where notes ahead stay locked', async () => {
@@ -210,7 +243,7 @@ describe('achievements', () => {
 
 describe('story so far', () => {
   it('writes nothing until asked, then asks for the recap up to the exact place', async () => {
-    await render(<GuidePanel fileId="b1" place={{ href: 'ch2.xhtml', within: 0.25, fraction: 0.31 }} />)
+    await render(<GuidePanel source={{ fileId: 'b1', place: { href: 'ch2.xhtml', within: 0.25, fraction: 0.31 } }} />)
     expect(await screen.findByText('Write the recap')).toBeTruthy()
     expect(srv.calls.filter((c) => c.method === 'POST')).toEqual([])
     expect(srv.calls[0].query).toBe('?href=ch2.xhtml&within=0.25&fraction=0.31')
@@ -230,8 +263,19 @@ describe('story so far', () => {
 
   it('says when the server has no recaps set up', async () => {
     srv.state.guide = { configured: false, available: false }
-    await render(<GuidePanel fileId="b1" place={{ fraction: 0.5 }} />)
+    await render(<GuidePanel source={{ fileId: 'b1', place: { fraction: 0.5 } }} />)
     expect(await screen.findByText('Recaps are not set up on this server.')).toBeTruthy()
+  })
+
+  it('asks before estimating the place in an audiobook, and remembers the answer', async () => {
+    const first = await render(<GuidePanel source={{ holdingId: 'h9', place: { position: 640 } }} />)
+    await fireEvent.press(await screen.findByTestId('guide-estimate'))
+    expect(await screen.findByTestId('guide-start')).toBeTruthy()
+    expect(srv.calls.map((c) => c.query)).toEqual(['?position=640', '?position=640&estimate=1'])
+    await first.unmount()
+    await render(<GuidePanel source={{ holdingId: 'h9', place: { position: 700 } }} />)
+    expect(await screen.findByTestId('guide-start')).toBeTruthy()
+    expect(srv.calls.at(-1)?.query).toBe('?position=700&estimate=1')
   })
 })
 

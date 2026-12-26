@@ -151,6 +151,7 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
   const { client } = useApp()
   const [list, setList] = useState<SocialComment[] | null>(null)
   const [text, setText] = useState('')
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const action = useAction()
   const show = (next: SocialComment[]) => {
     setList(next)
@@ -168,6 +169,15 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
       show([...(list ?? []), made])
     })
   }
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (!editing) return
+    void action.run(async () => {
+      const changed = await client.editActivityComment(editing.id, editing.text)
+      setEditing(null)
+      show((list ?? []).map((c) => (c.id === changed.id ? changed : c)))
+    })
+  }
   const remove = (id: string) =>
     action.run(async () => {
       await client.removeActivityComment(id)
@@ -181,12 +191,37 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
           <li key={c.id} className="social-note">
             <p className="muted">
               {s('comments.by', { name: c.mine ? s('feed.you') : c.username })} · {shortDate(c.at)}
+              {c.editedAt && ` · ${s('comments.edited')}`}
             </p>
-            <p className="description">{c.text}</p>
-            {c.canRemove && (
-              <button className="link" disabled={action.busy} onClick={() => remove(c.id)}>
-                {s('comments.remove')}
-              </button>
+            {editing?.id === c.id ? (
+              <form className="social-form" onSubmit={save}>
+                <label htmlFor={`comment-edit-${c.id}`}>{s('comments.editLabel')}</label>
+                <textarea id={`comment-edit-${c.id}`} rows={2} maxLength={2000} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} required autoFocus />
+                <div className="actions">
+                  <button className="primary" disabled={action.busy || !editing.text.trim()}>
+                    {s('comments.save')}
+                  </button>
+                  <button type="button" onClick={() => setEditing(null)}>
+                    {s('comments.cancel')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="description">{c.text}</p>
+                <div className="actions">
+                  {c.mine && (
+                    <button className="link" disabled={action.busy} onClick={() => setEditing({ id: c.id, text: c.text })}>
+                      {s('comments.edit')}
+                    </button>
+                  )}
+                  {c.canRemove && (
+                    <button className="link" disabled={action.busy} onClick={() => remove(c.id)}>
+                      {s('comments.remove')}
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </li>
         ))}

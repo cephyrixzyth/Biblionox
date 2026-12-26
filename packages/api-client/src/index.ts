@@ -611,6 +611,14 @@ export interface VocabularyWord {
   updatedAt: string
 }
 
+export interface Pronunciations {
+  entries: { id: string; term: string; say: string; workId: string | null; seriesId: string | null; about: string | null }[]
+  /** The series of the book asked about. */
+  series: { id: string; name: string }[]
+  /** The rules in force, the closest one for each word. */
+  apply: { term: string; say: string }[]
+}
+
 export interface NarrationChapter {
   /** Its place in the book. */
   index: number
@@ -1708,6 +1716,19 @@ export class BiblionoxClient {
 
   narrations(workId: string): Promise<{ configured: boolean; epubFiles: { id: string; name: string }[]; narrations: NarrationInfo[] }> {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations`)
+  }
+
+  /** How words are said by synthetic voices: this person's rules, for a book or all of them. */
+  pronunciations(workId?: string): Promise<Pronunciations> {
+    return this.request('GET', `/api/v2/pronunciations${query({ workId })}`)
+  }
+
+  async savePronunciation(input: { term: string; say: string; workId?: string; seriesId?: string }): Promise<void> {
+    await this.request('POST', '/api/v2/pronunciations', input)
+  }
+
+  async deletePronunciation(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/pronunciations/${encodeURIComponent(id)}`)
   }
 
   /** An ebook's chapters, to choose what a narration reads, with a few words to try a voice on. */

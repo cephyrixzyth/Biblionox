@@ -10,6 +10,8 @@ import { bookOf, loadWork } from '../acquisition/wanted.js'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment } from '../housekeeping/template.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { pathHash } from '../library/paths.js'
+import { applyPronunciations, type PronunciationRule } from '@biblionox/api-client'
+import { pronunciationsFor } from '../library/pronunciations.js'
 import { publish } from '../notify/index.js'
 import { Edition, File, Holding, Library, Narration, Work } from '../model/index.js'
 import { epubChapters, narrationPieces, PAUSE_MS, type Chapter, type Piece } from './epub-text.js'
@@ -39,8 +41,10 @@ export function chosenChapters(chapters: Chapter[], picked: number[] | null): Ch
 }
 
 /** The chapters and the pieces each is spoken in, with the quiet after each. */
-export function planOf(chapters: Chapter[], language: string, max = Number(process.env.TTS_CHUNK_CHARS ?? 1500)): Plan {
-  const list = chapters.map((c) => ({ title: c.title, pieces: narrationPieces(c, language, max) })).filter((c) => c.pieces.length)
+export function planOf(chapters: Chapter[], language: string, rules: PronunciationRule[] = [], max = Number(process.env.TTS_CHUNK_CHARS ?? 1500)): Plan {
+  // Pronunciations go in after the pieces are cut, so headings are still found by their own words.
+  const spoken = (c: Chapter) => narrationPieces(c, language, max).map((p) => ({ ...p, text: applyPronunciations(p.text, rules) }))
+  const list = chapters.map((c) => ({ title: c.title, pieces: spoken(c) })).filter((c) => c.pieces.length)
   // A longer breath between chapters, and none after the last word of the book.
   for (const [i, c] of list.entries()) c.pieces[c.pieces.length - 1].pause = i < list.length - 1 ? PAUSE_MS.chapter : 0
   return { chapters: list, total: list.reduce((n, c) => n + c.pieces.length, 0) }
@@ -123,7 +127,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           const dir = dirOf(row.get('id') as string)
           let plan = savedPlan(dir)
           if (!plan) {
-            plan = planOf(chosenChapters(epubChapters(filePath, language), row.get('chapters') as number[] | null), language)
+            plan = planOf(chosenChapters(epubChapters(filePath, language), row.get('chapters') as number[] | null), language, row.get('createdBy') ? await pronunciationsFor(row.get('createdBy') as string, row.get('workId') as string) : [])
             if (!plan.total) throw new Error('This book has no text to read')
             // Pieces from an earlier try may not match these.
             rmSync(dir, { recursive: true, force: true })

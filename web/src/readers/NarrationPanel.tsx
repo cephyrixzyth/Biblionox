@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { readingFeatures } from './LookupPanel'
+import { PronunciationEditor } from './PronunciationEditor'
 import './narration.css'
 
 const ACTIVE = ['queued', 'running', 'paused']
@@ -21,6 +22,8 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
   const [voice, setVoice] = useState('')
   const [speed, setSpeed] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  // Bumped when a pronunciation changes, so the sample is fetched with it.
+  const [edited, setEdited] = useState(0)
   const [book, setBook] = useState<{ chapters: NarrationChapter[]; sample: string } | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [hearing, setHearing] = useState(false)
@@ -41,12 +44,12 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
       client.narrationChapters(work.id).then(
         (r) => {
           setBook(r)
-          setPicked(new Set(r.chapters.filter((c) => c.selected).map((c) => c.index)))
+          if (!edited) setPicked(new Set(r.chapters.filter((c) => c.selected).map((c) => c.index)))
         },
         // No voices set up, or an older server: the whole book is read, as before.
         () => setBook(null)
       )
-  }, [work.id])
+  }, [work.id, edited])
 
   // Leaving the page, or changing the voice or speed, stops the sample.
   useEffect(() => () => sample.current?.pause(), [work.id, voice, speed])
@@ -171,6 +174,12 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
             {t('narration.start')}
           </button>
         </div>
+      )}
+      {canMake && !busy && (
+        <details className="narration-chapters">
+          <summary>{t('pronounce.title')}</summary>
+          <PronunciationEditor workId={work.id} voice={voice || undefined} serverVoices onChange={() => setEdited((n) => n + 1)} />
+        </details>
       )}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
     </section>

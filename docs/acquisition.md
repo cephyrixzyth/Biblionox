@@ -98,6 +98,18 @@ article, brackets and a subtitle only one side gives are ignored), and only if
 the person can see that copy. When the names are too different, an admin can
 use **Link to a book** on the Requests page.
 
+## Reading lists
+
+Under **Wanted → Add from a reading list**, paste or upload a list: one book a
+line as an ISBN or `Title - Author`, or a Goodreads or StoryGraph export (its
+to-read books are taken). **Preview** shows what was found, what is already
+here or wanted, and what was not found. Only the books you then pick are added,
+and each line is added once, so pasting the list again brings nothing back.
+
+Lists go up to 2000 lines or 2 MB. Each preview asks the metadata providers
+about at most 60 books; **Check more** carries on. Accounts with age or tag
+limits can't use lists.
+
 ## When a download fails or sticks
 
 - A release the download client refuses is followed at once by the next best.

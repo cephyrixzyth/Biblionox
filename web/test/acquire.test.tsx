@@ -199,3 +199,21 @@ describe('linking a request by hand', () => {
     await waitFor(() => expect(calls.find((c) => c.path === '/requests/r1/link')?.body).toEqual({ workId: 'k9' }))
   })
 })
+
+describe('reading lists', () => {
+  it('previews a pasted list and adds what stays picked', async () => {
+    serve((_method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [] }
+      if (path === '/acquisition/follows') return { follows: [] }
+      if (path === '/acquisition/reading-list/preview')
+        return { skipped: 0, rows: [{ key: 'a', line: 'x', status: 'found', title: 'Night Ferry', authors: [] }, { key: 'b', line: 'y', status: 'here', title: 'Glass Tide', authors: [] }] }
+      if (path === '/acquisition/reading-list/add') return { added: 1 }
+    })
+    render(<WantedPage />)
+    fireEvent.change(await screen.findByLabelText('Your list'), { target: { value: 'Night Ferry - Mira Vale' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wanted (1)' }))
+    expect(await screen.findByText('1 added to the wanted list.')).toBeTruthy()
+    expect(calls.find((c) => c.path === '/acquisition/reading-list/add')?.body).toEqual({ keys: ['a'] })
+  })
+})

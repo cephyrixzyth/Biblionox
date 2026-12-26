@@ -3,6 +3,7 @@ import { Op } from 'sequelize'
 import { accessFor, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
+import { addFromList, previewList } from '../acquisition/reading-list.js'
 import { linkRequest } from '../acquisition/arrivals.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
@@ -364,6 +365,35 @@ export function acquisitionRouter(services: V2Services): Router {
       // Books wanted only because of this follow stop being searched for.
       await WantedItem.update({ status: 'ignored' }, { where: { followId: id, requestId: null, status: { [Op.in]: ['wanted', 'upcoming'] } } })
       res.status(204).end()
+    })
+  )
+
+  // Reading lists: see what a pasted list or an exported file holds, then want the books picked.
+  const listed = [express.json({ limit: '3mb' }), requireUser, memberOnly]
+  const listAccess = async (req: Request) => {
+    const access = await requestAccess(req)
+    // What the providers list carries no age rating or tags to hold a limited account to.
+    if (access.maxAge !== null || access.hiddenTags.length) throw new Error("Reading lists aren't available for accounts with age or tag limits")
+    return access
+  }
+  r.post(
+    '/acquisition/reading-list/preview',
+    ...listed,
+    wrap(async (req, res) => {
+      if (!isFormat(req.body?.format)) throw new Error('Choose ebook, audiobook or comic')
+      res.json(await previewList(services.plugins, await listAccess(req), String(req.body?.text ?? ''), req.body.format, providerOrder()))
+    })
+  )
+  r.post(
+    '/acquisition/reading-list/add',
+    ...listed,
+    wrap(async (req, res) => {
+      const access = await listAccess(req)
+      needLibrary(access, req.body?.libraryId)
+      const keys = Array.isArray(req.body?.keys) ? (req.body.keys as unknown[]).map(String) : []
+      const result = await addFromList(sequelize(), uid(req), keys, (req.body?.libraryId as string) || null)
+      if (services.queue) for (const wantedId of result.ready) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      res.status(201).json({ added: result.added })
     })
   )
 

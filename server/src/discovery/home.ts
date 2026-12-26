@@ -10,6 +10,7 @@ import { UUID } from '../ids.js'
 export const LIBRARY_ROWS = [
   'continue',
   'up-next',
+  'time-to-read',
   'recent',
   'want',
   'more-by-authors',
@@ -27,6 +28,7 @@ export type HomeRowId = (typeof LIBRARY_ROWS)[number] | (typeof DISCOVERY_ROWS)[
 export const DEFAULT_ORDER: HomeRowId[] = [
   'continue',
   'up-next',
+  'time-to-read',
   'recent',
   'deals-digital',
   'free',
@@ -156,6 +158,10 @@ export class HomeRows {
     let r: HomeRow | null = null
     switch (id) {
       case 'continue':
+        r = { id, workIds: await continueWorkIds(this.userId, this.access, LIMIT) }
+        break
+      // The web app draws this one as a chooser of its own; the books are the ones it chooses from.
+      case 'time-to-read':
         r = { id, workIds: await continueWorkIds(this.userId, this.access, LIMIT) }
         break
       case 'recent':

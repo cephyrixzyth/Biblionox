@@ -10,6 +10,7 @@ order with **Customise Home**. Rows with nothing in them are left out.
 | --- | --- |
 | Continue | Books you're partway through, last read first |
 | Up next in your series | The next book in each series you've finished a book of, when you haven't started it |
+| Time to read | Pick 15 minutes to 2 hours to see which books you are part way through you could finish, and how far you would get in the others. Uses [your reading pace](./journal) |
 | Recently added | The newest books in the library |
 | Want to read | Books you marked "want to read" |
 | More from authors you love | Unread books by the authors of books you finished, rated 4 stars or more, or marked favourite |

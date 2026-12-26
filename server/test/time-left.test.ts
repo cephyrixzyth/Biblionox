@@ -156,3 +156,12 @@ describe('time to read', () => {
     }
   })
 })
+
+describe('the Home row', () => {
+  it('is there once a book is under way, and can be hidden like any row', async () => {
+    const rows = async () => ((await request(app).get('/api/v2/home').set(auth).expect(200)).body.rows as { id: string }[]).map((r) => r.id)
+    expect(await rows()).not.toContain('time-to-read')
+    await place('Long', 0.2)
+    expect(await rows()).toContain('time-to-read')
+  })
+})

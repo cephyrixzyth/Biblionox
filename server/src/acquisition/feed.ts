@@ -1,8 +1,9 @@
 import { Op } from 'sequelize'
 import { BlocklistEntry, Download, IndexerConnection, WantedItem, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
-import { clientFor, recentReleases, type FoundRelease } from './connections.js'
-import { ACTIVE_DOWNLOAD, grab } from './engine.js'
+import { recentReleases, type FoundRelease } from './connections.js'
+import { ACTIVE_DOWNLOAD, grabBest } from './engine.js'
+import { searchHold } from './retry.js'
 import { decide, matchScore, waitMinutes, type Decision } from './release.js'
 import { bookOf, bookWithSiblings, loadWork, profileRules } from './wanted.js'
 
@@ -34,6 +35,7 @@ export async function feedSync(host: PluginHost) {
     const pool = releases.get(kind) ?? []
     if (!pool.length) continue
     if (await Download.count({ where: { wantedId: w.get('id'), status: { [Op.in]: [...ACTIVE_DOWNLOAD] } } })) continue
+    if (await searchHold(w)) continue
     const work = await loadWork(w.get('workId') as string)
     if (!work) continue
     let book = bookOf(work)
@@ -50,12 +52,7 @@ export async function feedSync(host: PluginHost) {
     decisions.sort((a, b) => b.score - a.score)
     // Within the profile's delay nothing is taken yet; a later feed check or search picks it up.
     if (decisions[0] && waitMinutes(decisions[0], rules)) continue
-    for (const d of decisions) {
-      if (!(await clientFor(d.release.protocol))) continue
-      await grab(host, { release: d.release, workId: w.get('workId') as string, format: kind, wantedId: w.get('id') as string, origin: w.get('requestId') ? 'request' : 'auto', score: d.score })
-      grabbed++
-      break
-    }
+    if (decisions.length && (await grabBest(host, w, decisions)).grabbed) grabbed++
   }
   return { checked, grabbed, errors }
 }

@@ -4,6 +4,7 @@ import { Op } from 'sequelize'
 import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { clientFor, liveSettings, searchIndexers, type FoundRelease } from './connections.js'
+import { noteFailure, searchHold } from './retry.js'
 import { decide, rank, waitMinutes, type Decision } from './release.js'
 import { bookWithSiblings, loadWork, profileRules } from './wanted.js'
 
@@ -103,11 +104,49 @@ export async function grab(host: PluginHost, input: GrabInput) {
   return download
 }
 
-/** The automatic path: search, then grab the best usable release. */
-export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ grabbed: string | null; reason?: string }> {
+/** A client that is down refuses everything; after this many refusals the book waits instead. */
+const HANDOVERS = 3
+
+/**
+ * Hands over the best of these releases that a client will take, trying the next when one is
+ * refused. When every one tried is refused, the book waits before the next search.
+ */
+export async function grabBest(host: PluginHost, wanted: WantedItem, usable: (Decision & { release: FoundRelease })[]): Promise<{ grabbed: string | null; reason?: string }> {
+  let refused = 0
+  let problem = ''
+  for (const d of usable) {
+    // A protocol with no client is skipped in favour of the next best release.
+    if (!(await clientFor(d.release.protocol))) continue
+    try {
+      const download = await grab(host, {
+        release: d.release,
+        workId: wanted.get('workId') as string,
+        format: wanted.get('format') as AcquireFormat,
+        wantedId: wanted.get('id') as string,
+        origin: wanted.get('requestId') ? 'request' : 'auto',
+        score: d.score
+      })
+      return { grabbed: download.get('id') as string }
+    } catch (err) {
+      problem = err instanceof Error ? err.message : String(err)
+      if (++refused >= HANDOVERS) break
+    }
+  }
+  if (!refused) return { grabbed: null, reason: 'No download client for the protocols found' }
+  await noteFailure(wanted.get('id') as string)
+  return { grabbed: null, reason: `The download client refused the release: ${problem}` }
+}
+
+/**
+ * The automatic path: search, then grab the best usable release. A person's "Search now" is not
+ * held by the wait after a failure or by the limit for the week.
+ */
+export async function autoSearch(host: PluginHost, wantedId: string, options: { manual?: boolean } = {}): Promise<{ grabbed: string | null; reason?: string }> {
   const wanted = await WantedItem.findByPk(wantedId)
   if (!wanted || wanted.get('status') !== 'wanted') return { grabbed: null, reason: 'Not wanted right now' }
   if (await Download.count({ where: { wantedId, status: { [Op.in]: [...ACTIVE_DOWNLOAD] } } })) return { grabbed: null, reason: 'Already downloading' }
+  const hold = options.manual ? null : await searchHold(wanted)
+  if (hold) return { grabbed: null, reason: hold }
   const { decisions } = await searchWanted(host, wantedId)
   wanted.set({ lastSearchedAt: new Date(), searchCount: (wanted.get('searchCount') as number) + 1 })
   await wanted.save()
@@ -117,20 +156,7 @@ export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ 
   const { rules } = await profileRules(wanted.get('profileId') as string | null, wanted.get('format') as AcquireFormat)
   const wait = waitMinutes(best, rules)
   if (wait) return { grabbed: null, reason: `Waiting ${wait} min for a better release (delay profile)` }
-  // A protocol with no client is skipped in favour of the next best release.
-  for (const d of decisions.filter((x) => !x.rejections.length)) {
-    if (!(await clientFor(d.release.protocol))) continue
-    const download = await grab(host, {
-      release: d.release,
-      workId: wanted.get('workId') as string,
-      format: wanted.get('format') as AcquireFormat,
-      wantedId,
-      origin: wanted.get('requestId') ? 'request' : 'auto',
-      score: d.score
-    })
-    return { grabbed: download.get('id') as string }
-  }
-  return { grabbed: null, reason: 'No download client for the protocols found' }
+  return grabBest(host, wanted, decisions.filter((x) => !x.rejections.length))
 }
 
 /** Tells the people an event is for (admins unless the message names users). Best effort: never throws. */
@@ -142,14 +168,17 @@ export async function notify(host: PluginHost | undefined, message: Parameters<N
  * Marks a download failed, puts the release on the blocklist so it isn't picked again, and makes
  * the book wanted again. Returns the wanted id so the caller can search again.
  */
-export async function failDownload(download: Download, reason: string, options: { blocklist?: boolean } = {}) {
+export async function failDownload(download: Download, reason: string, options: { blocklist?: boolean; backoff?: boolean } = {}) {
   download.set({ status: 'failed', error: reason })
   await download.save()
   if (options.blocklist !== false) {
     await BlocklistEntry.create({ guid: download.get('guid'), indexerId: download.get('indexerId'), title: download.get('title'), reason, workId: download.get('workId') })
   }
   const wantedId = download.get('wantedId') as string | null
-  if (wantedId) await WantedItem.update({ status: 'wanted' }, { where: { id: wantedId, status: 'grabbed' } })
+  if (wantedId) {
+    const [back] = await WantedItem.update({ status: 'wanted' }, { where: { id: wantedId, status: 'grabbed' } })
+    if (back && options.backoff !== false) await noteFailure(wantedId)
+  }
   return wantedId
 }
 

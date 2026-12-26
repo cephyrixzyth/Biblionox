@@ -31,6 +31,12 @@ async function enqueueOnce(queue: JobQueue, type: string, payload: Record<string
   if (!waiting) await queue.enqueue(type, payload, runAfter ? { runAfter } : {})
 }
 
+/** Lines up the next search for a book whose download failed, when its wait is over. */
+async function searchAgain(queue: JobQueue, wantedId: string) {
+  const next = (await WantedItem.findByPk(wantedId))?.get('nextSearchAt') as Date | null | undefined
+  await queue.enqueue(SEARCH_JOB, { wantedId }, next ? { runAfter: new Date(next) } : {})
+}
+
 /** Flips upcoming books whose release day has come to wanted. Returns their ids. */
 export async function releaseDue() {
   const due = await WantedItem.findAll({ where: { status: 'upcoming', releaseDate: { [Op.lte]: today() } } })
@@ -49,13 +55,13 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
     queue.every(FOLLOWS_JOB, FOLLOWS_EVERY)
   }
 
-  queue.define<{ wantedId: string }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
+  queue.define<{ wantedId: string; manual?: boolean }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
     maxAttempts: 2,
     stages: [
       {
         name: 'search',
         async run(ctx) {
-          Object.assign(ctx.state, await autoSearch(need(host), ctx.payload.wantedId))
+          Object.assign(ctx.state, await autoSearch(need(host), ctx.payload.wantedId, { manual: ctx.payload.manual }))
         }
       }
     ]
@@ -69,7 +75,13 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const before = new Date(Date.now() - SEARCH_MISSING_EVERY)
           const rows = await WantedItem.findAll({
-            where: { status: 'wanted', [Op.or]: [{ lastSearchedAt: null }, { lastSearchedAt: { [Op.lt]: before } }] },
+            where: {
+              status: 'wanted',
+              [Op.and]: [
+                { [Op.or]: [{ lastSearchedAt: null }, { lastSearchedAt: { [Op.lt]: before } }] },
+                { [Op.or]: [{ nextSearchAt: null }, { nextSearchAt: { [Op.lte]: new Date() } }] }
+              ]
+            },
             order: [['lastSearchedAt', 'ASC']],
             limit: 50
           })
@@ -144,7 +156,7 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const r = await checkDownloads(need(host))
           for (const c of r.completed) await queue.enqueue(IMPORT_JOB, { downloadId: c.id, seeding: c.seeding })
-          for (const wantedId of r.research) await queue.enqueue(SEARCH_JOB, { wantedId })
+          for (const wantedId of r.research) await searchAgain(queue, wantedId)
           ctx.state.completed = r.completed.length
           ctx.state.research = r.research.length
         }
@@ -161,7 +173,7 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const r = await importDownload(sequelize, host, ctx.payload.downloadId, ctx.payload.seeding)
           ctx.state.imported = r.imported
-          if (r.research) await queue.enqueue(SEARCH_JOB, { wantedId: r.research })
+          if (r.research) await searchAgain(queue, r.research)
         }
       }
     ]

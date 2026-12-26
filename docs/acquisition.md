@@ -84,6 +84,21 @@ wanted is never set aside, and one you stopped wanting stays stopped.
 7. The book gets a new edition and copy, the request (if any) turns
    **In the library**, and notifier plugins are told.
 
+## When a download fails or sticks
+
+- A release the download client refuses is followed at once by the next best.
+  After three refusals in a row the book waits.
+- A download that fails is put on the blocklist and the next best release is
+  taken. Further failures of the same book wait longer each time: 30 minutes,
+  2 hours, 8 hours, then a day.
+- A download with no progress for 6 hours counts as failed, is removed from the
+  client with its unfinished files and is blocklisted. Time in the client's
+  queue, and time the server or client was off, is not counted.
+- A book is downloaded automatically at most 3 times a week.
+
+The hours and the weekly limit are under **Sources → Import and request
+settings**. **Search now** and releases you pick yourself are never held back.
+
 ## Paths
 
 The download client reports where it put files as *it* sees them. If it runs

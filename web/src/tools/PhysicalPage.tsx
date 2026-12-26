@@ -1,3 +1,4 @@
+import { CopyDetails, type CopyFields } from './CopyDetails'
 import { PrintProgress, PrintWishlist } from './PrintProgress'
 import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
@@ -56,7 +57,7 @@ export function copyFromLocation(loc: { pathname: string; hash: string } = windo
 const due = (l: Loan) => (l.dueAt ? new Date(l.dueAt) : null)
 
 function CopyCard({ id, rooms, onChange }: { id: string; rooms: Room[]; onChange: () => void }) {
-  const { data, reload } = useLoad(() => api<Copy & { history: Loan[] }>(`/physical/copies/${id}`), [id])
+  const { data, reload } = useLoad(() => api<Copy & CopyFields & { history: Loan[] }>(`/physical/copies/${id}`), [id])
   const [lend, setLend] = useState({ borrower: '', contact: '', dueAt: '' })
   const action = useAction()
   if (!data) return null
@@ -115,6 +116,7 @@ function CopyCard({ id, rooms, onChange }: { id: string; rooms: Room[]; onChange
       )}
       <button onClick={() => action.run(() => openHtml('/physical/labels', { copyIds: [id] }))}>{s('physical.labels')}</button>
       <Notice message={action.message} />
+      <CopyDetails id={id} copy={data} />
       <h4>{s('print.title')}</h4>
       <PrintProgress holdingId={id} />
     </article>

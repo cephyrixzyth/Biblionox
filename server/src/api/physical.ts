@@ -18,6 +18,7 @@ import {
 } from '../physical/catalogue.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
+import { copyFields, copyFieldsOf } from '../physical/details.js'
 import { boughtInPrint, copyPages, logPage, pageFromPhoto, printWishlist, setWantPrint, tesseractPath } from '../physical/progress.js'
 import { latestEvents } from '../library/progress.js'
 import type { V2Services } from './v2.js'
@@ -61,6 +62,7 @@ async function copiesWhere(where: Record<string, unknown>, access?: Access) {
         room: h.get('room') as string | null,
         shelf: h.get('shelf') as string | null,
         condition: h.get('condition'),
+        ...copyFieldsOf(h),
         loan: loan ? loanJson(loan) : null
       }
     })
@@ -147,8 +149,11 @@ export function physicalRouter(services: V2Services): Router {
     ...write,
     wrap(async (req, res) => {
       const id = String(req.params.id)
+      // Checked before anything changes, so a mistake in one field saves nothing.
+      const fields = copyFields(req.body ?? {})
       if ('shelfId' in (req.body ?? {})) await shelveCopy(id, req.body.shelfId ?? null)
       if ('condition' in (req.body ?? {})) await Holding.update({ condition: req.body.condition || null }, { where: { id, kind: 'physical' } })
+      if (Object.keys(fields).length) await Holding.update(fields as Record<string, unknown>, { where: { id, kind: 'physical' } })
       res.json(await copyDetails(id))
     })
   )

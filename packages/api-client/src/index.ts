@@ -428,6 +428,14 @@ export interface PhysicalCopy {
   room: string | null
   shelf: string | null
   condition: string | null
+  /** Year-month-day. */
+  boughtOn: string | null
+  price: number | null
+  /** Three letters, such as USD. */
+  currency: string | null
+  signed: boolean
+  firstEdition: boolean
+  note: string | null
   loan: PhysicalLoan | null
 }
 

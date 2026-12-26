@@ -5,6 +5,7 @@ import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
 import { Edition, Holding, Library, Loan, MetadataValue, Room, Shelf, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { copyFields, copyFieldsOf, type CopyFields } from './details.js'
 import { isbn13to10, parseCode } from './isbn.js'
 
 export async function physicalLibraryId(preferred?: string): Promise<string | null> {
@@ -56,7 +57,7 @@ export async function lookupCode(host: PluginHost | undefined, raw: string, prov
   return result
 }
 
-export interface AddCopyInput {
+export interface AddCopyInput extends CopyFields {
   isbn?: string
   title?: string
   authors?: string[]
@@ -91,7 +92,7 @@ export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput,
   const c = input.candidate
   const libraryId = await physicalLibraryId(input.libraryId)
   const place = await shelfNames(input.shelfId)
-  const holding = { ...(copyId ? { id: copyId } : {}), kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...place }
+  const holding = { ...(copyId ? { id: copyId } : {}), kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...copyFields(input as Record<string, unknown>), ...place }
 
   return sequelize.transaction(async (transaction) => {
     let workId = input.workId
@@ -221,6 +222,7 @@ export async function copyDetails(holdingId: string) {
     room: h.get('room') as string | null,
     shelf: h.get('shelf') as string | null,
     condition: h.get('condition') as string | null,
+    ...copyFieldsOf(h),
     loan: open ? loanJson(open) : null,
     history: loans.map(loanJson)
   }

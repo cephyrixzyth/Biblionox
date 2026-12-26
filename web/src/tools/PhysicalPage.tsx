@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
 import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
+import { ScanMany } from './ScanMany'
 import { splitNames } from '../lib/names'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -188,6 +189,7 @@ export function PhysicalPage() {
   const [newRoom, setNewRoom] = useState('')
   const [newShelf, setNewShelf] = useState<Record<string, string>>({})
   const action = useAction()
+  const [many, setMany] = useState(false)
 
   useEffect(() => {
     const on = () => setCopyId((c) => copyFromLocation() ?? c)
@@ -223,7 +225,30 @@ export function PhysicalPage() {
 
   return (
     <RequireSignIn>
-      <Scanner onCode={scanned} busy={action.busy} />
+      <label className="scan-many-shelf">
+        <input type="checkbox" checked={many} onChange={(e) => (setMany(e.target.checked), setLookup(null), setCopyId(null))} />
+        {s('scanMany.title')}
+      </label>
+      {many ? (
+        <>
+          <label className="scan-many-shelf">
+            {s('scanMany.shelf')}
+            <select value={shelfId} onChange={(e) => setShelfId(e.target.value)}>
+              <option value="">{s('physical.noShelf')}</option>
+              {roomList.flatMap((r) =>
+                r.shelves.map((sh) => (
+                  <option key={sh.id} value={sh.id}>
+                    {r.name} · {sh.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+          <ScanMany shelfId={shelfId} onChanged={refresh} onByHand={(code) => (setMany(false), void scanned(code))} />
+        </>
+      ) : (
+        <Scanner onCode={scanned} busy={action.busy} />
+      )}
       <Notice message={action.message} />
       <PhysicalCsv onApplied={refresh} />
 

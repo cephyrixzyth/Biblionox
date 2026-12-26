@@ -1,10 +1,11 @@
+import { scanStep } from '@biblionox/api-client'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Sequelize } from 'sequelize'
 import { createApp } from '../src/app.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
-import { Holding, Library, Loan } from '../src/model/index.js'
+import { Edition, Holding, Library, Loan, Work } from '../src/model/index.js'
 import { isbn10to13, isbn13to10, parseCode } from '../src/physical/isbn.js'
 import { defineLoanJobs, LOAN_REMINDER_JOB } from '../src/physical/jobs.js'
 import { labelSheet } from '../src/physical/labels.js'
@@ -76,6 +77,34 @@ describe('physical library', () => {
     expect(again.body.existing.map((e: { format: string }) => e.format).sort()).toEqual(['ebook', 'physical'])
 
     expect((await request(app).post('/api/v2/physical/copies').set(admin.auth).send({ isbn: '12345' })).status).toBe(400)
+  })
+
+  it('undoes a scan, taking only what that scan created', async () => {
+    const path = '/api/v2/physical/copies'
+    const fresh = (await request(app).post(path).set(admin.auth).send({ title: 'Scanned By Mistake' })).body
+    const second = (await request(app).post(path).set(admin.auth).send({ workId: fresh.workId })).body
+    expect((await request(app).delete(`${path}/${second.holdingId}?undo=true`).set(guest.auth)).status).toBe(403)
+    expect((await request(app).delete(`${path}/${second.holdingId}?undo=true`).set(admin.auth)).status).toBe(204)
+    expect(await Work.findByPk(fresh.workId)).toBeTruthy()
+    expect((await request(app).delete(`${path}/${fresh.holdingId}?undo=true`).set(admin.auth)).status).toBe(204)
+    expect(await Work.findByPk(fresh.workId)).toBeNull()
+
+    // A printed copy of an ebook goes; the ebook stays.
+    const ebook = await addWork(sequelize, { title: 'Kept Ebook', editions: [{ format: 'ebook', isbn: '9780306406164' }] })
+    const paper = (await request(app).post(path).set(admin.auth).send({ workId: ebook.get('id') })).body
+    await request(app).delete(`${path}/${paper.holdingId}?undo=true`).set(admin.auth)
+    expect(await Work.findByPk(ebook.get('id') as string)).toBeTruthy()
+    expect(await Edition.count({ where: { workId: ebook.get('id') as string } })).toBe(1)
+  })
+
+  it('says what to do with each code scanned in a row', () => {
+    const none = { candidates: [], existing: [] }
+    const isbn = { kind: 'isbn' as const, value: '9780306406157' }
+    expect(scanStep({ ...none, code: isbn })).toMatchObject({ kind: 'unknown' })
+    expect(scanStep({ ...none, code: isbn, existing: [{ workId: 'w', title: 'T', format: 'physical', physicalCopies: 1 }] })).toMatchObject({ kind: 'owned', title: 'T' })
+    expect(scanStep({ ...none, code: isbn, existing: [{ workId: 'w', title: 'T', format: 'ebook', physicalCopies: 0 }] })).toMatchObject({ kind: 'add', title: 'T' })
+    expect(scanStep({ ...none, code: isbn, candidates: [{ title: 'C', provider: 'p' }] })).toMatchObject({ kind: 'add', title: 'C', input: { candidate: { title: 'C' } } })
+    expect(scanStep({ ...none, code: { kind: 'other', value: 'x' } })).toMatchObject({ kind: 'other' })
   })
 
   it('moves copies between shelves and keeps shelf names in step', async () => {

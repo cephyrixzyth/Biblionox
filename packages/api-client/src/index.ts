@@ -449,6 +449,29 @@ export interface AddCopyInput {
   condition?: string
 }
 
+/** What to do with one code when books are scanned one after another. */
+export type ScanStep =
+  | { kind: 'add'; title: string; input: AddCopyInput }
+  /** There is a printed copy already: another is only added when asked. */
+  | { kind: 'owned'; title: string; input: AddCopyInput }
+  /** A shelf label, so the book is in the catalogue by definition. */
+  | { kind: 'label'; title: string }
+  /** No details found: it has to be typed in. */
+  | { kind: 'unknown'; code: string }
+  | { kind: 'other'; code: string }
+
+export function scanStep(lookup: CodeLookup): ScanStep {
+  if (lookup.code.kind === 'copy') return lookup.copy ? { kind: 'label', title: lookup.copy.title } : { kind: 'other', code: lookup.code.value }
+  if (lookup.code.kind !== 'isbn') return { kind: 'other', code: lookup.code.value }
+  const isbn = lookup.code.value
+  const owned = lookup.existing.find((e) => e.physicalCopies > 0)
+  if (owned) return { kind: 'owned', title: owned.title, input: { isbn } }
+  // Had only as an ebook or audiobook: the printed copy joins that book.
+  if (lookup.existing[0]) return { kind: 'add', title: lookup.existing[0].title, input: { isbn } }
+  const candidate = lookup.candidates[0]
+  return candidate ? { kind: 'add', title: candidate.title, input: { isbn, candidate } } : { kind: 'unknown', code: isbn }
+}
+
 export interface ShelfRoom {
   id: string
   name: string
@@ -1402,6 +1425,11 @@ export class BiblionoxClient {
 
   addPhysicalCopy(input: AddCopyInput): Promise<{ workId: string; editionId: string; holdingId: string; newWork: boolean }> {
     return this.request('POST', '/api/v2/physical/copies', input)
+  }
+
+  /** Takes back a copy just scanned, along with a book that scan created. */
+  async undoPhysicalCopy(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/physical/copies/${encodeURIComponent(id)}?undo=true`)
   }
 
   physicalCopy(id: string): Promise<PhysicalCopy> {

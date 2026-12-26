@@ -12,7 +12,7 @@
     color: var(--ink);
   }
 
-  & .rail, & main > :is(h1, .page-head):first-child {
+  & .rail, & main > :is(h1, .page-head, .masthead):first-child {
     --text: #f7ecd9; --muted: #dcc7a5; --surface: #4c3019; --bg: #38220f; --accent: #ecc67c; --accent-text: #24160b; --border: rgb(0 0 0 / 0.35); --control-line: #a58a63;
     color: var(--text); background: var(--grain), #5a3a1f;
   }
@@ -46,6 +46,8 @@
   /* The card: a red margin, blue rules, and the hole for the rod. */
   & :is(.grid, .shelf) > .card, & .people-grid > li { position: relative; min-height: 172px; padding: 12px 14px 30px 30px; border-radius: 3px; font-family: var(--font-mono); background: radial-gradient(circle at 50% calc(100% - 14px), rgb(0 0 0 / 0.55) 0 6px, rgb(0 0 0 / 0.15) 6.5px 7px, transparent 7.5px), linear-gradient(90deg, transparent 20px, rgb(196 74 58 / 0.55) 20px 21px, transparent 21px), repeating-linear-gradient(transparent 0 21px, rgb(74 116 160 / 0.2) 21px 22px), var(--card); box-shadow: 0 1px 0 #fff inset, 0 2px 6px rgb(0 0 0 / 0.35); transition: transform var(--motion-normal) var(--easing); }
   & :is(.grid, .shelf) > .card:hover, & .people-grid > li:hover { transform: translateY(-4px); }
+  & .podcast-grid .card { padding: 12px; border-radius: 3px; font-family: var(--font-mono); background: repeating-linear-gradient(transparent 0 21px, rgb(74 116 160 / 0.2) 21px 22px), var(--card); box-shadow: 0 1px 0 #fff inset, 0 2px 6px rgb(0 0 0 / 0.35); }
+  & .podcast-grid .card > :first-child { width: 100% !important; height: auto !important; aspect-ratio: 1; }
   & .spine-row > .card { font-family: var(--font-mono); }
   & :is(.grid, .shelf) > .card > a { grid-template-columns: minmax(0, 1fr) 74px; column-gap: 12px; align-content: start; }
   & :is(.grid, .shelf) > .card > a > * { grid-column: 1; }

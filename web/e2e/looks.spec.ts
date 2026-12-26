@@ -25,6 +25,8 @@ async function signIn(page: Page, look: string, theme: string) {
 }
 
 async function audit(page: Page, where: string) {
+  // A spine under the pointer slides out over its neighbours.
+  await page.mouse.move(0, 0)
   await page.waitForLoadState('networkidle')
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   const problems = results.violations.map((v) => `${v.id}: ${v.help}\n    ${v.nodes.slice(0, 4).map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`).join('\n    ')}`)

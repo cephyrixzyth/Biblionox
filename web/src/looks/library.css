@@ -13,7 +13,7 @@
   --radius-lg: 6px !important;
 
   /* Panels: dark walnut with cream lettering in every theme. */
-  & .rail, & main > :is(h1, .page-head):first-child {
+  & .rail, & main > :is(h1, .page-head, .masthead):first-child {
     --text: #f5e9d4; --muted: #d3bd9b; --accent: #e6bf70; --accent-text: #24160b; --surface: #3a2517; --bg: #2a1a10;
     --border: rgb(230 191 112 / 0.24); --hover: rgb(245 233 212 / 0.09); --accent-soft: rgb(230 191 112 / 0.17); --accent-line: rgb(230 191 112 / 0.5); --control-line: #8d7452;
     color: var(--text);
@@ -36,14 +36,16 @@
 
   /* Brass plates name the shelves. */
   & .row-head { align-items: center; }
-  & .home-row h2, & main > section:has(.shelf) > h2 { display: inline-block; position: relative; margin: 0 0 12px; padding: 5px 26px; border-radius: 3px; font-family: var(--font-reading); font-size: 16px; color: #24160b; background: linear-gradient(#f1d797, #cfa552); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 1px 3px rgb(0 0 0 / 0.45); }
-  & :is(.home-row h2, main > section:has(.shelf) > h2)::before, & :is(.home-row h2, main > section:has(.shelf) > h2)::after { content: ''; position: absolute; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3cf, #7d5c22); }
-  & :is(.home-row h2, main > section:has(.shelf) > h2)::before { left: 9px; }
-  & :is(.home-row h2, main > section:has(.shelf) > h2)::after { right: 9px; }
+  & .home-row h2, & :is(main, .panel-body) > section:has(.shelf) > h2 { display: inline-block; position: relative; margin: 0 0 12px; padding: 5px 26px; border-radius: 3px; font-family: var(--font-reading); font-size: 16px; color: #24160b; background: linear-gradient(#f1d797, #cfa552); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 1px 3px rgb(0 0 0 / 0.45); }
+  & :is(.home-row h2, :is(main, .panel-body) > section:has(.shelf) > h2)::before, & :is(.home-row h2, :is(main, .panel-body) > section:has(.shelf) > h2)::after { content: ''; position: absolute; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3cf, #7d5c22); }
+  & :is(.home-row h2, :is(main, .panel-body) > section:has(.shelf) > h2)::before { left: 9px; }
+  & :is(.home-row h2, :is(main, .panel-body) > section:has(.shelf) > h2)::after { right: 9px; }
 
   /* The cases. */
-  & :is(.home-row, main > section:has(.shelf)) .shelf, & .grid:has(> .card), & .spine-row, & .people-grid { border: 11px solid var(--oak); border-color: var(--oak-light) var(--oak) var(--oak-dark); border-radius: 3px; background: var(--back); box-shadow: inset 0 8px 16px rgb(0 0 0 / 0.35), 0 6px 16px rgb(0 0 0 / 0.22); }
-  & :is(.home-row:not(.discovery-row), main > section:has(.shelf)) .shelf { display: flex; align-items: flex-end; gap: 3px; padding: 18px 110px 16px 14px; background: var(--board-face) bottom / 100% 16px no-repeat, var(--back); scroll-snap-type: none; }
+  & :is(.home-row, :is(main, .panel-body) > section:has(.shelf)) .shelf, & .grid:has(> .card), & .spine-row, & .people-grid { border: 11px solid var(--oak); border-color: var(--oak-light) var(--oak) var(--oak-dark); border-radius: 3px; background: var(--back); box-shadow: inset 0 8px 16px rgb(0 0 0 / 0.35), 0 6px 16px rgb(0 0 0 / 0.22); }
+  & :is(.home-row:not(.discovery-row), :is(main, .panel-body) > section:has(.shelf)) .shelf { display: flex; align-items: flex-end; gap: 3px; padding: 18px 110px 16px 14px; background: var(--board-face) bottom / 100% 16px no-repeat, var(--back); scroll-snap-type: none; }
+  /* A brass bookend holds up the last book. */
+  & :is(.home-row:not(.discovery-row), :is(main, .panel-body) > section:has(.shelf)) .shelf::after { content: ''; flex: none; width: 58px; height: 96px; margin-left: -1px; background: linear-gradient(90deg, #f1d797, #b8893c); clip-path: polygon(0 0, 10% 0, 10% 60%, 52% 95%, 100% 95%, 100% 100%, 0 100%); }
   & .discovery-row .shelf { padding: 18px 16px 14px; gap: 18px; }
 
   & .grid:has(> .card) { gap: 0 24px; padding: 22px 22px 6px; overflow: clip; }

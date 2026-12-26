@@ -5,7 +5,7 @@
   --shell: #1b1a19;
 
   /* The deck: dark metal with lit lettering in every theme. */
-  & .rail, & .appbar, & .miniplayer, & main > :is(h1, .page-head):first-child {
+  & .rail, & .appbar, & .miniplayer, & main > :is(h1, .page-head, .masthead):first-child {
     --text: #f5efe4; --muted: #c5bdae; --surface: #34322e; --bg: #211f1d; --accent: #ffa261; --accent-text: #211206; --danger: #ffa59a;
     --border: rgb(255 255 255 / 0.12); --hover: rgb(255 255 255 / 0.08); --accent-soft: rgb(255 162 97 / 0.16); --accent-line: rgb(255 162 97 / 0.5); --control-line: #8b8477;
     color: var(--text); background: repeating-linear-gradient(rgb(255 255 255 / 0.022) 0 1px, transparent 1px 3px), linear-gradient(#2f2d2a, #242220);
@@ -26,6 +26,8 @@
   & main > :is(h1, .page-head):first-child { border: 1px solid #000; border-radius: 8px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 4px 12px rgb(0 0 0 / 0.3); }
   & main > :is(h1, .page-head):first-child::after { inset: 18px 24px 18px auto; width: min(420px, 45%); opacity: 0.85; background: linear-gradient(90deg, #58c98b 0 58%, #f0c04c 58% 80%, #e8583f 80%); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px), linear-gradient(#000 0 42%, transparent 42% 58%, #000 58%); mask-composite: intersect; clip-path: polygon(0 0, 88% 0, 88% 50%, 71% 50%, 71% 100%, 0 100%); }
   & main > .page-head:first-child:has(button)::after { right: 210px; width: min(360px, 38%); }
+  /* Found words are gone over with a marker. */
+  & mark { background: #f3d36b; color: #221c15; }
   & h1 { font-family: var(--font-mono); font-size: 29px; }
   & .home-row h2 { padding: 2px 16px 3px; background: #f3ead8; color: #221c15; font-family: var(--hand); font-size: 17px; border-radius: 2px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transform: rotate(-0.6deg); }
 

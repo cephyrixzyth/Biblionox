@@ -1,18 +1,29 @@
+import { applyPronunciations, speakable, type PronunciationRule } from '@biblionox/api-client'
 import type { View } from 'foliate-js/view.js'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { readingFeatures } from './LookupPanel'
+import { PronunciationEditor } from './PronunciationEditor'
 import { deviceSpeaker, deviceVoices, ReadAloud, serverSpeaker, type ReadAloudState, type Voice } from './readaloud'
 
-export function useReadAloud(viewRef: RefObject<View | null>, title: string) {
+export function useReadAloud(viewRef: RefObject<View | null>, title: string, workId: string) {
   const { client } = useApp()
   const prefs = useReaderPrefs().readAloud
   const [state, setState] = useState<ReadAloudState>('stopped')
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const ref = useRef<ReadAloud | null>(null)
+  const rules = useRef<PronunciationRule[]>([])
+  const reload = useCallback(() => {
+    client.pronunciations(workId).then(
+      (r) => (rules.current = r.apply),
+      // An older server, or offline: words are said as written.
+      () => undefined
+    )
+  }, [client, workId])
+  useEffect(reload, [reload])
 
   const speaker = useMemo(
     () => (prefs.engine === 'server' ? serverSpeaker((s) => client.speech({ text: s, voice: prefs.voice ?? undefined }), prefs.rate) : deviceSpeaker({ voice: prefs.voice, rate: prefs.rate })),
@@ -21,11 +32,16 @@ export function useReadAloud(viewRef: RefObject<View | null>, title: string) {
 
   function controller() {
     if (!ref.current && viewRef.current) {
-      ref.current = new ReadAloud(viewRef.current, speaker, (s, line, err) => {
-        setState(s)
-        setText(line)
-        setError(err ?? null)
-      })
+      ref.current = new ReadAloud(
+        viewRef.current,
+        speaker,
+        (s, line, err) => {
+          setState(s)
+          setText(line)
+          setError(err ?? null)
+        },
+        (line, lang) => speakable(applyPronunciations(line, rules.current), lang)
+      )
     }
     return ref.current
   }
@@ -54,7 +70,9 @@ export function useReadAloud(viewRef: RefObject<View | null>, title: string) {
     start: (from?: Range | null) => void controller()?.start(from),
     toggle: () => controller()?.toggle(),
     skip: (by: 1 | -1) => ref.current?.skip(by),
-    stop: () => ref.current?.stop()
+    stop: () => ref.current?.stop(),
+    workId,
+    reload
   }
 }
 
@@ -63,6 +81,7 @@ export function ReadAloudBar({ ra, onClose }: { ra: ReturnType<typeof useReadAlo
   const prefs = useReaderPrefs().readAloud
   const [device, setDevice] = useState<Voice[]>(deviceVoices)
   const [server, setServer] = useState<string[] | null>(null)
+  const [words, setWords] = useState(false)
 
   useEffect(() => {
     const synth = window.speechSynthesis
@@ -110,6 +129,10 @@ export function ReadAloudBar({ ra, onClose }: { ra: ReturnType<typeof useReadAlo
         {t('readaloud.speed', { speed: prefs.rate.toFixed(1) })}{' '}
         <input type="range" min={0.5} max={2.5} step={0.1} value={prefs.rate} onChange={(e) => set({ rate: Number(e.target.value) })} />
       </label>
+      <button type="button" aria-expanded={words} onClick={() => setWords(!words)}>
+        {t('pronounce.title')}
+      </button>
+      {words && <PronunciationEditor workId={ra.workId} voice={prefs.engine === 'server' ? (prefs.voice ?? undefined) : undefined} serverVoices={prefs.engine === 'server'} onChange={ra.reload} />}
       <span className="readalong-now" aria-live="off">
         {ra.error ? t('error.generic', { message: ra.error }) : (ra.text ?? t('readaloud.hint'))}
       </span>

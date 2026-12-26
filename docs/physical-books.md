@@ -4,6 +4,21 @@ The **Physical** page catalogues the print books on your shelves: scan a barcode
 to add a copy, sort copies into rooms and shelves, lend them out with a due date and reminders,
 print QR labels that open the copy's page, and import or export the list as CSV.
 
+## Scanning many in a row
+
+Tick **Scan many in a row** (on a phone, press the button of the same name), choose the shelf, and
+hold up one barcode after another. The camera stays open and each book is added as it is read. If
+you already have a printed copy it says so, and only adds another if you ask. The same barcode twice
+running counts once. **Undo the last one** takes the last book back, along with anything that scan
+created.
+
+## About a copy
+
+A copy's card has **About this copy**: the day it was bought, the price and its currency, whether it
+is signed or a first edition, and a note. Anyone who can see the copy can see these. They are in the
+CSV export too, as `bought_on`, `price`, `currency`, `signed`, `first_edition` and `note`; a file
+being imported may leave any of those columns out, and copies already there are not changed by it.
+
 ## Where you are in a print book
 
 Each print copy has a **Where I am** box, on the book's page and on the copy's card. Type the page

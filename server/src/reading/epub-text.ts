@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { speakable, spokenWords, type SpokenWords } from '@biblionox/api-client'
 import { unzipSync } from 'fflate'
 
 export interface Chapter {
   title: string
   text: string
+  /** Lines of the text that are headings, for the longer pause after them. */
+  headings: string[]
+  /** Front matter and reference lists, left out of a narration unless asked for. */
+  skip: boolean
 }
 
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', mdash: '—', ndash: '–', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', shy: '' }
@@ -21,9 +26,42 @@ export function decodeEntities(s: string): string {
 
 const attr = (tag: string, name: string) => new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(tag)?.slice(2, 4).find((v) => v !== undefined)
 
+/** An alt text worth hearing: a few words about the picture, not a file name or "image 3". */
+const describes = (alt: string) => /\s/.test(alt.trim()) && alt.trim().length >= 8 && !/\.(jpe?g|png|gif|svg|webp)\b/i.test(alt) && !/^(image|picture|photo|illustration|figure|graphic|cover)[\s\d]*$/i.test(alt.trim())
+
+const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`)
+
+/**
+ * Takes out what only makes sense on a page: page numbers and note markers go, and a table or a
+ * picture is said in a few words (its caption or its description) or not at all.
+ */
+function forListening(body: string, words: SpokenWords | null): string {
+  const bare = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  return (
+    body
+      .replace(/<(\w+)\b(?=[^>]*(?:epub:type\s*=\s*["'][^"']*pagebreak|role\s*=\s*["']doc-pagebreak|class\s*=\s*["'][^"']*\b(?:pagenum|page-?number|pageno)\b))[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/gi, '')
+      .replace(/<a\b(?=[^>]*(?:role\s*=\s*["']doc-noteref|class\s*=\s*["'][^"']*\b(?:noteref|footnote-?ref)\b))[^>]*>[\s\S]*?<\/a>/gi, '')
+      // A raised number after a word or a full stop is a note; after a single letter or a digit, a power.
+      .replace(/(?<=\p{L}{3}|[.,;:!?”"’)])<sup[^>]*>[\d,*†‡\s]{1,8}<\/sup>/gu, '')
+      .replace(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi, (all, attrs: string, inside: string) => {
+        // A table used only to lay text out keeps its words.
+        if (/role\s*=\s*["'](presentation|none)["']/i.test(attrs)) return all
+        if (!words) return ''
+        const caption = bare(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(inside)?.[1] ?? '')
+        return `<p>${caption ? sentence(`${words.tableNamed}: ${caption}`) : words.table}</p>`
+      })
+      .replace(/<img\b[^>]*>/gi, (tag) => {
+        const alt = attr(tag, 'alt') ?? ''
+        return words && describes(alt) ? `<p>${sentence(`${words.picture}: ${alt.trim()}`)}</p>` : ''
+      })
+  )
+}
+
 /** The readable text of an XHTML chapter: one paragraph per line, without notes markup or scripts. */
-export function xhtmlText(xhtml: string): { title: string | null; text: string } {
-  const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(xhtml)?.[1] ?? xhtml
+export function xhtmlText(xhtml: string, language?: string): { title: string | null; text: string; headings: string[] } {
+  const whole = /<body[^>]*>([\s\S]*)<\/body>/i.exec(xhtml)?.[1] ?? xhtml
+  // With a language, the text is meant to be spoken.
+  const body = language ? forListening(whole, spokenWords(language)) : whole
   const heading = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(body)?.[1]
   const clean = (s: string) =>
     decodeEntities(s.replace(/<[^>]+>/g, ''))
@@ -40,11 +78,34 @@ export function xhtmlText(xhtml: string): { title: string | null; text: string }
     .replace(/<(aside)[^>]*epub:type\s*=\s*["'][^"']*(footnote|endnote|rearnote)[^"']*["'][\s\S]*?<\/aside>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|li|blockquote|dt|dd|tr|section|figcaption|pre)>/gi, '\n')
-  return { title: heading ? clean(heading).replace(/\n/g, ' ') || null : null, text: clean(text) }
+  const headings = [...body.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi)].flatMap((m) => clean(m[1].replace(/<br\s*\/?>/gi, '\n')).split('\n'))
+  const title = heading ? clean(heading).replace(/\n/g, ' ') || null : null
+  if (!language) return { title, text: clean(text), headings: headings.filter(Boolean) }
+  const said = new Set(headings.map((h) => speakable(h, language)).filter(Boolean))
+  // A line that is only a number, outside a heading, is a page number left from a printed edition.
+  const lines = speakable(clean(text), language)
+    .split('\n')
+    .filter((l) => said.has(l) || !/^[-–— ]*\d{1,4}[-–— ]*$/.test(l))
+  return { title, text: lines.join('\n'), headings: [...said] }
 }
 
-/** The book's chapters in reading order, with titles from the table of contents where it has them. */
-export function epubChapters(file: string): Chapter[] {
+/** The kinds of part (epub:type) nobody wants read out. A preface or an introduction is part of the book. */
+const SKIPPED_TYPES = /\b(cover|titlepage|halftitlepage|copyright-page|toc|loi|lot|index|bibliography|endnotes|rearnotes|footnotes|glossary|colophon|acknowledgments|other-credits|contributors|errata|imprint)\b/
+
+/** The same, told by the chapter's title, in the languages most books here come in. */
+const SKIPPED_TITLES =
+  /^(cover|title( page)?|half[- ]?title( page)?|copyright( page)?|imprint|colophon|(table of )?contents|list of (illustrations|figures|tables|maps)|also by( .*)?|(other )?books by( .*)?|praise( for .*)?|about the (author|authors|publisher|translator)|newsletter|credits|acknowledge?ments|(select(ed)? )?bibliography|references|works cited|notes|end ?notes|footnotes|(general )?index|glossary|further reading|portada|p[aá]gina de t[ií]tulo|cr[eé]ditos|derechos( de autor)?|[ií]ndice( .*)?|contenidos?|bibliograf[ií]a|referencias|notas|agradecimientos|glosario|sobre (el autor|la autora)|otros libros( .*)?)$/i
+
+export const skippedByDefault = (title: string, type: string) => SKIPPED_TYPES.test(type) || SKIPPED_TITLES.test(title.trim().replace(/[.:]$/, ''))
+
+/** What an XHTML document says it is: the epub:type of its body and of its first section. */
+function typeOf(xhtml: string): string {
+  const tags = [/<body\b[^>]*>/i.exec(xhtml)?.[0], /<(section|nav|div)\b[^>]*epub:type[^>]*>/i.exec(xhtml)?.[0]]
+  return tags.map((t) => (t ? (attr(t, 'epub:type') ?? '') : '')).join(' ')
+}
+
+/** The book's chapters in reading order, ready to be spoken, with titles from the table of contents where it has them. */
+export function epubChapters(file: string, language = 'en'): Chapter[] {
   const zip = unzipSync(readFileSync(file))
   const read = (name: string) => (zip[name] ? Buffer.from(zip[name]).toString('utf8') : null)
   const container = read('META-INF/container.xml') ?? ''
@@ -88,10 +149,11 @@ export function epubChapters(file: string): Chapter[] {
     if (!item || /\bnav\b/.test(item.props) || !/html/.test(item.type)) continue
     const doc = read(item.href)
     if (!doc) continue
-    const { title, text } = xhtmlText(doc)
+    const { title, text, headings } = xhtmlText(doc, language)
     // Covers, title pages and blank pages have little or no text to read.
     if (text.replace(/\s/g, '').length < 2) continue
-    chapters.push({ title: titles.get(item.href) ?? title ?? `Chapter ${chapters.length + 1}`, text })
+    const name = titles.get(item.href) ?? title ?? `Chapter ${chapters.length + 1}`
+    chapters.push({ title: name, text, headings, skip: skippedByDefault(name, typeOf(doc)) })
   }
   return chapters
 }
@@ -133,4 +195,43 @@ export function chunkText(text: string, language: string, max = 1500): string[] 
   }
   push()
   return chunks
+}
+
+/** How long the quiet after a spoken piece lasts, in milliseconds, by what ended there. */
+export const PAUSE_MS = { sentence: 250, paragraph: 600, heading: 1200, chapter: 1500 }
+
+export interface Piece {
+  text: string
+  /** Quiet to add after it. */
+  pause: number
+}
+
+/** Paragraphs shorter than this are spoken together, so a page of dialogue isn't a hundred requests. */
+const SHORT = 80
+
+/**
+ * A chapter as the pieces a speech server is given, each ending at a paragraph, a heading or (in a
+ * very long paragraph) a sentence, with the quiet that belongs after it.
+ */
+export function narrationPieces(chapter: { text: string; headings?: string[] }, language: string, max = 1500): Piece[] {
+  const headings = new Set(chapter.headings)
+  const out: Piece[] = []
+  let short = ''
+  const flush = () => {
+    if (short) out.push({ text: short, pause: PAUSE_MS.paragraph })
+    short = ''
+  }
+  for (const line of chapter.text.split('\n')) {
+    const heading = headings.has(line)
+    if (!heading && line.length < SHORT && short.length + line.length + 1 <= max) {
+      short += (short ? '\n' : '') + line
+      if (short.length >= SHORT) flush()
+      continue
+    }
+    flush()
+    const parts = chunkText(line, language, max)
+    parts.forEach((text, i) => out.push({ text, pause: i < parts.length - 1 ? PAUSE_MS.sentence : heading ? PAUSE_MS.heading : PAUSE_MS.paragraph }))
+  }
+  flush()
+  return out
 }

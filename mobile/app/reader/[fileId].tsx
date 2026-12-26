@@ -1,4 +1,4 @@
-import type { Annotation, FileInfo, HoldingInfo, ProgressInfo } from '@biblionox/api-client'
+import type { Annotation, FileInfo, HoldingInfo, ProgressInfo, PronunciationRule } from '@biblionox/api-client'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -74,7 +74,15 @@ export default function Reader() {
 
   const post = (msg: ToReader) => web.current?.injectJavaScript(`window.reader.receive(${JSON.stringify(msg)});true;`)
 
-  const speaker = useMemo(() => phoneSpeaker(() => speechRef.current, (id, error) => post({ type: 'said', id, error })), [])
+  const rules = useRef<PronunciationRule[]>([])
+  const speaker = useMemo(() => phoneSpeaker(() => speechRef.current, (id, error) => post({ type: 'said', id, error }), () => rules.current), [])
+  // How this person wants names said; offline, words are read as written.
+  useEffect(() => {
+    client.pronunciations(workId).then(
+      (r) => (rules.current = r.apply),
+      () => undefined
+    )
+  }, [client, workId])
   // Leaving the book stops the voice.
   useEffect(() => () => speaker.hush(), [speaker])
   const reading = aloud?.state === 'playing'

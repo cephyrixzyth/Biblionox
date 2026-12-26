@@ -167,6 +167,7 @@ export function SettingsPanel() {
       <Toggle testID="smart-rewind" label={t('player.smartRewind')} value={s.smartRewind} onChange={(v) => void saveSettings({ smartRewind: v }, 'default')} />
       <Toggle testID="shake" label={t('player.shakeToExtend')} value={s.shakeToExtend} onChange={(v) => void saveSettings({ shakeToExtend: v }, 'default')} />
       <Toggle testID="auto-advance" label={t('player.autoAdvance')} value={s.autoAdvance} onChange={(v) => void saveSettings({ autoAdvance: v }, 'default')} />
+      <Toggle testID="auto-next-in-series" label={t('player.autoNextInSeries')} value={s.autoNextInSeries} onChange={(v) => void saveSettings({ autoNextInSeries: v }, 'default')} />
     </View>
   )
 }

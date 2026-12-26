@@ -509,6 +509,14 @@ export interface PhysicalCopy {
   room: string | null
   shelf: string | null
   condition: string | null
+  /** Year-month-day. */
+  boughtOn: string | null
+  price: number | null
+  /** Three letters, such as USD. */
+  currency: string | null
+  signed: boolean
+  firstEdition: boolean
+  note: string | null
   loan: PhysicalLoan | null
 }
 
@@ -530,10 +538,39 @@ export interface AddCopyInput {
   condition?: string
 }
 
+/** What to do with one code when books are scanned one after another. */
+export type ScanStep =
+  | { kind: 'add'; title: string; input: AddCopyInput }
+  /** There is a printed copy already: another is only added when asked. */
+  | { kind: 'owned'; title: string; input: AddCopyInput }
+  /** A shelf label, so the book is in the catalogue by definition. */
+  | { kind: 'label'; title: string }
+  /** No details found: it has to be typed in. */
+  | { kind: 'unknown'; code: string }
+  | { kind: 'other'; code: string }
+
+export function scanStep(lookup: CodeLookup): ScanStep {
+  if (lookup.code.kind === 'copy') return lookup.copy ? { kind: 'label', title: lookup.copy.title } : { kind: 'other', code: lookup.code.value }
+  if (lookup.code.kind !== 'isbn') return { kind: 'other', code: lookup.code.value }
+  const isbn = lookup.code.value
+  const owned = lookup.existing.find((e) => e.physicalCopies > 0)
+  if (owned) return { kind: 'owned', title: owned.title, input: { isbn } }
+  // Had only as an ebook or audiobook: the printed copy joins that book.
+  if (lookup.existing[0]) return { kind: 'add', title: lookup.existing[0].title, input: { isbn } }
+  const candidate = lookup.candidates[0]
+  return candidate ? { kind: 'add', title: candidate.title, input: { isbn, candidate } } : { kind: 'unknown', code: isbn }
+}
+
 export interface ShelfRoom {
   id: string
   name: string
   shelves: { id: string; name: string }[]
+}
+
+export interface NextInSeries extends NextUp {
+  seriesName: string
+  position: string
+  work: WorkSummary
 }
 
 export interface QueueItem {
@@ -728,6 +765,26 @@ export interface VocabularyWord {
   updatedAt: string
 }
 
+export interface Pronunciations {
+  entries: { id: string; term: string; say: string; workId: string | null; seriesId: string | null; about: string | null }[]
+  /** The series of the book asked about. */
+  series: { id: string; name: string }[]
+  /** The rules in force, the closest one for each word. */
+  apply: { term: string; say: string }[]
+}
+
+export interface NarrationChapter {
+  /** Its place in the book. */
+  index: number
+  title: string
+  characters: number
+  /** Ticked to begin with: front matter and reference lists are not. */
+  selected: boolean
+}
+
+/** Roughly how long a synthetic voice takes to say this many characters, in seconds. */
+export const narrationSeconds = (characters: number, speed = 1) => characters / (15 * (speed || 1))
+
 export interface NarrationInfo {
   id: string
   workId: string
@@ -792,6 +849,7 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'narration.ready'
   | 'social.recommendation'
   | 'social.together'
   | 'social.comment'
@@ -1587,12 +1645,22 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/physical/copies', input)
   }
 
+  /** Takes back a copy just scanned, along with a book that scan created. */
+  async undoPhysicalCopy(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/physical/copies/${encodeURIComponent(id)}?undo=true`)
+  }
+
   physicalCopy(id: string): Promise<PhysicalCopy> {
     return this.request('GET', `/api/v2/physical/copies/${encodeURIComponent(id)}`)
   }
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  /** The next audiobook in this one's series, to offer when it ends. */
+  nextInSeries(workId: string): Promise<{ next: NextInSeries | null }> {
+    return this.request('GET', `/api/v2/listening/next-in-series/${encodeURIComponent(workId)}`)
   }
 
   queue(): Promise<{ items: QueueItem[] }> {
@@ -1938,7 +2006,25 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations`)
   }
 
-  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number } = {}): Promise<NarrationInfo> {
+  /** How words are said by synthetic voices: this person's rules, for a book or all of them. */
+  pronunciations(workId?: string): Promise<Pronunciations> {
+    return this.request('GET', `/api/v2/pronunciations${query({ workId })}`)
+  }
+
+  async savePronunciation(input: { term: string; say: string; workId?: string; seriesId?: string }): Promise<void> {
+    await this.request('POST', '/api/v2/pronunciations', input)
+  }
+
+  async deletePronunciation(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/pronunciations/${encodeURIComponent(id)}`)
+  }
+
+  /** An ebook's chapters, to choose what a narration reads, with a few words to try a voice on. */
+  narrationChapters(workId: string): Promise<{ chapters: NarrationChapter[]; sample: string }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations/chapters`)
+  }
+
+  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number; chapters?: number[] } = {}): Promise<NarrationInfo> {
     return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/narrations`, input)
   }
 
@@ -2034,3 +2120,4 @@ export * from './timeline.js'
 export * from './listening.js'
 export * from './discovery.js'
 export * from './progress-queue.js'
+export * from './speakable.js'

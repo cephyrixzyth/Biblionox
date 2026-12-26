@@ -1,4 +1,4 @@
-import { audioLocator, extendSleep, locatorSeconds, pauseSkip, sleepDue, sleepRemaining, smartRewindSeconds, boostDb } from '@biblionox/api-client'
+import { audioLocator, extendSleep, locatorSeconds, pauseSkip, sleepDue, sleepFade, sleepRemaining, SLEEP_FADE_SECONDS, smartRewindSeconds, boostDb } from '@biblionox/api-client'
 import { describe, expect, it } from 'vitest'
 import { parseTime } from '../src/player/AudioTools'
 
@@ -26,6 +26,22 @@ describe('player extras', () => {
     expect(extendSleep({ kind: 'chapter', chapter: 0 })).toEqual({ kind: 'chapter', chapter: 1 })
     // At double speed the chapter ends in half the time.
     expect(sleepRemaining({ kind: 'chapter', chapter: 1 }, { chapters }, 150, 2)).toBe(50)
+  })
+
+  it('eases the sound down over the last seconds of a sleep timer', () => {
+    const minutes = { kind: 'minutes', minutes: 10, until: 100_000 } as const
+    const at = (left: number) => sleepFade(minutes, { chapters }, 0, 1, 100_000 - left * 1000)
+    expect(sleepFade(null, { chapters }, 0)).toBe(1)
+    expect(at(600)).toBe(1)
+    expect(at(SLEEP_FADE_SECONDS)).toBe(1)
+    expect(at(10)).toBe(0.25)
+    // Never quite silent, and never below that once the time is up.
+    expect(at(0)).toBe(0.05)
+    expect(at(-5)).toBe(0.05)
+    // A chapter's end is nearer at double speed.
+    expect(sleepFade({ kind: 'chapter', chapter: 0 }, { chapters }, 59.5, 1)).toBe(1)
+    expect(sleepFade({ kind: 'chapter', chapter: 0 }, { chapters }, 79.5, 2)).toBe(0.25)
+    expect(sleepFade({ kind: 'chapter', chapter: 9 }, { chapters }, 79.5)).toBe(1)
   })
 
   it('finds the pause to jump over', () => {

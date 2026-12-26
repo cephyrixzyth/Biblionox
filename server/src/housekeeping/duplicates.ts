@@ -448,6 +448,7 @@ export const WORK_TABLES = [
   'periodical_issues',
   'play_queue_items',
   'playlist_items',
+  'pronunciations',
   'readalongs',
   'reading_groups',
   'reading_shelf_items',

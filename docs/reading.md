@@ -118,13 +118,26 @@ Press **Read aloud** (or `r`) to hear the book from where you are, sentence by s
 - **This device's voices** by default, which need no setup and work offline.
 - **Server voices** when `TTS_URL` points at an OpenAI-compatible speech server. Pick the voice and speed under **Preferences**.
 
+Note numbers, page numbers, reference marks like [3] and tables are left out, web addresses are cut
+to the site's name and signs such as & are said as words. A narrated book is cleaned the same way; it
+also says a table's caption and what a picture's description says. The book itself is not changed.
+
 Read-aloud can be paused from the lock screen or headphones like other audio.
 
 The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. Press the speaker button in the reader, then pick a voice and speed. The screen stays on while it reads, and it stops when you leave the book.
 
+## Pronunciations
+
+If a voice says a name wrongly, tell it how: **Say** "Siobhan" **as** "Shi-vawn", for this book, its
+series or every book, and press **Hear it** to check. Find **Pronunciations** beside the narration
+settings on a book's page and in the read-aloud bar. They are your own, apply to read aloud (on the
+web and the phone) and to audiobooks you have narrated, and never change the book's text. The closest
+rule wins: this book, then the series, then every book. An audiobook already made keeps the words as
+they were spoken.
+
 ## Make an audiobook from an ebook
 
-With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. Biblionox reads the whole book with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
+With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. **Chapters to read** lists the book's chapters: front matter and reference lists start unticked. The page says about how long the audiobook will be, and **Hear a sample** plays a few lines in the chosen voice first. There is a short pause between paragraphs and a longer one after headings and between chapters, and you get a notification when it is ready. Biblionox reads the chosen chapters with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
 
 ## Recaps and the book guide
 

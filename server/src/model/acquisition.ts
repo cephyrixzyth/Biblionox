@@ -95,6 +95,9 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       searchCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       nextSearchAt: DataTypes.DATE(3),
       failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      preferId: DataTypes.UUID,
+      holdHours: DataTypes.INTEGER,
+      holdFrom: DataTypes.DATE(3),
       ...stamps
     },
     { sequelize, tableName: 'wanted_items' }

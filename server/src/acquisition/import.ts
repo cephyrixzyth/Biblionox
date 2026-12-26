@@ -25,6 +25,7 @@ import type { MetadataCandidate } from '@biblionox/sdk'
 import type { PluginHost } from '../plugins/host.js'
 import { claimRequest } from './arrivals.js'
 import { mapPath } from './connections.js'
+import { orderHold } from './order.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
 import { archivePageCount, needsConversion } from '../comics/archive.js'
 import { offload } from '../jobs/offload.js'
@@ -394,6 +395,8 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
   if (wanted) {
     wanted.set({ status: 'imported', failures: 0, nextSearchAt: null })
     await wanted.save()
+    // A format wanted only if this one didn't turn up stops now.
+    for (const second of await WantedItem.findAll({ where: { preferId: wanted.get('id') } })) await orderHold(second)
   }
   work.set('status', 'available')
   await work.save()

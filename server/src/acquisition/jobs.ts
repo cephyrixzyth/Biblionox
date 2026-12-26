@@ -88,19 +88,24 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
               ]
             },
             order: [['lastSearchedAt', 'ASC']],
-            limit: 50
+            limit: 500
           })
+          let searched = 0
           let grabbed = 0
           for (const [i, w] of rows.entries()) {
-            if (ctx.signal.aborted) break
+            // Books being held back don't use up the round's searches.
+            if (ctx.signal.aborted || searched >= 50) break
             try {
-              if ((await autoSearch(need(host), w.get('id') as string)).grabbed) grabbed++
+              const r = await autoSearch(need(host), w.get('id') as string)
+              if (!r.held) searched++
+              if (r.grabbed) grabbed++
             } catch {
               // Keep going; the item is tried again next round.
+              searched++
             }
             await ctx.progress((i + 1) / rows.length)
           }
-          ctx.state.searched = rows.length
+          ctx.state.searched = searched
           ctx.state.grabbed = grabbed
         }
       }

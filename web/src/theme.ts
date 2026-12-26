@@ -1,6 +1,8 @@
 import { color, font, motion, radius, type Theme } from '@biblionox/ui'
 
-export const THEMES: Theme[] = ['light', 'dark', 'black']
+export const THEMES: Theme[] = ['dark', 'black', 'light', 'parchment', 'green-lamp', 'tape-room', 'aurora', 'listening-room']
+
+const LIGHT: Theme[] = ['light', 'parchment']
 
 /** Writes the design tokens for a theme as CSS custom properties on the root element. */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
@@ -15,6 +17,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
     '--danger': c.danger,
     '--font-ui': font.ui,
     '--font-reading': font.reading,
+    '--font-mono': font.mono,
     '--radius-md': `${radius.md}px`,
     '--radius-lg': `${radius.lg}px`,
     '--motion-normal': `${motion.normal}ms`,
@@ -22,7 +25,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
   root.dataset.theme = theme
-  root.style.colorScheme = theme === 'light' ? 'light' : 'dark'
+  root.style.colorScheme = LIGHT.includes(theme) ? 'light' : 'dark'
 }
 
 /** The saved choice, or else whatever the system's light/dark setting asks for. */

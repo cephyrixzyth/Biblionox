@@ -13,7 +13,7 @@ import {
   WorkSeries
 } from '../model/index.js'
 import { findDuplicates } from './duplicates.js'
-import { hasNoCover } from '../library/covers.js'
+import { withoutCover } from '../library/covers.js'
 import { imageSize } from './image-size.js'
 
 export const HEALTH_KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'missing-file', 'duplicate', 'series-gap'] as const
@@ -115,13 +115,8 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
       if (w && !coverFiles.has(w.workId)) coverFiles.set(w.workId, f)
     }
     // A cover inside a book's own file counts too.
-    const noCover = new Set<string>()
-    if (want.has('missing-metadata')) {
-      const unsure = works.filter((w) => !coverFiles.has(w.id) && !hasCoverUrl.has(w.id))
-      for (let i = 0; i < unsure.length; i += 50) {
-        await Promise.all(unsure.slice(i, i + 50).map(async (w) => (await hasNoCover(w.id, paths.get(w.id) ?? [])) && noCover.add(w.id)))
-      }
-    }
+    const unsure = works.filter((w) => !coverFiles.has(w.id) && !hasCoverUrl.has(w.id))
+    const noCover = want.has('missing-metadata') ? await withoutCover(new Map(unsure.map((w) => [w.id, paths.get(w.id) ?? []]))) : new Set<string>()
     for (const w of works) {
       const id = w.id
       const missing: string[] = []

@@ -204,6 +204,7 @@
   "doctor.group.tools": "Tools",
   "doctor.group.connections": "Download clients and indexers",
   "doctor.group.jobs": "Background jobs",
+  "doctor.group.internet": "Being reachable from the internet",
   "doctor.status.ok": "Fine",
   "doctor.status.warn": "Worth a look",
   "doctor.status.fail": "Problem",

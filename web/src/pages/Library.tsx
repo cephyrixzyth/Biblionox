@@ -5,6 +5,7 @@ import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { AddBooksLink } from '../tools/AddBooks'
 import { addPage, useShowing } from '../lib/pages'
 import { href, navigate } from '../router'
 import { RuleFields, SortField } from '../shelves/Shelves'
@@ -93,6 +94,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
           </h1>
           {total !== null && <p className="muted page-sub">{t('library.count', { count: total })}</p>}
         </div>
+        <AddBooksLink />
       </header>
       {libraries.length > 1 && (
         <nav className="pills" aria-label={t('nav.libraries')}>

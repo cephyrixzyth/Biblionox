@@ -17,6 +17,7 @@ import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
+import { AddBooksPage } from './tools/AddBooks'
 import { LinkPage } from './account/LinkPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
@@ -374,6 +375,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
+      if (route.page === 'add-books') return <AddBooksPage />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)

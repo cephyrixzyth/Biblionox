@@ -49,6 +49,13 @@ export async function upload<T>(path: string, file: Blob): Promise<T> {
   return (await res.json()) as T
 }
 
+/** Sends one part of a file. Gives back the status too: the caller decides how to go on after a refusal. */
+export async function sendPart(path: string, part: Blob, signal?: AbortSignal): Promise<{ status: number; body: { received?: number; error?: string } }> {
+  const res = await fetch(`/api/v2${path}`, { method: 'PUT', headers: headers({ 'Content-Type': 'application/octet-stream' }), body: part, signal })
+  if (res.status === 401) await fail(res)
+  return { status: res.status, body: await res.json().catch(() => ({})) }
+}
+
 /** Fetches a file and hands it to the browser as a download. */
 export async function download(path: string, name: string) {
   const res = await fetch(`/api/v2${path}`, { headers: headers() })

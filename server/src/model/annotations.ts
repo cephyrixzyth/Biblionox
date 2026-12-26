@@ -25,6 +25,8 @@ export function initAnnotationModel(sequelize: Sequelize) {
       externalKey: { type: DataTypes.STRING(128), allowNull: false },
       bookTitle: DataTypes.STRING(500),
       bookAuthor: DataTypes.STRING(255),
+      /** Left out of the highlight of the day. */
+      skipDaily: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       deletedAt: DataTypes.DATE(3),
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)

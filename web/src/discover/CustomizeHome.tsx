@@ -7,6 +7,7 @@ const DEFAULT_ORDER = [
   'continue',
   'up-next',
   'time-to-read',
+  'highlight',
   'recent',
   'deals-digital',
   'free',

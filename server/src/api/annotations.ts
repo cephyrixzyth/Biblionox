@@ -4,12 +4,14 @@ import path from 'node:path'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
-import { canSeeFile, holdingAllowed, requestAccess, requireDownload, visibleWorks, type Access } from '../auth/access.js'
+import { canSeeFile, canSeeHolding, holdingAllowed, requestAccess, requireDownload, visibleWorks, type Access } from '../auth/access.js'
 import { offload } from '../jobs/offload.js'
+import { cleanZone } from '../journal/stats.js'
 import { parseKindleClippings, parseKoreaderJson, readKoboDatabase, importAnnotations, type ImportedAnnotation } from '../importers/annotations.js'
 import { toMarkdown, toReadwiseCsv } from '../library/annotation-export.js'
 import { cleanAnnotationData } from '../library/annotation-data.js'
 import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation } from '../library/annotations.js'
+import { highlightOfTheDay, skipDaily } from '../library/daily-highlight.js'
 import type { PdfMark } from '../library/pdf-export.js'
 import { Annotation, ANNOTATION_KINDS, Contributor, Edition, File, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
 import { wrap } from './util.js'
@@ -60,6 +62,33 @@ export function annotationsRouter(): Router {
           workTitle: titles.get(a.get('workId') as string)?.title ?? null,
           workAuthor: titles.get(a.get('workId') as string)?.author || null
         })) })
+    })
+  )
+  r.get(
+    '/annotations/daily',
+    ...json,
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      const row = await highlightOfTheDay(req.user!.get('id') as string, access, cleanZone(req.query.tz))
+      if (!row) return void res.json({ highlight: null })
+      const work = (await titlesFor([row])).get(row.get('workId') as string)
+      res.json({
+        highlight: {
+          ...annotationJson(row),
+          // A copy this person may no longer use isn't named; the app then finds one they can.
+          holdingId: row.get('holdingId') && (await canSeeHolding(access, row.get('holdingId') as string)) ? row.get('holdingId') : null,
+          workTitle: work?.title ?? null,
+          workAuthor: work?.author || null
+        }
+      })
+    })
+  )
+  r.post(
+    '/annotations/:id/skip-daily',
+    ...json,
+    wrap(async (req, res) => {
+      const ok = EXPORT_UUID.test(String(req.params.id)) && (await skipDaily(req.user!.get('id') as string, String(req.params.id)))
+      res.status(ok ? 204 : 404).end()
     })
   )
   r.post(

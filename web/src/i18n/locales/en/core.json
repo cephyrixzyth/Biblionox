@@ -39,6 +39,10 @@
   "theme.aurora": "Aurora",
   "theme.listening-room": "Listening room",
   "theme.parchment": "Parchment",
+  "theme.sage": "Sage",
+  "theme.harbour": "Harbour",
+  "theme.rosewater": "Rosewater",
+  "theme.claret": "Claret",
   "menu.shrink": "Show icons only",
   "menu.widen": "Show the menu labels",
   "menu.hide": "Hide the menu",
@@ -662,7 +666,7 @@
   "podcasts.website": "Website",
   "podcasts.delete": "Remove show",
   "podcasts.deleteConfirm": "Remove {title} for everyone on this server?",
-  "podcasts.deleteFiles": "Also delete its downloaded episodes from the folder? Cancel keeps the files.",
+  "podcasts.deleteFiles": "Also delete its downloaded episodes from the folder?",
   "podcasts.lastError": "Last check failed",
   "podcasts.checked": "Last checked {when}",
   "podcasts.episodes": "Episodes ({count})",
@@ -1158,5 +1162,12 @@
   "reader.kind.note": "Note",
   "reader.kind.bookmark": "Bookmark",
   "reader.kind.drawing": "Drawing",
-  "reader.marksNotSaved": "Your marks couldn't be saved: {message}"
+  "reader.marksNotSaved": "Your marks couldn't be saved: {message}",
+  "nav.breadcrumb": "Where you are",
+  "common.ok": "OK",
+  "row.back": "Earlier in this row",
+  "row.on": "More in this row",
+  "home.continueWith": "Continue {title}",
+  "podcasts.deleteFilesYes": "Delete episodes",
+  "podcasts.deleteFilesNo": "Keep episodes"
 }

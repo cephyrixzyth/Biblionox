@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useState } from 'react'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
@@ -185,8 +186,8 @@ export function SourcesPanel({ onChange }: { onChange?: () => void }) {
                   <button onClick={() => setOpen(open === s.id ? null : s.id)}>{c('sources.extensions')}</button>
                   <button
                     disabled={action.busy}
-                    onClick={() => {
-                      if (!window.confirm(c('sources.removeConfirm', { name: s.name }))) return
+                    onClick={async () => {
+                      if (!(await confirmRemove(c('sources.removeConfirm', { name: s.name }), c('common.remove')))) return
                       void action.run(async () => {
                         await api(`/comics/sources/${s.id}`, 'DELETE')
                         done()

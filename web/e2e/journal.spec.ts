@@ -19,7 +19,7 @@ async function signIn(page: Page) {
 test.beforeEach(async ({ page }) => signIn(page))
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -46,7 +46,7 @@ test('rates, favourites and reviews a book, logs a past read, and filters the li
   await expect(page.getByLabel('Your review or notes')).toHaveValue('A warm listen.')
   await expect(page.getByRole('slider', { name: 'Your rating' })).toHaveValue('4.5')
 
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByText('Filters').click()
   await page.getByLabel('Favourites only').check()
   await expect(page.locator('.card-title')).toHaveText(['Chorus'])

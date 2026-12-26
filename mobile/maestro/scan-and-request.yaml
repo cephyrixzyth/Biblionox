@@ -27,9 +27,10 @@ appId: com.biblionox.app
       - hideKeyboard
 - tapOn:
     id: look-up
+# The server gives a book source 20 seconds to answer, so the test has to wait longer than that.
 - extendedWaitUntil:
     visible: "No details found.*"
-    timeout: 20000
+    timeout: 45000
 # The form opens below the camera view, past the bottom of a phone screen.
 - scrollUntilVisible:
     element:

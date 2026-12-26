@@ -541,6 +541,41 @@ export interface KeptOriginals {
 export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapters/detect'
 
 /** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
+/** How a person likes a comic shown. Anything left out comes from the book, then the device. */
+export interface ComicView {
+  layout?: 'single' | 'double' | 'shifted' | 'webtoon'
+  rtl?: boolean
+  crop?: boolean
+  /** How much of the reader's width a long strip takes, in percent. */
+  width?: number
+  fit?: 'screen' | 'width' | 'height' | 'original'
+  /** Degrees each turned page is turned, by page number from 0. Kept for the book only. */
+  rotate?: Record<string, number>
+}
+
+export interface ComicViewInfo {
+  /** This person's choice for this book. */
+  book: ComicView | null
+  /** The book's series, and this person's choice for all of it. */
+  series: { id: string; name: string; view: ComicView | null } | null
+  /** What the book itself calls for: manga reads right to left. */
+  defaults: { rtl: boolean }
+}
+
+export interface ComicNeighbour {
+  workId: string
+  holdingId: string
+  title: string
+  position: string | null
+}
+
+/** The issues either side of one, from a reading list when it was opened from one, else the series. */
+export interface ComicNeighbours {
+  list: { id: string; name: string } | null
+  previous: ComicNeighbour | null
+  next: ComicNeighbour | null
+}
+
 export interface Preferences {
   locale: string | null
   reader: Record<string, unknown>
@@ -1670,6 +1705,34 @@ export class BiblionoxClient {
 
   savePodcastSettings(input: Partial<PodcastDirectorySettings>): Promise<PodcastDirectorySettings> {
     return this.request('PUT', '/api/v2/podcasts/settings', input)
+  }
+
+  comicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  /** Saves settings for this book, or for its whole series. */
+  saveComicView(holdingId: string, scope: 'book' | 'series', view: ComicView): Promise<ComicViewInfo> {
+    return this.request('PUT', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`, { scope, view })
+  }
+
+  /** Forgets the choices for this book and its series. */
+  resetComicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  comicNeighbours(holdingId: string, list?: string): Promise<ComicNeighbours> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
+  }
+
+  /** How many pages a comic has, for reading it a page at a time. */
+  comicPages(fileId: string): Promise<{ count: number }> {
+    return this.request('GET', `/api/v2/files/${encodeURIComponent(fileId)}/pages`)
+  }
+
+  /** One page of a comic, counted from 0, as a URL a picture can load. */
+  comicPageUrl(fileId: string, page: number): string {
+    return this.fileUrl({ url: `/api/v2/files/${encodeURIComponent(fileId)}/pages/${page}` })
   }
 
   preferences(): Promise<Preferences> {

@@ -6,6 +6,7 @@ import {
   locate,
   pauseSkip,
   sleepDue,
+  sleepFade,
   smartRewindSeconds,
   type BiblionoxClient,
   type ListeningSettings,
@@ -57,6 +58,10 @@ let starting: { holdingId: string; until: number } | null = null
 let switching = 0
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
 let stopShake: (() => void) | null = null
+/** The share of the normal volume in use: below 1 while a sleep timer eases the sound down. */
+let loudness = 1
+/** The timer someone touched the player during: it still stops, without fading again. */
+let held: Sleep = null
 let pausedAt: number | null = null
 let pauses: Pause[] | null = null
 let pauseRetry: ReturnType<typeof setTimeout> | null = null
@@ -272,7 +277,21 @@ export async function saveSettings(patch: SettingsPatch, scope: 'book' | 'defaul
   if (book && 'skipSilence' in patch && client) void loadPauses(client, book)
 }
 
+function setLoudness(share: number) {
+  if (share === loudness) return
+  loudness = share
+  void TrackPlayer.setVolume(Math.round(share * 100))
+}
+
+/** Someone is using the player: a sleep timer's fading sound comes back to normal at once. */
+export function wake() {
+  if (loudness === 1) return
+  held = state.sleep
+  setLoudness(1)
+}
+
 export async function togglePlay() {
+  wake()
   if (state.playing) return TrackPlayer.pause()
   // Back a little after a pause, so you pick up the thread.
   if (state.settings.smartRewind && pausedAt) {
@@ -346,7 +365,7 @@ export async function seekBook(seconds: number) {
   record(target)
 }
 
-export const skip = (delta: number) => seekBook(state.position + delta)
+export const skip = (delta: number) => (wake(), seekBook(state.position + delta))
 
 /** Sets the speed and keeps it for this book. */
 export async function setSpeed(speed: number) {
@@ -374,6 +393,8 @@ function setSleepTimer(sleep: Sleep) {
     stopShake?.()
     stopShake = null
   }
+  // Stopped, switched off or given more time: the normal volume comes back.
+  setLoudness(1)
   set({ sleep })
 }
 
@@ -411,6 +432,7 @@ function onProgress(offset: number, length = 0) {
   set({ position })
   record(position)
   if (state.sleep?.kind === 'chapter' && sleepDue(state.sleep, book.timeline, position)) return sleepNow()
+  if (state.sleep && state.playing && held !== state.sleep) setLoudness(sleepFade(state.sleep, book.timeline, position, state.speed))
   if (state.settings.skipSilence && pauses && state.playing) {
     const to = pauseSkip(pauses, position)
     if (to !== null) return void seekBook(to)
@@ -461,6 +483,8 @@ export function attach(c: BiblionoxClient) {
     set({ playing: s === 'playing', buffering: s === 'buffering' })
     if (s === 'paused' || s === 'stopped') {
       pausedAt = Date.now()
+      // Paused from the lock screen or a headset while the sound was fading.
+      wake()
       void saver?.flush()
     }
     if (s === 'stopped' && reason === 'end') void bookEnded()

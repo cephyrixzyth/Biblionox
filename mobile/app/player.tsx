@@ -5,7 +5,7 @@ import { FlatList, Modal, Pressable, ScrollView, Text, View, type LayoutChangeEv
 import { CastButton } from 'react-native-nitro-player'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
-import { seekBook, setSleep, setSpeed, skip, togglePlay, usePlayer } from '../src/player/controller'
+import { seekBook, setSleep, setSpeed, skip, togglePlay, usePlayer, wake } from '../src/player/controller'
 import { BookmarksPanel, QueuePanel, SettingsPanel, TranscriptPanel } from '../src/player/panels'
 import { space, typeScale, usePalette } from '../src/theme'
 import { Body, Button, Cover, Title } from '../src/ui'
@@ -59,7 +59,7 @@ export default function Player() {
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: p.bg }}>
       {/* Scrolls on a small phone, where the row of buttons wraps below the screen and was out of reach. */}
-      <ScrollView testID="player-scroll" contentContainerStyle={{ padding: space[5], gap: space[4] }}>
+      <ScrollView testID="player-scroll" onTouchStart={wake} contentContainerStyle={{ padding: space[5], gap: space[4] }}>
       <View style={{ alignItems: 'center', gap: space[3] }}>
         <Cover title={book.title} size={140} />
         <Title>{book.title}</Title>

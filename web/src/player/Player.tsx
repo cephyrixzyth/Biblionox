@@ -6,6 +6,7 @@ import {
   locatorSeconds,
   pauseSkip,
   sleepDue,
+  sleepFade,
   sleepRemaining,
   smartRewindSeconds,
   type Annotation,
@@ -71,6 +72,8 @@ interface PlayerApi {
   saveSettings: (patch: SettingsPatch, scope: 'book' | 'default') => Promise<void>
   sleep: SleepTimer
   setSleep: (choice: 'off' | 'chapter' | number) => void
+  /** Someone is using the player: a sleep timer's fading sound comes back to normal at once. */
+  wake: () => void
   queue: QueueItem[]
   refreshQueue: () => Promise<void>
   /** Starts the next book in Up Next now. */
@@ -263,6 +266,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     void graph.current.ctx.resume().catch(() => undefined)
   }, [settings.volumeBoost, session])
 
+  // A sleep timer eases the sound down over its last seconds. Where the volume can't be set (some
+  // phones' browsers) it plays on as it is and stops all the same.
+  const fading = useRef(false)
+  /** The timer someone touched the player during: it still stops, without fading again. */
+  const held = useRef<SleepTimer>(null)
+  const boost = settings.volumeBoost
+  const setLoudness = useCallback(
+    (share: number) => {
+      fading.current = share < 1
+      const el = audio.current
+      if (!el) return
+      // Audio wired into Web Audio for boost is turned down there, which also works where the element's volume can't be set.
+      if (el === local.current && graph.current) graph.current.gain.gain.value = boost * share
+      else el.volume = share
+    },
+    [boost]
+  )
+  const wake = useCallback(() => {
+    if (!fading.current) return
+    held.current = sleep
+    setLoudness(1)
+  }, [sleep, setLoudness])
+  useEffect(() => {
+    if (!sleep || !session) return
+    const id = setInterval(() => {
+      const el = audio.current
+      if (!el || el.paused || switching.current || held.current === sleep) return
+      setLoudness(sleepFade(sleep, session.timeline, session.timeline.tracks[track].start + el.currentTime, rate))
+    }, 250)
+    // Stopped, switched off or given more time: the normal volume comes back.
+    return () => {
+      clearInterval(id)
+      setLoudness(1)
+    }
+  }, [sleep, session, track, rate, setLoudness])
+
   // Skip silence uses the server's map of the book's pauses; it asks for one if there isn't one yet.
   const holdingId = session?.holdingId ?? undefined
   useEffect(() => {
@@ -392,6 +431,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     saveSettings,
     sleep,
     setSleep,
+    wake,
     queue,
     refreshQueue,
     playNext,
@@ -408,10 +448,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mediaTitle === undefined || !('mediaSession' in navigator)) return
     navigator.mediaSession.metadata = new MediaMetadata({ title: mediaTitle, artist: mediaArtist, ...(mediaArt ? { artwork: [{ src: mediaArt }] } : {}) })
-    navigator.mediaSession.setActionHandler('play', () => controls.current.api.toggle())
-    navigator.mediaSession.setActionHandler('pause', () => audio.current?.pause())
-    navigator.mediaSession.setActionHandler('seekbackward', () => controls.current.api.skip(-controls.current.back))
-    navigator.mediaSession.setActionHandler('seekforward', () => controls.current.api.skip(controls.current.forward))
+    navigator.mediaSession.setActionHandler('play', () => (controls.current.api.wake(), controls.current.api.toggle()))
+    navigator.mediaSession.setActionHandler('pause', () => (controls.current.api.wake(), audio.current?.pause()))
+    navigator.mediaSession.setActionHandler('seekbackward', () => (controls.current.api.wake(), controls.current.api.skip(-controls.current.back)))
+    navigator.mediaSession.setActionHandler('seekforward', () => (controls.current.api.wake(), controls.current.api.skip(controls.current.forward)))
   }, [mediaTitle, mediaArtist, mediaArt])
   const hasNext = queue.length > 0
   useEffect(() => {
@@ -536,7 +576,7 @@ export function MiniPlayer() {
   const toggle = (which: Panel) => setPanel((cur) => (cur === which ? null : which))
   const sleepLeft = p.sleep ? formatTime(sleepRemaining(p.sleep, timeline, p.position, p.rate)) : null
   return (
-    <section className="miniplayer" aria-label={t('player.title')}>
+    <section className="miniplayer" aria-label={t('player.title')} onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
       <a className="mp-title" href={p.session.link}>
         <strong>{p.session.title}</strong>
         <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>

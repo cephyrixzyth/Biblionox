@@ -29,6 +29,9 @@ makes them your defaults.
 
 Stop after 5 to 60 minutes, or at the end of the chapter. The countdown shows on the player.
 
+Over the last 20 seconds the sound eases down. Touch the player or add time and it is back to normal at
+once. Where a browser does not let a page change the volume, playback just stops.
+
 ## Bookmarks
 
 Open **Bookmarks** in the player to mark the current place, with an optional note. Notes can be

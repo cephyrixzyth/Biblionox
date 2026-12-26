@@ -33,6 +33,29 @@ Refusals come back with a status code and `{"error": "what went wrong"}`: `400` 
 request, `401` when not signed in, `403` when the account may not do it, `404` when the thing
 isn't there or isn't visible to the account.
 
+## Monitoring
+
+`/metrics` answers with counts in the Prometheus text format, which Prometheus
+and most other monitoring tools read: books, editions by format, copies per library, files and
+their size, accounts, recent sessions, background jobs, wanted books and downloads by status, and the
+server's own memory and processor time. It gives no titles and no names of people; library names are
+included.
+
+It needs an admin's API key, and a read-only one is enough. In Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: biblionox
+    scheme: https
+    authorization:
+      credentials: bnx_your_key
+    static_configs:
+      - targets: ['books.example.com']
+```
+
+The counts are worked out at most every 15 seconds. `/healthz` stays the address for a plain
+"is it up" check and needs no key.
+
 ## Device protocols
 
 E-readers and reading apps use their own protocols (OPDS, KOReader sync, Kobo sync); see

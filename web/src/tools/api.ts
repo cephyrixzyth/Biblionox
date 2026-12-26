@@ -1,4 +1,6 @@
 /** Small fetch helper for the library tools pages. Uses the signed-in session's token. */
+import { currentLocale } from '../i18n'
+
 const TOKEN_KEY = 'biblionox.token'
 
 export class ToolsError extends Error {
@@ -14,7 +16,7 @@ export const signedIn = () => !!localStorage.getItem(TOKEN_KEY)
 
 function headers(extra: Record<string, string> = {}) {
   const token = localStorage.getItem(TOKEN_KEY)
-  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra }
+  return { 'Accept-Language': currentLocale(), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra }
 }
 
 /** Sent when the server says the saved session is no longer valid; the app then shows the sign-in screen. */

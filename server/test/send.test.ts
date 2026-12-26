@@ -1,6 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { unzipSync } from 'fflate'
 import nodemailer from 'nodemailer'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -82,6 +83,21 @@ describe('send to device', () => {
     const job = await finished(sent.body.jobId)
     expect(job.get('status')).toBe('done')
     expect(outbox).toEqual([expect.objectContaining({ to: 'reader@example.com', subject: 'Quiet Harbor.kepub.epub', filename: 'Quiet Harbor.kepub.epub' })])
+  })
+
+  it('mends an EPUB in the copy it sends, and leaves the library file alone', async () => {
+    const auth = { Authorization: `Bearer ${token}` }
+    const file = path.join(dir, 'Quiet Harbor.epub')
+    const before = readFileSync(file)
+    const made = await request(app).post('/api/v2/devices').set(auth).send({ kind: 'email', settings: { address: 'reader@example.com', format: 'epub' } })
+    const sent = await request(app).post(`/api/v2/devices/${made.body.id}/send`).set(auth).send({ fileId })
+    const job = await finished(sent.body.jobId)
+    expect(outbox.at(-1)).toMatchObject({ filename: 'Quiet Harbor.epub' })
+    // Its contents page doesn't say how it is encoded, so what went out is a mended copy.
+    const { output } = job.get('state') as { output: string }
+    expect(output).not.toBe(file)
+    expect(Buffer.from(unzipSync(readFileSync(output))['OEBPS/nav.xhtml']).toString()).toContain('encoding="utf-8"')
+    expect(readFileSync(file).equals(before)).toBe(true)
   })
 
   it("says so when a conversion needs a converter that isn't set up", async () => {

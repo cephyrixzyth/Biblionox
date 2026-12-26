@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import nodemailer, { type Transporter } from 'nodemailer'
+import { offload } from '../jobs/offload.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { Device, File } from '../model/index.js'
+import { Device, Edition, File, Holding, Work } from '../model/index.js'
 import { extOf } from './catalog.js'
 import { sha256 } from './devices.js'
+import type { repairEpubFile } from './epub-repair.js'
 import { cacheDir, kepubFor } from './kepub.js'
 
 /**
@@ -57,6 +59,44 @@ export async function convert(source: string, format: SendFormat): Promise<strin
   return target
 }
 
+/** The language the library has for a file's book, for one that doesn't say itself. */
+async function languageOf(file: File): Promise<string | undefined> {
+  const holding = await Holding.findByPk(file.get('holdingId') as string, { include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work' }] }] })
+  const edition = holding?.get('edition') as Edition | undefined
+  return ((edition?.get('language') ?? (edition?.get('work') as Work | undefined)?.get('language')) as string | null) ?? undefined
+}
+
+/**
+ * An EPUB with the faults mended that a Kindle's mail service refuses (see epub-repair.ts), as a
+ * copy in the cache; the book itself when there is nothing to mend. A book this can't make sense
+ * of is sent as it is, and the service has the last word.
+ */
+export async function mended(source: string, language?: string): Promise<string> {
+  const info = await stat(source)
+  if (info.size > MAX_ATTACHMENT) return source
+  const dir = path.join(cacheDir(), 'convert')
+  const target = path.join(dir, `${sha256(`${source}\0${info.size}\0${info.mtimeMs}\0mended\0${language ?? ''}`)}.epub`)
+  try {
+    await stat(target)
+    return target
+  } catch {
+    // Not mended yet.
+  }
+  let result: ReturnType<typeof repairEpubFile>
+  try {
+    result = await offload<typeof result>('sync/epub-repair', 'repairEpubFile', [source, language])
+  } catch (err) {
+    console.warn(`Could not check ${path.basename(source)} before sending: ${(err as Error).message}`)
+    return source
+  }
+  if (!result) return source
+  await mkdir(dir, { recursive: true })
+  const making = `${target}.${process.pid}-${Date.now()}.making`
+  await writeFile(making, result.out)
+  await rename(making, target)
+  return target
+}
+
 let transport: Transporter | null | undefined
 
 /** Replaces the mail transport, for tests. */
@@ -96,7 +136,8 @@ export function defineSendJobs(queue: JobQueue) {
           if (!file) throw new Error('The file is gone')
           const format = ((device.get('settings') as { format?: SendFormat }).format ?? 'epub') as SendFormat
           const source = file.get('path') as string
-          ctx.state.output = await convert(source, format)
+          const output = await convert(source, format)
+          ctx.state.output = extOf(output) === 'epub' ? await mended(output, await languageOf(file)) : output
           const base = path.basename(source).replace(/(\.kepub)?\.[^.]+$/, '')
           ctx.state.name = `${base}.${format === 'original' ? extOf(source) === 'kepub' ? 'kepub.epub' : extOf(source) : format === 'kepub' ? 'kepub.epub' : format}`
         }

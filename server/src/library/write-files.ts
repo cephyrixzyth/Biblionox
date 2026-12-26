@@ -180,7 +180,8 @@ export function rewriteOpf(opf: string, m: BookMeta): string {
 }
 
 /** Zips an EPUB back with the mimetype entry first and stored, as readers expect. */
-function zipEpub(entries: Record<string, Uint8Array>): Uint8Array {
+/** Packs an EPUB, with the mimetype first and unpacked, as the format asks. */
+export function zipEpub(entries: Record<string, Uint8Array>): Uint8Array {
   const out: Zippable = {}
   if (entries.mimetype) out.mimetype = [entries.mimetype, { level: 0 }]
   for (const [name, bytes] of Object.entries(entries)) if (name !== 'mimetype') out[name] = bytes

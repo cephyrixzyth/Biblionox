@@ -7,7 +7,7 @@ import { api, download, upload } from './api'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 
-interface Annotation {
+export interface Annotation {
   id: string
   workId: string | null
   holdingId: string | null
@@ -25,10 +25,10 @@ interface Annotation {
 }
 
 /** Places a reader can open at: a PDF or comic page, or a spot in an EPUB. */
-const canOpen = (a: Annotation) => !!a.workId && /^(page:\d+$|epubcfi\()/.test(a.locator ?? '')
+export const canOpen = (a: Annotation) => !!a.workId && /^(page:\d+$|epubcfi\()/.test(a.locator ?? '')
 
 /** Opens the book at the mark. A mark brought in from a device has no copy of its own, so the first one that can be read here is used. */
-async function openMark(a: Annotation) {
+export async function openMark(a: Annotation) {
   let holdingId = a.holdingId
   if (!holdingId) {
     const work = await api<WorkDetail>(`/works/${a.workId}`)

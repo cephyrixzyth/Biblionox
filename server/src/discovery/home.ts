@@ -1,6 +1,7 @@
 import { Op, type WhereOptions } from 'sequelize'
 import type { Access } from '../auth/access.js'
 import { continueWorkIds } from '../api/library.js'
+import { hasHighlights } from '../library/daily-highlight.js'
 import { shelfQuery } from '../api/shelves.js'
 import { workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { Edition, Holding, Read, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkTag, WorkUserState } from '../model/index.js'
@@ -11,6 +12,7 @@ export const LIBRARY_ROWS = [
   'continue',
   'up-next',
   'time-to-read',
+  'highlight',
   'recent',
   'want',
   'more-by-authors',
@@ -29,6 +31,7 @@ export const DEFAULT_ORDER: HomeRowId[] = [
   'continue',
   'up-next',
   'time-to-read',
+  'highlight',
   'recent',
   'deals-digital',
   'free',
@@ -164,6 +167,9 @@ export class HomeRows {
       case 'time-to-read':
         r = { id, workIds: await continueWorkIds(this.userId, this.access, LIMIT) }
         break
+      // One highlight rather than a row of books; the web app asks for it with its own time zone.
+      case 'highlight':
+        return (await hasHighlights(this.userId)) ? { id, workIds: [] } : null
       case 'recent':
         r = { id, link: { rules: { sort: 'added' } }, workIds: await this.ids({ sort: 'added' }) }
         break

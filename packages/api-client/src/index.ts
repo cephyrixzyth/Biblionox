@@ -327,6 +327,17 @@ export interface Annotation {
   updatedAt: string
 }
 
+export interface DailyHighlight extends Omit<Annotation, 'workId' | 'locator' | 'data'> {
+  workId: string | null
+  locator: string | null
+  chapter: string | null
+  source: string
+  bookTitle: string | null
+  bookAuthor: string | null
+  workTitle: string | null
+  workAuthor: string | null
+}
+
 export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> &
   Partial<Pick<Annotation, 'holdingId' | 'text' | 'note' | 'color' | 'data'>> & {
     /** Saving again with the same key replaces the earlier annotation, as each page's drawing does. */
@@ -1337,6 +1348,16 @@ export class BiblionoxClient {
 
   deleteGoal(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/journal/goals/${encodeURIComponent(id)}`)
+  }
+
+  /** One of your highlights, the same all day; null when there is none to show. */
+  dailyHighlight(tz?: string): Promise<{ highlight: DailyHighlight | null }> {
+    return this.request('GET', `/api/v2/annotations/daily${query({ tz })}`)
+  }
+
+  /** Never shows this highlight as the day's again. */
+  async skipDailyHighlight(id: string): Promise<void> {
+    await this.request('POST', `/api/v2/annotations/${encodeURIComponent(id)}/skip-daily`)
   }
 
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {

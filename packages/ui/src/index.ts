@@ -10,8 +10,8 @@ export const color = {
 export type Theme = keyof typeof color
 
 export const font = {
-  reading: "'Literata', 'Georgia', serif",
-  ui: "'Inter', system-ui, sans-serif",
+  reading: "'Literata Variable', 'Literata', 'Georgia', serif",
+  ui: "'IBM Plex Sans', system-ui, sans-serif",
   mono: "'JetBrains Mono', ui-monospace, monospace"
 } as const
 

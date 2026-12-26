@@ -3,7 +3,7 @@ import type { Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { AccountMenu } from './components/AccountMenu'
 import { CommandPalette, type Command } from './components/CommandPalette'
-import { ALL_ITEMS, Sidebar, showItem } from './components/Sidebar'
+import { ALL_ITEMS, NAV_GROUPS, Sidebar, navId, showItem } from './components/Sidebar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
@@ -35,7 +35,7 @@ import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
-import { Menu } from 'lucide-react'
+import { ChevronRight, Menu, Search } from 'lucide-react'
 import { offerTour } from './tour/state'
 import { partsFor } from './tour/steps'
 import { w } from './tour/strings'
@@ -243,6 +243,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                 <Menu size={20} aria-hidden="true" />
               </button>
               <span className="wordmark appbar-mark">{t('app.name')}</span>
+              <Crumbs route={route} libraries={libraries} />
               {user.kidsMode && (
                 <span className="kids-badge" role="status">
                   {t('kids.banner')}
@@ -265,6 +266,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               <div className="appbar-tools">
                 <button className="palette-open" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
                   <span className="sr">{t('nav.palette')}</span>
+                  <Search size={16} aria-hidden="true" />
                   <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
                 <NotificationBell />
@@ -316,6 +318,23 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
         <TourHost client={client} user={user} seen={tourSeen?.userId === user.id ? tourSeen.seen : undefined} route={route} />
       </PlayerProvider>
     </AppContext.Provider>
+  )
+}
+
+/** Where the page sits in the menu: its group, then its name. */
+function Crumbs({ route, libraries }: { route: Route; libraries: LibrarySummary[] }) {
+  const id = navId(route)
+  const item = ALL_ITEMS.find((n) => n.id === id)
+  const group = NAV_GROUPS.find((g) => g.items.some((n) => n.id === id))
+  const name = item ? t(item.label) : libraries.find((l) => `library:${l.id}` === id)?.name
+  if (!name) return null
+  const above = group ? t(group.label) : id.startsWith('library:') ? t('nav.library') : t('app.name')
+  return (
+    <div className="appbar-crumbs" aria-hidden="true">
+      <span>{above}</span>
+      <ChevronRight size={14} />
+      <strong>{name}</strong>
+    </div>
   )
 }
 

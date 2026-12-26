@@ -1,6 +1,7 @@
 import { Op, type Transaction } from 'sequelize'
 import { trackProgress } from '../journal/track.js'
 import { Edition, Holding, ProgressEvent } from '../model/index.js'
+import { tellFollowers } from '../social/finished.js'
 
 export interface ProgressInput {
   userId: string
@@ -21,7 +22,11 @@ export function onProgress(fn: ProgressListener | null) {
   listener = fn
 }
 
-const tell = (userId: string) => void listener?.(userId).catch((err) => console.error('After a progress save:', err instanceof Error ? err.message : err))
+const failed = (err: unknown) => console.error('After a progress save:', err instanceof Error ? err.message : err)
+function tell(userId: string, finished: string | null, at: Date) {
+  void listener?.(userId).catch(failed)
+  if (finished) void tellFollowers(userId, finished, at).catch(failed)
+}
 
 /**
  * Appends a position to the log. Nothing is overwritten, so any device's history can be replayed.
@@ -33,9 +38,9 @@ export async function recordProgress(input: ProgressInput, transaction?: Transac
   const at = input.at ?? new Date()
   const event = await ProgressEvent.create({ ...input, fraction, at }, { transaction })
   if (opts.journal !== false) {
-    await trackProgress({ userId: input.userId, holdingId: input.holdingId, fraction, finished: input.finished, device: input.device, at }, transaction)
-    if (transaction) transaction.afterCommit(() => tell(input.userId))
-    else tell(input.userId)
+    const finished = await trackProgress({ userId: input.userId, holdingId: input.holdingId, fraction, finished: input.finished, device: input.device, at }, transaction)
+    if (transaction) transaction.afterCommit(() => tell(input.userId, finished, at))
+    else tell(input.userId, finished, at)
   }
   return event
 }

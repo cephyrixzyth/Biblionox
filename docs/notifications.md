@@ -14,6 +14,8 @@ clear notifications, and use **Settings** to choose what reaches you and where.
 | A lent book is due back | Admins |
 | A store purchase was added, or store import needs attention | Admins |
 | A background job failed | Admins |
+| Someone recommended you a book, invited you to read together, or liked or commented on your activity | The person it is for |
+| Someone started following you, or someone you follow finished a book | The person it is for |
 
 Each person picks, per event, whether it shows in the app and whether it goes to their phones.
 

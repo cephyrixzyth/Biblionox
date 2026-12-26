@@ -2,6 +2,7 @@ import express, { type Request, type Response, type Router } from 'express'
 import { canSeeHolding, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { UUID } from '../ids.js'
+import { neighboursFor } from '../reading/comic-neighbours.js'
 import { resetView, saveView, viewFor } from '../reading/comic-view.js'
 import { wrap } from './util.js'
 
@@ -53,6 +54,17 @@ export function comicReaderRouter(): Router {
       if (!notGuest(req, res)) return
       const id = await holding(req, res)
       if (id) res.json(await resetView(me(req), id))
+    })
+  )
+
+  r.get(
+    '/holdings/:id/neighbours',
+    requireUser,
+    wrap(async (req, res) => {
+      const id = await holding(req, res)
+      if (!id) return
+      const list = typeof req.query.list === 'string' && UUID.test(req.query.list) ? req.query.list : undefined
+      res.json(await neighboursFor(await requestAccess(req), id, list))
     })
   )
 

@@ -45,6 +45,9 @@ beforeAll(async () => {
   await book('Loose', comics)
   await kid.user.update({ allLibraries: false })
   await UserLibraryGrant.create({ userId: kid.id, libraryId: comics })
+  await book('Harbour 10', comics, 'Harbour', '10')
+  await book('Harbour 3', manga, 'Harbour', '3')
+  await book('Harbour 4', comics, 'Harbour', '4', 18)
 })
 afterAll(() => sequelize.close())
 
@@ -94,5 +97,43 @@ describe('comic reading view', () => {
     await put('Fox 1', { scope: 'book', view: { rtl: true } }, kid).expect(404)
     await view('Harbour 1', guest).expect(200)
     await put('Harbour 1', { scope: 'book', view: { rtl: true } }, guest).expect(403)
+  })
+})
+
+describe('the issue before and after', () => {
+  const around = (name: string, who = me, list = '') => request(app).get(`/api/v2/holdings/${made[name].holding}/neighbours${list ? `?list=${list}` : ''}`).set(who.auth)
+  const titles = (body: { previous: { title: string } | null; next: { title: string } | null }) => [body.previous?.title ?? null, body.next?.title ?? null]
+
+  it('follows the series by number', async () => {
+    expect(titles((await around('Harbour 1').expect(200)).body)).toEqual([null, 'Harbour 2'])
+    expect(titles((await around('Harbour 4').expect(200)).body)).toEqual(['Harbour 3', 'Harbour 10'])
+    expect(titles((await around('Harbour 10').expect(200)).body)).toEqual(['Harbour 4', null])
+    expect(titles((await around('Loose').expect(200)).body)).toEqual([null, null])
+  })
+
+  it('passes over what the person may not see or has no copy to open', async () => {
+    // Issue 3 is in a library the child has no access to, and issue 4 is rated too high.
+    await kid.user.update({ maxAgeRating: 12 })
+    expect(titles((await around('Harbour 2', kid).expect(200)).body)).toEqual(['Harbour 1', 'Harbour 10'])
+    await around('Harbour 3', kid).expect(404)
+    await Holding.update({ kind: 'physical' }, { where: { id: made['Harbour 3'].holding } })
+    expect((await around('Harbour 2').expect(200)).body.next.title).toBe('Harbour 4')
+    await Holding.update({ kind: 'local' }, { where: { id: made['Harbour 3'].holding } })
+  })
+
+  it("follows a reading list's order when the book was opened from one", async () => {
+    const arc = await request(app)
+      .post('/api/v2/comics/arcs')
+      .set(me.auth)
+      .send({ name: 'Crossover', workIds: [made['Harbour 2'].work, made['Fox 1'].work, made.Loose.work] })
+      .expect(201)
+    const body = (await around('Fox 1', me, arc.body.id).expect(200)).body
+    expect(body.list).toMatchObject({ name: 'Crossover' })
+    expect(titles(body)).toEqual(['Harbour 2', 'Loose'])
+    expect((await around('Loose', me, arc.body.id)).body.next).toBeNull()
+    // Not in the list: the series it is.
+    const other = (await around('Harbour 1', me, arc.body.id).expect(200)).body
+    expect(other.list).toBeNull()
+    expect(other.next.title).toBe('Harbour 2')
   })
 })

@@ -3,7 +3,7 @@ import { actionFor, readerPrefs, type ReaderAction } from '../lib/prefs'
 
 export type ReaderHandlers = Partial<Record<ReaderAction, () => void>>
 
-const typing = (t: EventTarget | null) => {
+export const typing = (t: EventTarget | null) => {
   const el = t as HTMLElement | null
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 }

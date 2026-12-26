@@ -1,3 +1,8 @@
 .comic-view-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .comic-view-actions button { min-height: 40px; }
 .comic-view-actions p { flex-basis: 100%; margin: 0; }
+
+.comic-offer { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 92%; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 12px 16px; background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius-md); }
+.comic-offer p { display: grid; gap: 2px; margin: 0; text-align: center; flex-basis: 100%; }
+.comic-offer button, .comic-strip-next { min-height: 40px; }
+.comic-strip-next { flex-shrink: 0; margin: 16px 8px; }

@@ -77,6 +77,7 @@ for (const theme of THEMES) {
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await page.getByRole('button', { name: /^Theme: / }).click()
     await page.locator(`.theme-list label:has(input[value="${theme}"])`).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await audit(page, `theme list (${theme})`)
     await page.keyboard.press('Escape')
     for (const hash of PAGES) {

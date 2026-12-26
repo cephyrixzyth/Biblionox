@@ -5,11 +5,13 @@ import path from 'node:path'
 import { unzipSync } from 'fflate'
 import { readFileSync } from 'node:fs'
 import { tool } from '../acquisition/media.js'
+import { CONVERTIBLE } from '../comics/archive.js'
 import { offload } from '../jobs/offload.js'
 import { Edition, File, Holding, MetadataValue, Work } from '../model/index.js'
 import { epubCover } from '../sync/covers.js'
 import { cacheDir } from '../sync/kepub.js'
 import { USER_SOURCE } from './metadata.js'
+import { mobiCover } from './mobi.js'
 import { fetchCoverImage } from './write-files.js'
 import { TAGGED_AUDIO } from './media-types.js'
 
@@ -18,8 +20,10 @@ import { TAGGED_AUDIO } from './media-types.js'
  * change. Looked for in this order:
  *  1. a cover the person chose (their own metadata value),
  *  2. a picture beside the files: cover.jpg, folder.jpg and the like, or one named like the file,
- *  3. the picture inside a file: EPUB cover, audio cover art, the first page of a CBZ,
- *  4. the cover a metadata provider gave when the book was matched.
+ *  3. the picture inside a file: the cover of an EPUB or Kindle file, audio cover art, the first
+ *     page of a comic,
+ *  4. the cover a metadata provider gave when the book was matched,
+ *  5. the first page of a PDF, drawn. It comes last because it is often a plain title page.
  */
 
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp']
@@ -199,6 +203,20 @@ async function embeddedCover(file: string, out: string): Promise<string | null> 
       await writeFile(`${out}.${page.ext}`, page.data)
       return `${out}.${page.ext}`
     }
+    if (e === 'pdf' || CONVERTIBLE.has(e)) {
+      const [module, fn] = e === 'pdf' ? ['library/pdf', 'pdfFirstPageOf'] : ['comics/archive-peek', 'archiveFirstPageOf']
+      const page = await offload<{ data: Uint8Array; ext: string } | null>(module, fn, [file])
+      if (!page || page.data.length > MAX_PICTURE) return null
+      await writeFile(`${out}.${page.ext}`, page.data)
+      return `${out}.${page.ext}`
+    }
+    if (e === 'mobi' || e === 'azw3') {
+      const picture = mobiCover(file)
+      const kind = picture && imageKind(picture)
+      if (!kind || picture.length > MAX_PICTURE) return null
+      await writeFile(`${out}.${kind}`, picture)
+      return `${out}.${kind}`
+    }
     if (AUDIO.has(e)) {
       // The attached picture, as a JPEG no wider than the largest size the apps ask for.
       const target = `${out}.jpg`
@@ -241,12 +259,15 @@ async function keyFor(workId: string, files: string[], urls: { user?: string; pr
   return h.digest('hex').slice(0, 32)
 }
 
+/** Marks a book no cover was found for. Renamed when more kinds of file are looked into, so those books are looked at again. */
+const NOTHING = 'none2'
+
 async function cached(dir: string, key: string): Promise<CoverFile | null | undefined> {
   for (const ext of Object.keys(TYPES)) {
     const p = path.join(dir, `${key}.${ext}`)
     if (await exists(p)) return { path: p, type: TYPES[ext] }
   }
-  if (await exists(path.join(dir, `${key}.none`))) return null
+  if (await exists(path.join(dir, `${key}.${NOTHING}`))) return null
   return undefined
 }
 
@@ -269,13 +290,19 @@ async function find(workId: string): Promise<CoverFile | null> {
   if (!made && !source) source = await sidecarCover(files)
   if (!made && !source) {
     // Ebooks and comics first: their covers are usually the better picture.
-    const ordered = [...files].sort((a, b) => Number(AUDIO.has(extOf(a))) - Number(AUDIO.has(extOf(b))))
+    const ordered = files.filter((f) => extOf(f) !== 'pdf').sort((a, b) => Number(AUDIO.has(extOf(a))) - Number(AUDIO.has(extOf(b))))
     for (const f of ordered.slice(0, 5)) {
       made = await embeddedCover(f, tmp)
       if (made) break
     }
   }
   if (!made && !source && urls.provider) made = await download(urls.provider, tmp)
+  if (!made && !source) {
+    for (const f of files.filter((f) => extOf(f) === 'pdf').slice(0, 3)) {
+      made = await embeddedCover(f, tmp)
+      if (made) break
+    }
+  }
 
   if (source) {
     const info = await stat(source).catch(() => null)
@@ -293,7 +320,7 @@ async function find(workId: string): Promise<CoverFile | null> {
     await rename(made, final)
     return { path: final, type: TYPES[ext] ?? 'image/jpeg' }
   }
-  await writeFile(path.join(dir, `${key}.none`), '')
+  await writeFile(path.join(dir, `${key}.${NOTHING}`), '')
   return null
 }
 

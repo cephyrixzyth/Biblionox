@@ -134,7 +134,7 @@ export function socialRouter(): Router {
     '/social/feed/:key/comments',
     memberOnly,
     wrap(async (req, res) => {
-      res.status(201).json(await addComment(req.user!, await requestAccess(req), key(req), (req.body as { text?: unknown } | undefined)?.text))
+      res.status(201).json(await addComment(req.user!, await requestAccess(req), key(req), (req.body as { text?: unknown } | undefined)?.text, (req.body as { replyTo?: unknown } | undefined)?.replyTo))
     })
   )
 

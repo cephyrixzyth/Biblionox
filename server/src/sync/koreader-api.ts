@@ -6,7 +6,7 @@ import { latestProgressForWork, recordProgress } from '../library/progress.js'
 import { accessFor, canSeeHolding, canSeeWork } from '../auth/access.js'
 import { Annotation, Contributor, Edition, Holding, KosyncProgress, type User, Work, WorkContributor } from '../model/index.js'
 import { fileForDocument, holdingForDocument } from './document-hash.js'
-import { placeForKoreader } from './place/index.js'
+import { marksFromKoreader, placeForKoreader } from './place/index.js'
 import { authenticate } from './kosync.js'
 
 /**
@@ -131,9 +131,11 @@ export function koreaderApiRouter(): Router {
       const author = typeof req.body.author === 'string' ? req.body.author.slice(0, 255) : null
       const book = await findBook(req.kosyncUser!, document, title ?? undefined, author ?? undefined)
       const keep = new Set<string>()
-      for (const raw of list) {
-        if (!raw || typeof raw !== 'object') continue
-        const a = raw as Record<string, unknown>
+      const marks = (list as unknown[]).filter((raw): raw is Record<string, unknown> => !!raw && typeof raw === 'object')
+      // Where each one sits, in the form the web and phone readers open and draw, when this is the library's own file.
+      const file = book.holdingId ? await fileForDocument(document) : null
+      const places = file?.holdingId === book.holdingId ? await marksFromKoreader(file.path, marks) : []
+      for (const [i, a] of marks.entries()) {
         const externalKey = annotationKey(document, a)
         keep.add(externalKey)
         const created = typeof a.datetime === 'string' ? new Date(a.datetime.replace(' ', 'T')) : undefined
@@ -148,7 +150,7 @@ export function koreaderApiRouter(): Router {
           note: typeof a.note === 'string' ? a.note : null,
           chapter: typeof a.chapter === 'string' ? a.chapter.slice(0, 500) : null,
           color: typeof a.color === 'string' ? a.color.slice(0, 30) : null,
-          locator: JSON.stringify({ type: 'koreader', document, pos0: a.pos0 ?? null, pos1: a.pos1 ?? null, page: a.page ?? a.pageno ?? null }),
+          locator: places[i] ?? JSON.stringify({ type: 'koreader', document, pos0: a.pos0 ?? null, pos1: a.pos1 ?? null, page: a.page ?? a.pageno ?? null }),
           bookTitle: title,
           bookAuthor: author,
           createdAt: created && !Number.isNaN(created.getTime()) ? created : undefined

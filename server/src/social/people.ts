@@ -3,6 +3,7 @@ import { Edition, Holding, Setting, SocialFollow, SocialProfile, User, Work, Wor
 import { latestEvents } from '../library/progress.js'
 import { cleanZone } from '../journal/stats.js'
 import { publish } from '../notify/index.js'
+import { say } from '../i18n/index.js'
 
 /**
  * Social features are between the people on one server: nothing here leaves it. An admin can
@@ -91,7 +92,7 @@ export async function follow(from: User, followeeId: string): Promise<void> {
     if (!(err instanceof UniqueConstraintError)) throw err
     return
   }
-  await publish({ event: 'social.follow', title: `${from.get('username')} follows your reading`, userIds: [followeeId], link: '#/community' })
+  await publish({ event: 'social.follow', title: say('{name} follows your reading', { name: from.get('username') as string }), userIds: [followeeId], link: '#/community' })
 }
 
 export async function unfollow(followerId: string, followeeId: string): Promise<void> {

@@ -1,4 +1,4 @@
-import type { WorkSummary } from '@biblionox/api-client'
+import type { CoverChoice, WorkSummary } from '@biblionox/api-client'
 import { ImageUp } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useApp } from '../context'
@@ -11,6 +11,8 @@ export function CoverEditor({ work, onChange }: { work: Pick<WorkSummary, 'id' |
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null)
+  const [choices, setChoices] = useState<CoverChoice[] | null>(null)
+  const [looking, setLooking] = useState(false)
   if (user.role !== 'admin' || user.kidsMode) return null
 
   async function run(step: () => Promise<unknown>) {
@@ -25,6 +27,18 @@ export function CoverEditor({ work, onChange }: { work: Pick<WorkSummary, 'id' |
       setNote({ text: (e as Error).message, error: true })
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function look() {
+    setLooking(true)
+    setNote(null)
+    try {
+      setChoices(await client.covers(work.id, true))
+    } catch (e) {
+      setNote({ text: (e as Error).message, error: true })
+    } finally {
+      setLooking(false)
     }
   }
 
@@ -61,6 +75,25 @@ export function CoverEditor({ work, onChange }: { work: Pick<WorkSummary, 'id' |
               {t('cover.useUrl')}
             </button>
           </form>
+          <button type="button" disabled={busy || looking} onClick={() => void look()}>
+            {t(looking ? 'cover.looking' : 'cover.find')}
+          </button>
+          {choices && !choices.length && !looking && <p className="muted small">{t('cover.noneFound')}</p>}
+          {!!choices?.length && (
+            <ul className="cover-choices" aria-label={t('cover.found')}>
+              {choices.map((c) => {
+                const own = c.url.startsWith('/')
+                return (
+                  <li key={c.id}>
+                    <button type="button" disabled={busy} title={c.from} aria-label={t('cover.use', { from: c.from })} onClick={() => void run(() => client.setCover(work.id, own ? { choice: c.id } : { url: c.url }))}>
+                      <img src={own ? client.fileUrl({ url: `${c.url}?w=240` }) : c.url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.closest('li')?.setAttribute('hidden', '')} />
+                      <span>{c.from}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           <button type="button" className="link" disabled={busy} onClick={() => void run(() => client.resetCover(work.id))}>
             {t('cover.reset')}
           </button>

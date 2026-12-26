@@ -1,4 +1,4 @@
-import { cfiFromKoreader, koreaderFromCfi } from './epub.js'
+import { cfiFromKoreader, koreaderFromCfi, rangesFromKoreader } from './epub.js'
 
 /**
  * Turns a reading position from the form one reader saves into the form another opens, so that
@@ -32,4 +32,26 @@ export async function placeForKoreader(file: string, locator: string | null | un
     console.error('Could not match a saved position to the book for KOReader:', err instanceof Error ? err.message : err)
   }
   return null
+}
+
+/**
+ * Where highlights and bookmarks made in KOReader sit, as the web and phone readers write it: a
+ * range in an EPUB, the page of a PDF or comic. Null for each one that can't be matched.
+ */
+export async function marksFromKoreader(file: string, marks: { pos0?: unknown; pos1?: unknown; page?: unknown; pageno?: unknown }[]): Promise<(string | null)[]> {
+  try {
+    if (EPUB.test(file)) {
+      const path = (v: unknown) => (typeof v === 'string' ? v : null)
+      return await rangesFromKoreader(file, marks.map((m) => ({ from: path(m.pos0) ?? path(m.page) ?? '', to: path(m.pos1) })))
+    }
+    if (PAGED.test(file)) {
+      return marks.map((m) => {
+        const page = [m.page, m.pageno, (m.pos0 as { page?: unknown } | null)?.page].map(Number).find((n) => Number.isInteger(n) && n >= 1)
+        return page ? `page:${page}` : null
+      })
+    }
+  } catch (err) {
+    console.error('Could not match KOReader highlights to the book:', err instanceof Error ? err.message : err)
+  }
+  return marks.map(() => null)
 }

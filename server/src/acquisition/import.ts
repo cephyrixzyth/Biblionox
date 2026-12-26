@@ -31,6 +31,7 @@ import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 import { mimeOf } from '../library/media-types.js'
+import { say } from '../i18n/index.js'
 
 export const MP3_TO_M4B_SETTING = 'acquisition.mp3ToM4b'
 export const M4B_BITRATE_SETTING = 'acquisition.m4bBitrate'
@@ -378,14 +379,14 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     download.set('report', report)
     await download.save()
   }
-  const added = `${book.title}${book.authors.length ? ` by ${book.authors.join(', ')}` : ''} is now in ${library.get('name')} (${format}).`
+  const added = say('{book} is now in {library} ({format}).', { book: book.authors.length ? say('{title} by {author}', { title: book.title, author: book.authors.join(', ') }) : book.title, library: library.get('name') as string, format: say(format) })
   const link = `#/work/${work.get('id')}`
-  if (requests.length) await notify(host, { event: 'request.ready', userIds: requests.map((r) => r.get('userId') as string), title: 'Requested book ready', body: added, link })
+  if (requests.length) await notify(host, { event: 'request.ready', userIds: requests.map((r) => r.get('userId') as string), title: say('Requested book ready'), body: added, link })
   await notify(host, {
     event: 'library.added',
     workId: work.get('id') as string,
-    title: 'New book added',
-    body: `${added}${fromPack.length ? ` ${fromPack.length} more issue${fromPack.length === 1 ? '' : 's'} from the same pack too.` : ''}`,
+    title: say('New book added'),
+    body: fromPack.length ? say(fromPack.length === 1 ? '{added} One more issue from the same pack too.' : '{added} {count} more issues from the same pack too.', { added, count: fromPack.length }) : added,
     link
   })
   if (host) await cleanUpClient(host, download, seeding)

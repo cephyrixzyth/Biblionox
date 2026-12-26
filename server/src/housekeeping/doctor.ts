@@ -252,6 +252,8 @@ async function jobChecks(): Promise<Check[]> {
 
 /** Everything the server needs from its surroundings, checked in one go for the Doctor page, in the reader's language. */
 export async function runDoctor(sequelize: Sequelize, host?: PluginHost, locale?: string): Promise<DoctorCheck[]> {
-  const parts = await Promise.all([serverChecks(), databaseChecks(sequelize), folderChecks(), toolChecks(), connectionChecks(host), jobChecks(), internetChecks(sequelize)])
+  // First, on its own: looking for the tools holds everything up, which would count as a slow database.
+  const database = await databaseChecks(sequelize)
+  const parts = await Promise.all([serverChecks(), database, folderChecks(), toolChecks(), connectionChecks(host), jobChecks(), internetChecks(sequelize)])
   return parts.flat().map(({ fix, ...c }) => ({ ...c, name: inLanguage(c.name, locale), detail: inLanguage(c.detail, locale), ...(fix ? { fix: inLanguage(fix, locale) } : {}) }))
 }

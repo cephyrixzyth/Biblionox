@@ -1,4 +1,5 @@
 import { DataTypes, type QueryInterface } from 'sequelize'
+import { dropColumn } from '../drop-column.js'
 
 // A highlight someone asked not to be shown again as the day's highlight on Home.
 export async function up({ context: qi }: { context: QueryInterface }): Promise<void> {
@@ -6,5 +7,5 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 }
 
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
-  await qi.removeColumn('annotations', 'skipDaily')
+  await dropColumn(qi, 'annotations', 'skipDaily')
 }

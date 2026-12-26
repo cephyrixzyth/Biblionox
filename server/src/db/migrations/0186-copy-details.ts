@@ -1,4 +1,5 @@
 import { DataTypes, type QueryInterface } from 'sequelize'
+import { dropColumn } from '../drop-column.js'
 
 // What someone records about a printed copy: when it was bought and for how much, whether it is
 // signed or a first edition, and a note.
@@ -16,5 +17,5 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 }
 
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
-  for (const name of Object.keys(COLUMNS)) await qi.removeColumn('holdings', name)
+  for (const name of Object.keys(COLUMNS)) await dropColumn(qi, 'holdings', name)
 }

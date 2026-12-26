@@ -1,0 +1,110 @@
+import { BiblionoxClient, type ComicViewInfo, type FileInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { zipSync } from 'fflate'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppContext } from '../src/context'
+import ComicReader from '../src/readers/ComicReader'
+
+let calls: { method: string; path: string; body: unknown }[] = []
+let view: ComicViewInfo
+let pageCount = 6
+
+const work = { id: 'w1', title: 'Harbour 1' } as WorkDetail
+const holding = { id: 'h1' } as HoldingInfo
+const file = { id: 'f1', name: 'Harbour 1.cbz', format: 'cbz', url: '/api/v2/files/f1', size: 1000 } as FileInfo
+
+function cbz(count: number) {
+  return zipSync(Object.fromEntries(Array.from({ length: count }, (_, i) => [`p${i + 1}.png`, new Uint8Array([i])])), { level: 0 })
+}
+
+/** Answers for the server; a route returns undefined to fall through to a 404. */
+let extra: (method: string, path: string, body: unknown) => unknown = () => undefined
+
+beforeEach(() => {
+  calls = []
+  extra = () => undefined
+  pageCount = 6
+  view = { book: null, series: null, defaults: { rtl: false } }
+  let made = 0
+  URL.createObjectURL = vi.fn(() => `blob:${made++}`)
+  URL.revokeObjectURL = vi.fn()
+  Element.prototype.scrollIntoView = vi.fn()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string | URL, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET'
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '').replace(/[?&]token=[^&]*/, '')
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+      calls.push({ method, path, body })
+      if (path === '/api/v2/files/f1') return new Response(cbz(pageCount) as BlobPart)
+      const out = extra(method, path, body) ?? (path === '/api/v2/holdings/h1/reading-view' ? view : path === '/api/v2/progress' ? {} : undefined)
+      return new Response(JSON.stringify(out ?? { error: 'Not found' }), { status: out === undefined ? 404 : 200 })
+    })
+  )
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  window.location.hash = ''
+})
+
+const client = new BiblionoxClient('http://books.example')
+
+function open(props: Partial<Parameters<typeof ComicReader>[0]> = {}) {
+  return render(
+    <AppContext.Provider value={{ client, user: { id: 'u1', username: 'tester', role: 'user' }, signOut: () => undefined }}>
+      <ComicReader work={work} holding={holding} file={file} edition={{} as never} start={{ locator: null, fraction: 0 }} {...props} />
+    </AppContext.Provider>
+  )
+}
+
+const shown = () => [...document.querySelectorAll('.spread img')].map((i) => i.getAttribute('alt'))
+const saves = () => calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/reading-view')).map((c) => c.body)
+
+describe('comic reader view', () => {
+  it('opens a right-to-left book so that the left side turns forward', async () => {
+    view = { book: null, series: null, defaults: { rtl: true } }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(shown()).toEqual(['Page 2 of 6'])
+  })
+
+  it("applies the series' choice, with the book's own on top", async () => {
+    view = { book: { rtl: false }, series: { id: 's1', name: 'Harbour', view: { layout: 'double', rtl: true } }, defaults: { rtl: false } }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    expect(shown()).toEqual(['Page 1 of 6', 'Page 2 of 6'])
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(shown()).toEqual(['Page 3 of 6', 'Page 4 of 6'])
+  })
+
+  it('saves a change for the book, keeps it for the series when asked, and resets', async () => {
+    view = { book: null, series: { id: 's1', name: 'Harbour', view: null }, defaults: { rtl: false } }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.click(screen.getByLabelText('Two pages'))
+    await waitFor(() => expect(saves()).toEqual([{ scope: 'book', view: { layout: 'double' } }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Always for this series' }))
+    await waitFor(() => expect(saves()[1]).toEqual({ scope: 'series', view: { layout: 'double', crop: false, rtl: false } }))
+    screen.getByText('Using your settings for Harbour.')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+    // The layout last used on this device is still where an untouched book starts.
+    expect(shown()).toEqual(['Page 1 of 6', 'Page 2 of 6'])
+  })
+
+  it('remembers the choice in this browser for reading without the server', async () => {
+    view = { book: { layout: 'double' }, series: null, defaults: { rtl: false } }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    await waitFor(() => expect(shown()).toHaveLength(2))
+    cleanup()
+    view = undefined as never
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    expect(shown()).toHaveLength(2)
+  })
+})

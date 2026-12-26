@@ -1,0 +1,3 @@
+.comic-view-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.comic-view-actions button { min-height: 40px; }
+.comic-view-actions p { flex-basis: 100%; margin: 0; }

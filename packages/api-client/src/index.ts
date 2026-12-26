@@ -503,6 +503,22 @@ export interface AudioJob {
 export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapters/detect'
 
 /** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
+/** How a person likes a comic shown. Anything left out comes from the book, then the device. */
+export interface ComicView {
+  layout?: 'single' | 'double' | 'shifted' | 'webtoon'
+  rtl?: boolean
+  crop?: boolean
+}
+
+export interface ComicViewInfo {
+  /** This person's choice for this book. */
+  book: ComicView | null
+  /** The book's series, and this person's choice for all of it. */
+  series: { id: string; name: string; view: ComicView | null } | null
+  /** What the book itself calls for: manga reads right to left. */
+  defaults: { rtl: boolean }
+}
+
 export interface Preferences {
   locale: string | null
   reader: Record<string, unknown>
@@ -1588,6 +1604,20 @@ export class BiblionoxClient {
 
   savePodcastSettings(input: Partial<PodcastDirectorySettings>): Promise<PodcastDirectorySettings> {
     return this.request('PUT', '/api/v2/podcasts/settings', input)
+  }
+
+  comicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  /** Saves settings for this book, or for its whole series. */
+  saveComicView(holdingId: string, scope: 'book' | 'series', view: ComicView): Promise<ComicViewInfo> {
+    return this.request('PUT', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`, { scope, view })
+  }
+
+  /** Forgets the choices for this book and its series. */
+  resetComicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
   }
 
   preferences(): Promise<Preferences> {

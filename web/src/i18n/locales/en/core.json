@@ -726,6 +726,8 @@
   "journal.someone": "Someone",
   "journal.spoilerReview": "Review with spoilers",
   "journal.underMinute": "under a minute",
+  "timeLeft.about": "About {time} left",
+  "timeLeft.withDate": "{left} · likely finished by {date}",
   "journal.minutes": "{m} min",
   "journal.hours": "{h} h",
   "journal.hoursMinutes": "{h} h {m} min",

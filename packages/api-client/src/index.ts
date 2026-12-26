@@ -258,6 +258,24 @@ export interface WorkDetail extends WorkSummary {
   editions: EditionInfo[]
 }
 
+export interface TimeEstimate {
+  holdingId: string
+  workId: string
+  format: string
+  fraction: number
+  finished: boolean
+  /** The whole book at this person's pace (an audiobook at their playback speed). */
+  secondsForBook: number
+  secondsLeft: number
+  /** Null when their recent reading doesn't say when they might finish. */
+  finishInDays: number | null
+  basis: 'book' | 'average' | 'audio'
+}
+
+export interface TimeToReadBook extends TimeEstimate {
+  work: WorkSummary
+}
+
 export interface ProgressUpdate {
   holdingId: string
   fraction: number
@@ -1152,6 +1170,16 @@ export class BiblionoxClient {
   }
 
   /** Your status, rating, review, favourite and read-throughs for a book, with other people's reviews. */
+  /** How long is left in each copy of a book, by holding id. Copies with too little to go on are absent. */
+  timeLeft(workId: string): Promise<{ holdings: Record<string, TimeEstimate> }> {
+    return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}/time-left`)
+  }
+
+  /** Books part way through, with what is left of each. */
+  timeToRead(): Promise<{ books: TimeToReadBook[] }> {
+    return this.request('GET', '/api/v2/journal/time-to-read')
+  }
+
   journal(workId: string): Promise<WorkJournal> {
     return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}`)
   }

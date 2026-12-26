@@ -13,6 +13,7 @@ export type Route =
   | { name: 'year'; year: number }
   | { name: 'connect'; ticket: string }
   | { name: 'link'; kind: 'reset' | 'invite'; code: string }
+  | { name: 'session'; id: string }
   | { name: 'page'; page: string }
 
 /** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
@@ -55,6 +56,9 @@ export function parseRoute(hash: string): Route {
     case 'connect':
       // An AI assistant sent the person here to ask for access; the rest is its signed request.
       return parts[1] ? { name: 'connect', ticket: parts[1] } : { name: 'home' }
+    case 'account':
+      // A notification about a new sign-in opens the page at that session.
+      return parts[1] === 'session' && parts[2] ? { name: 'session', id: parts[2] } : { name: 'page', page: 'account' }
     case 'reset':
     case 'invite':
       // One-time links, for people who can't sign in yet.

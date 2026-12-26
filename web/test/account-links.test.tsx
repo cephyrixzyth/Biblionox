@@ -62,3 +62,8 @@ it('offers a reset by mail, or points to an admin when the server has no mail', 
   fireEvent.click(await screen.findByRole('button', { name: 'Forgot your password?' }))
   expect(await screen.findByText(/can't send mail/)).toBeTruthy()
 })
+
+it('opens the account page at the session a notification is about', () => {
+  expect(parseRoute('#/account/session/s1')).toEqual({ name: 'session', id: 's1' })
+  expect(parseRoute('#/account')).toEqual({ name: 'page', page: 'account' })
+})

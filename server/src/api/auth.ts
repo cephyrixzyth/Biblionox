@@ -1,7 +1,8 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { accessFor } from '../auth/access.js'
 import { getAuthConfig } from '../auth/config.js'
-import { authenticate, checkPassword, hashPassword, hasTwoFactor, issueToken, readTicket, signTicket, type SessionContext } from '../auth/index.js'
+import { signInFrom } from '../auth/devices.js'
+import { authenticate, checkPassword, hashPassword, hasTwoFactor, readTicket, signTicket, type SessionContext } from '../auth/index.js'
 import { finishCallback, startSignOn, takeHandoff } from '../auth/oidc.js'
 import { checkNewPassword, claimLink, linkGone, mailedResets, mailReset, openInvite, openLink, useReset } from '../auth/links.js'
 import { proxyUser } from '../auth/proxy.js'
@@ -33,8 +34,8 @@ function tooMany(res: Response, seconds: number) {
   res.status(429).json({ error: `Too many tries. Wait ${Math.ceil(seconds / 60)} minutes and try again.` })
 }
 
-async function signedIn(res: Response, user: User, ctx: SessionContext) {
-  res.json({ token: await issueToken(user.get('id') as string, ctx), user: await sessionUserJson(user) })
+async function signedIn(res: Response, user: User, ctx: SessionContext & { req: Request }) {
+  res.json({ token: await signInFrom(res, user, ctx), user: await sessionUserJson(user) })
 }
 
 /** The phone app's own address scheme; the only place besides the web app a sign-on may return to. */

@@ -674,6 +674,7 @@ export type NotifyEvent =
   | 'social.comment'
   | 'social.like'
   | 'social.follow'
+  | 'account.sign-in'
   | 'server.message'
   | 'test'
 

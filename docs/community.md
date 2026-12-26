@@ -84,6 +84,6 @@ and the sharing setting are shut until kids mode is turned off.
 
 ## On the phone
 
-The phone apps have the same pages under **More**: Community (activity, recommendations and
-reading together, with the sharing switch) and Achievements. A book's page has Recommend and
+The phone apps have the same pages under **More**: Community (activity with likes
+and comments, recommendations and reading together, with the sharing switch) and Achievements. A book's page has Recommend and
 Read together. They need a connection to the server; nothing here is kept for offline use.

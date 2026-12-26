@@ -1,4 +1,5 @@
 import type { SessionUser } from '@biblionox/api-client'
+import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import { useEffect, useState, type FormEvent } from 'react'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
@@ -64,6 +65,7 @@ export function AccountPage({ session }: { session?: string }) {
       <Password info={info} />
       {info.hasPassword && <ResetAddress info={info} reload={reload} />}
       <TwoFactor info={info} reload={reload} />
+      <Passkeys info={info} />
       <Sessions />
       <ApiKeys info={info} />
       <Assistants />
@@ -288,6 +290,83 @@ function TwoFactor({ info, reload }: { info: AccountInfo; reload: () => void }) 
         </form>
       )}
       {info.twoFactor && <p className="muted">{t('account.legacyApps')}</p>}
+      <Notice message={action.message} />
+    </Section>
+  )
+}
+
+interface PasskeyRow {
+  id: string
+  name: string
+  site: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+function Passkeys({ info }: { info: AccountInfo }) {
+  const { data, reload } = useLoad(() => api<{ possible: boolean; passkeys: PasskeyRow[] }>('/account/passkeys'))
+  const action = useAction()
+  const [name, setName] = useState('')
+  const [confirm, setConfirm] = useState('')
+  if (!data) return null
+  const possible = data.possible && browserSupportsWebAuthn()
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    void action.run(async () => {
+      const optionsJSON = await api<Parameters<typeof startRegistration>[0]['optionsJSON']>('/account/passkeys/start', 'POST', proof(info, confirm))
+      const response = await startRegistration({ optionsJSON }).catch((err: Error) => {
+        // The browser's own words are for developers.
+        if (err.name === 'InvalidStateError') throw new Error(t('account.passkeyHave'))
+        if (err.name === 'NotAllowedError' || err.name === 'AbortError') throw new Error(t('account.passkeyStopped'))
+        throw err
+      })
+      await api('/account/passkeys', 'POST', { response, name })
+      setName('')
+      setConfirm('')
+      reload()
+      return t('account.passkeyAdded')
+    })
+  }
+  return (
+    <Section title={t('account.passkeys')}>
+      <p className="muted">{t('account.passkeysHelp')}</p>
+      {data.passkeys.length === 0 && possible && <p>{t('account.passkeysNone')}</p>}
+      <ul className="session-list">
+        {data.passkeys.map((p) => (
+          <li key={p.id}>
+            <strong>{p.name}</strong> {t('account.passkeySite', { site: p.site })}
+            <br />
+            <span className="muted">{p.lastUsedAt ? t('account.lastSeen', { when: when(p.lastUsedAt) }) : t('account.keyUnused')}</span>
+            <button
+              className="danger"
+              aria-label={t('account.passkeyRemove', { name: p.name })}
+              disabled={action.busy}
+              onClick={() =>
+                action.run(async () => {
+                  await api(`/account/passkeys/${p.id}`, 'DELETE')
+                  reload()
+                })
+              }
+            >
+              {t('account.keyRemove')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {possible ? (
+        <form className="admin-form" onSubmit={add}>
+          <label>
+            {t('account.passkeyName')}
+            <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
+          </label>
+          <ConfirmField info={info} value={confirm} onChange={setConfirm} />
+          <button className="primary" disabled={action.busy}>
+            {t('account.passkeyAdd')}
+          </button>
+        </form>
+      ) : (
+        <p>{t('account.passkeysCannot')}</p>
+      )}
       <Notice message={action.message} />
     </Section>
   )

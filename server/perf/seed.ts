@@ -94,6 +94,7 @@ export async function seedLibrary(sequelize: Sequelize, opts: ScaleOptions): Pro
   const files: Record<string, unknown>[] = []
   const audioHoldingIds: string[] = []
   const ebookHoldingIds: string[] = []
+  const tags: Record<string, unknown>[] = []
   let fileNo = 0
   const addFile = (holdingId: string, p: string, mime: string, extra: Record<string, unknown> = {}) => {
     fileNo++
@@ -129,6 +130,9 @@ export async function seedLibrary(sequelize: Sequelize, opts: ScaleOptions): Pro
     works.push({ id, title: title[0].toUpperCase() + title.slice(1), sortTitle: title, description: 'A generated book for timing tests.', language: 'en', missingChecks: 0, monitored: false, excluded: false, ...stamp(i) })
     workContributors.push({ id: randomUUID(), workId: id, contributorId: pick(contributors).id, role: 'author', position: 0 })
     if (rand() < 0.6) workSeries.push({ id: randomUUID(), workId: id, seriesId: pick(series).id, position: String(1 + (i % 12)) })
+    // A few genres on a great many books, and plenty of narrower subjects. Counted from the book's
+    // number rather than drawn, so the rest of the library comes out as it always did.
+    for (const tag of new Set([`genre ${i % 8}`, `subject ${(i * 7) % 300}`, `subject ${(i * 13) % 1700}`, `subject ${(i * 31) % 4000}`])) tags.push({ id: randomUUID(), workId: id, tag, createdAt: now })
     const r = rand()
     const format = r < audioShare ? 'audiobook' : r < audioShare + comicShare ? 'comic' : r < audioShare + comicShare + physicalShare ? 'physical' : 'ebook'
     addEdition(id, format, i)
@@ -137,6 +141,7 @@ export async function seedLibrary(sequelize: Sequelize, opts: ScaleOptions): Pro
   await insert(qi, 'works', works, dialect)
   await insert(qi, 'work_contributors', workContributors, dialect)
   await insert(qi, 'work_series', workSeries, dialect)
+  await insert(qi, 'work_tags', tags, dialect)
   await insert(qi, 'editions', editions, dialect)
   await insert(qi, 'edition_contributors', editionContributors, dialect)
   await insert(qi, 'holdings', holdings, dialect)

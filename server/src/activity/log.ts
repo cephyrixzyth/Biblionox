@@ -21,6 +21,7 @@ const SHARED = [
   /^\/rename\/(apply|undo)$/,
   /^\/health\/fix$/,
   /^\/duplicates\//,
+  /^\/selection\/books$/,
   /^\/calibre\//,
   /^\/(metadata|opf)\/write$/,
   /^\/physical\/(copies|loans|rooms|shelves)/,

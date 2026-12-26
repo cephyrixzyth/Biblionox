@@ -6,6 +6,28 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Topics on highlights
+
+Add short topics to a highlight or note, on the **Highlights and notes** page or in the ebook reader’s highlights panel. Separate several with commas. Spelling that differs only in capitals or accents counts as the same topic.
+
+**Browse by topic** lists your topics with the highlights from every book, with filtering and search. Exports include them: a `topics` list in JSON, a **Topics** line in Markdown, and `.topic` tags in the note column of the Readwise CSV.
+
+## Share a highlight as a picture
+
+**Share as picture**, beside a highlight, draws the quote with the title, author and cover. Choose one of four designs, then download it or hand it to another app where your device offers that. The picture is made in your browser. A very long quote is cut at a word and ends with “…”.
+## Read comics
+
+Comics and manga open in the comic reader. A large comic (over 25 MB) opens straight away and fetches pages as you read; a copy saved for offline reading is used as before. Its settings are kept for each person, so they follow you to other browsers.
+
+- **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
+- At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
+- The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
+- **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
+- Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
+- A page can be fitted whole, to the width, to the height or shown at its original size. Zoom with two fingers, `Ctrl` and the wheel, or `+`, `-` and `0`. A page taller than the screen is read a screen at a time before turning. `r` rotates a sideways page, and it stays rotated.
+- A setting you change is kept for that book. **Always for this series** uses the current settings for every book in the series. **Reset to defaults** forgets both.
+
 ## Mark up a PDF
 
 Open a PDF in the browser reader and press **Mark up** for the tools:
@@ -50,6 +72,12 @@ From a word's look-up panel, **Save to vocabulary** keeps the word, its definiti
 
 Footnote links open the note in a pop-up instead of jumping to the end of the book. Press **Go to the note** to jump there anyway.
 
+## Page looks
+
+In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns.
+
+These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
 ## Fonts
 
 Upload your own fonts (TTF, OTF, WOFF or WOFF2, up to 5 MB each and 20 each person) under **Preferences**, then pick them in the reader's settings. They are only shown to you.
@@ -90,13 +118,26 @@ Press **Read aloud** (or `r`) to hear the book from where you are, sentence by s
 - **This device's voices** by default, which need no setup and work offline.
 - **Server voices** when `TTS_URL` points at an OpenAI-compatible speech server. Pick the voice and speed under **Preferences**.
 
+Note numbers, page numbers, reference marks like [3] and tables are left out, web addresses are cut
+to the site's name and signs such as & are said as words. A narrated book is cleaned the same way; it
+also says a table's caption and what a picture's description says. The book itself is not changed.
+
 Read-aloud can be paused from the lock screen or headphones like other audio.
 
 The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. Press the speaker button in the reader, then pick a voice and speed. The screen stays on while it reads, and it stops when you leave the book.
 
+## Pronunciations
+
+If a voice says a name wrongly, tell it how: **Say** "Siobhan" **as** "Shi-vawn", for this book, its
+series or every book, and press **Hear it** to check. Find **Pronunciations** beside the narration
+settings on a book's page and in the read-aloud bar. They are your own, apply to read aloud (on the
+web and the phone) and to audiobooks you have narrated, and never change the book's text. The closest
+rule wins: this book, then the series, then every book. An audiobook already made keeps the words as
+they were spoken.
+
 ## Make an audiobook from an ebook
 
-With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. Biblionox reads the whole book with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
+With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. **Chapters to read** lists the book's chapters: front matter and reference lists start unticked. The page says about how long the audiobook will be, and **Hear a sample** plays a few lines in the chosen voice first. There is a short pause between paragraphs and a longer one after headings and between chapters, and you get a notification when it is ready. Biblionox reads the chosen chapters with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
 
 ## Recaps and the book guide
 

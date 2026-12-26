@@ -25,6 +25,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `CACHE_DIR` | a folder in the system temp folder (`/data/cache` in the Docker image) | Converted files for e-readers and other things that can be made again |
 | `ALLOW_PRIVATE_FETCH` | off | The server refuses to fetch podcast feeds, episodes, free books, covers and non-admin notification addresses that point inside your own network. Set to `on` if one of yours really lives there |
 | `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |
+| `BACKUP_DIR` | `backups` beside the SQLite database (`/data/backups` in Docker), else `data/backups` | Where the app keeps the backups it makes. A folder on another disk is safer. See [Backup](backup.md) |
 | `PLUGINS_DIR` | `/app/plugins` | Folder of your own plugins |
 | `PLUGIN_ISOLATION` | on | Your own plugins run in a separate, locked-down process (see [plugins](acquisition.md)). `off` runs them inside the server instead |
 | `INBOX_DIR` | none | Inbox folder, when not set under Admin. The Admin setting wins |

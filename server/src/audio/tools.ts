@@ -1,12 +1,16 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
-import { tool, toM4b } from '../acquisition/media.js'
+import { audioStream, matchingBitrate, sameAac, tool, toM4b } from '../acquisition/media.js'
 import { safeSegment } from '../housekeeping/template.js'
+import { effectiveBook } from '../library/book-metadata.js'
+import { workCover } from '../library/covers.js'
+import { byPath } from '../library/natural.js'
 import { pathHash } from '../library/paths.js'
+import { audioTags } from '../library/write-files.js'
 import { Edition, File, Holding, Work } from '../model/index.js'
 import { mimeOf } from '../library/media-types.js'
 
@@ -185,18 +189,134 @@ function folderOf(holding: Holding, tracks: Track[]) {
   return (holding.get('folder') as string | null) || path.dirname(tracks[0].file.get('path') as string)
 }
 
+/** What the originals folder remembers about the files in it, so they can be put back as they were. */
+interface KeptFile {
+  /** Where the file was, from the book's folder. */
+  name: string
+  trackIndex: number
+  durationSec: number | null
+  chapters: Chapter[] | null
+}
+const KEPT_LIST = 'files.json'
+
+/** Removes folders a move left empty (the discs of a merged book), never the book's own folder. */
+function dropEmptyFolders(files: string[], folder: string) {
+  for (const dir of new Set(files.map((f) => path.dirname(f)))) {
+    if (path.resolve(dir) === path.resolve(folder)) continue
+    try {
+      rmdirSync(dir)
+    } catch {
+      // Something else is in there, or it is gone already.
+    }
+  }
+}
+
 /** Moves replaced files into the book's originals folder (or deletes them), returning where they went. */
-function putAside(files: string[], folder: string, keep: boolean): string | null {
+function putAside(files: File[], folder: string, keep: boolean): string | null {
+  const paths = files.map((f) => f.get('path') as string)
   if (!keep) {
-    for (const f of files) rmSync(f, { force: true })
+    for (const p of paths) rmSync(p, { force: true })
+    dropEmptyFolders(paths, folder)
     return null
   }
   const dir = path.join(folder, ORIGINALS_DIR, new Date().toISOString().replace(/[:.]/g, '-'))
   mkdirSync(dir, { recursive: true })
-  for (const f of files) renameSync(f, path.join(dir, path.basename(f)))
+  const kept: KeptFile[] = []
+  for (const [i, f] of files.entries()) {
+    // Discs often hold files of the same name, so each keeps its folder.
+    const rel = path.relative(folder, paths[i])
+    const name = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : path.basename(paths[i])
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+    renameSync(paths[i], path.join(dir, name))
+    kept.push({ name: name.split(path.sep).join('/'), trackIndex: i, durationSec: (f.get('durationSec') as number | null) ?? null, chapters: (f.get('chapters') as Chapter[] | null) ?? null })
+  }
+  writeFileSync(path.join(dir, KEPT_LIST), JSON.stringify(kept))
+  dropEmptyFolders(paths, folder)
   return dir
 }
 
+export interface KeptOriginals {
+  id: string
+  size: number
+  files: string[]
+}
+
+const KEPT_ID = /^\d{4}-\d\d-\d\dT[\d-]+Z$/
+
+function filesUnder(dir: string, from = dir): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(path.join(dir, e.name), from) : e.isFile() ? [path.relative(from, path.join(dir, e.name))] : []))
+}
+
+/** The sets of replaced files kept beside a book, newest first. */
+export async function keptOriginals(holdingId: string): Promise<KeptOriginals[]> {
+  const { holding, tracks } = await tracksOf(holdingId)
+  const root = path.join(folderOf(holding, tracks), ORIGINALS_DIR)
+  if (!existsSync(root)) return []
+  return readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && KEPT_ID.test(e.name))
+    .map((e) => {
+      const files = filesUnder(path.join(root, e.name)).filter((f) => f !== KEPT_LIST)
+      return { id: e.name, size: files.reduce((s, f) => s + statSync(path.join(root, e.name, f)).size, 0), files: files.sort(byPath) }
+    })
+    .filter((k) => k.files.length)
+    .sort((a, b) => (a.id < b.id ? 1 : -1))
+}
+
+async function keptFolder(holdingId: string, id: string) {
+  const kept = (await keptOriginals(holdingId)).find((k) => k.id === id)
+  if (!kept) throw new Error('Those files are not there any more')
+  const { holding, tracks } = await tracksOf(holdingId)
+  const folder = folderOf(holding, tracks)
+  return { holding, tracks, folder, kept, dir: path.join(folder, ORIGINALS_DIR, id) }
+}
+
+function dropKept(dir: string) {
+  rmSync(dir, { recursive: true, force: true })
+  try {
+    rmdirSync(path.dirname(dir))
+  } catch {
+    // Other sets are kept there.
+  }
+}
+
+/** Deletes one set of kept files for good. */
+export async function deleteKept(holdingId: string, id: string) {
+  dropKept((await keptFolder(holdingId, id)).dir)
+}
+
+/** Puts a set of kept files back as the book's files. The ones in use now are kept aside in turn. */
+export async function restoreKept(sequelize: Sequelize, holdingId: string, id: string) {
+  const { holding, tracks, folder, kept, dir } = await keptFolder(holdingId, id)
+  // A set the audio tools didn't make (another tool's originals) may hold anything.
+  if (!kept.files.every((f) => AUDIO_EXT.test(f))) throw new Error('Only audio files can be put back from here')
+  const now = tracks.map((t) => path.resolve(t.file.get('path') as string))
+  const taken = kept.files.find((f) => existsSync(path.join(folder, f)) && !now.includes(path.resolve(folder, f)))
+  if (taken) throw new Error(`A file is in the way: ${taken}`)
+  let list: KeptFile[] = []
+  try {
+    list = JSON.parse(readFileSync(path.join(dir, KEPT_LIST), 'utf8')) as KeptFile[]
+  } catch {
+    // Kept before the list was written: lengths and chapters are read from the files instead.
+  }
+  const known = new Map(list.map((k) => [k.name, k]))
+  const keyOf = (f: string) => f.split(path.sep).join('/')
+  const order = kept.files.slice().sort((a, b) => (known.get(keyOf(a))?.trackIndex ?? 0) - (known.get(keyOf(b))?.trackIndex ?? 0) || byPath(a, b))
+  // Read first, so a file that can't be read leaves everything where it is.
+  const made: { path: string; durationSec: number | null; chapters: Chapter[]; trackIndex: number }[] = []
+  for (const [i, f] of order.entries()) {
+    const k = known.get(keyOf(f))
+    const info = k?.durationSec ? { durationSec: k.durationSec, chapters: k.chapters ?? [] } : await probeAudio(path.join(dir, f))
+    made.push({ path: path.join(folder, f), ...info, trackIndex: i })
+  }
+  const aside = putAside(tracks.map((t) => t.file).filter((f) => existsSync(f.get('path') as string)), folder, true)
+  for (const f of order) {
+    mkdirSync(path.dirname(path.join(folder, f)), { recursive: true })
+    renameSync(path.join(dir, f), path.join(folder, f))
+  }
+  await replaceFiles(sequelize, holding, tracks.map((t) => t.file), made)
+  dropKept(dir)
+  return { files: made.length, originals: aside }
+}
 
 async function replaceFiles(sequelize: Sequelize, holding: Holding, old: File[], made: { path: string; durationSec: number | null; chapters: Chapter[]; trackIndex: number }[]) {
   await sequelize.transaction(async (transaction) => {
@@ -269,7 +389,7 @@ export async function writeChaptersToFile(sequelize: Sequelize, holdingId: strin
     const r = await run(need('ffmpeg'), ['-v', 'error', '-nostdin', '-y', '-i', src, '-i', meta, '-map', '0:a', '-map', '0:v?', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', ...(ext === '.mp3' ? ['-id3v2_version', '3'] : ['-movflags', '+faststart']), out], signal)
     if (r.code !== 0) throw new Error(`ffmpeg could not write the chapters: ${r.stderr.trim().split('\n')[0]}`)
     const folder = folderOf(holding, tracks)
-    const aside = putAside([src], folder, keepOriginal)
+    const aside = putAside([file], folder, keepOriginal)
     renameSync(out, src)
     const info = await probeAudio(src)
     await replaceFiles(sequelize, holding, [file], [{ path: src, durationSec: info.durationSec, chapters: info.chapters, trackIndex: 0 }])
@@ -292,23 +412,56 @@ export async function mergeToM4b(sequelize: Sequelize, holdingId: string, opts: 
   const title = (work.get('title') as string) || 'Audiobook'
   let out = path.join(folder, `${safeSegment(title) || 'Audiobook'}.m4b`)
   for (let n = 2; existsSync(out); n++) out = path.join(folder, `${safeSegment(title) || 'Audiobook'} (${n}).m4b`)
-  const bitrate = /^\d{2,3}k$/.test(opts.bitrate ?? '') ? opts.bitrate : '64k'
-  await toM4b({
-    files: fresh.tracks.map((t) => t.file.get('path') as string),
-    out,
-    title,
-    authors: [],
-    chapters: chapters.map((c) => ({ title: c.title, durationSec: c.end - c.start })),
-    bitrate
-  })
-  const info = await probeAudio(out)
-  const aside = putAside(
-    fresh.tracks.map((t) => t.file.get('path') as string),
-    folder,
-    opts.keepOriginals !== false
-  )
-  await replaceFiles(sequelize, holding, fresh.tracks.map((t) => t.file), [{ path: out, durationSec: info.durationSec, chapters: info.chapters, trackIndex: 0 }])
-  return { file: path.basename(out), originals: aside }
+  const files = fresh.tracks.map((t) => t.file.get('path') as string)
+  const streams = await Promise.all(files.map((f) => audioStream(f)))
+  const chosen = /^\d{2,3}k$/.test(opts.bitrate ?? '') ? opts.bitrate : undefined
+  // Files that already hold the same kind of AAC are joined as they are, unless a size was asked for.
+  const copy = !chosen && sameAac(files, streams)
+  const meta = await effectiveBook(work.get('id') as string, [])
+  const tmp = mkdtempSync(path.join(folder, '.bnx-merge-'))
+  const made = path.join(tmp, 'book.m4b')
+  try {
+    await toM4b({
+      files,
+      out: made,
+      title,
+      authors: meta.authors,
+      chapters: chapters.map((c) => ({ title: c.title, durationSec: c.end - c.start })),
+      bitrate: chosen ?? matchingBitrate(streams),
+      copy,
+      tags: audioTags(meta),
+      cover: (await coverForFile(work.get('id') as string, files, tmp)) ?? undefined
+    })
+    const info = await probeAudio(made)
+    checkLength(info.durationSec, fresh.duration, files.length)
+    const aside = putAside(fresh.tracks.map((t) => t.file), folder, opts.keepOriginals !== false)
+    renameSync(made, out)
+    await replaceFiles(sequelize, holding, fresh.tracks.map((t) => t.file), [{ path: out, durationSec: info.durationSec, chapters: info.chapters, trackIndex: 0 }])
+    return { file: path.basename(out), originals: aside, reencoded: !copy }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
+/** Stops a tool that lost part of the book before it touches the files the book came from. */
+export function checkLength(madeSec: number | null, expectedSec: number, files: number) {
+  // Joins round to whole audio frames, so a little drift per file is normal; less for a short book.
+  const slack = Math.min(5 + 0.1 * files, 1 + expectedSec * 0.02)
+  if (madeSec === null || Math.abs(madeSec - expectedSec) > slack) {
+    throw new Error(`The new files are ${Math.round(madeSec ?? 0)} seconds long and the book is ${Math.round(expectedSec)}, so something was lost. Nothing was changed.`)
+  }
+}
+
+/** A picture for a new audio file: the one inside the old files, else the book's cover. As a JPEG in `dir`. */
+async function coverForFile(workId: string, files: string[], dir: string): Promise<string | null> {
+  const out = path.join(dir, 'cover.jpg')
+  const from = async (src: string) => {
+    const r = await run(need('ffmpeg'), ['-v', 'error', '-nostdin', '-y', '-i', src, '-map', '0:v:0', '-frames:v', '1', '-q:v', '2', out], undefined, 60_000)
+    return r.code === 0 && existsSync(out) && statSync(out).size > 0
+  }
+  if (await from(files[0])) return out
+  const cover = await workCover(workId).catch(() => null)
+  return cover && (await from(cover.path)) ? out : null
 }
 
 /** Cuts a one-file book into a file per chapter, without re-encoding. */
@@ -326,21 +479,24 @@ export async function splitByChapter(sequelize: Sequelize, holdingId: string, op
   const width = String(chapters.length).length < 2 ? 2 : String(chapters.length).length
   const made: { path: string; durationSec: number | null; chapters: Chapter[]; trackIndex: number }[] = []
   const tmp = mkdtempSync(path.join(folder, '.bnx-split-'))
+  let cut = 0
   try {
     for (const [i, c] of chapters.entries()) {
       const name = `${String(i + 1).padStart(width, '0')} - ${safeSegment(c.title) || `Chapter ${i + 1}`}${ext}`
       const out = path.join(tmp, name)
       const r = await run(
         need('ffmpeg'),
-        ['-v', 'error', '-nostdin', '-y', '-ss', String(c.start), '-to', String(c.end), '-i', src, '-map', '0:a', '-map_metadata', '0', '-map_chapters', '-1', '-metadata', `title=${c.title}`, '-metadata', `track=${i + 1}/${chapters.length}`, '-c', 'copy', out],
+        ['-v', 'error', '-nostdin', '-y', '-ss', String(c.start), '-to', String(c.end), '-i', src, '-map', '0:a', '-map', '0:v?', '-disposition:v', 'attached_pic', '-map_metadata', '0', '-map_chapters', '-1', '-metadata', `title=${c.title}`, '-metadata', `track=${i + 1}/${chapters.length}`, '-c', 'copy', out],
         opts.signal
       )
       if (r.code !== 0) throw new Error(`ffmpeg could not cut "${c.title}": ${r.stderr.trim().split('\n')[0]}`)
       const len = c.end - c.start
+      cut += (await probeAudio(out)).durationSec ?? 0
       made.push({ path: name, durationSec: len, chapters: [{ title: c.title, start: 0, end: len }], trackIndex: i })
       await opts.onProgress?.((i + 1) / chapters.length)
     }
-    const aside = putAside([src], folder, opts.keepOriginals !== false)
+    checkLength(cut, chapters.reduce((sum, c) => sum + c.end - c.start, 0), chapters.length)
+    const aside = putAside([file], folder, opts.keepOriginals !== false)
     for (const m of made) {
       const dest = path.join(folder, m.path)
       renameSync(path.join(tmp, m.path), dest)

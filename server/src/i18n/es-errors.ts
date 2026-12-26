@@ -493,5 +493,101 @@ export const esErrors: Record<string, string> = {
   'Plugin {1} timed out': 'El complemento {1} tardó demasiado',
   'Plugin {1} is not installed': 'El complemento {1} no está instalado',
   'Plugin {1} took too long to start': 'El complemento {1} tardó demasiado en arrancar',
-  'Plugin {1} failed to load: {2}': 'El complemento {1} no se pudo cargar: {2}'
+  'Plugin {1} failed to load: {2}': 'El complemento {1} no se pudo cargar: {2}',
+
+  // Invitations, reset links and other people's requests
+  'This link was used already or is too old. Ask for a new one.': 'Este enlace ya se usó o es demasiado antiguo. Pide uno nuevo.',
+  'The password needs at least {1} characters': 'La contraseña necesita al menos {1} caracteres',
+  'That is not an email address': 'Eso no es una dirección de correo',
+  'Password sign-in is off. Invite people through your single sign-on provider': 'El acceso con contraseña está desactivado. Invita a la gente desde tu proveedor de inicio de sesión único',
+  'An invitation can last from 1 to 90 days': 'Una invitación puede durar de 1 a 90 días',
+  'Pick at least one library': 'Elige al menos una biblioteca',
+  'Invitation not found': 'No se encontró la invitación',
+  "That username is too long or has characters that can't be used": 'Ese nombre de usuario es demasiado largo o tiene caracteres que no se pueden usar',
+  'There is no copy of that book to give them': 'No hay ningún ejemplar de ese libro para darle',
+  "The person who asked can't see that book": 'La persona que lo pidió no puede ver ese libro',
+
+  // Getting books
+  'No download client for the protocols found': 'No hay ningún cliente de descargas para los protocolos encontrados',
+  'The download client refused the release: {1}': 'El cliente de descargas rechazó la publicación: {1}',
+  'That book is no longer on the list': 'Ese libro ya no está en la lista',
+  'An audiobook can fall back to the ebook, and an ebook to the audiobook': 'Un audiolibro puede sustituirse por el ebook, y un ebook por el audiolibro',
+  'Hours must be a whole number from 0 to 720': 'Las horas deben ser un número entero de 0 a 720',
+  'Only a book still wanted can have a fallback': 'Solo un libro que aún se busca puede tener un formato de reserva',
+  'That format is already in the library': 'Ese formato ya está en la biblioteca',
+  'Hours and tries must be whole numbers from 0 to {1}': 'Las horas y los intentos deben ser números enteros de 0 a {1}',
+  'The list is larger than 2 MB': 'La lista ocupa más de 2 MB',
+  'A list can have at most {1} books': 'Una lista puede tener como mucho {1} libros',
+  'Preview the list again before adding': 'Vuelve a previsualizar la lista antes de añadirla',
+  "Reading lists aren't available for accounts with age or tag limits": 'Las listas de lectura no están disponibles para cuentas con límites de edad o de etiquetas',
+
+  // Several books at once
+  'At most {1} books at once': 'Como mucho {1} libros a la vez',
+  'Give the series a name': 'Ponle un nombre a la serie',
+  'Numbering starts at a whole number from 0 to 100000': 'La numeración empieza en un número entero de 0 a 100000',
+  'Type at least one name': 'Escribe al menos un nombre',
+  '{1} must be a year': '{1} debe ser un año',
+  'Up to {1} topics on one highlight': 'Hasta {1} temas por subrayado',
+
+  // Comics and narration
+  'This comic cannot be read a page at a time': 'Este cómic no se puede leer página a página',
+  'No such page': 'Esa página no existe',
+  '{1} is too large for a page': '{1} es demasiado grande para una página',
+  'This book is not part of a series': 'Este libro no forma parte de una serie',
+  'Give the word and how to say it': 'Indica la palabra y cómo se pronuncia',
+  'Choose a book or a series, not both': 'Elige un libro o una serie, no ambos',
+  'Series not found': 'No se encontró la serie',
+  'Up to {1} pronunciations each': 'Hasta {1} pronunciaciones por persona',
+  'Choose at least one chapter': 'Elige al menos un capítulo',
+
+  // Audio files
+  'Those files are not there any more': 'Esos archivos ya no están',
+  'Only audio files can be put back from here': 'Desde aquí solo se pueden restaurar archivos de audio',
+  'A file is in the way: {1}': 'Hay un archivo que estorba: {1}',
+  'The new files are {1} seconds long and the book is {2}, so something was lost. Nothing was changed.': 'Los archivos nuevos duran {1} segundos y el libro {2}, así que se perdió algo. No se cambió nada.',
+
+  // Backups
+  'That link was used or is too old. Download the backup again.': 'Ese enlace ya se usó o es demasiado antiguo. Vuelve a descargar la copia de seguridad.',
+  'That backup is not there': 'Esa copia de seguridad no está',
+  'There is not enough free space in {1} for a backup': 'No hay espacio libre suficiente en {1} para una copia de seguridad',
+  "It holds something that doesn't belong in a backup ({1})": 'Contiene algo que no corresponde a una copia de seguridad ({1})',
+  'It holds two databases': 'Contiene dos bases de datos',
+  'There is no database in it': 'No contiene ninguna base de datos',
+  'The database in it is damaged': 'La base de datos que contiene está dañada',
+  'It was made by a newer version of Biblionox. Update the server before restoring it': 'La hizo una versión más nueva de Biblionox. Actualiza el servidor antes de restaurarla',
+  "The backup {1} can't be used: {2}": 'La copia de seguridad {1} no se puede usar: {2}',
+  'The name {1} is too long for the archive': 'El nombre {1} es demasiado largo para el archivo comprimido',
+  '{1} changed while it was being read': '{1} cambió mientras se leía',
+  'The archive ends too early': 'El archivo comprimido termina antes de tiempo',
+  'The archive is damaged': 'El archivo comprimido está dañado',
+
+  // Uploads
+  'The biggest file must be from 1 to 102400 MB': 'El archivo más grande debe ser de 1 a 102400 MB',
+  'That name is not allowed': 'Ese nombre no está permitido',
+  'That name is too long': 'Ese nombre es demasiado largo',
+  'No inbox folder is set. An admin can set one under Admin, Server': 'No hay ninguna carpeta de entrada. Un administrador puede elegir una en Administración, Servidor',
+  "The inbox folder can't be found. An admin can check it under Doctor": 'No se encuentra la carpeta de entrada. Un administrador puede comprobarla en Diagnóstico',
+  'The upload folder in the inbox is not a folder': 'La carpeta de subidas dentro de la carpeta de entrada no es una carpeta',
+  '"{1}" is not a kind of book file Biblionox knows': '«{1}» no es un tipo de archivo de libro que Biblionox conozca',
+  'This file is empty': 'Este archivo está vacío',
+  'This file is too big. The biggest allowed here is {1} MB': 'Este archivo es demasiado grande. Aquí se permiten como mucho {1} MB',
+  'Too many files on the way. Finish or cancel some first': 'Hay demasiados archivos en camino. Termina o cancela alguno antes',
+  'There is not enough room on the disk for this file': 'No hay sitio suficiente en el disco para este archivo',
+  'Upload not found': 'No se encontró la subida',
+  'That is more than the file was said to hold': 'Eso es más de lo que se dijo que ocupaba el archivo',
+  'This part does not follow the last one': 'Esta parte no sigue a la anterior',
+  '"{1}" says it is {2}, but what is in it is something else': '«{1}» dice ser {2}, pero su contenido es otra cosa',
+  'No free name was found for this file': 'No se encontró un nombre libre para este archivo',
+  'Finish one folder at a time': 'Termina las carpetas de una en una',
+  '"{1}" has not arrived in full': '«{1}» no ha llegado entero',
+  'Two files in this folder have the same name': 'Dos archivos de esta carpeta tienen el mismo nombre',
+  'No free name was found for this folder': 'No se encontró un nombre libre para esta carpeta',
+  'That file is in the inbox already': 'Ese archivo ya está en la carpeta de entrada',
+
+  // Paper books
+  'This copy has been lent, so it is not a fresh scan to undo': 'Este ejemplar se ha prestado, así que ya no se puede deshacer como un escaneo reciente',
+  'Give the date bought as year-month-day': 'Indica la fecha de compra como año-mes-día',
+  'That is not a price': 'Eso no es un precio',
+  'Give the currency as three letters, such as USD or EUR': 'Indica la moneda con tres letras, como USD o EUR',
+  'Keep the note under 1000 characters': 'La nota debe tener menos de 1000 caracteres'
 }

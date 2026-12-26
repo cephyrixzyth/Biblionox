@@ -3,8 +3,9 @@ import { Op, type Sequelize } from 'sequelize'
 import { addWork } from '../library/catalog.js'
 import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
-import { Edition, Holding, Library, Loan, Room, Shelf, Work } from '../model/index.js'
+import { Edition, Holding, Library, Loan, MetadataValue, Room, Shelf, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { copyFields, copyFieldsOf, type CopyFields } from './details.js'
 import { isbn13to10, parseCode } from './isbn.js'
 
 export async function physicalLibraryId(preferred?: string): Promise<string | null> {
@@ -56,7 +57,7 @@ export async function lookupCode(host: PluginHost | undefined, raw: string, prov
   return result
 }
 
-export interface AddCopyInput {
+export interface AddCopyInput extends CopyFields {
   isbn?: string
   title?: string
   authors?: string[]
@@ -91,7 +92,7 @@ export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput,
   const c = input.candidate
   const libraryId = await physicalLibraryId(input.libraryId)
   const place = await shelfNames(input.shelfId)
-  const holding = { ...(copyId ? { id: copyId } : {}), kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...place }
+  const holding = { ...(copyId ? { id: copyId } : {}), kind: 'physical' as const, libraryId: libraryId ?? undefined, condition: input.condition, ...copyFields(input as Record<string, unknown>), ...place }
 
   return sequelize.transaction(async (transaction) => {
     let workId = input.workId
@@ -150,6 +151,30 @@ export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput,
   })
 }
 
+/**
+ * Takes back a copy added by mistake, and with it the edition and the book the same add made, so
+ * nothing empty is left behind. A book or edition that was there before stays.
+ */
+export async function undoPhysicalCopy(sequelize: Sequelize, holdingId: string) {
+  return sequelize.transaction(async (transaction) => {
+    const h = await Holding.findByPk(holdingId, { transaction })
+    if (!h || h.get('kind') !== 'physical') return false
+    if (await Loan.count({ where: { holdingId }, transaction })) throw new Error('This copy has been lent, so it is not a fresh scan to undo')
+    const edition = await Edition.findByPk(h.get('editionId') as string, { transaction })
+    const added = +new Date(h.get('createdAt') as Date)
+    const madeWith = (row: { get(k: string): unknown } | null) => !!row && Math.abs(added - +new Date(row.get('createdAt') as Date)) < 30_000
+    await h.destroy({ transaction })
+    if (!edition || !madeWith(edition) || (await Holding.count({ where: { editionId: edition.get('id') as string }, transaction }))) return true
+    const workId = edition.get('workId') as string
+    await edition.destroy({ transaction })
+    const work = await Work.findByPk(workId, { transaction })
+    if (!work || !madeWith(work) || (await Edition.count({ where: { workId }, transaction }))) return true
+    await MetadataValue.destroy({ where: { entityType: 'work', entityId: workId }, transaction })
+    await work.destroy({ transaction })
+    return true
+  })
+}
+
 /** Puts a copy on a shelf (or takes it off with null). */
 export async function shelveCopy(holdingId: string, shelfId: string | null) {
   const h = await Holding.findByPk(holdingId)
@@ -197,6 +222,7 @@ export async function copyDetails(holdingId: string) {
     room: h.get('room') as string | null,
     shelf: h.get('shelf') as string | null,
     condition: h.get('condition') as string | null,
+    ...copyFieldsOf(h),
     loan: open ? loanJson(open) : null,
     history: loans.map(loanJson)
   }

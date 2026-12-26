@@ -1,0 +1,6 @@
+/* Filters that take several values. */
+.multi-pick { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.multi-pick select, .year-field input { min-height: 40px; max-width: 16em; }
+.multi-pick ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; max-width: 20em; }
+.multi-pick li button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+.year-field input { width: 6em; }

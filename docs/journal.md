@@ -26,6 +26,12 @@ Under **Your reading** you can:
 - **Read incognito.** While it's on, nothing about that book is saved: not your place, not your
   history, not your stats. It lasts until you turn it off or close the browser tab.
 
+## Time left
+
+The readers and the book page show how long is left, such as “About 3 h 10 min left”. It comes from your own reading sessions in that book. With too few yet, your average pace across other books is used, which needs the book to have been read for [search](./search) or to have a page count. An audiobook goes by its remaining length at your playback speed.
+
+The book page also gives a likely finish date, from how much you have read in the last two weeks. When there is too little to go on, nothing is shown.
+
 ## More like this
 
 Lower on a book's page are up to twelve others from your library that are most like it, each with

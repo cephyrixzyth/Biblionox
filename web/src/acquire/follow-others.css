@@ -1,0 +1,5 @@
+.follow-others { flex-basis: 100%; }
+.follow-others summary { min-height: 40px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.follow-others summary::before { content: '▸'; }
+.follow-others[open] summary::before { content: '▾'; }
+.follow-others button { min-height: 40px; }

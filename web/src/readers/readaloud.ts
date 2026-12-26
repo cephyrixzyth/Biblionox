@@ -1,4 +1,3 @@
-import { textWalker } from 'foliate-js/text-walker.js'
 import { TTS } from 'foliate-js/tts.js'
 import type { View } from 'foliate-js/view.js'
 
@@ -42,6 +41,52 @@ export interface Voice {
   id: string
   label: string
   lang: string | null
+}
+
+/** Marks in a book's own text that are not read: note numbers, page numbers and tables. */
+export function skippedAloud(el: Element): boolean {
+  const type = el.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || el.getAttribute('epub:type') || ''
+  const role = el.getAttribute('role') ?? ''
+  if (/\b(noteref|pagebreak)\b/.test(type) || /\bdoc-(noteref|pagebreak)\b/.test(role)) return true
+  if (/\b(pagenum|page-?number|pageno|noteref)\b/i.test(el.getAttribute('class') ?? '')) return true
+  const name = el.localName.toLowerCase()
+  if (name === 'table') return !/^(presentation|none)$/.test(role)
+  return name === 'sup' && !!el.querySelector('a') && /^[\s\d,*†‡]+$/.test(el.textContent ?? '')
+}
+
+type Segmented = (strings: string[], makeRange: (a: number, i: number, b: number, j: number) => Range) => Iterable<[string, Range]>
+
+/**
+ * The text of a range (or of a copy of it) handed to the sentence splitter, leaving out what is not
+ * read. The copy is what gets spoken, so those parts are removed from it outright.
+ */
+export function* walkSpoken(source: Range | DocumentFragment | Document, split: Segmented): Generator<[string, Range]> {
+  const range = 'commonAncestorContainer' in source ? source : null
+  if (!range) for (const el of Array.from((source as DocumentFragment).querySelectorAll('*'))) if (skippedAloud(el)) el.remove()
+  const root: Node = range ? range.commonAncestorContainer : ((source as Document).body ?? source)
+  const doc = root.ownerDocument ?? (root as Document)
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION, {
+    acceptNode: (node) => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return NodeFilter.FILTER_ACCEPT
+      const el = node as Element
+      return /^(script|style)$/i.test(el.localName) || skippedAloud(el) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+    }
+  })
+  const nodes: Node[] = root.nodeType === Node.ELEMENT_NODE || root.nodeType === Node.DOCUMENT_FRAGMENT_NODE || root.nodeType === Node.DOCUMENT_NODE ? [] : [root]
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const where = range ? range.comparePoint(n, 0) : 0
+    if (where > 0) break
+    if (where === 0) nodes.push(n)
+  }
+  yield* split(
+    nodes.map((n) => n.nodeValue ?? ''),
+    (a, i, b, j) => {
+      const made = doc.createRange()
+      made.setStart(nodes[a], i)
+      made.setEnd(nodes[b], j)
+      return made
+    }
+  )
 }
 
 export interface Speaker {
@@ -138,8 +183,11 @@ export class ReadAloud {
   constructor(
     private readonly view: View,
     private speaker: Speaker,
-    private readonly onChange: (state: ReadAloudState, text: string | null, error?: string) => void
+    private readonly onChange: (state: ReadAloudState, text: string | null, error?: string) => void,
+    /** A sentence as the voice should be given it; the book and its highlight keep their own words. */
+    private sayable: (text: string, lang: string | null) => string = (text) => text
   ) {}
+
 
   setSpeaker(s: Speaker) {
     this.speaker = s
@@ -156,7 +204,7 @@ export class ReadAloud {
     if (!c) return false
     if (this.doc !== c.doc || !this.tts) {
       this.doc = c.doc
-      this.tts = new TTS(c.doc, textWalker, (range: Range) => this.highlight(range), 'sentence')
+      this.tts = new TTS(c.doc, walkSpoken as never, (range: Range) => this.highlight(range), 'sentence')
     }
     return true
   }
@@ -226,8 +274,11 @@ export class ReadAloud {
           if (seg.mark) this.tts?.setMark(seg.mark)
           this.onChange('playing', seg.text)
           const next = this.segments[this.at + 1]
-          if (next) this.speaker.prepare?.(next.text)
-          await this.speaker.speak(seg.text, this.lang, run.signal)
+          const ahead = next && this.sayable(next.text, this.lang)
+          if (ahead) this.speaker.prepare?.(ahead)
+          const words = this.sayable(seg.text, this.lang)
+          // A sentence that was all markers or ornaments has nothing to say.
+          if (words) await this.speaker.speak(words, this.lang, run.signal)
           if (run.signal.aborted) return
           this.at++
         }

@@ -1,0 +1,4 @@
+.daily-highlight { margin: 0; max-width: 46rem; padding: 18px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.daily-highlight blockquote { margin: 0 0 8px; padding-left: 14px; border-left: 3px solid var(--accent); font-family: var(--font-reading); font-size: 1.15rem; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; }
+.daily-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.daily-actions button { min-height: 40px; }

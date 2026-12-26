@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs'
+import { seriesProgress } from '../library/series-progress.js'
+import { letterStarts } from '../library/letters.js'
 import express, { type Router } from 'express'
-import { Op } from 'sequelize'
+import { Op, type WhereOptions } from 'sequelize'
 import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
-import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { cleanRules, forgiving, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
@@ -249,13 +251,13 @@ export function libraryRouter(): Router {
         return void res.status(400).json({ error: (err as Error).message })
       }
       const access = await requestAccess(req)
-      const where = workWhere(rules, req.user!.get('id') as string, access)
-      const [total, page] = await Promise.all([
-        Work.count({ where }),
-        Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
-      ])
+      const mine = req.user!.get('id') as string
+      const pageOf = (where: WhereOptions) => Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, mine), offset, limit })
+      const [found, asked] = await Promise.all([forgiving(rules, mine, access), pageOf(workWhere(rules, mine, access))])
+      const { total, corrected } = found
+      const page = corrected ? await pageOf(found.where) : asked
       const works = await loadForList(page.map((w) => w.get('id') as string))
-      res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access) })
+      res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access), ...(corrected ? { corrected } : {}) })
     })
   )
 
@@ -421,7 +423,11 @@ export function libraryRouter(): Router {
           .sort((a, b) => num(a.position) - num(b.position) || a.workId.localeCompare(b.workId))
           .slice(0, 3)
           .map((l) => l.workId)
-      res.json({ total, [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')), covers: coversOf(row.get('id') as string) })) })
+      // For the letter strip: every name, in the same order, to say where each letter starts.
+      const letters = req.query.letters
+        ? letterStarts(((await (model as typeof Series).findAll({ attributes: ['id', 'name'], where, order: [['name', 'ASC'], ['id', 'ASC']], limit: 100_000, raw: true })) as unknown as { name: string }[]).map((row) => row.name))
+        : undefined
+      res.json({ total, ...(letters ? { letters } : {}), [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')), covers: coversOf(row.get('id') as string) })) })
     })
   const personWorks = (kind: 'series' | 'authors') =>
     wrap(async (req, res) => {
@@ -443,7 +449,9 @@ export function libraryRouter(): Router {
           ? place(pos.get(a.get('id') as string)) - place(pos.get(b.get('id') as string))
           : String(a.get('sortTitle') ?? '').localeCompare(String(b.get('sortTitle') ?? ''))
       )
-      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string, access) })
+      const userId = req.user!.get('id') as string
+      const progress = kind === 'series' ? await seriesProgress(id, links, works, userId, access) : undefined
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}) })
     })
   authed.get('/series', people('series'))
   authed.get('/series/:id', personWorks('series'))

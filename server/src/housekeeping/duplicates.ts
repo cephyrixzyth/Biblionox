@@ -4,6 +4,7 @@ import path from 'node:path'
 import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
 import { isbnKey, personKey, titleKey } from '../library/names.js'
 import { aliasKey } from '../library/people.js'
+import { syncGenres } from '../library/genres.js'
 import { pathHash } from '../library/paths.js'
 import {
   Contributor,
@@ -447,6 +448,7 @@ export const WORK_TABLES = [
   'periodical_issues',
   'play_queue_items',
   'playlist_items',
+  'pronunciations',
   'readalongs',
   'reading_groups',
   'reading_shelf_items',
@@ -458,6 +460,7 @@ export const WORK_TABLES = [
   'wanted_items',
   'work_contributors',
   'work_series',
+  'work_genres',
   'work_tags',
   'work_user_states'
 ] as const
@@ -553,6 +556,7 @@ export async function mergeWorks(sequelize: Sequelize, keep: string, others: str
       await m.update({ entityId: keep }, { transaction })
     }
     await MetadataValue.destroy({ where: { entityType: 'work', entityId: { [Op.in]: drop } }, transaction })
+    await syncGenres(keep, transaction)
     await HealthIgnore.destroy({ where: { issue: { [Op.in]: drop.map((id) => `missing-metadata:${id}`) } }, transaction })
     await Work.destroy({ where: { id: { [Op.in]: drop } }, transaction })
     return { merged: drop.length }
@@ -602,7 +606,11 @@ function pruneEmpty(dir: string, root: string) {
  * folder (emptied after TRASH_DAYS); otherwise they stay where they are and scans skip them.
  * Progress, highlights and the play queue move to a remaining copy of the same format.
  */
-export async function removeCopies(sequelize: Sequelize, holdingIds: string[], options: { deleteFiles?: boolean } = {}): Promise<RemoveResult> {
+export async function removeCopies(
+  sequelize: Sequelize,
+  holdingIds: string[],
+  options: { deleteFiles?: boolean; reason?: string; excludeMissing?: boolean } = {}
+): Promise<RemoveResult> {
   const result: RemoveResult = { removed: 0, trashed: 0, hidden: 0, problems: [] }
   const ids = [...new Set(holdingIds)]
   if (!ids.length) return result
@@ -652,8 +660,9 @@ export async function removeCopies(sequelize: Sequelize, holdingIds: string[], o
       if (heir) for (const table of FOLLOWS_COPY) await qi.bulkUpdate(table, { holdingId: heir }, { holdingId }, { transaction })
       for (const f of files) {
         const p = f.get('path') as string
-        if (existsSync(p)) {
-          await LibraryExclusion.findOrCreate({ where: { pathHash: pathHash(p) }, defaults: { pathHash: pathHash(p), path: p, reason: 'duplicate' }, transaction })
+        // A file on a drive that is away for now can be told to stay out too.
+        if (options.excludeMissing || existsSync(p)) {
+          await LibraryExclusion.findOrCreate({ where: { pathHash: pathHash(p) }, defaults: { pathHash: pathHash(p), path: p, reason: options.reason ?? 'duplicate' }, transaction })
           result.hidden++
         }
       }

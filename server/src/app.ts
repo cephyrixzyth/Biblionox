@@ -8,6 +8,7 @@ import { translateErrors } from './i18n/errors.js'
 import { accountRouter } from './api/account.js'
 import { acquisitionRouter } from './api/acquisition.js'
 import { authRouter } from './api/auth.js'
+import { browseRouter } from './api/browse.js'
 import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
 import { referencesRouter } from './api/references.js'
@@ -16,6 +17,9 @@ import { metricsRouter } from './api/metrics.js'
 import { noctifluxRouter } from './api/noctiflux.js'
 import { audiobookshelfRouter } from './api/audiobookshelf.js'
 import { comicsRouter } from './api/comics.js'
+import { comicReaderRouter } from './api/comic-reader.js'
+import { backupsRouter } from './api/backups.js'
+import { uploadsRouter } from './api/uploads.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { journalRouter } from './api/journal.js'
 import { socialRouter } from './api/social.js'
@@ -26,6 +30,7 @@ import { readAlongRouter } from './api/readalong.js'
 import { storesRouter } from './api/stores.js'
 import { libraryRouter } from './api/library.js'
 import { listeningRouter } from './api/listening.js'
+import { pronunciationsRouter } from './api/pronunciations.js'
 import { metadataRouter } from './api/metadata.js'
 import { trackersRouter } from './api/trackers.js'
 import { shelvesRouter } from './api/shelves.js'
@@ -34,6 +39,7 @@ import { readingRouter } from './api/reading.js'
 import { guideRouter } from './api/guide.js'
 import { notificationsRouter } from './api/notifications.js'
 import { searchRouter } from './api/search.js'
+import { selectionRouter } from './api/selection.js'
 import { discoveryRouter } from './api/discovery.js'
 import { DiscoveryService } from './discovery/service.js'
 import { v2Router, type V2Services } from './api/v2.js'
@@ -97,7 +103,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
-  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
+  app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), pronunciationsRouter(), audioRouter(options))
   // The API described as OpenAPI, read from the route table (built once, on first request).
   let spec: ReturnType<typeof openApi> | null = null
   app.get('/api/v2/openapi.json', (req, res) => {
@@ -133,7 +139,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     }
     app.use(express.static(webDir, { index: false, maxAge: '1h' }))
     app.get(/^(?!\/api\/|\/healthz$).*/, (_req, res) => {
-      res.sendFile(path.join(webDir, 'index.html'))
+      // From the folder, so that a dot in the path to it (an install under ~/.apps) isn't refused.
+      res.sendFile('index.html', { root: path.resolve(webDir) })
     })
   }
 

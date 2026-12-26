@@ -10,6 +10,7 @@ export class WantedItem extends Model<any, any> {}
 export class Download extends Model<any, any> {}
 export class BlocklistEntry extends Model<any, any> {}
 export class BookRequest extends Model<any, any> {}
+export class ReadingListLine extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const ACQUIRE_FORMATS = ['ebook', 'audiobook', 'comic'] as const
@@ -73,6 +74,7 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       profileIds: jsonColumn('profileIds', {}),
       since: DataTypes.STRING(10),
       lastCheckedAt: DataTypes.DATE(3),
+      others: jsonColumn('others', []),
       createdBy: DataTypes.UUID,
       ...stamps
     },
@@ -91,6 +93,11 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       requestId: DataTypes.UUID,
       lastSearchedAt: DataTypes.DATE(3),
       searchCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      nextSearchAt: DataTypes.DATE(3),
+      failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      preferId: DataTypes.UUID,
+      holdHours: DataTypes.INTEGER,
+      holdFrom: DataTypes.DATE(3),
       ...stamps
     },
     { sequelize, tableName: 'wanted_items' }
@@ -111,6 +118,8 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       status: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(DOWNLOAD_STATUSES) },
       progress: { type: DataTypes.DOUBLE, allowNull: false, defaultValue: 0 },
       outputPath: DataTypes.TEXT,
+      progressAt: DataTypes.DATE(3),
+      seenAt: DataTypes.DATE(3),
       error: DataTypes.TEXT,
       report: jsonColumn('report', null),
       holdingId: DataTypes.UUID,
@@ -130,6 +139,15 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'release_blocklist', updatedAt: false }
+  )
+  ReadingListLine.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      key: { type: DataTypes.STRING(191), allowNull: false },
+      createdAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'reading_list_lines', updatedAt: false }
   )
   BookRequest.init(
     {

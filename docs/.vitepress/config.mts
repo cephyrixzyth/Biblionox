@@ -42,6 +42,7 @@ export default defineConfig({
           { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Community and achievements', link: '/community' },
+          { text: 'The Library page', link: '/library' },
           { text: 'Search', link: '/search' },
           { text: 'Duplicates', link: '/duplicates' },
           { text: 'Notifications', link: '/notifications' },

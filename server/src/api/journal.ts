@@ -1,10 +1,13 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { canSeeWork, requestAccess } from '../auth/access.js'
+import { canSeeWork, holdingAllowed, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
 import { Edition, GOAL_METRICS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
+import { latestEvents } from '../library/progress.js'
+import { continueWorkIds, loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
 import { UUID } from '../ids.js'
 
@@ -57,6 +60,48 @@ export function journalRouter(): Router {
       if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
       const row = await setState(me(req), String(req.params.workId), cleanStatePatch(req.body))
       res.json(stateJson(row))
+    })
+  )
+
+  // How long is left in each copy of a book, at this person's pace.
+  r.get(
+    '/journal/works/:workId/time-left',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      const access = await requestAccess(req)
+      const copies = await Holding.findAll({ attributes: ['id', 'libraryId'], include: [{ model: Edition, as: 'edition', required: true, attributes: [], where: { workId: String(req.params.workId) } }] })
+      const mine = copies.filter((h) => holdingAllowed(access, h.get('libraryId') as string | null)).map((h) => h.get('id') as string)
+      const estimates = await estimatesFor(me(req), mine)
+      res.json({ holdings: Object.fromEntries(estimates.map((e) => [e.holdingId, e])) })
+    })
+  )
+
+  // The books this person is part way through, with what is left of each, for choosing what
+  // fits the time they have.
+  r.get(
+    '/journal/time-to-read',
+    wrap(async (req, res) => {
+      const userId = me(req)
+      const access = await requestAccess(req)
+      const workIds = await continueWorkIds(userId, access, 30)
+      const copies = workIds.length
+        ? await Holding.findAll({ attributes: ['id', 'libraryId'], include: [{ model: Edition, as: 'edition', required: true, attributes: ['workId'], where: { workId: { [Op.in]: workIds } } }] })
+        : []
+      const mine = copies.filter((h) => holdingAllowed(access, h.get('libraryId') as string | null)).map((h) => h.get('id') as string)
+      // Newest first, so each book is offered in the copy last used.
+      const opened = (await latestEvents(userId, { holdingIds: mine })).filter((e) => !e.get('finished') && (e.get('fraction') as number) > 0 && (e.get('fraction') as number) < 0.999)
+      opened.sort((a, b) => (b.get('at') as Date).getTime() - (a.get('at') as Date).getTime())
+      const estimates = await estimatesFor(userId, opened.map((e) => e.get('holdingId') as string))
+      const works = new Map((await worksJson(await loadForList(workIds), userId, access)).map((w) => [w.id as string, w]))
+      const seen = new Set<string>()
+      res.json({
+        books: estimates.flatMap((e) => {
+          const found = works.get(e.workId)
+          if (!found || seen.has(e.workId)) return []
+          seen.add(e.workId)
+          return [{ ...e, work: found }]
+        })
+      })
     })
   )
 

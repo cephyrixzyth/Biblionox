@@ -13,9 +13,16 @@ clear notifications, and use **Settings** to choose what reaches you and where.
 | New chapters in followed comic or manga series | Everyone who wants it |
 | A lent book is due back | Admins |
 | A store purchase was added, or store import needs attention | Admins |
+| Your account signed in from a new browser or app | The person whose account it is |
 | A background job failed | Admins |
 | Someone recommended you a book, invited you to read together, or liked or commented on your activity | The person it is for |
 | Someone started following you, or someone you follow finished a book | The person it is for |
+
+A sign-in counts as new when that browser hasn't signed in to the account before. Browsers are
+remembered with a cookie, so clearing cookies or using a private window counts as new. Apps that keep
+no cookies are known by their name and address. The first sign-in of an account isn't reported. The
+notification opens the Account page at that session, with a button to sign it out. Send this event to
+your phone or email as well: whoever got in could clear the list in the app.
 
 Each person picks, per event, whether it shows in the app and whether it goes to their phones.
 

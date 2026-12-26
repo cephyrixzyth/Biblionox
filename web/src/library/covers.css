@@ -1,0 +1,12 @@
+/* Cover size in the library grid. */
+.grid.covers-s { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 20px 14px; }
+.grid.covers-l { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+@media (max-width: 640px) {
+  .grid.covers-s { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 16px 8px; }
+  .grid.covers-l { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+.cover-size button { min-width: 40px; min-height: 40px; }
+.size-mark { display: inline-block; vertical-align: middle; border: 2px solid currentColor; border-radius: 2px; }
+.size-mark.size-s { width: 7px; height: 10px; }
+.size-mark.size-m { width: 10px; height: 14px; }
+.size-mark.size-l { width: 13px; height: 18px; }

@@ -1,0 +1,8 @@
+.share-dialog { width: min(440px, 94vw); max-height: 92vh; overflow: auto; padding: 16px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.share-dialog::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.share-dialog h2 { margin-top: 0; }
+.share-dialog canvas { display: block; width: auto; max-width: 100%; max-height: 50vh; margin: 0 auto; border: 1px solid var(--border); }
+.share-dialog fieldset { display: flex; flex-wrap: wrap; gap: 4px 16px; border: 0; padding: 0; margin: 12px 0; }
+.share-dialog label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-actions button { min-height: 40px; }

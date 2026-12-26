@@ -133,7 +133,7 @@ jobs:
             -v "$RUNNER_TEMP/host-data:$EXTENSION_HOST_DATA" \
             "$EXTENSION_HOST_IMAGE"
       - run: npm exec --yes --package=npm@11.20.0 -- npm ci
-      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
+      - run: npm run build --workspace @biblionox/api-client --workspace @biblionox/sdk --workspace @biblionox/server
       - name: Wait for the extension host
         run: |
           for i in $(seq 1 90); do
@@ -161,7 +161,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm exec --yes --package=npm@11.20.0 -- npm ci
-      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
+      - run: npm run build --workspace @biblionox/api-client --workspace @biblionox/sdk --workspace @biblionox/server
       - name: Fetch the latest KOReader release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,7 +233,7 @@ jobs:
           node scripts/wait-for-db.mjs || { docker logs db 2>&1 | tail -40; exit 1; }
       - name: Audio tools for acquisition import tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: npm run build --workspace @biblionox/sdk --workspace @biblionox/server
+      - run: npm run build --workspace @biblionox/api-client --workspace @biblionox/sdk --workspace @biblionox/server
       - run: npm test --workspace @biblionox/server
       - name: Timings on a 50,000-book library
         env:

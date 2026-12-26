@@ -1,6 +1,7 @@
 import { Op, type WhereOptions } from 'sequelize'
 import type { Access } from '../auth/access.js'
 import { continueWorkIds } from '../api/library.js'
+import { hasHighlights } from '../library/daily-highlight.js'
 import { shelfQuery } from '../api/shelves.js'
 import { similarTo } from '../library/similar.js'
 import { workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
@@ -11,6 +12,8 @@ import { UUID } from '../ids.js'
 export const LIBRARY_ROWS = [
   'continue',
   'up-next',
+  'time-to-read',
+  'highlight',
   'recent',
   'want',
   'more-by-authors',
@@ -28,6 +31,8 @@ export type HomeRowId = (typeof LIBRARY_ROWS)[number] | (typeof DISCOVERY_ROWS)[
 export const DEFAULT_ORDER: HomeRowId[] = [
   'continue',
   'up-next',
+  'time-to-read',
+  'highlight',
   'recent',
   'deals-digital',
   'free',
@@ -159,6 +164,13 @@ export class HomeRows {
       case 'continue':
         r = { id, workIds: await continueWorkIds(this.userId, this.access, LIMIT) }
         break
+      // The web app draws this one as a chooser of its own; the books are the ones it chooses from.
+      case 'time-to-read':
+        r = { id, workIds: await continueWorkIds(this.userId, this.access, LIMIT) }
+        break
+      // One highlight rather than a row of books; the web app asks for it with its own time zone.
+      case 'highlight':
+        return (await hasHighlights(this.userId)) ? { id, workIds: [] } : null
       case 'recent':
         r = { id, link: { rules: { sort: 'added' } }, workIds: await this.ids({ sort: 'added' }) }
         break

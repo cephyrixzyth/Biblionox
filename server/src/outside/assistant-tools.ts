@@ -94,7 +94,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
       favourite: { type: 'boolean', description: 'Only books the person marked as a favourite.' },
       minRating: { type: 'number', minimum: 0.25, maximum: 5, description: 'Only books the person rated at least this many stars.' },
       addedWithinDays: { type: 'integer', minimum: 1, description: 'Only books added in the last this many days.' },
-      sort: { type: 'string', enum: ['title', 'added', 'rating'], description: 'title (default), added (newest first) or rating (the person\'s highest first).' },
+      sort: { type: 'string', enum: ['title', 'author', 'added', 'rating'], description: 'title (default), author, added (newest first) or rating (the person\'s highest first).' },
       ...paging
     },
     run: async (a, api) => {

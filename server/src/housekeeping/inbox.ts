@@ -8,6 +8,7 @@ import { addWork } from '../library/catalog.js'
 import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
 import { hiddenName } from '../library/library-types.js'
+import { byName, byPath, discOf } from '../library/natural.js'
 import { peopleIn } from '../library/names.js'
 import { pathHash } from '../library/paths.js'
 import { File, InboxItem, Library, LIBRARY_FORMATS, Setting, type Format, type LibraryType } from '../model/index.js'
@@ -130,8 +131,40 @@ export interface Group {
 }
 
 /**
+ * The tracks of an audiobook kept in a folder per disc, in playing order; null when the folders
+ * are not the discs of one book. Every folder with something to read or play in it must be a disc
+ * of this book, numbered once, so an author's folder with several books in it is never joined up.
+ */
+async function discTracks(dir: string, folders: string[]): Promise<string[] | null> {
+  const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  const book = plain(path.basename(dir))
+  const discs = new Map<number, string[]>()
+  for (const name of folders) {
+    let entries
+    try {
+      entries = await readdir(path.join(dir, name), { withFileTypes: true })
+    } catch {
+      return null
+    }
+    const media = entries.filter((e) => e.isFile() && !hiddenName(e.name, false) && formatOfFile(e.name)).map((e) => e.name)
+    const deeper = entries.some((e) => e.isDirectory() && !hiddenName(e.name, true))
+    const at = discOf(name)
+    if (!at) {
+      // A folder of scans or notes beside the discs is fine; one with books in it is not.
+      if (media.length || deeper) return null
+      continue
+    }
+    if (at.book && !book.includes(plain(at.book))) return null
+    if (deeper || !media.length || discs.has(at.disc) || media.some((n) => formatOfFile(n) !== 'audiobook')) return null
+    discs.set(at.disc, media.sort(byName).map((n) => path.join(dir, name, n)))
+  }
+  if (discs.size < 2) return null
+  return [...discs.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, files]) => files)
+}
+
+/**
  * Splits the inbox into items: a folder of audio tracks (with no other books in it) is one
- * audiobook; every other media file is its own item.
+ * audiobook, and so is a folder of discs; every other media file is its own item.
  */
 export async function mediaGroups(root: string, signal?: AbortSignal): Promise<Group[]> {
   const out: Group[] = []
@@ -151,12 +184,17 @@ export async function mediaGroups(root: string, signal?: AbortSignal): Promise<G
       .filter((e): e is { name: string; format: Format } => !!e.format)
     const audio = media.filter((m) => m.format === 'audiobook')
     const others = media.filter((m) => m.format !== 'audiobook')
+    const folders = entries.filter((e) => e.isDirectory() && !hiddenName(e.name, true)).map((e) => e.name)
+    if (!media.length && dir !== root && folders.length > 1 && folders.some((f) => discOf(f))) {
+      const files = await discTracks(dir, folders)
+      if (files) return void out.push({ path: dir, format: 'audiobook', files, dir })
+    }
     if (audio.length && dir !== root && !others.length) {
-      out.push({ path: dir, format: 'audiobook', files: audio.map((a) => path.join(dir, a.name)).sort(), dir })
+      out.push({ path: dir, format: 'audiobook', files: audio.map((a) => path.join(dir, a.name)).sort(byPath), dir })
     } else {
       for (const m of media) out.push({ path: path.join(dir, m.name), format: m.format, files: [path.join(dir, m.name)], dir })
     }
-    for (const e of entries) if (e.isDirectory() && !hiddenName(e.name, true)) await walk(path.join(dir, e.name), depth + 1)
+    for (const name of folders) await walk(path.join(dir, name), depth + 1)
   }
   await walk(root, 0)
   return out

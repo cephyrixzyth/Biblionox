@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { LetterStrip } from '../library/LetterStrip'
+import { SeriesBooks } from '../library/SeriesBooks'
 import { addPage, useShowing } from '../lib/pages'
 import { useCrumb } from '../lib/crumb'
 import { href } from '../router'
@@ -16,15 +18,19 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
   const [rows, setRows] = useState<PersonSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Where the names shown begin, after a jump to a letter.
+  const [jump, setJump] = useState({ view: '', at: 0 })
   const load = (offset: number) => (kind === 'series' ? client.series({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.series })) : client.authors({ q, offset, limit: PAGE }).then((r) => ({ total: r.total, rows: r.authors })))
 
   const asked = `${kind}/${q}`
+  const start = jump.view === asked ? jump.at : 0
+  const letters = () => (kind === 'series' ? client.series({ q, limit: 1, letters: 1 }) : client.authors({ q, limit: 1, letters: 1 })).then((r) => r.letters ?? [])
   const stillShowing = useShowing(asked)
 
   useEffect(() => {
     let live = true
     const timer = setTimeout(() => {
-      load(0).then(
+      load(start).then(
         (r) => {
           if (!live) return
           setError(null)
@@ -38,7 +44,7 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
       live = false
       clearTimeout(timer)
     }
-  }, [client, kind, q])
+  }, [client, kind, q, start])
 
   const label = kind === 'series' ? t('people.searchSeries') : t('people.searchAuthors')
   return (
@@ -52,6 +58,12 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
         <p className="error" role="alert">
           {t('error.generic', { message: error })}
         </p>
+      )}
+      {total !== null && total > 24 && <LetterStrip view={asked} load={letters} at={start} onJump={(at) => setJump({ view: asked, at })} />}
+      {start > 0 && (
+        <button type="button" className="more" onClick={() => setJump({ view: asked, at: Math.max(0, start - PAGE) })}>
+          {t('letters.earlier')}
+        </button>
       )}
       {total === 0 && <p>{q ? t('library.empty') : t(kind === 'series' ? 'people.noSeries' : 'people.noAuthors')}</p>}
       <ul className="people-grid">
@@ -69,8 +81,8 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
           </li>
         ))}
       </ul>
-      {total !== null && rows.length < total && (
-        <button className="more" onClick={() => load(rows.length).then((r) => stillShowing(asked) && setRows((old) => addPage(old, r.rows)), (e: Error) => setError(e.message))}>
+      {total !== null && start + rows.length < total && (
+        <button className="more" onClick={() => load(start + rows.length).then((r) => stillShowing(asked) && setRows((old) => addPage(old, r.rows)), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>
       )}
@@ -97,11 +109,15 @@ export function Person({ kind, id }: { kind: 'series' | 'authors'; id: string })
       </p>
       <h1>{person.name}</h1>
       <p className="muted">{t('library.count', { count: person.works.length })}</p>
-      <ul className="grid">
-        {person.works.map((w) => (
-          <WorkCard key={w.id} work={w} />
-        ))}
-      </ul>
+      {kind === 'series' && person.progress ? (
+        <SeriesBooks key={person.id} series={person} />
+      ) : (
+        <ul className="grid">
+          {person.works.map((w) => (
+            <WorkCard key={w.id} work={w} />
+          ))}
+        </ul>
+      )}
     </>
   )
 }

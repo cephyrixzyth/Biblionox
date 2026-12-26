@@ -93,6 +93,22 @@ Open **Admin** in the menu, then **Libraries**:
 
 Use **Look for new books** on a library to scan it again after adding files. The line under each library says when it was last looked over and lists any files it left out, with the reason.
 
+### Moving and renaming files yourself
+
+You can rename book files or sort them into other folders, also from one library into another. The
+next scan sees that a file it knew is gone and that the same file is there under a new name, and
+keeps the book as it was, with everyone's place, highlights and ratings. The activity log says
+which files it followed.
+
+- This works once Biblionox has taken a mark of each file (its size and a hash of its two ends).
+  New files get theirs when they are added. For a library that was there before, scans fill them in,
+  2000 files at a time.
+- When two files are exactly alike, Biblionox can't tell which is which, and adds the new one as a
+  new book.
+- When a library folder is missing or empty, or nearly everything in it is gone at once, the drive is
+  probably not mounted. Scans then change nothing about its books.
+- A magazine put under another date or publication counts as another issue.
+
 ## 5. Add the people who use it
 
 Under **Admin**, **Accounts**, add an account for each person:
@@ -108,6 +124,14 @@ Under **Admin**, **Accounts**, add an account for each person:
 
 - **Inbox**: under **Admin**, **Server**, set the inbox folder (for example `/inbox`). Files
   dropped there wait in the Inbox for you to check the match, then are filed into a library.
+- **Add books in the browser**: on the Inbox page, drag files or folders in or choose them; they go
+  to the inbox for review. Under **Admin**, **Adding books in the browser**, choose whether members
+  may add books too (they get an **Add books** button on the Library page) and the biggest file
+  taken. Only the book, comic and audio files Biblionox reads are accepted, and nothing in the inbox
+  is ever written over: a second file of the same name gets a number. Big files are sent in parts of
+  8 MB. If a reverse proxy allows less, smaller parts are tried by themselves, down to 256 KB. After a
+  broken connection, choose the same files again and they go on from where they stopped. Files left
+  half-way are cleared after a week.
 - **E-readers and reading apps**: open **E-readers and apps** in the menu; see [E-readers and reading apps](devices.md).
 - **Phone apps**: install Biblionox on your phone, enter the address from `PUBLIC_URL` and sign
   in with your account. The Android app is the `.apk` file on the
@@ -121,7 +145,7 @@ Under **Admin**, **Accounts**, add an account for each person:
 
 ## Checking the setup
 
-Admins can open **Manage, Doctor** to check everything the server needs around it in one go: the database and its schema, each library folder (can it be read and written, how much space is free), the inbox, cover and cache folders, ffmpeg, ffprobe and OCRmyPDF, comic archive support, every download client and indexer (each is tested), and background jobs that failed or have run for a long time. Each problem comes with a line on what to do about it. Read-only library folders are flagged as worth a look rather than a problem, since reading works without write access.
+Admins can open **Manage, Doctor** to check everything the server needs around it in one go: the database and its schema, each library folder (can it be read and written, how much space is free), the inbox, cover and cache folders, ffmpeg, ffprobe and OCRmyPDF, comic archive support, every download client and indexer (each is tested), and background jobs that failed or have run for a long time. It also looks at what matters once the server can be reached from the internet: whether `PUBLIC_URL` is an https address, whether proxies are trusted too widely (`TRUST_PROXY` and reverse proxy sign-in), admins without two-step sign-in, and whether there is a backup from the last week or so. Each problem comes with a line on what to do about it. Read-only library folders are flagged as worth a look rather than a problem, since reading works without write access.
 
 ## Unraid
 

@@ -3,6 +3,7 @@ import { Op } from 'sequelize'
 import { canSeeHolding, canSeeWork, filterVisibleWorkIds, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { advanceQueue, audioHoldingOf, bad, enqueue, queueOf, renumber, replaceQueue, saveSettings, settingsFor, worksExist } from '../library/listening.js'
+import { nextInSeries } from '../library/next-in-series.js'
 import { Playlist, PlaylistItem, PlayQueueItem } from '../model/index.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
@@ -115,6 +116,18 @@ export function listeningRouter(): Router {
       const { finishedWorkId } = (req.body ?? {}) as { finishedWorkId?: unknown }
       const next = await advanceQueue(me(req), typeof finishedWorkId === 'string' && UUID.test(finishedWorkId) ? finishedWorkId : undefined, await playable(req))
       res.json({ next })
+    })
+  )
+
+  // The book to offer when this one ends: the next of its series. Up Next comes first, which the player sees to.
+  r.get(
+    '/listening/next-in-series/:workId',
+    wrap(async (req, res) => {
+      const workId = String(req.params.workId)
+      const next = UUID.test(workId) ? await nextInSeries(me(req), await requestAccess(req), workId) : null
+      if (!next) return void res.json({ next: null })
+      const [work] = await worksJson(await loadForList([next.workId]), me(req), await requestAccess(req))
+      res.json({ next: { ...next, work } })
     })
   )
 

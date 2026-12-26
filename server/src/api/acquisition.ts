@@ -1,14 +1,18 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { accessFor, requestAccess } from '../auth/access.js'
+import { accessFor, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
+import { clearFallback, setFallback } from '../acquisition/order.js'
+import { addFromList, previewList } from '../acquisition/reading-list.js'
+import { linkRequest } from '../acquisition/arrivals.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
 import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisition/engine.js'
-import { createFollow, followJson } from '../acquisition/follow.js'
+import { createFollow, followJson, wantOther } from '../acquisition/follow.js'
 import { M4B_BITRATE_SETTING, MP3_TO_M4B_SETTING } from '../acquisition/import.js'
 import { FOLLOWS_JOB, IMPORT_JOB, SEARCH_JOB } from '../acquisition/jobs.js'
+import { STALL_HOURS_SETTING, stallHours, TRIES_SETTING, triesPerWeek } from '../acquisition/retry.js'
 import { syncProwlarr } from '../acquisition/prowlarr.js'
 import { customPattern, DEFAULT_RULES, type CustomFormat, type ProfileRules } from '../acquisition/release.js'
 import { approveRequest, AUTO_APPROVE_SETTING, autoApproveRoles, createRequest, declineRequest, quotaFor, quotaUsage, QUOTA_SETTING, requestJson } from '../acquisition/requests.js'
@@ -237,7 +241,9 @@ export function acquisitionRouter(services: V2Services): Router {
         mp3ToM4b: (await get(MP3_TO_M4B_SETTING)) === 'true',
         m4bBitrate: (await get(M4B_BITRATE_SETTING)) ?? '64k',
         quota: JSON.parse((await get(QUOTA_SETTING)) ?? 'null') ?? { limit: 10, days: 7 },
-        autoApprove: await autoApproveRoles()
+        autoApprove: await autoApproveRoles(),
+        stallHours: await stallHours(),
+        triesPerWeek: await triesPerWeek()
       })
     })
   )
@@ -245,7 +251,17 @@ export function acquisitionRouter(services: V2Services): Router {
     '/acquisition/settings',
     ...admin,
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { mp3ToM4b?: boolean; m4bBitrate?: string; quota?: { limit: number; days: number }; autoApprove?: string[] }
+      const b = (req.body ?? {}) as { mp3ToM4b?: boolean; m4bBitrate?: string; quota?: { limit: number; days: number }; autoApprove?: string[]; stallHours?: number; triesPerWeek?: number }
+      for (const [value, key, max] of [
+        [b.stallHours, STALL_HOURS_SETTING, 720],
+        [b.triesPerWeek, TRIES_SETTING, 100]
+      ] as const) {
+        if (value === undefined) continue
+        if (!Number.isInteger(value) || value < 0 || value > max) throw new Error(`Hours and tries must be whole numbers from 0 to ${max}`)
+        await Setting.upsert({ key, value: String(value) })
+      }
+      // A higher limit counts from now, not from when a held book would next have been looked at.
+      if (b.triesPerWeek !== undefined) await WantedItem.update({ nextSearchAt: null }, { where: { status: 'wanted' } })
       if (b.mp3ToM4b !== undefined) await Setting.upsert({ key: MP3_TO_M4B_SETTING, value: String(!!b.mp3ToM4b) })
       if (b.m4bBitrate !== undefined) {
         if (!/^\d{2,3}k$/.test(b.m4bBitrate)) throw new Error('Bitrate must look like 64k')
@@ -299,7 +315,28 @@ export function acquisitionRouter(services: V2Services): Router {
   )
 
   // Follows.
-  r.get('/acquisition/follows', ...read, wrap(async (req, res) => res.json({ follows: await Promise.all((await visibleFollows(await requestAccess(req), await Follow.findAll({ order: [['name', 'ASC']] }))).map(followJson)) })))
+  const seesOthers = (a: Access) => a.maxAge === null && !a.hiddenTags.length
+  r.get(
+    '/acquisition/follows',
+    ...read,
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      const rows = await visibleFollows(access, await Follow.findAll({ order: [['name', 'ASC']] }))
+      res.json({ follows: await Promise.all(rows.map((f) => followJson(f, seesOthers(access)))) })
+    })
+  )
+  // A listing the follow set aside, wanted after all.
+  r.post(
+    '/acquisition/follows/:id/others/want',
+    ...member,
+    wrap(async (req, res) => {
+      const follow = await followRow(req)
+      if (!follow || !seesOthers(await requestAccess(req))) return void res.status(404).json({ error: 'Follow not found' })
+      const ready = await wantOther(sequelize(), String(req.params.id), String(req.body?.key ?? ''))
+      if (services.queue) for (const wantedId of ready) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      res.status(202).json({ wanted: ready.length })
+    })
+  )
   r.post(
     '/acquisition/follows',
     ...member,
@@ -307,7 +344,7 @@ export function acquisitionRouter(services: V2Services): Router {
       needLibrary(await requestAccess(req), req.body?.libraryId)
       const follow = await createFollow({ ...(req.body ?? {}), createdBy: uid(req) })
       const job = services.queue ? await services.queue.enqueue(FOLLOWS_JOB, { followId: follow.get('id') }) : null
-      res.status(201).json({ ...(await followJson(follow)), jobId: job?.get('id') ?? null })
+      res.status(201).json({ ...(await followJson(follow, seesOthers(await requestAccess(req)))), jobId: job?.get('id') ?? null })
     })
   )
   r.post(
@@ -329,6 +366,35 @@ export function acquisitionRouter(services: V2Services): Router {
       // Books wanted only because of this follow stop being searched for.
       await WantedItem.update({ status: 'ignored' }, { where: { followId: id, requestId: null, status: { [Op.in]: ['wanted', 'upcoming'] } } })
       res.status(204).end()
+    })
+  )
+
+  // Reading lists: see what a pasted list or an exported file holds, then want the books picked.
+  const listed = [express.json({ limit: '3mb' }), requireUser, memberOnly]
+  const listAccess = async (req: Request) => {
+    const access = await requestAccess(req)
+    // What the providers list carries no age rating or tags to hold a limited account to.
+    if (access.maxAge !== null || access.hiddenTags.length) throw new Error("Reading lists aren't available for accounts with age or tag limits")
+    return access
+  }
+  r.post(
+    '/acquisition/reading-list/preview',
+    ...listed,
+    wrap(async (req, res) => {
+      if (!isFormat(req.body?.format)) throw new Error('Choose ebook, audiobook or comic')
+      res.json(await previewList(services.plugins, await listAccess(req), String(req.body?.text ?? ''), req.body.format, providerOrder()))
+    })
+  )
+  r.post(
+    '/acquisition/reading-list/add',
+    ...listed,
+    wrap(async (req, res) => {
+      const access = await listAccess(req)
+      needLibrary(access, req.body?.libraryId)
+      const keys = Array.isArray(req.body?.keys) ? (req.body.keys as unknown[]).map(String) : []
+      const result = await addFromList(sequelize(), uid(req), keys, (req.body?.libraryId as string) || null)
+      if (services.queue) for (const wantedId of result.ready) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      res.status(201).json({ added: result.added })
     })
   )
 
@@ -366,13 +432,20 @@ export function acquisitionRouter(services: V2Services): Router {
       if (b.status !== undefined) {
         if (!['wanted', 'ignored'].includes(String(b.status))) throw new Error('Status can be set to wanted or ignored')
         const date = row.get('releaseDate') as string | null
-        row.set('status', b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted')
+        row.set({ status: b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted', failures: 0, nextSearchAt: null, ...(b.status === 'wanted' ? { preferId: null, holdHours: null, holdFrom: null } : {}) })
       }
       if (b.profileId !== undefined) row.set('profileId', b.profileId || null)
       needLibrary(await requestAccess(req), b.libraryId)
       if (b.libraryId !== undefined) row.set('libraryId', b.libraryId || null)
       if (b.releaseDate !== undefined) row.set('releaseDate', isDate(b.releaseDate) ? b.releaseDate : null)
       await row.save()
+      if (b.fallback === null) await clearFallback(row)
+      else if (b.fallback !== undefined) {
+        const f = b.fallback as { format?: unknown; hours?: unknown }
+        const second = await setFallback(row, f.format as AcquireFormat, Number(f.hours))
+        // Looked at again when its hours are up, rather than at the next round after that.
+        if (services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId: second.get('id') }, { runAfter: new Date(Date.now() + Number(f.hours) * 3_600_000 + 60_000) })
+      }
       res.json(await wantedJson(row))
     })
   )
@@ -381,7 +454,7 @@ export function acquisitionRouter(services: V2Services): Router {
     ...member,
     wrap(async (req, res) => {
       if (!(await wantedRow(req))) return void res.status(404).json({ error: 'Not on the wanted list' })
-      const job = await queue().enqueue(SEARCH_JOB, { wantedId: String(req.params.id) })
+      const job = await queue().enqueue(SEARCH_JOB, { wantedId: String(req.params.id), manual: true })
       res.status(202).json({ jobId: job.get('id') })
     })
   )
@@ -466,10 +539,10 @@ export function acquisitionRouter(services: V2Services): Router {
           // Gone from the client already.
         }
       }
-      const wantedId = ['imported', 'failed', 'removed'].includes(d.get('status') as string) ? null : await failDownload(d, 'Removed by hand', { blocklist })
+      const wantedId = ['imported', 'failed', 'removed'].includes(d.get('status') as string) ? null : await failDownload(d, 'Removed by hand', { blocklist, backoff: false })
       d.set('status', 'removed')
       await d.save()
-      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId, manual: true })
       res.status(204).end()
     })
   )
@@ -546,6 +619,8 @@ export function acquisitionRouter(services: V2Services): Router {
       res.json(await requestJson(request))
     })
   )
+  // For a book whose names don't match what was asked for.
+  r.post('/requests/:id/link', ...admin, wrap(async (req, res) => res.json(await requestJson(await linkRequest(services.plugins, String(req.params.id), String(req.body?.workId ?? ''), uid(req))))))
   r.post('/requests/:id/decline', ...admin, wrap(async (req, res) => res.json(await requestJson(await declineRequest(services.plugins, String(req.params.id), uid(req), req.body?.reply)))))
   r.delete(
     '/requests/:id',

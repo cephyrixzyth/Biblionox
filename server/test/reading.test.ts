@@ -14,8 +14,8 @@ import { addWork } from '../src/library/catalog.js'
 import { Edition, File, Holding, Library, Narration, Work } from '../src/model/index.js'
 import { fieldChecksum } from '../src/reading/anki.js'
 import { DictionaryShelf, candidates, setWiktionaryBase } from '../src/reading/dictionary.js'
-import { chunkText, epubChapters, xhtmlText } from '../src/reading/epub-text.js'
-import { defineNarrationJobs } from '../src/reading/narrate.js'
+import { chunkText, epubChapters, PAUSE_MS, skippedByDefault, xhtmlText, type Chapter } from '../src/reading/epub-text.js'
+import { chosenChapters, defineNarrationJobs, planOf } from '../src/reading/narrate.js'
 import { makeEpub } from './helpers/epub.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
@@ -326,6 +326,61 @@ describe('ebook text for read-aloud', () => {
   })
 })
 
+describe('cleaning a page for listening', () => {
+  const page = (body: string) => `<html><body>${body}</body></html>`
+
+  it('drops page numbers and note markers, keeping powers', () => {
+    const { text } = xhtmlText(page('<h1>7</h1><p>The tide<sup>3</sup> rose <span epub:type="pagebreak" id="p9"/>over 10<sup>2</sup> steps.<span class="pagenum">44</span></p><p>45</p>'), 'en')
+    expect(text).toBe('7\nThe tide rose over 102 steps.')
+  })
+
+  it('says a table or a picture briefly, or not at all', () => {
+    const body = '<table><caption>Tides in May</caption><tr><td>4.1</td></tr></table><table><tr><td>4.2</td></tr></table><img alt="A boat at low water"/><img alt="img_004.jpg"/><img alt=""/>'
+    expect(xhtmlText(page(body), 'en').text).toBe('Table: Tides in May.\nA table is left out.\nPicture: A boat at low water.')
+    expect(xhtmlText(page(body), 'nl').text).toBe('')
+    expect(xhtmlText(page('<table role="presentation"><tr><td>A verse.</td></tr></table>'), 'en').text).toBe('A verse.')
+  })
+})
+
+describe('choosing what a narration reads', () => {
+  const page = (title: string, text: string, skip = false): Chapter => ({ title, text, headings: [title], skip })
+
+  it('leaves front matter and reference lists unticked, by name or by kind', () => {
+    for (const title of ['Copyright', 'Contents', 'About the Author', 'Bibliography', 'Notes', 'Índice', 'Agradecimientos']) expect(skippedByDefault(title, '')).toBe(true)
+    for (const title of ['Prologue', 'Introduction', 'Chapter 1', 'Notes from the Underground', 'Preface']) expect(skippedByDefault(title, '')).toBe(false)
+    expect(skippedByDefault('Sources', 'backmatter bibliography')).toBe(true)
+    expect(skippedByDefault('One', 'bodymatter chapter')).toBe(false)
+  })
+
+  it('reads what was picked, or else all but the skipped parts', () => {
+    const book = [page('Copyright', 'All rights reserved.', true), page('One', 'A.'), page('Two', 'B.')]
+    expect(chosenChapters(book, null).map((c) => c.title)).toEqual(['One', 'Two'])
+    expect(chosenChapters(book, [0, 2]).map((c) => c.title)).toEqual(['Copyright', 'Two'])
+    expect(chosenChapters([book[0]], null)).toHaveLength(1)
+  })
+
+  it('puts a longer quiet after headings, paragraphs and chapters, and none at the very end', () => {
+    const long = 'The harbor slept while the tide came in slowly over the stones and the lanterns burned.'
+    const plan = planOf([page('One', `One\n${long}\n“Yes.”\n“No.”`), page('Two', `Two\n${long}`)], 'en')
+    expect(plan.chapters[0].pieces).toEqual([
+      { text: 'One', pause: PAUSE_MS.heading },
+      { text: long, pause: PAUSE_MS.paragraph },
+      { text: '“Yes.”\n“No.”', pause: PAUSE_MS.chapter }
+    ])
+    expect(plan.chapters[1].pieces.at(-1)!.pause).toBe(0)
+    expect(plan.total).toBe(5)
+  })
+
+  it('lists the chapters with a sample to try a voice on, to members only', async () => {
+    const res = await request(app).get(`/api/v2/works/${workId}/narrations/chapters`).set(reader.auth).expect(200)
+    expect(res.body.chapters.map((c: { selected: boolean }) => c.selected)).toEqual([true, true])
+    expect(res.body.chapters[0].characters).toBeGreaterThan(40)
+    expect(res.body.sample).toContain('quiet morning')
+    await request(app).get(`/api/v2/works/${workId}/narrations/chapters`).set(guest.auth).expect(403)
+    await request(app).post(`/api/v2/works/${workId}/narrations`).set(reader.auth).send({ chapters: [] }).expect(400)
+  })
+})
+
 describe.runIf(!!tool('ffmpeg'))('audiobooks from an ebook', () => {
   it('speaks the book piece by piece, joins it with chapters and adds it as an audiobook', async () => {
     const list = await request(app).get(`/api/v2/works/${workId}/narrations`).set(reader.auth).expect(200)
@@ -337,8 +392,9 @@ describe.runIf(!!tool('ffmpeg'))('audiobooks from an ebook', () => {
     await request(app).post(`/api/v2/works/${workId}/narrations`).set(reader.auth).send({}).expect(409)
     const before = spoken.length
     await queue.drain()
-    expect(spoken.length - before).toBe(2)
-    expect(spoken.slice(before).map((s) => s.voice)).toEqual(['nova', 'nova'])
+    // Each chapter's heading and its paragraph.
+    expect(spoken.length - before).toBe(4)
+    expect(spoken.slice(before).map((s) => s.voice)).toEqual(['nova', 'nova', 'nova', 'nova'])
 
     const done = (await request(app).get(`/api/v2/works/${workId}/narrations`).set(reader.auth)).body.narrations[0]
     expect(done).toMatchObject({ state: 'ready', progress: 1, error: null })

@@ -24,7 +24,8 @@ describe('server', () => {
     expect(res.body).toMatchObject({ name: 'Biblionox', license: 'AGPL-3.0-only' })
   })
   it('serves the web app with a fallback for client routes', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'web-'))
+    // A dot in the path to it, as under ~/.apps, must not hide the page.
+    const dir = mkdtempSync(path.join(tmpdir(), '.web-'))
     writeFileSync(path.join(dir, 'index.html'), '<title>Biblionox</title>')
     const web = createApp(sequelize, { webDir: dir })
     const res = await request(web).get('/library/shelves')

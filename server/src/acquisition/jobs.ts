@@ -2,6 +2,7 @@ import { Op, type Sequelize } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
 import { Download, Follow, Job, WantedItem, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { closeArrivedRequests, watchArrivals } from './arrivals.js'
 import { autoSearch } from './engine.js'
 import { feedSync } from './feed.js'
 import { refreshFollow } from './follow.js'
@@ -15,11 +16,13 @@ export const FEED_JOB = 'acquire.feed'
 export const FOLLOWS_JOB = 'acquire.follows'
 export const MONITOR_JOB = 'acquire.monitor'
 export const IMPORT_JOB = 'acquire.import'
+export const REQUESTS_JOB = 'acquire.requests'
 
 const MINUTE = 60_000
 export const FEED_EVERY = 15 * MINUTE
 export const SEARCH_MISSING_EVERY = 6 * 60 * MINUTE
 export const FOLLOWS_EVERY = 24 * 60 * MINUTE
+export const REQUESTS_EVERY = 30 * MINUTE
 
 const need = (host: PluginHost | undefined) => {
   if (!host) throw new Error('Plugins are not available')
@@ -29,6 +32,12 @@ const need = (host: PluginHost | undefined) => {
 async function enqueueOnce(queue: JobQueue, type: string, payload: Record<string, unknown> = {}, runAfter?: Date) {
   const waiting = await Job.count({ where: { type, status: { [Op.in]: ['queued', 'paused'] } } })
   if (!waiting) await queue.enqueue(type, payload, runAfter ? { runAfter } : {})
+}
+
+/** Lines up the next search for a book whose download failed, when its wait is over. */
+async function searchAgain(queue: JobQueue, wantedId: string) {
+  const next = (await WantedItem.findByPk(wantedId))?.get('nextSearchAt') as Date | null | undefined
+  await queue.enqueue(SEARCH_JOB, { wantedId }, next ? { runAfter: new Date(next) } : {})
 }
 
 /** Flips upcoming books whose release day has come to wanted. Returns their ids. */
@@ -47,15 +56,17 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
     queue.every(SEARCH_MISSING_JOB, SEARCH_MISSING_EVERY)
     queue.every(FEED_JOB, FEED_EVERY)
     queue.every(FOLLOWS_JOB, FOLLOWS_EVERY)
+    queue.every(REQUESTS_JOB, REQUESTS_EVERY)
   }
+  watchArrivals(host)
 
-  queue.define<{ wantedId: string }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
+  queue.define<{ wantedId: string; manual?: boolean }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
     maxAttempts: 2,
     stages: [
       {
         name: 'search',
         async run(ctx) {
-          Object.assign(ctx.state, await autoSearch(need(host), ctx.payload.wantedId))
+          Object.assign(ctx.state, await autoSearch(need(host), ctx.payload.wantedId, { manual: ctx.payload.manual }))
         }
       }
     ]
@@ -69,21 +80,32 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const before = new Date(Date.now() - SEARCH_MISSING_EVERY)
           const rows = await WantedItem.findAll({
-            where: { status: 'wanted', [Op.or]: [{ lastSearchedAt: null }, { lastSearchedAt: { [Op.lt]: before } }] },
+            where: {
+              status: 'wanted',
+              [Op.and]: [
+                { [Op.or]: [{ lastSearchedAt: null }, { lastSearchedAt: { [Op.lt]: before } }] },
+                { [Op.or]: [{ nextSearchAt: null }, { nextSearchAt: { [Op.lte]: new Date() } }] }
+              ]
+            },
             order: [['lastSearchedAt', 'ASC']],
-            limit: 50
+            limit: 500
           })
+          let searched = 0
           let grabbed = 0
           for (const [i, w] of rows.entries()) {
-            if (ctx.signal.aborted) break
+            // Books being held back don't use up the round's searches.
+            if (ctx.signal.aborted || searched >= 50) break
             try {
-              if ((await autoSearch(need(host), w.get('id') as string)).grabbed) grabbed++
+              const r = await autoSearch(need(host), w.get('id') as string)
+              if (!r.held) searched++
+              if (r.grabbed) grabbed++
             } catch {
               // Keep going; the item is tried again next round.
+              searched++
             }
             await ctx.progress((i + 1) / rows.length)
           }
-          ctx.state.searched = rows.length
+          ctx.state.searched = searched
           ctx.state.grabbed = grabbed
         }
       }
@@ -144,9 +166,22 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const r = await checkDownloads(need(host))
           for (const c of r.completed) await queue.enqueue(IMPORT_JOB, { downloadId: c.id, seeding: c.seeding })
-          for (const wantedId of r.research) await queue.enqueue(SEARCH_JOB, { wantedId })
+          for (const wantedId of r.research) await searchAgain(queue, wantedId)
           ctx.state.completed = r.completed.length
           ctx.state.research = r.research.length
+        }
+      }
+    ]
+  })
+
+  // Catches what adding a copy didn't: a title corrected later, or a server stopped in between.
+  queue.define<Record<string, never>, { closed?: number }>(REQUESTS_JOB, {
+    maxAttempts: 1,
+    stages: [
+      {
+        name: 'requests',
+        async run(ctx) {
+          ctx.state.closed = await closeArrivedRequests(host)
         }
       }
     ]
@@ -161,7 +196,7 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
         async run(ctx) {
           const r = await importDownload(sequelize, host, ctx.payload.downloadId, ctx.payload.seeding)
           ctx.state.imported = r.imported
-          if (r.research) await queue.enqueue(SEARCH_JOB, { wantedId: r.research })
+          if (r.research) await searchAgain(queue, r.research)
         }
       }
     ]
@@ -173,6 +208,7 @@ export async function scheduleAcquisition(queue: JobQueue) {
   await queue.schedule(FEED_JOB, 2 * MINUTE)
   await queue.schedule(SEARCH_MISSING_JOB, 5 * MINUTE)
   await queue.schedule(FOLLOWS_JOB, 3 * MINUTE)
+  await queue.schedule(REQUESTS_JOB, 4 * MINUTE)
 }
 
 /**

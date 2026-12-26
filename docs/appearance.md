@@ -31,6 +31,11 @@ choices stay in the browser you make them in, so each screen can have its own.
 | Movement | Turns off gliding and fading, whatever your device's setting |
 | Menu | Icons and names, icons only, or hidden |
 
+## On the phone app
+
+**More → Look** has the same themes, a choice of accent colours, and a switch for the titles under covers on
+Home. They are kept on the phone. Until you pick a theme, the app follows the phone's light or dark setting.
+
 ## The menu
 
 On a computer the menu on the left can make way for the page:

@@ -78,6 +78,8 @@
       "^\\./listening\\.js$": "<rootDir>/../packages/api-client/src/listening.ts",
       "^\\./discovery\\.js$": "<rootDir>/../packages/api-client/src/discovery.ts",
       "^\\./progress-queue\\.js$": "<rootDir>/../packages/api-client/src/progress-queue.ts",
+      "^\\./accent\\.js$": "<rootDir>/../packages/ui/src/accent.ts",
+      "^\\./color\\.js$": "<rootDir>/../packages/ui/src/color.ts",
       "^\\./index\\.js$": "<rootDir>/../packages/api-client/src/index.ts",
       "^.+/reader-html\\.generated$": "<rootDir>/test/reader-html.stub.ts"
     },

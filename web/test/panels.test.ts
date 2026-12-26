@@ -1,6 +1,5 @@
-import { color, type Theme } from '@biblionox/ui'
+import { color, contrast, readableAccent, type Theme } from '@biblionox/ui'
 import { describe, expect, it } from 'vitest'
-import { contrast, readableAccent } from '../src/appearance/store'
 import { cleanLayout, layoutFile, mergeOrder, place, readLayoutFile } from '../src/panels/layout'
 
 describe('layouts', () => {

@@ -9,6 +9,7 @@ import { duration, localZone } from '../journal/format'
 import { href } from '../router'
 import { CustomizeHome } from '../discover/CustomizeHome'
 import { DiscoveryRow } from '../discover/DiscoveryRow'
+import { TimeToRead } from '../discover/TimeToRead'
 
 const SHOP_ROWS = ['deals-digital', 'free', 'deals-print'] as const
 type ShopRow = (typeof SHOP_ROWS)[number]
@@ -100,6 +101,7 @@ export function Home() {
           return <DiscoveryRow key={id} shelf={id} title={rowTitle(id)} hasSources={sources > 0} isAdmin={isAdmin} />
         }
         const row = libraryRows.get(id)
+        if (id === 'time-to-read') return row ? <TimeToRead key={id} title={rowTitle(id)} /> : null
         return row ? <WorkRow key={id} row={row} /> : null
       })}
       {nothingYet && libraries.length === 0 && <p>{t('home.empty')}</p>}

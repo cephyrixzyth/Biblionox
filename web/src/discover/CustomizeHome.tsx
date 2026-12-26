@@ -6,6 +6,7 @@ import { t, type StringKey } from '../i18n'
 const DEFAULT_ORDER = [
   'continue',
   'up-next',
+  'time-to-read',
   'recent',
   'deals-digital',
   'free',

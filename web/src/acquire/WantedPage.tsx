@@ -6,6 +6,7 @@ import { a, FORMATS, sizeText, when, type AcquireKey, type Format } from './stri
 import './acquire.css'
 import { FollowOthers, type OtherListing } from './FollowOthers'
 import { ReadingList } from './ReadingList'
+import { Fallback, type Order } from './Fallback'
 
 export interface Wanted {
   id: string
@@ -18,6 +19,8 @@ export interface Wanted {
   authors: string[]
   series: string | null
   position: string | null
+  fallback?: Order | null
+  after?: Order | null
 }
 
 interface Follow {
@@ -220,6 +223,7 @@ export function WantedPage() {
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
+                  {w.status !== 'grabbed' && <Fallback item={w} onChange={list.reload} />}
                 </div>
                 <div className="tools-actions">
                   {w.status === 'wanted' && (

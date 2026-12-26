@@ -90,7 +90,7 @@ export async function want(input: WantInput) {
     const fields: Record<string, unknown> = { releaseDate }
     for (const k of ['libraryId', 'profileId', 'followId', 'requestId'] as const) if (input[k]) fields[k] = input[k]
     // Asking again revives an ignored or finished item.
-    if (['ignored', 'imported'].includes(row.get('status') as string)) Object.assign(fields, { status, failures: 0, nextSearchAt: null })
+    if (['ignored', 'imported'].includes(row.get('status') as string)) Object.assign(fields, { status, failures: 0, nextSearchAt: null, preferId: null, holdHours: null, holdFrom: null })
     else if (row.get('status') === 'upcoming' && status === 'wanted') fields.status = status
     row.set(fields)
     await row.save()
@@ -156,7 +156,11 @@ export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): 
 export async function wantedJson(w: WantedItem) {
   const work = await loadWork(w.get('workId') as string)
   const book = work ? bookOf(work) : null
+  const second = await WantedItem.findOne({ where: { preferId: w.get('id') } })
+  const first = w.get('preferId') ? await WantedItem.findByPk(w.get('preferId') as string) : null
   return {
+    fallback: second ? { format: second.get('format'), hours: second.get('holdHours') } : null,
+    after: first && first.get('status') !== 'ignored' ? { format: first.get('format'), hours: w.get('holdHours') } : null,
     id: w.get('id'),
     workId: w.get('workId'),
     format: w.get('format'),

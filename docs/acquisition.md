@@ -98,6 +98,15 @@ article, brackets and a subtitle only one side gives are ignored), and only if
 the person can see that copy. When the names are too different, an admin can
 use **Link to a book** on the Requests page.
 
+## One format first, the other if it does not turn up
+
+On the **Wanted** page an audiobook can fall back to the ebook, and an ebook to
+the audiobook, after a number of hours. The second format is not searched for
+until the first has been searched for, is not downloading and has had its
+hours, counted from when you chose this or from the release day. When the first
+format arrives, the second stops being wanted. Releases you pick yourself are
+never held back.
+
 ## Reading lists
 
 Under **Wanted → Add from a reading list**, paste or upload a list: one book a

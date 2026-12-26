@@ -141,12 +141,12 @@ export async function grabBest(host: PluginHost, wanted: WantedItem, usable: (De
  * The automatic path: search, then grab the best usable release. A person's "Search now" is not
  * held by the wait after a failure or by the limit for the week.
  */
-export async function autoSearch(host: PluginHost, wantedId: string, options: { manual?: boolean } = {}): Promise<{ grabbed: string | null; reason?: string }> {
+export async function autoSearch(host: PluginHost, wantedId: string, options: { manual?: boolean } = {}): Promise<{ grabbed: string | null; reason?: string; held?: boolean }> {
   const wanted = await WantedItem.findByPk(wantedId)
   if (!wanted || wanted.get('status') !== 'wanted') return { grabbed: null, reason: 'Not wanted right now' }
   if (await Download.count({ where: { wantedId, status: { [Op.in]: [...ACTIVE_DOWNLOAD] } } })) return { grabbed: null, reason: 'Already downloading' }
   const hold = options.manual ? null : await searchHold(wanted)
-  if (hold) return { grabbed: null, reason: hold }
+  if (hold) return { grabbed: null, reason: hold, held: true }
   const { decisions } = await searchWanted(host, wantedId)
   wanted.set({ lastSearchedAt: new Date(), searchCount: (wanted.get('searchCount') as number) + 1 })
   await wanted.save()

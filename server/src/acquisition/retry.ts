@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
 import { Download, Setting, WantedItem } from '../model/index.js'
+import { orderHold } from './order.js'
 
 export const STALL_HOURS_SETTING = 'acquisition.stallHours'
 export const TRIES_SETTING = 'acquisition.triesPerWeek'
@@ -25,6 +26,8 @@ export const triesPerWeek = () => number(TRIES_SETTING, DEFAULT_TRIES)
  * Searches and downloads a person starts are never held.
  */
 export async function searchHold(wanted: WantedItem, now = Date.now()): Promise<string | null> {
+  const behind = await orderHold(wanted, now)
+  if (behind) return behind
   const next = wanted.get('nextSearchAt') as Date | null
   if (next && new Date(next).getTime() > now) return 'Waiting before trying again'
   const limit = await triesPerWeek()

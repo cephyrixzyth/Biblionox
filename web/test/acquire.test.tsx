@@ -217,3 +217,18 @@ describe('reading lists', () => {
     expect(calls.find((c) => c.path === '/acquisition/reading-list/add')?.body).toEqual({ keys: ['a'] })
   })
 })
+
+describe('a fallback format', () => {
+  it('asks for the other format after some hours', async () => {
+    serve((method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [salt] }
+      if (path === '/acquisition/follows') return { follows: [] }
+      if (method === 'PATCH') return salt
+    })
+    render(<WantedPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Get the audiobook of Salt and Starlight if no ebook turns up' }))
+    fireEvent.change(screen.getByLabelText('Hours to wait for the ebook'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ fallback: { format: 'audiobook', hours: 12 } }))
+  })
+})

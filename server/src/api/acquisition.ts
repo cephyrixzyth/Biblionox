@@ -3,6 +3,7 @@ import { Op } from 'sequelize'
 import { accessFor, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
+import { clearFallback, setFallback } from '../acquisition/order.js'
 import { addFromList, previewList } from '../acquisition/reading-list.js'
 import { linkRequest } from '../acquisition/arrivals.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
@@ -431,13 +432,20 @@ export function acquisitionRouter(services: V2Services): Router {
       if (b.status !== undefined) {
         if (!['wanted', 'ignored'].includes(String(b.status))) throw new Error('Status can be set to wanted or ignored')
         const date = row.get('releaseDate') as string | null
-        row.set({ status: b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted', failures: 0, nextSearchAt: null })
+        row.set({ status: b.status === 'ignored' ? 'ignored' : date && date > today() ? 'upcoming' : 'wanted', failures: 0, nextSearchAt: null, ...(b.status === 'wanted' ? { preferId: null, holdHours: null, holdFrom: null } : {}) })
       }
       if (b.profileId !== undefined) row.set('profileId', b.profileId || null)
       needLibrary(await requestAccess(req), b.libraryId)
       if (b.libraryId !== undefined) row.set('libraryId', b.libraryId || null)
       if (b.releaseDate !== undefined) row.set('releaseDate', isDate(b.releaseDate) ? b.releaseDate : null)
       await row.save()
+      if (b.fallback === null) await clearFallback(row)
+      else if (b.fallback !== undefined) {
+        const f = b.fallback as { format?: unknown; hours?: unknown }
+        const second = await setFallback(row, f.format as AcquireFormat, Number(f.hours))
+        // Looked at again when its hours are up, rather than at the next round after that.
+        if (services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId: second.get('id') }, { runAfter: new Date(Date.now() + Number(f.hours) * 3_600_000 + 60_000) })
+      }
       res.json(await wantedJson(row))
     })
   )

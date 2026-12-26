@@ -90,6 +90,10 @@ Press **Read aloud** (or `r`) to hear the book from where you are, sentence by s
 - **This device's voices** by default, which need no setup and work offline.
 - **Server voices** when `TTS_URL` points at an OpenAI-compatible speech server. Pick the voice and speed under **Preferences**.
 
+Note numbers, page numbers, reference marks like [3] and tables are left out, web addresses are cut
+to the site's name and signs such as & are said as words. A narrated book is cleaned the same way; it
+also says a table's caption and what a picture's description says. The book itself is not changed.
+
 Read-aloud can be paused from the lock screen or headphones like other audio.
 
 The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. Press the speaker button in the reader, then pick a voice and speed. The screen stays on while it reads, and it stops when you leave the book.

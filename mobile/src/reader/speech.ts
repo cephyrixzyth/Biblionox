@@ -1,3 +1,4 @@
+import { speakable } from '@biblionox/api-client'
 import * as Speech from 'expo-speech'
 import { kv } from '../storage'
 
@@ -43,7 +44,10 @@ export function phoneSpeaker(settings: () => SpeechSettings, said: (id: number, 
   return {
     say(id, text, lang) {
       const mine = ++run
-      const parts = speechParts(text)
+      const words = speakable(text, lang)
+      // All markers or ornaments: on to the next sentence.
+      if (!words) return said(id)
+      const parts = speechParts(words)
       const next = (i: number) => {
         if (mine !== run) return
         if (i >= parts.length) return said(id)

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
+import { PickForMe } from '../library/PickForMe'
 import { SelectionBar } from '../library/SelectionBar'
 import { useSelection } from '../library/selection'
 import { useApp } from '../context'
@@ -129,6 +130,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
+        <PickForMe key={JSON.stringify(rules)} rules={rules} />
         <button type="button" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
           {t('select.start')}
         </button>

@@ -34,6 +34,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
   }
   const [works, setWorks] = useState<WorkSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
+  const [corrected, setCorrected] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [shelfName, setShelfName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -68,6 +69,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
           setLoadError(null)
           setWorks(r.works)
           setTotal(r.total)
+          setCorrected(r.corrected ?? null)
         },
         (e: Error) => live && setLoadError(e.message)
       )
@@ -186,6 +188,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
         </p>
       )}
       {selection.selecting && <SelectionBar selection={selection} rules={rules} works={works} onChanged={() => setReload((n) => n + 1)} />}
+      {corrected && <p role="status">{t('search.corrected', { q: corrected })}</p>}
       {total === 0 && <p>{t('library.empty')}</p>}
       {(filters.sort ?? 'title') !== 'added' && filters.sort !== 'rating' && total !== null && total > 24 && (
         <LetterStrip

@@ -2,6 +2,9 @@ import { Op, type Order, type WhereOptions } from 'sequelize'
 import { FORMATS, Work, type Format } from '../model/index.js'
 import { visibleWorks, type Access } from '../auth/access.js'
 import { inLibrary } from './in-library.js'
+import { hasFields, parseQuery } from '../search/fields.js'
+import { correctQuery } from '../search/forgive.js'
+import { fieldSql } from '../search/where.js'
 import { UUID } from '../ids.js'
 
 
@@ -104,7 +107,13 @@ export function workWhere(rules: WorkRules, userId: string, access?: Access): Wh
   // Books that are only on the wanted list (no copy yet) live on the Wanted page.
   const parts: WhereOptions[] = [{ [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] }]
   if (access && !access.unrestricted) parts.push(visibleWorks(access))
-  if (rules.q) parts.push({ title: { [like]: `%${rules.q.replace(/[%_]/g, '')}%` } })
+  if (rules.q) {
+    // Field words (author:, year: and so on) each add a condition; what is left is looked for in the title.
+    const parsed = parseQuery(rules.q)
+    const title = parsed.rest.replace(/[%_]/g, '')
+    if (title || !hasFields(parsed)) parts.push({ title: { [like]: `%${title}%` } })
+    parts.push(...fieldSql(parsed).map((sql) => sequelize.literal(sql)))
+  }
   if (rules.libraryId) parts.push(inLibrary(rules.libraryId))
   if (rules.format) {
     parts.push(sequelize.literal(`${id} IN (SELECT e.${c('workId')} FROM ${c('editions')} e WHERE e.${c('format')} = ${sequelize.escape(rules.format)})`))
@@ -196,4 +205,21 @@ export function workOrder(sort: WorkSort | undefined, userId?: string): Order {
     ] as Order
   }
   return sort === 'added' ? [['createdAt', 'DESC'], ['id', 'ASC']] : [['sortTitle', 'ASC'], ['id', 'ASC']]
+}
+
+/**
+ * The rules as asked, or with small typing slips in the search put right when nothing matches as
+ * written. Every list of the Library page goes through this, so they agree with each other.
+ */
+export async function forgiving(rules: WorkRules, userId: string, access: Access): Promise<{ rules: WorkRules; where: WhereOptions; total: number; corrected?: string }> {
+  const where = workWhere(rules, userId, access)
+  const total = await Work.count({ where })
+  const corrected = !total && rules.q ? await correctQuery(rules.q, access) : null
+  if (corrected) {
+    const better = { ...rules, q: corrected }
+    const betterWhere = workWhere(better, userId, access)
+    const found = await Work.count({ where: betterWhere })
+    if (found) return { rules: better, where: betterWhere, total: found, corrected }
+  }
+  return { rules, where, total }
 }

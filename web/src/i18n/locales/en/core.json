@@ -871,6 +871,8 @@
   "search.placeholder": "Titles, authors, series, highlights, words inside books",
   "search.go": "Search",
   "search.tip": "Every word must match. Put a phrase in quotes to find it as written.",
+  "search.fieldTip": "Start a word with author:, title:, series:, tag: or year: to look only there, such as year:1960-1969.",
+  "search.corrected": "Nothing matched as written. Showing results for “{q}”.",
   "search.searching": "Searching…",
   "search.tooShort": "Type at least two letters.",
   "search.none": "Nothing found for “{q}”.",

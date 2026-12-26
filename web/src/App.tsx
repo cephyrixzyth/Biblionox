@@ -17,6 +17,7 @@ import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
+import { LinkPage } from './account/LinkPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
@@ -216,14 +217,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     [user?.role, user?.kidsMode, libraries]
   )
 
+  const signIn = (token: string, u: SessionUser) => {
+    saveSession(client, token, u)
+    setUser(u)
+  }
+
+  // Opened from a mail or a message, by someone who may be signed in here or not.
+  if (route.name === 'link') return <LinkPage key={route.code} client={client} kind={route.kind} code={route.code} onSignedIn={signIn} />
+
   if (!user) {
     return (
       <Login
         client={client}
-        onSignedIn={(token, u) => {
-          saveSession(client, token, u)
-          setUser(u)
-        }}
+        onSignedIn={signIn}
       />
     )
   }

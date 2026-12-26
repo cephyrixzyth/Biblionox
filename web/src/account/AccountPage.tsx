@@ -7,6 +7,8 @@ import { Notice, Section, useAction, useLoad } from '../tools/ui'
 
 interface AccountInfo extends SessionUser {
   hasPassword: boolean
+  email: string | null
+  mailedResets: boolean
   recoveryCodesLeft: number
   kidsPin: boolean
   identities: { id: string; provider: string; email: string | null; createdAt: string; lastLoginAt: string | null }[]
@@ -58,6 +60,7 @@ export function AccountPage() {
     <>
       <p>{t('account.signedInAs', { name: user.username, role: t(`role.${user.role}` as StringKey) })}</p>
       <Password info={info} />
+      {info.hasPassword && <ResetAddress info={info} reload={reload} />}
       <TwoFactor info={info} reload={reload} />
       <Sessions />
       <ApiKeys info={info} />
@@ -100,6 +103,38 @@ function Password({ info }: { info: AccountInfo }) {
         </label>
         <button className="primary" disabled={action.busy}>
           {t('account.changePassword')}
+        </button>
+      </form>
+      <Notice message={action.message} />
+    </Section>
+  )
+}
+
+/** Where a link to choose a new password goes when this one is forgotten. */
+function ResetAddress({ info, reload }: { info: AccountInfo; reload: () => void }) {
+  const action = useAction()
+  const [email, setEmail] = useState(info.email ?? '')
+  const [password, setPassword] = useState('')
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await api('/account/email', 'PUT', { email, password })
+      setPassword('')
+      reload()
+      return t('admin.saved')
+    })
+  }
+  return (
+    <Section title={t('account.email')}>
+      <p className="muted">{t(info.mailedResets ? 'account.emailHelp' : 'account.emailNoMail')}</p>
+      <form className="admin-form" onSubmit={save}>
+        <label>
+          {t('account.emailAddress')}
+          <input type="email" autoComplete="email" maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <ConfirmField info={info} value={password} onChange={setPassword} />
+        <button className="primary" disabled={action.busy}>
+          {t('common.save')}
         </button>
       </form>
       <Notice message={action.message} />

@@ -1,7 +1,7 @@
 import { refreshPlannerStats } from '../db/stats.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Op } from 'sequelize'
-import { AuthSession, Job, ProgressEvent } from '../model/index.js'
+import { AccountLink, AuthSession, Job, ProgressEvent } from '../model/index.js'
 import { importCalibreLibrary, type CalibreImportReport } from '../importers/calibre.js'
 import { Work } from '../model/index.js'
 import { tidyActivity } from '../activity/log.js'
@@ -30,6 +30,7 @@ export async function tidyOldRows(now = Date.now()): Promise<{ jobs: number; ses
     (await Job.destroy({ where: { type, status: ['done', 'cancelled'], finishedAt: { [Op.lt]: before(14) } } })) +
     (await Job.destroy({ where: { type, status: 'failed', finishedAt: { [Op.lt]: before(60) } } }))
   const sessions = await AuthSession.destroy({ where: { [Op.or]: [{ expiresAt: { [Op.lt]: before(30) } }, { revokedAt: { [Op.lt]: before(30) } }] } })
+  await AccountLink.destroy({ where: { expiresAt: { [Op.lt]: before(30) } } })
   return { jobs, sessions }
 }
 

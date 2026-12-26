@@ -2,19 +2,21 @@ import { readdirSync } from 'node:fs'
 import { forgetPerson } from '../social/together.js'
 import path from 'node:path'
 import express, { type Request, type Router } from 'express'
-import { Op, type Transaction } from 'sequelize'
+import { Op } from 'sequelize'
 import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
 import { resetOidcCache } from '../auth/oidc.js'
-import { cleanTags, setWorkTags, workTags } from '../library/tags.js'
+import { setWorkTags, workTags } from '../library/tags.js'
 import { runDoctor } from '../housekeeping/doctor.js'
 import { INBOX_SETTING } from '../housekeeping/inbox.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { LIBRARY_RULES } from '../library/library-types.js'
 import { lastScans, LIBRARY_SCAN_JOB } from '../library/scan.js'
-import { ApiKey, OAuthGrant, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
+import { AccountLink, ApiKey, OAuthGrant, Edition, Holding, Job, Library, LIBRARY_TYPES, Podcast, Setting, StoreAccount, User, UserIdentity, UserLibraryGrant, Work, WorkTag, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { unlink } from '../stores/accounts.js'
+import { cleanEmail, endResetLinks, makeInvite, resetLinkFor } from '../auth/links.js'
+import { applyAccess } from './user-access.js'
 import { adminOnly, publicUrl, wrap } from './util.js'
 import { UUID } from '../ids.js'
 import { outsideSettings, saveOutsideSettings } from '../outside/settings.js'
@@ -45,6 +47,7 @@ async function userJson(u: User) {
     createdAt: u.get('createdAt'),
     disabled: !!u.get('disabled'),
     hasPassword: !!u.get('passwordHash'),
+    email: u.get('email') ?? null,
     twoFactor: !!u.get('totpEnabledAt'),
     linkedSignOn: identities > 0,
     access: {
@@ -57,35 +60,6 @@ async function userJson(u: User) {
       kidsMode: !!u.get('kidsMode'),
       kidsPin: !!u.get('kidsPinHash')
     }
-  }
-}
-
-/** Applies the access settings from the Admin page. Throws a readable message. */
-async function applyAccess(user: User, input: unknown, transaction?: Transaction) {
-  if (input === undefined) return
-  if (!input || typeof input !== 'object') throw new Error('access must be an object')
-  const a = input as Record<string, unknown>
-  const flag = (k: string) => {
-    if (a[k] === undefined) return
-    if (typeof a[k] !== 'boolean') throw new Error(`${k} must be true or false`)
-    user.set(k, a[k])
-  }
-  for (const k of ['allLibraries', 'canDownload', 'includeUnrated', 'kidsMode']) flag(k)
-  if (a.maxAgeRating !== undefined) {
-    const v = a.maxAgeRating === null || a.maxAgeRating === '' ? null : Number(a.maxAgeRating)
-    if (v !== null && (!Number.isInteger(v) || v < 0 || v > 21)) throw new Error('The age limit must be a whole number from 0 to 21')
-    user.set('maxAgeRating', v)
-  }
-  if (a.hiddenTags !== undefined) user.set('hiddenTags', cleanTags(a.hiddenTags))
-  if (a.clearKidsPin === true) user.set('kidsPinHash', null)
-  if (a.libraryIds !== undefined) {
-    if (!Array.isArray(a.libraryIds)) throw new Error('libraryIds must be a list')
-    const ids = [...new Set(a.libraryIds.map(String))].filter((x) => UUID.test(x))
-    const known = ids.length ? (await Library.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id'], transaction })).map((l) => l.get('id') as string) : []
-    const userId = user.get('id') as string
-    await UserLibraryGrant.destroy({ where: { userId, ...(known.length ? { libraryId: { [Op.notIn]: known } } : {}) }, transaction })
-    const have = new Set((await UserLibraryGrant.findAll({ where: { userId }, attributes: ['libraryId'], transaction })).map((g) => g.get('libraryId') as string))
-    for (const libraryId of known) if (!have.has(libraryId)) await UserLibraryGrant.create({ userId, libraryId, createdAt: new Date() }, { transaction })
   }
 }
 
@@ -256,13 +230,14 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
     wrap(async (req, res) => {
       const user = UUID.test(String(req.params.id)) ? await User.findByPk(String(req.params.id)) : null
       if (!user) return void res.status(404).json({ error: 'Account not found' })
-      const { password, role, access, disabled, resetTwoFactor, signOut } = (req.body ?? {}) as {
+      const { password, role, access, disabled, resetTwoFactor, signOut, email } = (req.body ?? {}) as {
         password?: string
         role?: string
         access?: unknown
         disabled?: boolean
         resetTwoFactor?: boolean
         signOut?: boolean
+        email?: string | null
       }
       const self = user.get('id') === req.user!.get('id')
       if (role !== undefined) {
@@ -281,8 +256,10 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       }
       // For someone who lost their phone: they sign in with their password alone and set it up again.
       if (resetTwoFactor === true) user.set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] })
+      if (email !== undefined) user.set('email', cleanEmail(email))
       await applyAccess(user, access)
       await user.save()
+      if (email !== undefined || password !== undefined || disabled === true) await endResetLinks(user.get('id') as string)
       // A new password, a turned-off account or a reset ends every session and API key.
       if (signOut === true || password !== undefined || disabled === true || resetTwoFactor === true) {
         await signOutEverywhere(user.get('id') as string, self ? (req.authSession?.get('id') as string | undefined) : undefined)
@@ -291,6 +268,17 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
         if (!self) await user.update({ tokensValidAfter: new Date() })
       }
       res.json(await userJson(user))
+    })
+  )
+  // A link to choose a new password, for the admin to pass on. Shown once; only its hash is kept.
+  r.post(
+    '/admin/users/:id/reset-link',
+    ...guard,
+    wrap(async (req, res) => {
+      const user = UUID.test(String(req.params.id)) ? await User.findByPk(String(req.params.id)) : null
+      if (!user) return void res.status(404).json({ error: 'Account not found' })
+      res.locals.activity = user.get('username')
+      res.status(201).json(await resetLinkFor(user, req.user!.get('id') as string, publicUrl(req)))
     })
   )
   r.delete(
@@ -307,6 +295,59 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       await forgetPerson(user.get('id') as string)
       await OAuthGrant.destroy({ where: { userId: user.get('id') } })
       await user.destroy()
+      res.status(204).end()
+    })
+  )
+
+  // Invitations
+  const inviteJson = (l: AccountLink, names: Map<string, string>) => ({
+    id: l.get('id'),
+    role: l.get('role'),
+    note: l.get('note') ?? null,
+    access: l.get('access'),
+    createdBy: names.get(l.get('createdBy') as string) ?? null,
+    createdAt: l.get('createdAt'),
+    expiresAt: l.get('expiresAt'),
+    usedAt: l.get('usedAt') ?? null,
+    usedBy: l.get('usedBy') ?? null
+  })
+  r.get(
+    '/admin/invites',
+    ...guard,
+    wrap(async (_req, res) => {
+      const links = await AccountLink.findAll({ where: { kind: 'invite' }, order: [['createdAt', 'DESC']], limit: 100 })
+      const names = new Map((await User.findAll({ where: { role: 'admin' }, attributes: ['id', 'username'] })).map((u) => [u.get('id') as string, u.get('username') as string]))
+      res.json({ invites: links.map((l) => inviteJson(l, names)) })
+    })
+  )
+  r.post(
+    '/admin/invites',
+    ...guard,
+    wrap(async (req, res) => {
+      const { role = 'user', access, note, days = 7 } = (req.body ?? {}) as { role?: string; access?: { allLibraries?: unknown; libraryIds?: unknown }; note?: unknown; days?: unknown }
+      if (!ROLES.includes(role as (typeof ROLES)[number])) throw new Error(`Choose a role: ${ROLES.join(', ')}`)
+      const lasts = Number(days)
+      if (!Number.isInteger(lasts) || lasts < 1 || lasts > 90) throw new Error('An invitation can last from 1 to 90 days')
+      const allLibraries = access?.allLibraries !== false
+      const asked = Array.isArray(access?.libraryIds) ? [...new Set(access.libraryIds.map(String))].filter((x) => UUID.test(x)) : []
+      const libraryIds = asked.length ? (await Library.findAll({ where: { id: { [Op.in]: asked } }, attributes: ['id'] })).map((l) => l.get('id') as string) : []
+      if (!allLibraries && role !== 'admin' && !libraryIds.length) throw new Error('Pick at least one library')
+      const made = await makeInvite(
+        { role, access: { allLibraries, libraryIds: allLibraries ? [] : libraryIds }, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 200) : null, days: lasts },
+        req.user!.get('id') as string,
+        publicUrl(req)
+      )
+      res.locals.activity = [role, made.link.get('note')].filter(Boolean).join(': ')
+      res.status(201).json({ url: made.url, invite: inviteJson(made.link, new Map([[req.user!.get('id') as string, req.user!.get('username') as string]])) })
+    })
+  )
+  r.delete(
+    '/admin/invites/:id',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const n = UUID.test(id) ? await AccountLink.destroy({ where: { id, kind: 'invite' } }) : 0
+      if (!n) return void res.status(404).json({ error: 'Invitation not found' })
       res.status(204).end()
     })
   )

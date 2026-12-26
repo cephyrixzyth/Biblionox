@@ -14,6 +14,8 @@ Comics and manga open in the comic reader. Its settings are kept for each person
 - At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
 - The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
+- **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
+- Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
 - A setting you change is kept for that book. **Always for this series** uses the current settings for every book in the series. **Reset to defaults** forgets both.
 
 ## Mark up a PDF

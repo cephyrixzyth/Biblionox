@@ -1,15 +1,17 @@
 import type { ComicNeighbours } from '@biblionox/api-client'
 import { unzip } from 'fflate'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
+import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { href, navigate } from '../router'
-import { contentBox, fractionOf, pageNames, spreadOf, spreads } from './comic'
+import { contentBox, fractionOf, nearEnd, pageNames, spreadOf, spreads } from './comic'
 import { useComicView } from './comic-view'
 import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
 import { ComicScrubber } from './ComicScrubber'
+import { ReleaseSlider } from './ReleaseSlider'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
@@ -58,6 +60,10 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const layout = settings?.layout ?? 'single'
   const rtl = settings?.rtl ?? false
   const crop = settings?.crop ?? false
+  const prefs = useReaderPrefs()
+  // The strip's width while its slider is moving.
+  const [widening, setWidening] = useState<number | null>(null)
+  const stripWidth = widening ?? settings?.width ?? 70
   const [cropUrls, setCropUrls] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
@@ -213,11 +219,45 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     return () => document.removeEventListener('keydown', onKey)
   }, [openIssue, offer, toggleMark, jumpTo, pages.length])
 
+  /** Moves the long strip by most of a screen; at either end it turns to the issues around. */
+  const scrollStrip = useCallback(
+    (d: number) => {
+      const el = strip.current
+      if (!el) return
+      const atEnd = d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0
+      const way = d > 0 ? 'next' : 'previous'
+      if (offer && offer !== way) setOffer(null)
+      if (!atEnd) el.scrollBy({ top: d * el.clientHeight * 0.85, behavior: matchMedia?.('(prefers-reduced-motion: reduce)').matches || prefs.eink ? 'auto' : 'smooth' })
+      else if (offer === way) openIssue(way)
+      else if (neighbours?.[way]) setOffer(way)
+    },
+    [offer, neighbours, openIssue, prefs.eink]
+  )
+
+  // Closing the book within a few pages of the end counts it as read.
+  const leaving = useRef<() => void>(() => undefined)
+  leaving.current = () => {
+    const last = layout === 'webtoon' ? page : Math.max(...(groups[current] ?? [0]))
+    // Not for a page only jumped to, or turned back into, and not twice.
+    if (!ready || back || heldBack.current || current === groups.length - 1) return
+    if (!readerPrefs().comicNearEnd || !nearEnd(last, pages.length)) return
+    saver.update({ fraction: fractionOf(current, groups.length), locator: `page:${page + 1}`, finished: true })
+    void saver.flush()
+  }
+  useEffect(() => {
+    const close = () => leaving.current()
+    window.addEventListener('pagehide', close)
+    return () => {
+      window.removeEventListener('pagehide', close)
+      close()
+    }
+  }, [])
+
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
   useReaderKeys({
-    next: paged ? () => go(1) : undefined,
-    prev: paged ? () => go(-1) : undefined,
+    next: paged ? () => go(1) : () => scrollStrip(1),
+    prev: paged ? () => go(-1) : () => scrollStrip(-1),
     fullscreen: () => toggleFullscreen(),
     settings: () => setShowSettings((s) => !s)
   })
@@ -244,7 +284,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     if (!el) return
     const imgs = [...el.querySelectorAll('img')]
     const top = el.scrollTop + el.clientHeight / 3
-    const idx = imgs.findIndex((im) => im.offsetTop + im.offsetHeight > top)
+    // At the very bottom it is the last page, however short.
+    const idx = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2 ? imgs.length - 1 : imgs.findIndex((im) => im.offsetTop + im.offsetHeight > top)
     if (idx >= 0 && idx !== page) {
       setPage(idx)
       readOn(idx)
@@ -292,7 +333,9 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         {!ready ? (
           !error && !empty && <p className="reader-msg" aria-busy="true">{t('reader.loading')}</p>
         ) : layout === 'webtoon' ? (
-          <div className="strip" ref={strip} onScroll={onScroll}>
+          <>
+          <button className="page-turn prev" onClick={() => scrollStrip(-1)} aria-label={t('reader.scrollUp')} />
+          <div className="strip" ref={strip} onScroll={onScroll} style={{ '--strip-width': `${stripWidth}%` } as CSSProperties}>
             {pages.map((u, i) => (
               <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" />
             ))}
@@ -302,6 +345,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
               </button>
             )}
           </div>
+          <button className="page-turn next" onClick={() => scrollStrip(1)} aria-label={t('reader.scrollDown')} />
+          </>
         ) : (
           <>
             <button className="page-turn prev" onClick={left} aria-label={rtl ? t('reader.next') : t('reader.prev')} />
@@ -373,6 +418,22 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                 </button>
               </div>
             )}
+            {layout === 'webtoon' && (
+              <label className="comic-range">
+                {t('reader.stripWidth', { percent: String(stripWidth) })}
+                <ReleaseSlider
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={stripWidth}
+                  onMove={setWidening}
+                  onRelease={(width) => {
+                    setWidening(null)
+                    change({ width })
+                  }}
+                />
+              </label>
+            )}
             <label>
               <input type="checkbox" checked={rtl} onChange={(e) => change({ rtl: e.target.checked })} />
               {t('reader.rtl')}
@@ -380,6 +441,10 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             <label>
               <input type="checkbox" checked={crop} onChange={(e) => change({ crop: e.target.checked })} />
               {t('reader.crop')}
+            </label>
+            <label>
+              <input type="checkbox" checked={prefs.comicNearEnd} onChange={(e) => setReaderPrefs({ comicNearEnd: e.target.checked })} />
+              {t('reader.nearEnd')}
             </label>
             <div className="comic-view-actions">
               {info?.series && (

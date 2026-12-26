@@ -88,6 +88,8 @@ describe('comic reading view', () => {
   it('refuses settings it does not know the value of, and a series view for a book in none', async () => {
     await put('Harbour 1', { scope: 'book', view: { layout: 'sideways' } }).expect(400)
     await put('Harbour 1', { scope: 'book', view: { rtl: 'yes' } }).expect(400)
+    await put('Harbour 1', { scope: 'book', view: { width: 5 } }).expect(400)
+    await put('Harbour 1', { scope: 'book', view: { width: 55.5 } }).expect(400)
     await put('Harbour 1', { scope: 'library', view: {} }).expect(400)
     await put('Loose', { scope: 'series', view: { rtl: true } }).expect(400)
   })

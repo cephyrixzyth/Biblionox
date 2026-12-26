@@ -85,3 +85,8 @@ export function fractionOf(spread: number, total: number): number {
   if (total <= 1) return 1
   return Math.min(1, spread / (total - 1))
 }
+
+/** Whether closing here counts the book as read: in its last tenth, with only a few pages left (end matter, adverts). */
+export function nearEnd(lastShown: number, total: number): boolean {
+  return total > 0 && lastShown + 1 >= total * 0.9 && total - lastShown - 1 <= 5
+}

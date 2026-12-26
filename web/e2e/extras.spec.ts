@@ -9,7 +9,7 @@ async function signIn(page: Page) {
 }
 
 async function openLantern(page: Page) {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Lantern')
   await page.locator('.card-title', { hasText: 'The Lantern' }).click()
   // Earlier tests leave a saved place: start each test at the top of chapter one.
@@ -166,8 +166,13 @@ test('rebinds a key, switches to e-ink and shows the language choice', async ({ 
   await expect(status).not.toHaveText(start ?? '')
 })
 
-test('shows the app in Spanish', async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem('biblionox.locale', 'es'))
+test('shows the app in Spanish', async ({ page, request }) => {
+  const session = await (await request.post('/api/v2/login', { data: { username: 'ines', password: 'turn the page' } })).json()
+  await page.evaluate(({ token, user }) => {
+    localStorage.setItem('biblionox.token', token)
+    localStorage.setItem('biblionox.user', JSON.stringify(user))
+    localStorage.setItem('biblionox.locale', 'es')
+  }, session)
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')

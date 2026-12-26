@@ -1,5 +1,6 @@
 import type { SearchHit, SearchResults } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { ScrollRow } from '../components/ScrollRow'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
@@ -61,11 +62,11 @@ export function SearchPage({ q }: { q: string }) {
       {results && results.works.length > 0 && (
         <section aria-labelledby="s-books">
           <h2 id="s-books">{t('search.books', { count: results.totalWorks })}</h2>
-          <ul className="shelf">
+          <ScrollRow>
             {results.works.map((w) => (
               <WorkCard key={w.id} work={w} />
             ))}
-          </ul>
+          </ScrollRow>
           {results.totalWorks > results.works.length && <p className="muted">{t('search.moreBooks', { shown: String(results.works.length) })}</p>}
         </section>
       )}

@@ -4,6 +4,7 @@ import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { addPage, useShowing } from '../lib/pages'
+import { useCrumb } from '../lib/crumb'
 import { href } from '../router'
 
 const PAGE = 100
@@ -82,6 +83,7 @@ export function Person({ kind, id }: { kind: 'series' | 'authors'; id: string })
   const { client } = useApp()
   const [person, setPerson] = useState<PersonDetail | null>(null)
   const [missing, setMissing] = useState(false)
+  useCrumb(person?.name)
   useEffect(() => {
     setPerson(null)
     ;(kind === 'series' ? client.seriesDetail(id) : client.authorDetail(id)).then(setPerson, () => setMissing(true))

@@ -3,8 +3,10 @@ import type { LibrarySummary, ShelfPage, ShelfSummary, WorkRules, WorkSummary } 
 import { Sparkles } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 
 const PAGE = 60
@@ -191,6 +193,7 @@ export function ShelvesPage() {
 export function Shelf({ id }: { id: string }) {
   const { client } = useApp()
   const [shelf, setShelf] = useState<ShelfPage | null>(null)
+  useCrumb(shelf?.name)
   const [works, setWorks] = useState<WorkSummary[]>([])
   const [missing, setMissing] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -229,7 +232,7 @@ export function Shelf({ id }: { id: string }) {
   }
 
   async function remove() {
-    if (!window.confirm(t('shelves.removeConfirm', { name: shelf!.name }))) return
+    if (!(await confirmRemove(t('shelves.removeConfirm', { name: shelf!.name }), t('shelves.remove')))) return
     setError(null)
     try {
       await client.deleteShelf(id)

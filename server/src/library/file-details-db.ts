@@ -5,6 +5,7 @@ import { sortKey } from './catalog.js'
 import type { FileDetails } from './file-details.js'
 import { recordSource, USER_SOURCE } from './metadata.js'
 import { findOrCreateContributor, findOrCreateSeries } from './people.js'
+import { syncGenres } from './genres.js'
 import { addWorkTags } from './tags.js'
 import { loadWork } from './work-query.js'
 
@@ -47,6 +48,7 @@ export async function keepFileDetails(workId: string, shown: { title: string; au
     .filter(([, value]) => !empty(value))
     .map(([field, value]) => ({ entityType: 'work', entityId: workId, field, source: FILE_SOURCE, value }))
   await MetadataValue.bulkCreate(rows)
+  if (details.genres?.length) await syncGenres(workId)
   // Per-person tag limits go by these.
   await addWorkTags(workId, [...(details.subjects ?? []), ...(details.genres ?? [])])
 }

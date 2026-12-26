@@ -519,6 +519,20 @@ export interface ComicViewInfo {
   defaults: { rtl: boolean }
 }
 
+export interface ComicNeighbour {
+  workId: string
+  holdingId: string
+  title: string
+  position: string | null
+}
+
+/** The issues either side of one, from a reading list when it was opened from one, else the series. */
+export interface ComicNeighbours {
+  list: { id: string; name: string } | null
+  previous: ComicNeighbour | null
+  next: ComicNeighbour | null
+}
+
 export interface Preferences {
   locale: string | null
   reader: Record<string, unknown>
@@ -1618,6 +1632,10 @@ export class BiblionoxClient {
   /** Forgets the choices for this book and its series. */
   resetComicView(holdingId: string): Promise<ComicViewInfo> {
     return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  comicNeighbours(holdingId: string, list?: string): Promise<ComicNeighbours> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
   }
 
   preferences(): Promise<Preferences> {

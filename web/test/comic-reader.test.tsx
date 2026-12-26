@@ -108,3 +108,50 @@ describe('comic reader view', () => {
     expect(shown()).toHaveLength(2)
   })
 })
+
+describe('next and previous issue', () => {
+  const around = (path: string) =>
+    path.startsWith('/api/v2/holdings/h1/neighbours')
+      ? { list: path.includes('list=') ? { id: 'a1', name: 'Crossover' } : null, previous: null, next: { workId: 'w2', holdingId: 'h2', title: 'Harbour 2', position: '2' } }
+      : undefined
+  const turn = () => fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+
+  it('says what is next at the last page, and opens it on the turn after', async () => {
+    pageCount = 2
+    extra = (_m, path) => around(path)
+    open()
+    await screen.findByAltText('Page 1 of 2')
+    await waitFor(() => expect(calls.some((c) => c.path.includes('/neighbours'))).toBe(true))
+    turn()
+    expect(screen.queryByText('Next: Harbour 2')).toBeNull()
+    turn()
+    await screen.findByText('Next: Harbour 2')
+    expect(window.location.hash).toBe('')
+    // Turning back only puts the offer away.
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(screen.queryByText('Next: Harbour 2')).toBeNull()
+    expect(shown()).toEqual(['Page 2 of 2'])
+    turn()
+    turn()
+    expect(window.location.hash).toBe('#/read/w2/h2')
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/v2/progress' && (c.body as { finished: boolean }).finished)).toBe(true))
+  })
+
+  it('keeps to the reading list it was opened from', async () => {
+    extra = (_m, path) => around(path)
+    open({ list: 'a1' })
+    await screen.findByAltText('Page 1 of 6')
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/v2/holdings/h1/neighbours?list=a1')).toBe(true))
+    await new Promise((r) => setTimeout(r))
+    fireEvent.keyDown(document.body, { key: ']' })
+    expect(window.location.hash).toBe('#/read/w2/h2/list/a1')
+  })
+
+  it('saves nothing for a book turned back into until a page is turned', async () => {
+    open({ end: true, start: { locator: null, fraction: 1 } })
+    await screen.findByAltText('Page 6 of 6')
+    cleanup()
+    await new Promise((r) => setTimeout(r))
+    expect(calls.filter((c) => c.path === '/api/v2/progress')).toEqual([])
+  })
+})

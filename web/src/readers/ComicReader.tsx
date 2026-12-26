@@ -1,13 +1,15 @@
+import type { ComicNeighbours } from '@biblionox/api-client'
 import { unzip } from 'fflate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
+import { href, navigate } from '../router'
 import { contentBox, fractionOf, pageNames, spreadOf, spreads } from './comic'
 import { useComicView } from './comic-view'
 import { pageFromLocator } from './PdfReader'
-import { toggleFullscreen, useReaderKeys } from './keys'
+import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import './comic-reader.css'
@@ -44,7 +46,7 @@ async function cropped(url: string): Promise<string> {
   return blob ? URL.createObjectURL(blob) : url
 }
 
-export default function ComicReader({ work, holding, file, start }: ReaderProps) {
+export default function ComicReader({ work, holding, file, start, list, end }: ReaderProps) {
   const { client } = useApp()
   const [empty, setEmpty] = useState(false)
   const [pages, setPages] = useState<string[]>([])
@@ -58,10 +60,26 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
+  const [neighbours, setNeighbours] = useState<ComicNeighbours | null>(null)
+  // At either end of the book, the first page turn says what is there; the second opens it.
+  const [offer, setOffer] = useState<'next' | 'previous' | null>(null)
+  // Opened at its last page by turning back: nothing is saved until a page is turned.
+  const heldBack = useRef(!!end)
   const cropping = useRef(new Set<number>())
   const made = useRef<string[]>([])
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   useSaveOnLeave(saver)
+
+  useEffect(() => {
+    let wanted = true
+    client.comicNeighbours(holding.id, list).then(
+      (n) => wanted && setNeighbours(n),
+      () => undefined // Without the server there is no next issue to offer.
+    )
+    return () => {
+      wanted = false
+    }
+  }, [client, holding.id, list])
 
   useEffect(() => {
     let cancelled = false
@@ -93,7 +111,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
   const ready = !!settings && pages.length > 0
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || heldBack.current) return
     saver.update({ fraction: fractionOf(current, groups.length), locator: `page:${page + 1}`, finished: current === groups.length - 1 })
   }, [page, current, groups.length, ready, saver])
 
@@ -120,13 +138,44 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
     return () => urls.forEach((u) => URL.revokeObjectURL(u))
   }, [])
 
+  const openIssue = useCallback(
+    (way: 'next' | 'previous') => {
+      const issue = neighbours?.[way]
+      if (!issue) return
+      void saver.flush()
+      navigate(href.issue(issue.workId, issue.holdingId, { list: neighbours.list?.id, end: way === 'previous' }))
+    },
+    [neighbours, saver]
+  )
+
   const go = useCallback(
     (d: number) => {
-      const next = Math.min(groups.length - 1, Math.max(0, current + d))
-      if (groups[next]) setPage(groups[next][0])
+      if (!ready) return
+      const way = d > 0 ? 'next' : 'previous'
+      // Turning the other way puts the offer away without moving.
+      if (offer && offer !== way) return setOffer(null)
+      const to = groups[current + d]
+      if (to) {
+        heldBack.current = false
+        setPage(to[0])
+      } else if (offer === way) openIssue(way)
+      else if (neighbours?.[way]) setOffer(way)
     },
-    [groups, current]
+    [ready, offer, groups, current, neighbours, openIssue]
   )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
+      if (e.key === ']') openIssue('next')
+      else if (e.key === '[') openIssue('previous')
+      else if (e.key === 'Escape' && offer) setOffer(null)
+      else return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [openIssue, offer])
 
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
@@ -192,6 +241,11 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
             {pages.map((u, i) => (
               <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" />
             ))}
+            {neighbours?.next && (
+              <button className="primary comic-strip-next" onClick={() => openIssue('next')}>
+                {t('reader.upNext', { title: neighbours.next.title })}
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -208,6 +262,18 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
             </div>
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
+        )}
+        {offer && neighbours?.[offer] && (
+          <div className="comic-offer">
+            <p role="status">
+              <strong>{t(offer === 'next' ? 'reader.upNext' : 'reader.before', { title: neighbours[offer].title })}</strong>
+              <span className="muted">{t('reader.turnAgain')}</span>
+            </p>
+            <button className="primary" onClick={() => openIssue(offer)}>
+              {t('reader.openIssue')}
+            </button>
+            <button onClick={() => setOffer(null)}>{t('reader.furtherStay')}</button>
+          </div>
         )}
         {showSettings && settings && (
           <aside className="reader-panel settings">
@@ -227,6 +293,16 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
                 </label>
               ))}
             </fieldset>
+            {(neighbours?.previous || neighbours?.next) && (
+              <div className="comic-view-actions">
+                <button disabled={!neighbours.previous} onClick={() => openIssue('previous')} aria-keyshortcuts="[">
+                  {t('reader.prevIssue')}
+                </button>
+                <button disabled={!neighbours.next} onClick={() => openIssue('next')} aria-keyshortcuts="]">
+                  {t('reader.nextIssue')}
+                </button>
+              </div>
+            )}
             <label>
               <input type="checkbox" checked={rtl} onChange={(e) => change({ rtl: e.target.checked })} />
               {t('reader.rtl')}

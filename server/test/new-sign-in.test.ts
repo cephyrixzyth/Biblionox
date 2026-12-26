@@ -32,7 +32,12 @@ async function signIn(username: string, ua: string, cookie?: string, path = '/ap
   await new Promise((r) => setTimeout(r, 60))
   return { token: (res.body.token ?? res.body.user.token) as string, set, cookie: set.split(';')[0] }
 }
-const told = () => Notification.findAll({ where: { event: 'account.sign-in' }, order: [['createdAt', 'ASC']] })
+const notices = () => Notification.findAll({ where: { event: 'account.sign-in' }, order: [['createdAt', 'ASC']] })
+/** The notices so far, once there are `atLeast` of them: a busy database takes a while to store one. */
+async function told(atLeast = 0) {
+  for (let i = 0; i < 100 && (await Notification.count({ where: { event: 'account.sign-in' } })) < atLeast; i++) await new Promise((r) => setTimeout(r, 50))
+  return notices()
+}
 
 it('says nothing about the first sign-in or a browser seen before, and tells about a new one', async () => {
   const first = await signIn('ada', FIREFOX)
@@ -40,7 +45,7 @@ it('says nothing about the first sign-in or a browser seen before, and tells abo
   await signIn('ada', FIREFOX, first.cookie)
   expect(await told()).toHaveLength(0)
   await signIn('ada', CHROME)
-  const [n, ...more] = await told()
+  const [n, ...more] = await told(1)
   expect(more).toHaveLength(0)
   expect(n.get('title')).toContain('Chrome on Windows')
   const ada = (await User.findOne({ where: { username: 'ada' } }))!
@@ -58,10 +63,10 @@ it('knows a browser by its mark even when its address and version change, but fo
   expect(await told()).toHaveLength(0)
   await signIn('bob', FIREFOX)
   await signIn('bob', CHROME, cookie)
-  expect(await told()).toHaveLength(1)
+  expect(await told(1)).toHaveLength(1)
   // A made-up mark is as good as none.
   await signIn('bob', 'Mozilla/5.0 (Macintosh) Safari/600', `biblionox_device=${'a'.repeat(43)}`)
-  expect(await told()).toHaveLength(2)
+  expect(await told(2)).toHaveLength(2)
   expect(JSON.stringify(await KnownDevice.findAll())).not.toContain(cookie.split('=')[1])
 })
 
@@ -72,7 +77,7 @@ it('takes sign-ins from before devices were remembered as known', async () => {
   expect(await told()).toHaveLength(0)
   await KnownDevice.destroy({ where: {} })
   await signIn('ada', CHROME)
-  expect(await told()).toHaveLength(1)
+  expect(await told(1)).toHaveLength(1)
 })
 
 it('covers listening apps, and tells once for one that keeps no cookies', async () => {
@@ -80,6 +85,6 @@ it('covers listening apps, and tells once for one that keeps no cookies', async 
   await signIn('ada', 'ListeningApp/1.0', undefined, '/login')
   await signIn('ada', 'ListeningApp/1.0', undefined, '/login')
   for (let i = 0; i < 6; i++) await signIn('ada', 'ListeningApp/1.0', undefined, '/login')
-  expect(await told()).toHaveLength(1)
+  expect(await told(1)).toHaveLength(1)
   expect(await KnownDevice.count()).toBe(6)
 })

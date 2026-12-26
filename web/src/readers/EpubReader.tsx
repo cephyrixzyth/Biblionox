@@ -200,6 +200,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       applySettings(view, settings)
       view.addEventListener('relocate', (e) => {
         const d = (e as CustomEvent<RelocateDetail>).detail
+        // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
+        if (!Number.isFinite(d.fraction)) return
         setLoc(d)
         saver.update({ fraction: d.fraction, locator: d.cfi, finished: d.fraction >= 0.999 })
         // E-paper screens keep a ghost of earlier pages; a black-then-white flash clears it.

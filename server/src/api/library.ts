@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { seriesProgress } from '../library/series-progress.js'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
@@ -427,7 +428,9 @@ export function libraryRouter(): Router {
           ? place(pos.get(a.get('id') as string)) - place(pos.get(b.get('id') as string))
           : String(a.get('sortTitle') ?? '').localeCompare(String(b.get('sortTitle') ?? ''))
       )
-      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, req.user!.get('id') as string, access) })
+      const userId = req.user!.get('id') as string
+      const progress = kind === 'series' ? await seriesProgress(id, links, works, userId, access) : undefined
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}) })
     })
   authed.get('/series', people('series'))
   authed.get('/series/:id', personWorks('series'))

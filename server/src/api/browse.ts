@@ -2,11 +2,16 @@ import express, { type Router } from 'express'
 import { requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { libraryFacets } from '../library/facets.js'
+import { letterStarts } from '../library/letters.js'
 import { pickWork } from '../library/pick.js'
-import { cleanRules, type WorkRules } from '../library/work-filters.js'
+import { authorKey, cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { Work } from '../model/index.js'
 import { UUID } from '../ids.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
+
+/** Books the letter strip looks through at most. */
+const LETTERS_OVER = 100_000
 
 /** Ways of finding a book on the Library page. */
 export function browseRouter(): Router {
@@ -35,6 +40,31 @@ export function browseRouter(): Router {
       if (!picked) return void res.json({ work: null })
       const [work] = await worksJson(await loadForList([picked.workId]), userId, access)
       res.json({ work, reason: picked.reason })
+    })
+  )
+
+  // Where each letter starts in the list as filtered, when it is in order of title or author.
+  r.get(
+    '/library/letters',
+    requireUser,
+    wrap(async (req, res) => {
+      let rules: WorkRules
+      try {
+        rules = cleanRules(req.query)
+      } catch (err) {
+        return void res.status(400).json({ error: (err as Error).message })
+      }
+      if (rules.sort === 'added' || rules.sort === 'rating') return void res.json({ letters: [] })
+      const userId = req.user!.get('id') as string
+      const key = rules.sort === 'author' ? Work.sequelize!.literal(authorKey()) : 'sortTitle'
+      const rows = (await Work.findAll({
+        attributes: ['id', [key as never, 'k']],
+        where: workWhere(rules, userId, await requestAccess(req)),
+        order: workOrder(rules.sort, userId),
+        limit: LETTERS_OVER,
+        raw: true
+      })) as unknown as { k: string | null }[]
+      res.json({ letters: letterStarts(rows.map((row) => row.k)) })
     })
   )
 

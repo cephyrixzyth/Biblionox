@@ -9,7 +9,7 @@ import { UUID } from '../ids.js'
 // want, paused and dnf are only ever set by hand.
 export const READ_STATES = ['unread', 'want', 'reading', 'paused', 'finished', 'dnf'] as const
 export type ReadState = (typeof READ_STATES)[number]
-export const WORK_SORTS = ['title', 'added', 'rating'] as const
+export const WORK_SORTS = ['title', 'author', 'added', 'rating'] as const
 export type WorkSort = (typeof WORK_SORTS)[number]
 
 /** A filter over the library: what a smart shelf saves, and what the library list accepts. */
@@ -161,7 +161,28 @@ export function workWhere(rules: WorkRules, userId: string, access?: Access): Wh
   return { [Op.and]: parts }
 }
 
+/** A book's author as it files: the sort name of the first one by the alphabet, or nothing. */
+export function authorKey() {
+  const sequelize = Work.sequelize!
+  const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+  return (
+    `(SELECT MIN(LOWER(COALESCE(p.${c('sortName')}, p.${c('name')}))) FROM ${c('work_contributors')} l JOIN ${c('contributors')} p ON p.${c('id')} = l.${c('contributorId')} ` +
+    `WHERE l.${c('workId')} = ${c('Work')}.${c('id')} AND l.${c('role')} IN ('author', 'writer'))`
+  )
+}
+
 export function workOrder(sort: WorkSort | undefined, userId?: string): Order {
+  if (sort === 'author') {
+    const sequelize = Work.sequelize!
+    const key = authorKey()
+    // Books with no author last.
+    return [
+      [sequelize.literal(`CASE WHEN ${key} IS NULL THEN 1 ELSE 0 END`), 'ASC'],
+      [sequelize.literal(key), 'ASC'],
+      ['sortTitle', 'ASC'],
+      ['id', 'ASC']
+    ] as Order
+  }
   if (sort === 'rating' && userId) {
     const sequelize = Work.sequelize!
     const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)

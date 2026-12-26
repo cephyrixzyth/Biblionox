@@ -33,6 +33,6 @@ export function rulesFromQuery(query: string | undefined): WorkRules {
   }
   if (given.get('favourite') === '1') rules.favourite = true
   const sort = given.get('sort')
-  if (sort === 'added' || sort === 'rating') rules.sort = sort
+  if (sort === 'author' || sort === 'added' || sort === 'rating') rules.sort = sort
   return rules
 }

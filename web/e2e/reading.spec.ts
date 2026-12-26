@@ -10,7 +10,7 @@ async function signIn(page: Page) {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -120,6 +120,7 @@ test('highlights, pins a note and draws on a PDF, and keeps them', async ({ page
 
   // After a reload everything comes back from the server.
   await page.reload()
+  await expect(page.locator('.reader-status')).toHaveText('Page 2 of 2')
   await page.getByRole('button', { name: 'Previous page' }).click()
   await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
   await expect(surface).toHaveAttribute('data-strokes', '3')

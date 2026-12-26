@@ -97,3 +97,16 @@ test('the menu shrinks to icons, hides, and stays that way', async ({ page }) =>
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(menu).toBeInViewport()
 })
+
+test('a question box can be cancelled from the keyboard', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/admin')
+  const remove = page.locator('.admin-list').first().getByRole('button', { name: 'Remove', exact: true })
+  await remove.focus()
+  await page.keyboard.press('Enter')
+  const box = page.getByRole('dialog')
+  await expect(box.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await expect(remove).toBeFocused()
+})

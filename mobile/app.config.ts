@@ -33,7 +33,7 @@ const config: ExpoConfig = {
     package: 'com.biblionox.app',
     versionCode: build,
     adaptiveIcon: {
-      backgroundColor: '#12111A',
+      backgroundColor: '#1A1D2E',
       foregroundImage: './assets/android-icon-foreground.png',
       monochromeImage: './assets/android-icon-monochrome.png'
     },

@@ -21,6 +21,15 @@ Only use it for material you have the right to download.
 Indexers and download clients are plugins, so a plugin in the local
 `plugins/` folder can add a new kind of either (see below).
 
+## What a follow sets aside
+
+A follow wants books by the author or in the series. Summaries and study
+guides, box sets and omnibuses, adaptations (unless it follows comics), books
+in a language its quality profiles don't accept and second listings of a book
+are kept in an **Other** list under the follow, each with the reason. **Want
+anyway** puts one on the wanted list. A book already in the library or already
+wanted is never set aside, and one you stopped wanting stays stopped.
+
 ## What happens automatically
 
 1. A wanted book is searched for when it is added, every 6 hours while it

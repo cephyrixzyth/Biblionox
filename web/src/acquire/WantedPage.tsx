@@ -3,6 +3,7 @@ import { api } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
 import { a, FORMATS, sizeText, when, type AcquireKey, type Format } from './strings'
 import './acquire.css'
+import { FollowOthers, type OtherListing } from './FollowOthers'
 
 export interface Wanted {
   id: string
@@ -24,6 +25,7 @@ interface Follow {
   formats: Format[]
   since: string | null
   lastCheckedAt: string | null
+  others?: OtherListing[]
 }
 
 interface ReleaseRow {
@@ -288,6 +290,15 @@ export function WantedPage() {
                   {a('wanted.unfollow')}
                 </button>
               </div>
+              <FollowOthers
+                followId={f.id}
+                name={f.name}
+                others={f.others ?? []}
+                onWanted={() => {
+                  follows.reload()
+                  list.reload()
+                }}
+              />
             </li>
           ))}
         </ul>

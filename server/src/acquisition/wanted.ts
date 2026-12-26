@@ -114,11 +114,11 @@ export interface BookFacts {
   externalIds?: Record<string, string>
 }
 
-/** Finds a work by ISBN, or by title and an author; otherwise adds one (with no copies yet). */
-export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): Promise<{ work: Work; created: boolean }> {
+/** The catalogue's record of a book, by ISBN or by title and an author. Null when there is none. */
+export async function findWork(sequelize: Sequelize, facts: BookFacts): Promise<Work | null> {
   if (facts.isbn) {
     const ed = await Edition.findOne({ where: { isbn: facts.isbn } })
-    if (ed) return { work: (await Work.findByPk(ed.get('workId') as string))!, created: false }
+    if (ed) return Work.findByPk(ed.get('workId') as string)
   }
   const wantedTitle = normalise(facts.title)
   const wantedAuthors = new Set((facts.authors ?? []).map(normalise))
@@ -132,8 +132,15 @@ export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): 
   for (const w of candidates) {
     if (normalise(w.get('title') as string) !== wantedTitle) continue
     const names = ((w.get('credits') as WorkContributor[]) ?? []).map((c) => normalise((c.get('contributor') as Contributor).get('name') as string))
-    if (!wantedAuthors.size || !names.length || names.some((n) => wantedAuthors.has(n))) return { work: w, created: false }
+    if (!wantedAuthors.size || !names.length || names.some((n) => wantedAuthors.has(n))) return w
   }
+  return null
+}
+
+/** Finds a work by ISBN, or by title and an author; otherwise adds one (with no copies yet). */
+export async function findOrCreateWork(sequelize: Sequelize, facts: BookFacts): Promise<{ work: Work; created: boolean }> {
+  const found = await findWork(sequelize, facts)
+  if (found) return { work: found, created: false }
   const work = await addWork(sequelize, {
     title: facts.title,
     description: facts.description,

@@ -73,6 +73,7 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       profileIds: jsonColumn('profileIds', {}),
       since: DataTypes.STRING(10),
       lastCheckedAt: DataTypes.DATE(3),
+      others: jsonColumn('others', []),
       createdBy: DataTypes.UUID,
       ...stamps
     },

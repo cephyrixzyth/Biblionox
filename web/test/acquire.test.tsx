@@ -166,3 +166,19 @@ describe('downloads and sources', () => {
     await waitFor(() => expect(calls.find((c) => c.path === '/acquisition/indexers' && c.method === 'POST')?.body).toMatchObject({ pluginId: 'builtin.torznab', name: 'Torznab indexer', settings: { url: 'http://indexer.example', apiKey: 'k' } }))
   })
 })
+
+describe('other listings of a follow', () => {
+  it('shows why each was set aside and wants one anyway', async () => {
+    const follow = { id: 'f1', kind: 'author', name: 'Mira Vale', formats: ['ebook'], since: null, lastCheckedAt: null, others: [{ key: 'harbor tales box set', title: 'Harbor Tales Box Set', authors: ['Mira Vale'], reason: 'bundle' }] }
+    serve((method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [] }
+      if (path === '/acquisition/follows') return { follows: [follow] }
+      if (path === '/acquisition/follows/f1/others/want') return { wanted: 1 }
+    })
+    render(<WantedPage />)
+    expect(await screen.findByText('A box set or omnibus')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Want Harbor Tales Box Set anyway' }))
+    expect(await screen.findByText('Harbor Tales Box Set is now wanted.')).toBeTruthy()
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ key: 'harbor tales box set' })
+  })
+})

@@ -205,7 +205,10 @@ export function initModels(sequelize: Sequelize) {
       tags: json('tags', {}),
       // What the scan read from inside the file, and the file's change time when it did.
       detailsMtime: DataTypes.DATE(3),
-      details: json('details', null)
+      details: json('details', null),
+      // Size and a hash of both ends (see library/moved.ts), and the change time when it was taken.
+      fingerprint: DataTypes.STRING(64),
+      fingerprintMtime: DataTypes.DATE(3)
     },
     opts('files')
   )

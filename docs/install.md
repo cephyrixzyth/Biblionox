@@ -93,6 +93,22 @@ Open **Admin** in the menu, then **Libraries**:
 
 Use **Look for new books** on a library to scan it again after adding files. The line under each library says when it was last looked over and lists any files it left out, with the reason.
 
+### Moving and renaming files yourself
+
+You can rename book files or sort them into other folders, also from one library into another. The
+next scan sees that a file it knew is gone and that the same file is there under a new name, and
+keeps the book as it was, with everyone's place, highlights and ratings. The activity log says
+which files it followed.
+
+- This works once Biblionox has taken a mark of each file (its size and a hash of its two ends).
+  New files get theirs when they are added. For a library that was there before, scans fill them in,
+  2000 files at a time.
+- When two files are exactly alike, Biblionox can't tell which is which, and adds the new one as a
+  new book.
+- When a library folder is missing or empty, or nearly everything in it is gone at once, the drive is
+  probably not mounted. Scans then change nothing about its books.
+- A magazine put under another date or publication counts as another issue.
+
 ## 5. Add the people who use it
 
 Under **Admin**, **Accounts**, add an account for each person:

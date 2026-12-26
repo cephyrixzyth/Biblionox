@@ -123,7 +123,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           const dir = dirOf(row.get('id') as string)
           let plan = savedPlan(dir)
           if (!plan) {
-            plan = planOf(chosenChapters(epubChapters(filePath), row.get('chapters') as number[] | null), language)
+            plan = planOf(chosenChapters(epubChapters(filePath, language), row.get('chapters') as number[] | null), language)
             if (!plan.total) throw new Error('This book has no text to read')
             // Pieces from an earlier try may not match these.
             rmSync(dir, { recursive: true, force: true })

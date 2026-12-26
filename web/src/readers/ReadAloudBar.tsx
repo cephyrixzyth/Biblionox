@@ -1,3 +1,4 @@
+import { speakable } from '@biblionox/api-client'
 import type { View } from 'foliate-js/view.js'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useApp } from '../context'
@@ -21,11 +22,16 @@ export function useReadAloud(viewRef: RefObject<View | null>, title: string) {
 
   function controller() {
     if (!ref.current && viewRef.current) {
-      ref.current = new ReadAloud(viewRef.current, speaker, (s, line, err) => {
-        setState(s)
-        setText(line)
-        setError(err ?? null)
-      })
+      ref.current = new ReadAloud(
+        viewRef.current,
+        speaker,
+        (s, line, err) => {
+          setState(s)
+          setText(line)
+          setError(err ?? null)
+        },
+        speakable
+      )
     }
     return ref.current
   }

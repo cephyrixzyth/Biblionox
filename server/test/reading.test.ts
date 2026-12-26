@@ -326,6 +326,22 @@ describe('ebook text for read-aloud', () => {
   })
 })
 
+describe('cleaning a page for listening', () => {
+  const page = (body: string) => `<html><body>${body}</body></html>`
+
+  it('drops page numbers and note markers, keeping powers', () => {
+    const { text } = xhtmlText(page('<h1>7</h1><p>The tide<sup>3</sup> rose <span epub:type="pagebreak" id="p9"/>over 10<sup>2</sup> steps.<span class="pagenum">44</span></p><p>45</p>'), 'en')
+    expect(text).toBe('7\nThe tide rose over 102 steps.')
+  })
+
+  it('says a table or a picture briefly, or not at all', () => {
+    const body = '<table><caption>Tides in May</caption><tr><td>4.1</td></tr></table><table><tr><td>4.2</td></tr></table><img alt="A boat at low water"/><img alt="img_004.jpg"/><img alt=""/>'
+    expect(xhtmlText(page(body), 'en').text).toBe('Table: Tides in May.\nA table is left out.\nPicture: A boat at low water.')
+    expect(xhtmlText(page(body), 'nl').text).toBe('')
+    expect(xhtmlText(page('<table role="presentation"><tr><td>A verse.</td></tr></table>'), 'en').text).toBe('A verse.')
+  })
+})
+
 describe('choosing what a narration reads', () => {
   const page = (title: string, text: string, skip = false): Chapter => ({ title, text, headings: [title], skip })
 

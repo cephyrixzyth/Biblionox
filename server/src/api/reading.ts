@@ -445,7 +445,7 @@ export function readingRouter(services: V2Services): Router {
       const file = typeof req.query.textFileId === 'string' ? files.find((f) => f.get('id') === req.query.textFileId) : files[0]
       if (!file || !existsSync(file.get('path') as string)) return void res.status(404).json({ error: 'This book has no EPUB to read aloud' })
       const language = ((await Work.findByPk(workId))?.get('language') as string | null) || 'en'
-      const chapters = epubChapters(file.get('path') as string)
+      const chapters = epubChapters(file.get('path') as string, language)
       const read = new Set(chosenChapters(chapters, null))
       res.json({ chapters: chapters.map((c, index) => ({ index, title: c.title, characters: c.text.length, selected: read.has(c) })), sample: sampleOf(chapters, language) })
     })

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// In WebKit, requests skip the answer given below once the offline copy has taken over the page.
+test.use({ serviceWorkers: 'block' })
+
 // The test server runs with WALKTHROUGH=off so other tests aren't greeted by it. Here the answer
 // about what this person has seen is given as a normal server would give it.
 async function signIn(page: Page, seen: Record<string, number> = {}) {

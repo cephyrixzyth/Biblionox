@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { seriesProgress } from '../library/series-progress.js'
+import { letterStarts } from '../library/letters.js'
 import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess, visibleWorkSql, type Access } from '../auth/access.js'
@@ -406,7 +407,11 @@ export function libraryRouter(): Router {
           .sort((a, b) => num(a.position) - num(b.position) || a.workId.localeCompare(b.workId))
           .slice(0, 3)
           .map((l) => l.workId)
-      res.json({ total, [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')), covers: coversOf(row.get('id') as string) })) })
+      // For the letter strip: every name, in the same order, to say where each letter starts.
+      const letters = req.query.letters
+        ? letterStarts(((await (model as typeof Series).findAll({ attributes: ['id', 'name'], where, order: [['name', 'ASC'], ['id', 'ASC']], limit: 100_000, raw: true })) as unknown as { name: string }[]).map((row) => row.name))
+        : undefined
+      res.json({ total, ...(letters ? { letters } : {}), [kind]: rows.map((row) => ({ id: row.get('id'), name: row.get('name'), books: Number(row.get('books')), covers: coversOf(row.get('id') as string) })) })
     })
   const personWorks = (kind: 'series' | 'authors') =>
     wrap(async (req, res) => {

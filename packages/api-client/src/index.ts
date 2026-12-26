@@ -83,7 +83,7 @@ export interface WorkRules {
   favourite?: boolean
   /** Only books you rated at least this. */
   minRating?: number
-  sort?: 'title' | 'added' | 'rating'
+  sort?: 'title' | 'author' | 'added' | 'rating'
 }
 
 export interface LibraryFacet {
@@ -101,6 +101,12 @@ export interface LibraryFacets {
 }
 
 export type PickReason = { code: 'reading' | 'paused' | 'want' | 'recent' | 'unread' } | { code: 'series'; series: string }
+
+/** A letter (or # for the rest) and the place in the list where it starts. */
+export interface LetterStart {
+  letter: string
+  offset: number
+}
 
 /** How one book of a selection went. */
 export interface SelectionResult {
@@ -1083,7 +1089,7 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/setup', { username, password })
   }
 
-  series(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; series: PersonSummary[] }> {
+  series(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; series: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/series${query(params)}`)
   }
 
@@ -1091,7 +1097,7 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/series/${encodeURIComponent(id)}`)
   }
 
-  authors(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; authors: PersonSummary[] }> {
+  authors(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; authors: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/authors${query(params)}`)
   }
 
@@ -1144,6 +1150,11 @@ export class BiblionoxClient {
   /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */
   pickWork(rules: WorkRules = {}, skip: string[] = []): Promise<{ work: WorkSummary | null; reason?: PickReason }> {
     return this.request('GET', `/api/v2/library/pick${query({ ...rules, skip: skip.join(',') })}`)
+  }
+
+  /** Where each letter starts in the filtered list, when it is in order of title or author. */
+  libraryLetters(rules: WorkRules = {}): Promise<{ letters: LetterStart[] }> {
+    return this.request('GET', `/api/v2/library/letters${query(rules)}`)
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */

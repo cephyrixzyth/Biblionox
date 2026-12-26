@@ -41,3 +41,9 @@ repeating until it has to.
 A series page says how many of its books you have read and has a button for the next one. Missing
 numbers show as greyed places (whole numbers only; series numbered by date or in the hundreds are
 left alone), and anyone who can send a [request](acquisition.md) can ask for one there.
+
+## Letters and cover size
+
+A list in order of title or author (the Library page, Series and Authors) has a row of letters that
+starts it at that letter; **Show earlier** goes back. The three buttons by the view switch set how
+large the covers are, and the choice follows you between devices.

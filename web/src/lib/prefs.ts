@@ -32,6 +32,8 @@ export interface ReaderPrefs {
   readAloud: { engine: 'device' | 'server'; voice: string | null; rate: number }
   /** Language to translate into; null is the interface language. */
   translateTo: string | null
+  /** How large the covers in the library grid are. */
+  coverSize: 's' | 'm' | 'l'
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -40,7 +42,8 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   einkRefreshEvery: 0,
   ruler: { on: false, lines: 2, dim: 0.45 },
   readAloud: { engine: 'device', voice: null, rate: 1 },
-  translateTo: null
+  translateTo: null,
+  coverSize: 'm'
 }
 
 const KEY = 'biblionox.reader'

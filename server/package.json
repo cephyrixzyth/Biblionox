@@ -16,6 +16,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@biblionox/sdk": "*",
     "@cantoo/pdf-lib": "^2.11.1",
+    "@simplewebauthn/server": "^14.2.1",
     "bcryptjs": "^3.0.3",
     "express": "^5.1.0",
     "fast-xml-parser": "^5.12.1",

@@ -111,3 +111,37 @@ test('admins limit an account to some libraries and turn off its downloads', asy
   await expect(editor.getByText('Saved.')).toBeVisible()
   await expect(page.getByRole('row', { name: /^guarded/ })).toContainText('limited')
 })
+
+test('a passkey added on the Account page signs in with no password', async ({ page, request, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium lets a test stand in for a fingerprint reader')
+  const login = await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })
+  const { token } = (await login.json()) as { token: string }
+  await request.post('/api/v2/admin/users', { headers: { Authorization: `Bearer ${token}` }, data: { username: 'keyholder', password: 'tap to open it', role: 'user' } })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+  })
+
+  await signIn(page, 'keyholder', 'tap to open it')
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await page.goto('/#/account')
+  const passkeys = page.getByRole('region', { name: 'Passkeys' })
+  await expect(passkeys.getByText('You have no passkeys yet.')).toBeVisible()
+  await passkeys.getByLabel('A name for it, such as the device').fill('Desk')
+  await passkeys.getByLabel('To confirm, enter your password').fill('tap to open it')
+  await passkeys.getByRole('button', { name: 'Add a passkey' }).click()
+  await expect(passkeys.getByText('Passkey added.')).toBeVisible()
+  await expect(passkeys.getByText('Desk')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Your profile' }).click()
+  await page.getByRole('group', { name: 'Your profile' }).getByRole('button', { name: 'Sign out' }).click()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Use a passkey' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+
+  // Once it is removed, the device still has it but the server no longer takes it.
+  await page.goto('/#/account')
+  await passkeys.getByRole('button', { name: 'Remove the passkey Desk' }).click()
+  await expect(passkeys.getByText('You have no passkeys yet.')).toBeVisible()
+})

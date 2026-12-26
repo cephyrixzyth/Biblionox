@@ -12,9 +12,13 @@ export interface ComicView {
   crop?: boolean
   /** How much of the reader's width a long strip takes, in percent. */
   width?: number
+  fit?: 'screen' | 'width' | 'height' | 'original'
+  /** Pages turned on their side or upside down, by page number from 0. A book's own, never a series'. */
+  rotate?: Record<string, number>
 }
 
 const LAYOUTS = ['single', 'double', 'shifted', 'webtoon']
+const FITS = ['screen', 'width', 'height', 'original']
 
 /** Only the settings there are, each with a value it can hold; anything else is refused. */
 export function cleanView(raw: unknown): ComicView {
@@ -33,6 +37,16 @@ export function cleanView(raw: unknown): ComicView {
   if (v.width !== undefined) {
     if (typeof v.width !== 'number' || !Number.isInteger(v.width) || v.width < 15 || v.width > 100) throw new Error('width must be a whole number from 15 to 100')
     out.width = v.width
+  }
+  if (v.fit !== undefined) {
+    if (!FITS.includes(v.fit as string)) throw new Error(`fit must be one of ${FITS.join(', ')}`)
+    out.fit = v.fit as ComicView['fit']
+  }
+  if (v.rotate !== undefined) {
+    const turns = v.rotate && typeof v.rotate === 'object' && !Array.isArray(v.rotate) ? Object.entries(v.rotate) : null
+    if (!turns || turns.length > 500 || !turns.every(([page, by]) => /^\d{1,5}$/.test(page) && [90, 180, 270].includes(by as number)))
+      throw new Error('rotate must give 90, 180 or 270 for page numbers')
+    out.rotate = v.rotate as Record<string, number>
   }
   return out
 }
@@ -90,8 +104,13 @@ export async function saveView(userId: string, holdingId: string, scope: unknown
   else {
     const series = await mainSeries(workId)
     if (!series) throw new Error('This book is not part of a series')
-    await write(userId, 'series', series.get('id') as string, view)
-    await ReadingView.destroy({ where: { userId, scope: 'book', targetId: workId } })
+    const { rotate: _, ...shared } = view
+    await write(userId, 'series', series.get('id') as string, shared)
+    // Turned pages belong to this book alone, and stay.
+    const own = await row(userId, 'book', workId)
+    const rotate = saved(own)?.rotate
+    if (rotate) await own!.set('settings', { rotate }).save()
+    else await own?.destroy()
   }
   return viewFor(userId, holdingId)
 }

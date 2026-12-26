@@ -78,6 +78,16 @@ describe('comic reading view', () => {
     expect((await view('Harbour 2')).body.series.view).toEqual({ layout: 'webtoon', rtl: false })
   })
 
+  it('leaves turned pages with the book when the rest goes to the series', async () => {
+    await put('Harbour 1', { scope: 'book', view: { fit: 'width', rotate: { '3': 90 } } }).expect(200)
+    const res = await put('Harbour 1', { scope: 'series', view: { fit: 'width', rotate: { '3': 90 } } }).expect(200)
+    expect(res.body.book).toEqual({ rotate: { '3': 90 } })
+    expect(res.body.series.view).not.toHaveProperty('rotate')
+    await put('Harbour 1', { scope: 'book', view: { rotate: { '3': 45 } } }).expect(400)
+    await put('Harbour 1', { scope: 'book', view: { fit: 'huge' } }).expect(400)
+    await request(app).delete(`/api/v2/holdings/${made['Harbour 1'].holding}/reading-view`).set(me.auth).expect(200)
+  })
+
   it('goes back to the defaults on reset', async () => {
     await put('Harbour 2', { scope: 'book', view: { crop: true } }).expect(200)
     await request(app).delete(`/api/v2/holdings/${made['Harbour 2'].holding}/reading-view`).set(me.auth).expect(200)

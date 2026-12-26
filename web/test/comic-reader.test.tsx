@@ -4,6 +4,7 @@ import { zipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/context'
 import { setReaderPrefs } from '../src/lib/prefs'
+import { pageSizes } from '../src/readers/comic'
 import ComicReader from '../src/readers/ComicReader'
 
 let calls: { method: string; path: string; body: unknown }[] = []
@@ -282,5 +283,61 @@ describe('closing near the end', () => {
     await closeAt(19)
     expect(finished()).toEqual([])
     setReaderPrefs({ comicNearEnd: true })
+  })
+})
+
+describe('fit, zoom and rotate', () => {
+  const spread = () => document.querySelector('.spread') as HTMLElement
+  const key = (k: string, init: object = {}) => fireEvent.keyDown(document.body, { key: k, ...init })
+
+  it('works out page sizes for each fit', () => {
+    const box = { width: 1000, height: 800 }
+    const page = [{ width: 500, height: 1000 }]
+    expect(pageSizes(page, 'screen', box, 1)).toEqual([{ width: 400, height: 800 }])
+    expect(pageSizes(page, 'width', box, 1)).toEqual([{ width: 1000, height: 2000 }])
+    expect(pageSizes(page, 'height', box, 2)).toEqual([{ width: 800, height: 1600 }])
+    expect(pageSizes(page, 'original', box, 1)).toEqual(page)
+    // Two pages share the width, and a small page is not blown up to fit the screen.
+    expect(pageSizes([...page, ...page], 'width', box, 1)[0].width).toBe(500)
+    expect(pageSizes([{ width: 100, height: 100 }], 'screen', box, 1)).toEqual([{ width: 100, height: 100 }])
+  })
+
+  it('zooms with keys and with Ctrl and the wheel, within limits', async () => {
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    key('+')
+    expect(spread().dataset.zoom).toBe('1.25')
+    key('0')
+    fireEvent.wheel(spread(), { deltaY: -100 })
+    expect(spread().dataset.zoom).toBe('1.00')
+    fireEvent.wheel(spread(), { deltaY: -3000, ctrlKey: true })
+    expect(spread().dataset.zoom).toBe('5.00')
+    // The browser's own zoom keys are left alone.
+    key('-', { ctrlKey: true })
+    expect(spread().dataset.zoom).toBe('5.00')
+  })
+
+  it('moves down a tall page before turning it', async () => {
+    Element.prototype.scrollBy = vi.fn()
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    Object.defineProperties(spread(), { clientHeight: { value: 1000 }, scrollHeight: { value: 2000 } })
+    key('ArrowRight')
+    expect(spread().scrollBy).toHaveBeenCalledWith({ top: 900 })
+    expect(shown()).toEqual(['Page 1 of 6'])
+  })
+
+  it('remembers the fit and the pages turned', async () => {
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.click(screen.getByLabelText('Fit width'))
+    key('r')
+    expect(screen.getByAltText('Page 1 of 6').style.transform).toBe('rotate(90deg)')
+    await waitFor(() => expect(saves()).toEqual([{ scope: 'book', view: { fit: 'width' } }, { scope: 'book', view: { rotate: { '0': 90 } } }]))
+    key('r')
+    key('r')
+    key('r')
+    expect(screen.getByAltText('Page 1 of 6').style.transform).toBe('')
   })
 })

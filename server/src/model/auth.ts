@@ -11,6 +11,7 @@ export class OAuthGrant extends Model<any, any> {}
 export class UserIdentity extends Model<any, any> {}
 export class UserLibraryGrant extends Model<any, any> {}
 export class WorkTag extends Model<any, any> {}
+export class WorkGenre extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr'] as const
@@ -93,5 +94,9 @@ export function initAuthModels(sequelize: Sequelize) {
   WorkTag.init(
     { id: uuidKey, workId: { type: DataTypes.UUID, allowNull: false }, tag: { type: DataTypes.STRING(120), allowNull: false }, createdAt: DataTypes.DATE },
     { sequelize, tableName: 'work_tags', updatedAt: false }
+  )
+  WorkGenre.init(
+    { id: uuidKey, workId: { type: DataTypes.UUID, allowNull: false }, genre: { type: DataTypes.STRING(120), allowNull: false }, name: { type: DataTypes.STRING(120), allowNull: false }, createdAt: DataTypes.DATE(3) },
+    { sequelize, tableName: 'work_genres', updatedAt: false }
   )
 }

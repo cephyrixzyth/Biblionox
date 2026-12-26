@@ -3,30 +3,56 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
+import { CoverSize } from '../library/CoverSize'
+import { LetterStrip } from '../library/LetterStrip'
+import { PickForMe } from '../library/PickForMe'
+import { SelectionBar } from '../library/SelectionBar'
+import { useSelection } from '../library/selection'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { addPage, useShowing } from '../lib/pages'
-import { href, navigate } from '../router'
+import { useReaderPrefs } from '../lib/prefs'
+import { rulesFromQuery, rulesToQuery } from '../library/address'
+import { href, navigate, replaceAddress, type Route } from '../router'
 import { RuleFields, SortField } from '../shelves/Shelves'
 import { Periodicals } from './Periodicals'
 
 const PAGE = 60
 
-export function Library({ libraryId }: { libraryId?: string }) {
+export function Library({ libraryId, route }: { libraryId?: string; route?: Route }) {
   const { client } = useApp()
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
-  const [q, setQ] = useState('')
-  const [filters, setFilters] = useState<WorkRules>({})
+  const query = route?.name === 'library' ? route.query : undefined
+  const [q, setQ] = useState(() => rulesFromQuery(query).q ?? '')
+  const [filters, setFilters] = useState<WorkRules>(() => ({ ...rulesFromQuery(query), q: undefined }))
+  // A new address (a link, Back, or the menu) sets the filters; changes made here are written into it.
+  const [from, setFrom] = useState(route)
+  if (route !== from) {
+    setFrom(route)
+    setQ(rulesFromQuery(query).q ?? '')
+    setFilters({ ...rulesFromQuery(query), q: undefined })
+  }
   const [works, setWorks] = useState<WorkSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
+  const [corrected, setCorrected] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [shelfName, setShelfName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('biblionox.libraryView') === 'list' ? 'list' : 'grid'))
   useEffect(() => localStorage.setItem('biblionox.libraryView', view), [view])
+  const [reload, setReload] = useState(0)
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
+  const selection = useSelection(works, JSON.stringify(rules))
+  // Where in the list the books shown begin, after a jump to a letter; a change of list starts over.
+  const [jump, setJump] = useState({ view: '', at: 0 })
+  const start = jump.view === JSON.stringify(rules) ? jump.at : 0
+  const { coverSize } = useReaderPrefs()
   const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v !== undefined)
+  const address = rulesToQuery({ ...filters, q: q || undefined })
+  useEffect(() => {
+    if (route) replaceAddress(`${href.library(libraryId)}${address ? `?${address}` : ''}`)
+  }, [address, libraryId, route])
   const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
 
   useEffect(() => {
@@ -37,12 +63,13 @@ export function Library({ libraryId }: { libraryId?: string }) {
     if (periodicalLibrary) return
     let live = true
     const timer = setTimeout(() => {
-      client.works({ ...rules, limit: PAGE }).then(
+      client.works({ ...rules, limit: PAGE, offset: start || undefined }).then(
         (r) => {
           if (!live) return
           setLoadError(null)
           setWorks(r.works)
           setTotal(r.total)
+          setCorrected(r.corrected ?? null)
         },
         (e: Error) => live && setLoadError(e.message)
       )
@@ -51,13 +78,13 @@ export function Library({ libraryId }: { libraryId?: string }) {
       live = false
       clearTimeout(timer)
     }
-  }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters)])
+  }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters), reload, start])
 
   const asked = JSON.stringify(rules)
   const stillShowing = useShowing(asked)
   async function more() {
     try {
-      const r = await client.works({ ...rules, limit: PAGE, offset: works.length })
+      const r = await client.works({ ...rules, limit: PAGE, offset: start + works.length })
       if (stillShowing(asked)) setWorks((w) => addPage(w, r.works))
     } catch (e) {
       setLoadError((e as Error).message)
@@ -112,6 +139,11 @@ export function Library({ libraryId }: { libraryId?: string }) {
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
+        <PickForMe key={JSON.stringify(rules)} rules={rules} />
+        <button type="button" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+          {t('select.start')}
+        </button>
+        {view === 'grid' && <CoverSize />}
         <div className="segmented" role="group" aria-label={t('library.view')}>
           <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
             <LayoutGrid size={16} aria-hidden="true" />
@@ -155,21 +187,36 @@ export function Library({ libraryId }: { libraryId?: string }) {
           {t('error.generic', { message: loadError })}
         </p>
       )}
+      {selection.selecting && <SelectionBar selection={selection} rules={rules} works={works} onChanged={() => setReload((n) => n + 1)} />}
+      {corrected && <p role="status">{t('search.corrected', { q: corrected })}</p>}
       {total === 0 && <p>{t('library.empty')}</p>}
+      {(filters.sort ?? 'title') !== 'added' && filters.sort !== 'rating' && total !== null && total > 24 && (
+        <LetterStrip
+          view={`${asked}/${reload}`}
+          load={() => client.libraryLetters(rules).then((r) => r.letters)}
+          at={start}
+          onJump={(at) => setJump({ view: asked, at })}
+        />
+      )}
+      {start > 0 && (
+        <button type="button" className="more" onClick={() => setJump({ view: asked, at: Math.max(0, start - PAGE) })}>
+          {t('letters.earlier')}
+        </button>
+      )}
       {view === 'grid' ? (
-        <ul className="grid">
+        <ul className={`grid covers-${coverSize}`}>
           {works.map((w) => (
-            <WorkCard key={w.id} work={w} />
+            <WorkCard key={w.id} work={w} pick={selection.pick(w.id)} />
           ))}
         </ul>
       ) : (
         <ul className="work-rows">
           {works.map((w) => (
-            <WorkRow key={w.id} work={w} />
+            <WorkRow key={w.id} work={w} pick={selection.pick(w.id)} />
           ))}
         </ul>
       )}
-      {total !== null && works.length < total && (
+      {total !== null && start + works.length < total && (
         <button className="more" onClick={more}>
           {t('library.loadMore')}
         </button>

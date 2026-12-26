@@ -52,10 +52,13 @@ export function SearchPage({ q }: { q: string }) {
         <input type="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         <button>{t('search.go')}</button>
       </form>
-      <p className="muted">{t('search.tip')}</p>
+      <p className="muted">
+        {t('search.tip')} {t('search.fieldTip')}
+      </p>
       {error && <p role="alert">{t('error.generic', { message: error })}</p>}
       {q && !results && !error && <p aria-busy="true">{t('search.searching')}</p>}
       {results && results.terms.length === 0 && <p>{t('search.tooShort')}</p>}
+      {results?.corrected && <p role="status">{t('search.corrected', { q: results.corrected })}</p>}
       {nothing && results.terms.length > 0 && <p>{t('search.none', { q })}</p>}
 
       {results && results.works.length > 0 && (

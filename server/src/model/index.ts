@@ -85,6 +85,8 @@ export function initModels(sequelize: Sequelize) {
       id: uuid,
       username: { type: DataTypes.STRING(100), allowNull: false, unique: true },
       passwordHash: DataTypes.STRING(255),
+      // Where a link to choose a new password is sent. Never shown to other people.
+      email: DataTypes.STRING(255),
       role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'user', validate: oneOf(['admin', 'user', 'requester', 'guest']) },
       // What this person may see and do (see auth/access.ts).
       allLibraries: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },

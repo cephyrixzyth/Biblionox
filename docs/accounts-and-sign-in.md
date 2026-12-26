@@ -11,6 +11,25 @@ in front of Biblionox. Admins choose which under **Admin → Sign-in**.
   sign in with a password at all until an admin sets one. The Admin page marks them.
 - After ten wrong passwords for one account, or fifty from one address, sign-in waits 15 minutes.
 
+### A forgotten password
+
+- **By mail.** When the server can send mail (`SMTP_URL`, `SMTP_FROM`) and `PUBLIC_URL` is set,
+  **Forgot your password?** on the sign-in page sends a link to the account's email address. Each
+  person sets that address on their **Account** page, or an admin does under **Admin → Accounts →
+  Access**. The link works for an hour. The page never says whether an account exists.
+- **Through an admin.** Under **Admin → Accounts → Access**, **Make a password reset link** shows a
+  link to pass on. It works for 24 hours.
+
+A link works once. Using it signs the account out everywhere; two-step sign-in stays on, and API
+keys keep working. Accounts that only sign in through single sign-on have no password here to reset.
+
+### Inviting people
+
+Under **Admin → Invitations**, choose a role, the libraries and how many days the link works, and
+pass the link on. The person picks their own username and password and is signed in. A link works
+once, can be withdrawn, and stops working when the admin who made it is no longer an admin. Set
+`PUBLIC_URL` so the links carry the right address.
+
 ### Two-step sign-in
 
 Anyone can turn on two-step sign-in on their **Account** page. After the password, Biblionox asks

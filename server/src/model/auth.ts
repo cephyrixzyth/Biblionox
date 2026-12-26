@@ -3,6 +3,8 @@ import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class AuthSession extends Model<any, any> {}
+/** A one-time link to choose a new password or take up an invitation (see auth/links.ts). */
+export class AccountLink extends Model<any, any> {}
 export class ApiKey extends Model<any, any> {}
 /** An assistant that registered itself to ask people for access. */
 export class OAuthClient extends Model<any, any> {}
@@ -13,7 +15,7 @@ export class UserLibraryGrant extends Model<any, any> {}
 export class WorkTag extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr'] as const
+export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr', 'invite'] as const
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number]
 
 /** Called from initModels. */
@@ -31,6 +33,23 @@ export function initAuthModels(sequelize: Sequelize) {
       revokedAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'auth_sessions', updatedAt: false }
+  )
+  AccountLink.init(
+    {
+      id: uuidKey,
+      kind: { type: DataTypes.STRING(20), allowNull: false },
+      tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      userId: DataTypes.UUID,
+      createdBy: DataTypes.UUID,
+      note: DataTypes.STRING(200),
+      role: DataTypes.STRING(20),
+      access: jsonColumn('access', null),
+      createdAt: DataTypes.DATE(3),
+      expiresAt: { type: DataTypes.DATE(3), allowNull: false },
+      usedAt: DataTypes.DATE(3),
+      usedBy: DataTypes.STRING(100)
+    },
+    { sequelize, tableName: 'account_links', updatedAt: false }
   )
   ApiKey.init(
     {

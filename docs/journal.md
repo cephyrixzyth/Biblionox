@@ -26,6 +26,14 @@ Under **Your reading** you can:
 - **Read incognito.** While it's on, nothing about that book is saved: not your place, not your
   history, not your stats. It lasts until you turn it off or close the browser tab.
 
+## More like this
+
+Lower on a book's page are up to twelve others from your library that are most like it, each with
+what they share: an author, or tags. A tag that few books have counts for more than one that many
+do, no author gets more than four places, and other books of the same series are left out, since the
+series lists them. It is worked out from your library alone; nothing is sent anywhere. The phone app
+shows the first six.
+
 ## Stats
 
 The **Stats** page shows reading and listening time per day over the last week, month, quarter

@@ -74,22 +74,28 @@ test('the search box in the top bar is there on a phone', async ({ page }) => {
   await expect(page).toHaveURL(/#\/search\/echo/)
 })
 
-test('the menu shrinks to icons and hides, and the page takes the room', async ({ page }) => {
+test('the menu shrinks to icons, hides, and stays that way', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await signIn(page)
-  const width = () => page.locator('main').evaluate((el) => el.clientWidth)
+  const menu = page.getByRole('navigation', { name: 'Main' })
+  const width = async () => (await menu.boundingBox())?.width ?? 0
   const full = await width()
   await page.getByRole('button', { name: 'Show icons only' }).click()
-  await expect.poll(width).toBe(full + 148)
-  // A page is still found by name, though only its icon shows.
-  await page.getByRole('link', { name: 'Series', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Series' })).toBeVisible()
-  await page.getByRole('button', { name: 'Hide the sidebar' }).click()
-  await expect.poll(width).toBeGreaterThan(full + 200)
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Show the sidebar' })).toBeVisible()
+  expect(await width()).toBeLessThan(full / 2)
+  // An icon still says where it leads.
+  await expect(menu.getByRole('link', { name: 'Series' })).toHaveAttribute('title', 'Series')
   await page.keyboard.press('Control+Shift+Backslash')
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await expect(menu).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await expect(menu).toBeHidden()
+  await page.getByRole('button', { name: 'Show the menu' }).click()
+  await page.getByRole('button', { name: 'Show the menu labels' }).click()
+  expect(await width()).toBe(full)
+  // On a phone the full menu opens whatever was chosen on a wide screen.
+  await page.keyboard.press('Control+Shift+Backslash')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(menu).toBeInViewport()
 })
 
 test('a question box can be cancelled from the keyboard', async ({ page }) => {

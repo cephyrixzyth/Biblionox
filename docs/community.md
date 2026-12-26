@@ -30,6 +30,7 @@ want under **Notifications**.
   and come back as they were if it is shared again.
 - A like or a comment is something you choose to show: your name appears on it even if you don't
   share your own reading.
+- **Reply** answers one comment. The answer sits under it, and the person you answered is told.
 - You can change your own comments, which then show **edited**, and remove them. The person whose activity it is can remove any comment under
   it, and so can an admin.
 

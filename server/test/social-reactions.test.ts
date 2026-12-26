@@ -135,6 +135,30 @@ describe('comments', () => {
     await api(ben).delete(`/social/comments/${mine.id}`).expect(204)
   })
 
+  it('can be answered, with answers under the comment they are for and its writer told', async () => {
+    const item = (await line(cy, 'Orbit Notes'))!
+    const say = async (who: Person, text: string, replyTo?: string) => (await api(who).post(at(item, '/comments'), { text, replyTo }).expect(201)).body
+    const list = async () => (await api(cy).get(at(item, '/comments')).expect(200)).body.comments as { id: string; text: string; replyTo: { username: string; mine: boolean } | null }[]
+    const before = { ada: await told(ada, 'social.comment'), ben: await told(ben, 'social.comment'), cy: await told(cy, 'social.comment') }
+    const first = await say(ben, 'Which edition?')
+    const later = await say(cy, 'Unrelated.')
+    const answer = await say(ada, 'The old one.', first.id)
+    expect(answer.replyTo).toEqual({ id: first.id, username: 'ben', mine: false })
+    const deeper = await say(cy, 'Mine too.', answer.id)
+    // Answers sit under the comment that started it, before anything said later.
+    expect((await list()).slice(-4).map((c) => c.text)).toEqual(['Which edition?', 'The old one.', 'Mine too.', 'Unrelated.'])
+    // Ada hears of Ben's and Cy's comments on her activity, and once of Cy's answer to her; Ben of Ada's answer.
+    expect(await told(ada, 'social.comment')).toBe(before.ada + 3)
+    expect(await told(ben, 'social.comment')).toBe(before.ben + 1)
+    expect(await told(cy, 'social.comment')).toBe(before.cy)
+    // With the middle one gone, its answers stay in the thread.
+    await api(ada).delete(`/social/comments/${answer.id}`).expect(204)
+    expect((await list()).slice(-3).map((c) => [c.text, c.replyTo?.username ?? null])).toEqual([['Which edition?', null], ['Mine too.', 'ben'], ['Unrelated.', null]])
+    for (const id of ['nonsense', item.id]) await api(cy).post(at(item, '/comments'), { text: 'Hm', replyTo: id }).expect(400)
+    for (const id of [first.id, deeper.id, later.id]) await api(admin).delete(`/social/comments/${id}`).expect(204)
+    await api(cy).post(at(item, '/comments'), { text: 'Too late', replyTo: first.id }).expect(400)
+  })
+
   it('can be removed by its writer, the owner of the line or an admin, and nobody else', async () => {
     const item = (await line(ben, 'Orbit Notes'))!
     const mk = async (who: Person) => (await api(who).post(at(item, '/comments'), { text: 'Temporary.' }).expect(201)).body.id as string

@@ -68,6 +68,7 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
   const { client } = useSession()
   const [list, setList] = useState<SocialComment[] | null>(null)
   const [text, setText] = useState('')
+  const [answering, setAnswering] = useState<SocialComment | null>(null)
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const action = useAction()
   const show = (next: SocialComment[]) => {
@@ -81,9 +82,10 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
 
   const add = () =>
     action.run(async () => {
-      const made = await client.addActivityComment(itemId, text)
+      await client.addActivityComment(itemId, text, answering?.id)
       setText('')
-      show([...(list ?? []), made])
+      setAnswering(null)
+      show((await client.activityComments(itemId)).comments)
     })
   const save = (id: string, changed: string) =>
     action.run(async () => {
@@ -94,15 +96,16 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
   const remove = (id: string) =>
     action.run(async () => {
       await client.removeActivityComment(id)
-      show((list ?? []).filter((c) => c.id !== id))
+      if (answering?.id === id) setAnswering(null)
+      show((await client.activityComments(itemId)).comments)
     })
   return (
     <View style={{ gap: space[2] }}>
       {list?.length === 0 ? <Body muted>{t('social.comments.none')}</Body> : null}
       {(list ?? []).map((c) => (
-        <View key={c.id} style={{ gap: space[1] }}>
+        <View key={c.id} style={{ gap: space[1], marginLeft: c.replyTo ? space[4] : 0 }}>
           <Body muted>
-            {t('social.comments.by', { name: c.mine ? t('social.feed.you') : c.username })} · {shortDate(c.at)}
+            {c.replyTo && !(c.mine && c.replyTo.mine) ? t(c.replyTo.mine ? 'social.comments.answeredYou' : 'social.comments.answered', { name: c.mine ? t('social.feed.you') : c.username, to: c.replyTo.username }) : t('social.comments.by', { name: c.mine ? t('social.feed.you') : c.username })} · {shortDate(c.at)}
             {c.editedAt ? ` · ${t('social.comments.edited')}` : ''}
           </Body>
           {editing?.id === c.id ? (
@@ -116,7 +119,8 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
           ) : (
             <>
               <Body>{c.text}</Body>
-              <View style={{ flexDirection: 'row', gap: space[2] }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+                <Button kind="secondary" testID={`comment-reply-${c.id}`} label={t('social.comments.reply')} hint={t('social.comments.replyTo', { name: c.mine ? t('social.feed.you') : c.username })} onPress={() => setAnswering(c)} />
                 {c.mine ? <Button kind="secondary" testID={`comment-edit-${c.id}`} disabled={action.busy} label={t('social.comments.edit')} onPress={() => setEditing({ id: c.id, text: c.text })} /> : null}
                 {c.canRemove ? <Button kind="secondary" testID={`comment-remove-${c.id}`} disabled={action.busy} label={t('social.comments.remove')} onPress={() => remove(c.id)} /> : null}
               </View>
@@ -124,8 +128,9 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
           )}
         </View>
       ))}
-      <Field testID="comment-text" label={t('social.comments.label')} value={text} onChangeText={setText} multiline maxLength={2000} />
+      <Field testID="comment-text" label={answering ? t(answering.mine ? 'social.comments.answeringYou' : 'social.comments.answering', { name: answering.username }) : t('social.comments.label')} value={text} onChangeText={setText} multiline maxLength={2000} />
       <Button testID="comment-send" disabled={action.busy || !text.trim()} label={t('social.comments.send')} onPress={add} />
+      {answering ? <Button kind="secondary" testID="comment-reply-cancel" label={t('social.comments.cancel')} onPress={() => setAnswering(null)} /> : null}
       <Notice kind="error" message={action.error} />
     </View>
   )

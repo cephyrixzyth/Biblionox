@@ -59,6 +59,7 @@ import * as m0145 from './migrations/0145-file-details.js'
 import * as m0150 from './migrations/0150-walkthrough.js'
 import * as m0181 from './migrations/0181-follow-others.js'
 import * as m0182 from './migrations/0182-acquire-retries.js'
+import * as m0183 from './migrations/0183-reading-list-lines.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -120,7 +121,8 @@ const MIGRATIONS = [
   { name: '0145-file-details', ...m0145 },
   { name: '0150-walkthrough', ...m0150 },
   { name: '0181-follow-others', ...m0181 },
-  { name: '0182-acquire-retries', ...m0182 }
+  { name: '0182-acquire-retries', ...m0182 },
+  { name: '0183-reading-list-lines', ...m0183 }
 ]
 
 /**

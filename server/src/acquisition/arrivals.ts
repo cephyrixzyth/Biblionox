@@ -21,17 +21,17 @@ function cleanTitle(title: string) {
 }
 
 /** The same title; a subtitle only one of the two gives doesn't count against them. */
-function sameTitle(a: string, b: string) {
+export function sameTitle(a: string, b: string) {
   const x = cleanTitle(a)
   const y = cleanTitle(b)
   return !!x.main && x.main === y.main && (!x.sub || !y.sub || x.sub === y.sub)
 }
 
 /** "Vale, Mira", "Mira Vale" and "M.V." spacing all come down to one spelling. */
-const authorKey = (name: string) => normalise(name.replace(/^([^,]+),\s*(.+)$/, '$2 $1')).replace(/ /g, '')
+export const authorKey = (name: string) => normalise(name.replace(/^([^,]+),\s*(.+)$/, '$2 $1')).replace(/ /g, '')
 
 /** ISBN-10 and ISBN-13 spellings of one number. */
-function isbns(value: string): string[] {
+export function isbns(value: string): string[] {
   const s = value.replace(/[^0-9Xx]/g, '').toUpperCase()
   const check13 = (d: string) => String((10 - ([...d].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0) % 10)) % 10)
   const check10 = (d: string) => {
@@ -43,15 +43,24 @@ function isbns(value: string): string[] {
   return s ? [s] : []
 }
 
-/** Works that could be what was asked for, best evidence first. */
-async function candidates(r: BookRequest): Promise<string[]> {
+export interface AskedBook {
+  workId?: string | null
+  isbn?: string | null
+  title?: string | null
+  author?: string | null
+}
+
+/**
+ * Works that could be the book asked for, best evidence first: the record already named, the
+ * ISBN, then the title and author. Without an author the title counts only when asked to.
+ */
+export async function matchingWorks(book: AskedBook, options: { titleAlone?: boolean } = {}): Promise<string[]> {
   const ids = new Set<string>()
-  if (r.get('workId')) ids.add(r.get('workId') as string)
-  const numbers = isbns((r.get('isbn') as string | null) ?? '')
+  if (book.workId) ids.add(book.workId)
+  const numbers = isbns(book.isbn ?? '')
   if (numbers.length) for (const e of await Edition.findAll({ where: { isbn: numbers }, attributes: ['workId'] })) ids.add(e.get('workId') as string)
-  const author = r.get('author') as string | null
-  if (!author) return [...ids]
-  const title = r.get('title') as string
+  const { author, title } = book
+  if (!title || (!author && !options.titleAlone)) return [...ids]
   const word = title.split(/[^\p{L}\p{N}]+/u).filter((w) => !/^(the|a|an)$/i.test(w)).sort((a, b) => b.length - a.length)[0]
   if (!word) return [...ids]
   const like = Work.sequelize!.getDialect() === 'postgres' ? Op.iLike : Op.like
@@ -60,11 +69,11 @@ async function candidates(r: BookRequest): Promise<string[]> {
     include: [{ model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] }],
     limit: 200
   })
-  const asked = new Set([author, ...author.split(/\s*(?:&|;| and )\s*/)].map(authorKey))
+  const wanted = author ? new Set([author, ...author.split(/\s*(?:&|;| and )\s*/)].map(authorKey)) : null
   for (const w of works) {
     const full = w.get('subtitle') ? `${w.get('title')}: ${w.get('subtitle')}` : (w.get('title') as string)
     if (!sameTitle(title, full)) continue
-    if (((w.get('credits') as WorkContributor[]) ?? []).some((c) => asked.has(authorKey((c.get('contributor') as Contributor).get('name') as string)))) ids.add(w.get('id') as string)
+    if (!wanted || ((w.get('credits') as WorkContributor[]) ?? []).some((c) => wanted.has(authorKey((c.get('contributor') as Contributor).get('name') as string)))) ids.add(w.get('id') as string)
   }
   return [...ids]
 }
@@ -101,7 +110,8 @@ async function seenBy(r: BookRequest, workId: string) {
 export async function closeArrivedRequests(host: PluginHost | undefined) {
   let closed = 0
   for (const r of await BookRequest.findAll({ where: { status: { [Op.in]: OPEN } }, order: [['createdAt', 'ASC']], limit: 2000 })) {
-    for (const workId of await candidates(r)) {
+    const asked = { workId: r.get('workId') as string | null, isbn: r.get('isbn') as string | null, title: r.get('title') as string, author: r.get('author') as string | null }
+    for (const workId of await matchingWorks(asked)) {
       const work = await loadWork(workId)
       if (!work || !hasLocalCopy(work, r.get('format') as AcquireFormat) || !(await seenBy(r, workId))) continue
       if (await close(host, r, workId)) closed++

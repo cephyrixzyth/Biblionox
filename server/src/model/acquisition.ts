@@ -10,6 +10,7 @@ export class WantedItem extends Model<any, any> {}
 export class Download extends Model<any, any> {}
 export class BlocklistEntry extends Model<any, any> {}
 export class BookRequest extends Model<any, any> {}
+export class ReadingListLine extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const ACQUIRE_FORMATS = ['ebook', 'audiobook', 'comic'] as const
@@ -135,6 +136,15 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'release_blocklist', updatedAt: false }
+  )
+  ReadingListLine.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      key: { type: DataTypes.STRING(191), allowNull: false },
+      createdAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'reading_list_lines', updatedAt: false }
   )
   BookRequest.init(
     {

@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { storedUser } from '../session'
 import { api } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
 import { a, FORMATS, sizeText, when, type AcquireKey, type Format } from './strings'
 import './acquire.css'
 import { FollowOthers, type OtherListing } from './FollowOthers'
+import { ReadingList } from './ReadingList'
 
 export interface Wanted {
   id: string
@@ -255,6 +257,7 @@ export function WantedPage() {
           </ul>
         </>
       )}
+      {['admin', 'user'].includes(storedUser()?.role ?? '') && <ReadingList onAdded={list.reload} />}
       <Section title={a('wanted.follows')}>
         <FollowForm
           onAdded={() => {

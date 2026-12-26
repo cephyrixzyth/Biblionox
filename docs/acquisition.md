@@ -81,6 +81,11 @@ wanted is never set aside, and one you stopped wanting stays stopped.
    torrent keeps seeding from the same data; across drives they are copied.
    With **Join MP3 audiobooks into one M4B** on, MP3 tracks become one tagged
    M4B with a chapter per track instead.
+
+   Tracks are ordered by their disc and track tags when every file has its
+   own, else by disc folder (CD 2 before CD 10) and number. Chapters are named
+   from the title tags or file names. The narrator, year and ISBN are read from
+   the files or the catalogue, for the naming template and the new edition.
 7. The book gets a new edition and copy, the request (if any) turns
    **In the library**, and notifier plugins are told.
 

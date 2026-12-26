@@ -4,13 +4,14 @@ import path from 'node:path'
 import { copyIntoPlace } from '../library/place.js'
 import { Op, type Sequelize } from 'sequelize'
 import { DEFAULT_TEMPLATE, renderTemplate, safeSegment, type TemplateValues } from '../housekeeping/template.js'
-import { pathHash } from '../library/paths.js'
+import { addEdition } from '../library/catalog.js'
 import {
   BookRequest,
   ClientConnection,
+  Contributor,
   Download,
   Edition,
-  File,
+  EditionContributor,
   Holding,
   Library,
   LIBRARY_FORMATS,
@@ -29,6 +30,7 @@ import { offload } from '../jobs/offload.js'
 import { decodeEdges, type epubMetadata, probe, tool, toM4b } from './media.js'
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
 import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
+import { chapterNames, narratorOf, orderTracks, trackFileNames, type Tags } from './tracks.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 import { mimeOf } from '../library/media-types.js'
 
@@ -114,8 +116,9 @@ export async function runChecks(
 ) {
   const checks: Check[] = []
   const durations = new Map<string, number>()
+  const fileTags = new Map<string, Tags>()
   checks.push({ name: 'files', ok: files.length > 0, detail: files.length ? `${files.length} ${format} file${files.length === 1 ? '' : 's'}` : `No ${format} files in the download` })
-  if (!files.length) return { checks, durations }
+  if (!files.length) return { checks, durations, fileTags }
 
   if (format === 'ebook' && ['epub', 'kepub'].includes(ext(files[0]))) {
     const opf = await offload<ReturnType<typeof epubMetadata>>('acquisition/media', 'epubMetadata', [files[0]])
@@ -136,6 +139,7 @@ export async function runChecks(
     for (const f of files) {
       const p = await probe(f)
       probes.push(p)
+      if (p) fileTags.set(f, p.tags)
       if (p?.durationSec) durations.set(f, p.durationSec)
     }
     if (!tool('ffprobe')) checks.push({ name: 'runtime', ok: null, detail: 'Skipped: ffprobe is not installed' })
@@ -182,7 +186,7 @@ export async function runChecks(
   if (!checks.some((c) => c.name === 'title')) {
     checks.push({ name: 'title', ok: matchScore(sourceName, book) >= 0.6 ? true : null, detail: `Release "${sourceName}"` })
   }
-  return { checks, durations }
+  return { checks, durations, fileTags }
 }
 
 const LIBRARY_PREFERENCE: Record<AcquireFormat, LibraryType[]> = { ebook: ['books'], audiobook: ['audiobooks', 'books'], comic: ['comics', 'manga'] }
@@ -200,7 +204,34 @@ export async function targetLibrary(libraryId: string | null, format: AcquireFor
   return null
 }
 
-export function templateValues(book: WantedBook, work: Work, format: AcquireFormat): TemplateValues {
+export interface EditionFacts {
+  narrator?: string
+  isbn?: string
+  year?: string
+}
+
+/** What the files and the catalogue say about this edition of the book: narrator, ISBN and date. */
+async function editionFacts(work: Work, format: AcquireFormat, files: string[], fileTags: Map<string, Tags>) {
+  const editions = (work.get('editions') as Edition[]) ?? []
+  const same = editions.filter((e) => e.get('format') === format)
+  const tags = files.map((f) => fileTags.get(f) ?? {})
+  const opf = format === 'ebook' && ['epub', 'kepub'].includes(ext(files[0])) ? await offload<ReturnType<typeof epubMetadata>>('acquisition/media', 'epubMetadata', [files[0]]) : null
+  let narrator = format === 'audiobook' ? narratorOf(tags) : undefined
+  if (!narrator && same.length) {
+    const credit = await EditionContributor.findOne({ where: { editionId: same.map((e) => e.get('id') as string), role: 'narrator' }, include: [{ model: Contributor, as: 'contributor' }] })
+    narrator = (credit?.get('contributor') as Contributor | undefined)?.get('name') as string | undefined
+  }
+  // Another format's ISBN is another book to a shop, so only this format's or the work's own counts.
+  const isbn = [opf?.identifiers.isbn, ...same.map((e) => e.get('isbn') as string | null), (work.get('externalIds') as Record<string, string> | null)?.isbn]
+    .map((v) => v?.replace(/[^0-9Xx]/g, ''))
+    .find((v) => v && (v.length === 10 || v.length === 13))
+  const date = [...same.map((e) => e.get('releaseDate') as string | null), opf?.date, tags[0]?.date, tags[0]?.year]
+    .map((v) => /^(?:19|20)\d{2}(?:-\d{2}-\d{2})?/.exec(v ?? '')?.[0])
+    .find(Boolean)
+  return { narrator, isbn, date }
+}
+
+export function templateValues(book: WantedBook, work: Work, format: AcquireFormat, facts: EditionFacts = {}): TemplateValues {
   return {
     author: book.authors[0],
     authors: book.authors.join(', '),
@@ -208,7 +239,9 @@ export function templateValues(book: WantedBook, work: Work, format: AcquireForm
     subtitle: (work.get('subtitle') as string) ?? undefined,
     series: book.series,
     position: book.position,
-    year: book.year ? String(book.year) : undefined,
+    year: book.year ? String(book.year) : facts.year,
+    narrator: facts.narrator,
+    isbn: facts.isbn,
     format
   }
 }
@@ -290,7 +323,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     }
   }
   const known = format === 'audiobook' ? await expectedRuntime(host, work, book) : null
-  const { checks, durations } = await runChecks(files, format, book, rules.languages, work, download.get('title') as string, known)
+  const { checks, durations, fileTags } = await runChecks(files, format, book, rules.languages, work, download.get('title') as string, known)
   const report: ImportReport = { checks }
   const failed = checks.find((c) => c.ok === false)
   if (failed) {
@@ -306,8 +339,10 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     await failDownload(download, `No ${format} library with a folder to file this into`, { blocklist: false })
     return { imported: false }
   }
+  if (format === 'audiobook') files = orderTracks(statSync(source).isDirectory() ? source : path.dirname(source), files, fileTags)
+  const facts = await editionFacts(work, format, files, fileTags)
   const template = ((library.get('settings') as { template?: string })?.template || DEFAULT_TEMPLATE).trim()
-  const folder = path.join(root, ...renderTemplate(template, templateValues(book, work, format)))
+  const folder = path.join(root, ...renderTemplate(template, templateValues(book, work, format, { ...facts, year: facts.date?.slice(0, 4) })))
   mkdirSync(folder, { recursive: true })
 
   const placed: { path: string; size: number; durationSec?: number; trackIndex?: number }[] = []
@@ -319,17 +354,19 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
       out,
       title: book.title,
       authors: book.authors,
-      year: book.year ? String(book.year) : undefined,
-      chapters: files.map((f, i) => ({ title: `Chapter ${i + 1}`, durationSec: durations.get(f) ?? 0 })),
+      narrator: facts.narrator,
+      year: book.year ? String(book.year) : facts.date?.slice(0, 4),
+      chapters: chapterNames(files, fileTags, book.title).map((title, i) => ({ title, durationSec: durations.get(files[i]) ?? 0 })),
       bitrate: await setting(M4B_BITRATE_SETTING, '64k')
     })
     placed.push({ path: out, size: statSync(out).size, durationSec: (await probe(out))?.durationSec })
     report.method = 'converted'
   } else {
     let method: 'hardlink' | 'copy' = 'hardlink'
+    const names = trackFileNames(files)
     for (const [i, f] of files.entries()) {
       // Single-file books take the title as their name; audio tracks keep theirs.
-      const name = files.length === 1 ? `${safeSegment(book.title) || 'Book'}.${ext(f)}` : path.basename(f)
+      const name = files.length === 1 ? `${safeSegment(book.title) || 'Book'}.${ext(f)}` : names[i]
       const to = freeName(folder, name)
       if ((await place(f, to)) === 'copy') method = 'copy'
       placed.push({ path: to, size: statSync(to).size, durationSec: durations.get(f), trackIndex: files.length > 1 ? i + 1 : undefined })
@@ -339,18 +376,17 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
   report.files = placed.map((p) => p.path)
   report.folder = folder
 
-  const holding = await sequelize.transaction(async (transaction) => {
-    const total = placed.reduce((n, p) => n + (p.durationSec ?? 0), 0)
-    const edition = await Edition.create({ workId: work.get('id'), format, durationSec: format === 'audiobook' && total ? total : null }, { transaction })
-    const h = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder, editionId: edition.get('id') }, { transaction })
-    for (const p of placed) {
-      await File.create(
-        { holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime: mimeOf(p.path), durationSec: p.durationSec, trackIndex: p.trackIndex, mtime: new Date() },
-        { transaction }
-      )
-    }
-    return h
+  const total = placed.reduce((n, p) => n + (p.durationSec ?? 0), 0)
+  const edition = await addEdition(sequelize, work.get('id') as string, {
+    format,
+    durationSec: format === 'audiobook' && total ? total : undefined,
+    // Kept on the edition, so a later rename by the same template lands in the same place.
+    isbn: facts.isbn,
+    releaseDate: facts.date,
+    contributors: facts.narrator ? [{ name: facts.narrator, role: 'narrator' }] : [],
+    holdings: [{ kind: 'local', libraryId: library.get('id') as string, folder, files: placed.map((p) => ({ ...p, mime: mimeOf(p.path), mtime: new Date() })) }]
   })
+  const holding = (await Holding.findOne({ where: { editionId: edition.get('id') } }))!
 
   download.set({ status: 'imported', progress: 1, report, holdingId: holding.get('id'), error: null })
   await download.save()

@@ -11,6 +11,7 @@ import { adminRouter } from './api/admin.js'
 import { annotationsRouter } from './api/annotations.js'
 import { referencesRouter } from './api/references.js'
 import { audioRouter } from './api/audio.js'
+import { metricsRouter } from './api/metrics.js'
 import { noctifluxRouter } from './api/noctiflux.js'
 import { audiobookshelfRouter } from './api/audiobookshelf.js'
 import { comicsRouter } from './api/comics.js'
@@ -89,6 +90,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   app.use(publicFeedsRouter())
+  app.use(metricsRouter(sequelize.getDialect()))
   app.use('/api/v2', activityLog)
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))

@@ -114,5 +114,6 @@ describe(`library with ${WORKS} books`, () => {
   it('comic app search', () => time('Comic app, search', PAGE, () => '/komga/api/v1/series?search=lantern')) // leak-scan:allow
   it('book manager first list', () => time('Book manager tool, every book (first)', 5 * DEVICE, () => '/arr/api/v1/book', undefined, forgetManagerCatalogues))
   it('book manager wanted', () => time('Book manager tool, wanted list', DEVICE, () => '/arr/api/v1/wanted/missing'))
+  it('metrics', () => time('Metrics for a monitoring tool', DEVICE, () => '/metrics'))
   it('health', () => time('Health report (admin)', ADMIN, () => '/api/v2/health'))
 })

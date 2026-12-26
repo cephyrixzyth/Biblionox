@@ -1,5 +1,5 @@
 import { BiblionoxClient } from '@biblionox/api-client'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/context'
 import { rangeOf } from '../src/library/selection'
@@ -86,14 +86,15 @@ describe('selecting books', () => {
   })
 
   it('asks before removing, saying how many', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     show()
     await screen.findByText('Delta', { selector: '.card-title' })
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     fireEvent.click(card('Alpha'))
     fireEvent.click(card('Beta'))
     fireEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining('Remove 2 books'))
+    const box = await screen.findByRole('dialog', { name: 'Remove 2 books from the library?' })
+    fireEvent.click(within(box).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(sent).toEqual([])
   })
 

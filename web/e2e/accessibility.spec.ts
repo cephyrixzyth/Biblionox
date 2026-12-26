@@ -39,7 +39,7 @@ const PAGES = [
   '#/account'
 ]
 
-const THEMES = ['dark', 'black', 'light', 'parchment', 'green-lamp', 'tape-room', 'aurora', 'listening-room']
+const THEMES = ['dark', 'black', 'light', 'parchment', 'green-lamp', 'tape-room', 'aurora', 'listening-room', 'claret', 'sage', 'harbour', 'rosewater']
 
 async function audit(page: Page, where: string) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
@@ -79,6 +79,7 @@ for (const theme of THEMES) {
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     await page.getByRole('button', { name: /^Theme: / }).click()
     await page.locator(`.theme-list label:has(input[value="${theme}"])`).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await audit(page, `theme list (${theme})`)
     await page.keyboard.press('Escape')
     for (const hash of PAGES) {

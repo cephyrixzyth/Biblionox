@@ -1,5 +1,6 @@
 import type { AudioChapters, AudioJob, AudioTool, KeptOriginals } from '@biblionox/api-client'
 import { useEffect, useState, useRef } from 'react'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { formatTime } from './timeline'
@@ -87,7 +88,7 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
   if (!['admin', 'user'].includes(user.role)) return null
 
   async function removeOriginals(id: string) {
-    if (!window.confirm(t('audio.deleteKeptConfirm'))) return
+    if (!(await confirmRemove(t('audio.deleteKeptConfirm'), t('common.delete')))) return
     setError(null)
     try {
       await client.deleteAudioOriginals(holdingId, id)

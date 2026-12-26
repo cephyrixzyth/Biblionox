@@ -9,7 +9,7 @@ async function signIn(page: Page) {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -23,7 +23,7 @@ test('plays the next book in Up next when one ends', async ({ page }) => {
   await page.getByRole('button', { name: 'Add to Up next' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Added to Up next' })).toBeVisible()
   await openBook(page, 'Echo One')
-  await page.getByRole('button', { name: 'Listen' }).click()
+  await page.getByRole('button', { name: 'Listen', exact: true }).click()
   const player = page.getByRole('region', { name: 'Now playing' })
   await expect(player.getByRole('button', { name: 'Up next (1)' })).toBeVisible()
   await player.getByRole('button', { name: 'Up next (1)' }).click()

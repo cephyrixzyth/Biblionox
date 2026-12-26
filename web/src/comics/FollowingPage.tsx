@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useEffect, useState } from 'react'
 import { href } from '../router'
 import { storedUser } from '../session'
@@ -98,8 +99,8 @@ function SeriesDetail({ id }: { id: string }) {
               </button>
               <button
                 disabled={action.busy}
-                onClick={() => {
-                  if (!window.confirm(c('following.unfollowConfirm', { title: follow.title }))) return
+                onClick={async () => {
+                  if (!(await confirmRemove(c('following.unfollowConfirm', { title: follow.title }), c('following.unfollow')))) return
                   void action.run(async () => {
                     await api(`/comics/follows/${follow.id}`, 'DELETE')
                     window.location.hash = '#/following'

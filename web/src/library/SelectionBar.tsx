@@ -1,5 +1,6 @@
 import type { SelectionResult, ShelfSummary, UserStatus, WorkRules, WorkSummary } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import type { Selection } from './selection'
@@ -81,7 +82,7 @@ export function SelectionBar({ selection, rules, works, onChanged }: { selection
   }
 
   async function remove() {
-    if (!window.confirm(t('select.removeConfirm', { count: ids.length }))) return
+    if (!(await confirmRemove(t('select.removeConfirm', { count: ids.length }), t('select.remove')))) return
     const results = await run(async (workIds) => (await client.selectionBooks({ workIds, action: 'remove' })).results)
     // Books that could not go stay picked, so they can be tried again.
     selection.set(results.filter((r) => !r.ok && r.error !== 'not-found').map((r) => r.workId))

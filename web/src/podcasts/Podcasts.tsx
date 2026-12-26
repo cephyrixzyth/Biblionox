@@ -1,10 +1,12 @@
 import { addPage, useShowing } from '../lib/pages'
 import type { PodcastEpisode, PodcastSearchResult, PodcastShow } from '@biblionox/api-client'
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { formatTime } from '../player/timeline'
 import { usePlayer } from '../player/Player'
+import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 import { localEpisodePosition } from './progress'
 
@@ -418,6 +420,7 @@ function ShowSettings({ show, onSaved }: { show: PodcastShow; onSaved: (s: Podca
 export function PodcastShowPage({ id }: { id: string }) {
   const { client, user } = useApp()
   const [show, setShow] = useState<(PodcastShow & { total: number }) | null>(null)
+  useCrumb(show?.title)
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([])
   const [filter, setFilter] = useState<'' | 'downloaded'>('')
   const [missing, setMissing] = useState(false)
@@ -504,10 +507,11 @@ export function PodcastShowPage({ id }: { id: string }) {
             )}
             {user.role === 'admin' && (
               <button
-                onClick={() => {
-                  if (!window.confirm(t('podcasts.deleteConfirm', { title: show.title }))) return
+                onClick={async () => {
+                  if (!(await confirmRemove(t('podcasts.deleteConfirm', { title: show.title }), t('podcasts.delete')))) return
+                  const files = await confirmRemove(t('podcasts.deleteFiles'), t('podcasts.deleteFilesYes'), t('podcasts.deleteFilesNo'))
                   void run(async () => {
-                    await client.deletePodcast(show.id, window.confirm(t('podcasts.deleteFiles')))
+                    await client.deletePodcast(show.id, files)
                     navigate(href.page('podcasts'))
                   })
                 }}

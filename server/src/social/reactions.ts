@@ -137,6 +137,8 @@ export interface CommentLine {
   mine: boolean
   text: string
   at: Date
+  /** When its writer last changed it. */
+  editedAt: Date | null
   /** Its writer, the person whose activity it is on, and admins can remove it. */
   canRemove: boolean
 }
@@ -150,21 +152,37 @@ export async function comments(access: Access, key: string, admin = false): Prom
     .map((r) => {
       const userId = r.get('userId') as string
       const mine = userId === access.userId
-      return { id: r.get('id') as string, userId, username: names.get(userId)!, mine, text: r.get('text') as string, at: r.get('createdAt') as Date, canRemove: mine || admin || item.ownerId === access.userId }
+      return { id: r.get('id') as string, userId, username: names.get(userId)!, mine, text: r.get('text') as string, at: r.get('createdAt') as Date, editedAt: (r.get('editedAt') as Date | null) ?? null, canRemove: mine || admin || item.ownerId === access.userId }
     })
+}
+
+function commentText(input: unknown): string {
+  const text = typeof input === 'string' ? input.trim() : ''
+  if (!text) throw bad('Write something first')
+  if (text.length > 2000) throw bad('That comment is too long')
+  return text
 }
 
 export async function addComment(from: User, access: Access, key: string, input: unknown): Promise<CommentLine> {
   const item = await need(access, key)
-  const text = typeof input === 'string' ? input.trim() : ''
-  if (!text) throw bad('Write something first')
-  if (text.length > 2000) throw bad('That comment is too long')
+  const text = commentText(input)
   const userId = from.get('id') as string
   const row = await SocialComment.create({ itemKey: key, ownerId: item.ownerId, userId, text })
   if (item.ownerId !== userId) {
     await publish({ event: 'social.comment', title: say('{name} commented on your activity', { name: from.get('username') as string }), body: text.slice(0, 300), userIds: [item.ownerId], workId: item.workId ?? undefined, link: '#/community' })
   }
-  return { id: row.get('id') as string, userId, username: from.get('username') as string, mine: true, text, at: row.get('createdAt') as Date, canRemove: true }
+  return { id: row.get('id') as string, userId, username: from.get('username') as string, mine: true, text, at: row.get('createdAt') as Date, editedAt: null, canRemove: true }
+}
+
+/** Only its writer can change a comment, and only while they can still see the line it is on. Nobody is told again. */
+export async function editComment(from: User, access: Access, id: string, input: unknown): Promise<CommentLine> {
+  const userId = from.get('id') as string
+  const row = await SocialComment.findByPk(id)
+  if (!row || row.get('userId') !== userId) throw notFound()
+  await need(access, row.get('itemKey') as string)
+  const text = commentText(input)
+  if (text !== row.get('text')) await row.update({ text, editedAt: new Date() })
+  return { id, userId, username: from.get('username') as string, mine: true, text, at: row.get('createdAt') as Date, editedAt: (row.get('editedAt') as Date | null) ?? null, canRemove: true }
 }
 
 export async function removeComment(userId: string, id: string, admin = false): Promise<boolean> {

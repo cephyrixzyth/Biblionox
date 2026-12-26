@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { hashPassword, newApiKey } from '../src/auth/index.js'
 import { addWork } from '../src/library/catalog.js'
-import { ApiKey, Library, ReadingShelf, ReadingShelfItem, Series, User, UserLibraryGrant, WorkSeries } from '../src/model/index.js'
+import { ApiKey, Library, ReadingShelf, ReadingShelfItem, Series, User, UserLibraryGrant, Work, WorkSeries } from '../src/model/index.js'
 import { forgetComicIndexes } from '../src/outside/comic-server.js'
 import { resetOutsideSettingsCache } from '../src/outside/settings.js'
 import { forgetRememberedLogins } from '../src/sync/auth.js'
@@ -243,9 +243,51 @@ describe('collections and read lists', () => {
     expect((await request(app).get(`${BASE}/api/v1/readlists/${arcId}/books/${ids['Harbor 10']}/previous`).set(auth)).status).toBe(404)
   })
 
-  it('is for reading: apps can\'t change shelves or arcs from here', async () => {
-    expect((await request(app).post(`${BASE}/api/v1/collections`).set(admin.auth).send({ name: 'New', seriesIds: [ids.harbor] })).status).toBe(404)
-    expect((await request(app).delete(`${BASE}/api/v1/readlists/${arcId}`).set(admin.auth)).status).toBe(404)
+  it('lets apps make, change and remove collections, which are the person\'s own shelves', async () => {
+    const at = `${BASE}/api/v1/collections`
+    const made = await request(app).post(at).set(admin.auth).send({ name: 'From an app', ordered: false, seriesIds: [ids.harbor] })
+    expect(made.status).toBe(200)
+    expect(made.body).toMatchObject({ name: 'From an app', seriesIds: [ids.harbor] })
+    expect(await ReadingShelfItem.count({ where: { shelfId: made.body.id } })).toBe(3)
+    const lone = (await request(app).get(`${at}/${shelfId}`).set(admin.auth)).body.seriesIds.find((id: string) => id !== ids.harbor) as string
+    expect((await request(app).patch(`${at}/${made.body.id}`).set(admin.auth).send({ name: 'Renamed', seriesIds: [lone] })).status).toBe(204)
+    expect((await request(app).get(`${at}/${made.body.id}`).set(admin.auth)).body).toMatchObject({ name: 'Renamed', seriesIds: [lone] })
+    expect((await request(app).delete(`${at}/${made.body.id}`).set(admin.auth)).status).toBe(204)
+    expect(await ReadingShelf.count({ where: { id: made.body.id } })).toBe(0)
+
+    // Adding a series to a shelf leaves the issues and the novel already on it as they are.
+    const midnight = (await request(app).get(`${BASE}/api/v1/books/${ids['Midnight 1']}`).set(admin.auth)).body.seriesId as string
+    await request(app).patch(`${at}/${shelfId}`).set(admin.auth).send({ seriesIds: [ids.harbor, lone, midnight] })
+    expect(await ReadingShelfItem.count({ where: { shelfId } })).toBe(5)
+    // Removing it from the app takes the comics off and keeps the shelf for the novel.
+    expect((await request(app).delete(`${at}/${shelfId}`).set(admin.auth)).status).toBe(204)
+    expect(await ReadingShelf.count({ where: { id: shelfId } })).toBe(1)
+    expect(await ReadingShelfItem.count({ where: { shelfId } })).toBe(1)
+
+    const smart = await ReadingShelf.findOne({ where: { name: 'Unread comics' } })
+    expect((await request(app).patch(`${at}/${smart!.get('id')}`).set(admin.auth).send({ seriesIds: [ids.harbor] })).status).toBe(400)
+    expect((await request(app).post(at).set(admin.auth).send({ name: 'Nothing', seriesIds: ['nope'] })).status).toBe(400)
+    const other = { 'X-API-Key': await apiKey((await User.create({ username: 'otto', role: 'user' })).get('id') as string) }
+    expect((await request(app).delete(`${at}/${smart!.get('id')}`).set(other)).status).toBe(404)
+  })
+
+  it('lets members make, change and remove read lists, and nobody who can\'t see all of one', async () => {
+    const at = `${BASE}/api/v1/readlists`
+    const made = await request(app).post(at).set(admin.auth).send({ name: 'My order', summary: 'Mine.', ordered: true, bookIds: [ids['Harbor 2'], ids['Harbor 1']] })
+    expect(made.body).toMatchObject({ name: 'My order', summary: 'Mine.', bookIds: [ids['Harbor 2'], ids['Harbor 1']] })
+    // An issue with no file here isn't shown to the app, and isn't lost when the app saves the list.
+    const unseen = (await Work.create({ title: 'Harbor 11', sortTitle: 'harbor 11' })).get('id') as string
+    await WorkSeries.create({ workId: unseen, seriesId: made.body.id, position: '3' })
+    expect((await request(app).patch(`${at}/${made.body.id}`).set(admin.auth).send({ bookIds: [ids['Harbor 1'], ids['Harbor 2'], ids['Harbor 10']] })).status).toBe(204)
+    expect((await request(app).get(`${at}/${made.body.id}`).set(admin.auth)).body).toMatchObject({ name: 'My order', summary: 'Mine.', bookIds: [ids['Harbor 1'], ids['Harbor 2'], ids['Harbor 10']] })
+    expect(await WorkSeries.count({ where: { seriesId: made.body.id, workId: unseen } })).toBe(1)
+    expect((await request(app).delete(`${at}/${made.body.id}`).set(admin.auth)).status).toBe(204)
+    expect(await Series.count({ where: { id: made.body.id } })).toBe(0)
+
+    const teen = { 'X-API-Key': await apiKey((await User.findOne({ where: { username: 'teen' } }))!.get('id') as string) }
+    expect((await request(app).delete(`${at}/${arcId}`).set(teen)).status).toBe(403)
+    const guest = { 'X-API-Key': await apiKey((await User.create({ username: 'gus', role: 'guest' })).get('id') as string) }
+    expect((await request(app).post(at).set(guest).send({ name: 'No', bookIds: [ids['Harbor 1']] })).status).toBe(403)
     expect(await Series.count({ where: { id: arcId } })).toBe(1)
   })
 })

@@ -1,6 +1,6 @@
 import { chapterAt, formatTime, sleepRemaining } from '@biblionox/api-client'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FlatList, Modal, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native'
 import { CastButton } from 'react-native-nitro-player'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -8,6 +8,8 @@ import { t } from '../src/i18n'
 import { seekBook, setSleep, setSpeed, skip, togglePlay, usePlayer, wake } from '../src/player/controller'
 import { NextBookCard } from '../src/player/NextBookCard'
 import { BookmarksPanel, QueuePanel, SettingsPanel, TranscriptPanel } from '../src/player/panels'
+import { GuidePanel } from '../src/reader/GuidePanel'
+import { useSession } from '../src/session'
 import { space, typeScale, usePalette } from '../src/theme'
 import { Body, Button, Cover, Title } from '../src/ui'
 
@@ -43,7 +45,20 @@ function Scrubber({ value, max, onSeek }: { value: number; max: number; onSeek: 
 export default function Player() {
   const { book, position, playing, speed, sleep, settings } = usePlayer()
   const p = usePalette()
-  const [panel, setPanel] = useState<null | 'chapters' | 'sleep' | 'queue' | 'bookmarks' | 'transcript' | 'settings'>(null)
+  const [panel, setPanel] = useState<null | 'chapters' | 'sleep' | 'queue' | 'bookmarks' | 'transcript' | 'guide' | 'settings'>(null)
+  const { client } = useSession()
+  // Whether the server's owner set up recaps.
+  const [hasGuide, setHasGuide] = useState(false)
+  useEffect(() => {
+    let live = true
+    client.readingFeatures().then(
+      (f) => live && setHasGuide(!!f.guide),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [client])
   const back = settings.skipBack
   const forward = settings.skipForward
   if (!book) return <Body muted>{t('player.nothing')}</Body>
@@ -93,6 +108,7 @@ export default function Player() {
         <Button kind="secondary" label={t('player.upNext')} onPress={() => setPanel('queue')} testID="up-next" />
         {book.episode ? null : <Button kind="secondary" label={t('player.bookmarks')} onPress={() => setPanel('bookmarks')} testID="bookmarks" />}
         {book.episode?.transcript ? <Button kind="secondary" label={t('player.transcript')} onPress={() => setPanel('transcript')} testID="transcript" /> : null}
+        {hasGuide && !book.episode ? <Button kind="secondary" label={t('guide.title')} onPress={() => setPanel('guide')} testID="player-guide" /> : null}
         <Button kind="secondary" label={t('player.settings')} onPress={() => setPanel('settings')} testID="player-settings" />
         <CastButton size={28} color={p.accent} activeColor={p.accent} accessibilityLabel={t('player.cast')} />
       </View>
@@ -135,6 +151,8 @@ export default function Player() {
             </ScrollView>
           ) : panel === 'transcript' && book.episode ? (
             <TranscriptPanel episodeId={book.episode.id} />
+          ) : panel === 'guide' ? (
+            <GuidePanel source={{ holdingId: book.holdingId, place: { position } }} />
           ) : panel === 'settings' ? (
             <ScrollView>
               <SettingsPanel />

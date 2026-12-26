@@ -12,6 +12,8 @@ Comics and manga open in the comic reader. Its settings are kept for each person
 
 - **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
 - At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
+- The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
 - A setting you change is kept for that book. **Always for this series** uses the current settings for every book in the series. **Reset to defaults** forgets both.
 
 ## Mark up a PDF

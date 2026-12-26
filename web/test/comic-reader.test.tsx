@@ -155,3 +155,68 @@ describe('next and previous issue', () => {
     expect(calls.filter((c) => c.path === '/api/v2/progress')).toEqual([])
   })
 })
+
+describe('moving about and bookmarks', () => {
+  const slider = () => screen.getByLabelText('Go to page') as HTMLInputElement
+  const slide = (to: number) => fireEvent.change(slider(), { target: { value: String(to) } })
+
+  it('moves only when the bar is let go, and offers the way back after a long jump', async () => {
+    pageCount = 20
+    open()
+    await screen.findByAltText('Page 1 of 20')
+    fireEvent.input(slider(), { target: { value: '9' } })
+    expect(shown()).toEqual(['Page 1 of 20'])
+    expect(document.querySelector('.comic-bubble')?.textContent).toBe('Page 9 of 20')
+    fireEvent(slider(), new Event('change'))
+    expect(shown()).toEqual(['Page 9 of 20'])
+    fireEvent.click(screen.getByRole('button', { name: 'Back to page 1' }))
+    expect(shown()).toEqual(['Page 1 of 20'])
+    expect(screen.queryByRole('button', { name: /Back to page/ })).toBeNull()
+  })
+
+  it('drops the way back once a few pages are read, and offers none for a short hop', async () => {
+    pageCount = 20
+    open()
+    await screen.findByAltText('Page 1 of 20')
+    slide(3)
+    fireEvent(slider(), new Event('change'))
+    expect(screen.queryByRole('button', { name: /Back to page/ })).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'End' })
+    screen.getByRole('button', { name: 'Back to page 3' })
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(screen.queryByRole('button', { name: /Back to page/ })).toBeNull()
+  })
+
+  it('leaves the arrow keys to the page bar in a right-to-left book', async () => {
+    view = { book: null, series: null, defaults: { rtl: true } }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.keyDown(slider(), { key: 'ArrowLeft' })
+    expect(shown()).toEqual(['Page 1 of 6'])
+    expect(slider().getAttribute('dir')).toBe('rtl')
+  })
+
+  it('bookmarks the page with a note, and opens it again', async () => {
+    const made = { id: 'b1', workId: 'w1', holdingId: 'h1', kind: 'bookmark', locator: 'page:2', note: null }
+    extra = (method, path) => {
+      if (path.startsWith('/api/v2/annotations?')) return { annotations: [{ ...made, id: 'b0', locator: 'page:5' }, { ...made, id: 'far', holdingId: 'h9', locator: 'page:6' }] }
+      if (method === 'POST' && path === '/api/v2/annotations') return made
+      if (method === 'PATCH') return made
+    }
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    fireEvent.keyDown(document.body, { key: 'b' })
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/api/v2/annotations')?.body).toMatchObject({ kind: 'bookmark', locator: 'page:2', holdingId: 'h1', workId: 'w1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bookmarks' }))
+    await screen.findByRole('button', { name: 'Remove the bookmark' })
+    // A bookmark in another copy of the book is not listed here.
+    expect(screen.queryByRole('button', { name: 'Page 6' })).toBeNull()
+    const note = screen.getByLabelText('Note for page 2')
+    fireEvent.change(note, { target: { value: 'The storm' } })
+    fireEvent.blur(note)
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ note: 'The storm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Page 5' }))
+    expect(shown()).toEqual(['Page 5 of 6'])
+  })
+})

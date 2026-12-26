@@ -6,3 +6,14 @@
 .comic-offer p { display: grid; gap: 2px; margin: 0; text-align: center; flex-basis: 100%; }
 .comic-offer button, .comic-strip-next { min-height: 40px; }
 .comic-strip-next { flex-shrink: 0; margin: 16px 8px; }
+
+.comic-scrub { padding: 0 16px; background: var(--surface); }
+.comic-scrub-track { position: relative; }
+.comic-scrub input { width: 100%; height: 40px; margin: 0; }
+.comic-bubble { position: absolute; bottom: 100%; transform: translateX(-50%); white-space: nowrap; padding: 4px 8px; background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius-md); font-size: 13px; z-index: 5; }
+.comic-tick { position: absolute; top: 4px; width: 3px; height: 8px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.comic-jumpback { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; min-height: 40px; white-space: nowrap; }
+.comic-marks ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.comic-marks li { display: flex; gap: 8px; }
+.comic-marks input { flex: 1; min-width: 0; }
+.comic-marks button, .comic-marks input { min-height: 40px; }

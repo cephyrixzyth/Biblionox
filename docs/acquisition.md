@@ -89,6 +89,15 @@ wanted is never set aside, and one you stopped wanting stays stopped.
 7. The book gets a new edition and copy, the request (if any) turns
    **In the library**, and notifier plugins are told.
 
+## Requests that answer themselves
+
+A request turns **In the library**, and the person is told, when the book
+arrives in the asked format by any route: a download, a folder scan, the inbox
+or an upload. It is matched by ISBN, or by the same title and author (a leading
+article, brackets and a subtitle only one side gives are ignored), and only if
+the person can see that copy. When the names are too different, an admin can
+use **Link to a book** on the Requests page.
+
 ## When a download fails or sticks
 
 - A release the download client refuses is followed at once by the next best.

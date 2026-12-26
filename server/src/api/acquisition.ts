@@ -3,6 +3,7 @@ import { Op } from 'sequelize'
 import { accessFor, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { listedVisible, needLibrary, visibleDownloads, visibleFollows, visibleWanted } from '../auth/listed.js'
+import { linkRequest } from '../acquisition/arrivals.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
 import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisition/engine.js'
@@ -580,6 +581,8 @@ export function acquisitionRouter(services: V2Services): Router {
       res.json(await requestJson(request))
     })
   )
+  // For a book whose names don't match what was asked for.
+  r.post('/requests/:id/link', ...admin, wrap(async (req, res) => res.json(await requestJson(await linkRequest(services.plugins, String(req.params.id), String(req.body?.workId ?? ''), uid(req))))))
   r.post('/requests/:id/decline', ...admin, wrap(async (req, res) => res.json(await requestJson(await declineRequest(services.plugins, String(req.params.id), uid(req), req.body?.reply)))))
   r.delete(
     '/requests/:id',

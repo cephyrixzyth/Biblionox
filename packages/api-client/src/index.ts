@@ -684,6 +684,8 @@ export interface SearchHit {
 
 export interface SearchResults {
   q: string
+  /** Set when nothing matched as written and this spelling was searched instead. */
+  corrected?: string
   terms: string[]
   totalWorks: number
   works: WorkSummary[]
@@ -1113,7 +1115,7 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/libraries')
   }
 
-  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
+  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[]; corrected?: string }> {
     return this.request('GET', `/api/v2/works${query(params)}`)
   }
 

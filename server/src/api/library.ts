@@ -7,7 +7,7 @@ import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAll
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
-import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { cleanRules, workOrder, forgiving, type WorkRules } from '../library/work-filters.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
@@ -250,11 +250,10 @@ export function libraryRouter(): Router {
         return void res.status(400).json({ error: (err as Error).message })
       }
       const access = await requestAccess(req)
-      const where = workWhere(rules, req.user!.get('id') as string, access)
-      const total = await Work.count({ where })
+      const { where, total, corrected } = await forgiving(rules, req.user!.get('id') as string, access)
       const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
       const works = await loadForList(page.map((w) => w.get('id') as string))
-      res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access) })
+      res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access), ...(corrected ? { corrected } : {}) })
     })
   )
 

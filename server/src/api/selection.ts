@@ -10,7 +10,7 @@ import { editBook, effectiveBook, rememberFileValues } from '../library/book-met
 import { setOverride } from '../library/metadata.js'
 import { providerOrder } from '../library/providers.js'
 import { addWorkTags, cleanTags } from '../library/tags.js'
-import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
+import { cleanRules, forgiving, workOrder, type WorkRules } from '../library/work-filters.js'
 import { Edition, HealthIgnore, Holding, MetadataValue, ReadingShelf, ReadingShelfItem, Work, WorkSeries, WorkTag } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { wrap } from './util.js'
@@ -94,8 +94,7 @@ export function selectionRouter(services: V2Services): Router {
       } catch (err) {
         throw bad((err as Error).message)
       }
-      const where = workWhere(rules, me(req), await requestAccess(req))
-      const total = await Work.count({ where })
+      const { where, total } = await forgiving(rules, me(req), await requestAccess(req))
       const rows = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, me(req)), limit: SELECT_ALL_MAX })
       res.json({ total, ids: rows.map((w) => w.get('id') as string) })
     })

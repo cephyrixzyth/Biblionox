@@ -871,6 +871,8 @@
   "search.placeholder": "Títulos, autores, series, subrayados, palabras dentro de los libros",
   "search.go": "Buscar",
   "search.tip": "Tienen que coincidir todas las palabras. Pon una frase entre comillas para buscarla tal cual.",
+  "search.fieldTip": "Empieza una palabra con author:, title:, series:, tag: o year: para buscar solo ahí, por ejemplo year:1960-1969.",
+  "search.corrected": "Nada coincide tal como está escrito. Se muestran los resultados de “{q}”.",
   "search.searching": "Buscando…",
   "search.tooShort": "Escribe al menos dos letras.",
   "search.none": "No se encontró nada para «{q}».",

@@ -20,8 +20,8 @@ in front of Biblionox. Admins choose which under **Admin → Sign-in**.
 - **Through an admin.** Under **Admin → Accounts → Access**, **Make a password reset link** shows a
   link to pass on. It works for 24 hours.
 
-A link works once. Using it signs the account out everywhere; two-step sign-in stays on, and API
-keys keep working. Accounts that only sign in through single sign-on have no password here to reset.
+A link works once. Using it signs the account out everywhere and ends its API keys, assistant
+sign-ins and passkeys, in case somebody else had one. Two-step sign-in stays on. Accounts that only sign in through single sign-on have no password here to reset.
 
 ### Inviting people
 
@@ -39,6 +39,24 @@ their phone.
 
 Apps that only ask for a username and password (older listening apps, OPDS readers) can't ask for
 a code. Make an API key and use it as their password.
+
+### Passkeys
+
+A passkey signs you in with your fingerprint, face or PIN, or with a security key, instead of a
+password. Add one on your **Account** page, once for each device or password manager you use; the
+sign-in screen then shows **Use a passkey**. You don't type a username, and since the device
+checks it is you, the two-step code isn't asked for either. Your password keeps working.
+
+- Browsers only allow passkeys on `https` and at a name, not at a plain IP address. A passkey works
+  at the address it was made for, so set `PUBLIC_URL` to the one people use, and make a new
+  passkey if it changes.
+- The server keeps only the public half of the key, which is no use to anyone who copies the
+  database.
+- Lost the device? Remove its passkey from the same list. Signing out everywhere doesn't remove
+  passkeys.
+- When password sign-in is limited to admins, so are passkeys.
+- The phone apps can't use passkeys on a server of your own. Sign in there with a QR code, single
+  sign-on or a password.
 
 ### Single sign-on (OpenID Connect)
 

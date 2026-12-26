@@ -15,7 +15,7 @@ order with **Customise Home**. Rows with nothing in them are left out.
 | Recently added | The newest books in the library |
 | Want to read | Books you marked "want to read" |
 | More from authors you love | Unread books by the authors of books you finished, rated 4 stars or more, or marked favourite |
-| Because you read … | Unread books sharing the most tags with the last book you finished |
+| Because you read … | Unread books most like the last one you finished, by the tags they share. A tag few books have counts for more than one that many do |
 | Something from your shelves | A different handful of unread books each day |
 | Quick listens | Unread audiobooks under five hours |
 | Your favourites | Books you marked favourite, best rated first |

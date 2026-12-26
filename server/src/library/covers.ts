@@ -271,6 +271,19 @@ async function cached(dir: string, key: string): Promise<CoverFile | null | unde
   return undefined
 }
 
+/** Files a cover can be taken from. */
+const MAY_HOLD_COVER = new Set(['epub', 'kepub', 'pdf', 'mobi', 'azw3', 'cbz', ...CONVERTIBLE, ...AUDIO])
+
+/**
+ * Whether a book with no picture beside it and none from a source is known to have no cover: it
+ * was looked for and not found, or none of its files could have one. Files are not opened here, so
+ * a book nobody has looked at yet counts as having one. `files` are its paths in track order.
+ */
+export async function hasNoCover(workId: string, files: string[]): Promise<boolean> {
+  if (!files.some((f) => MAY_HOLD_COVER.has(extOf(f)))) return true
+  return (await cached(coverDir(), await keyFor(workId, files, {}))) === null
+}
+
 async function find(workId: string): Promise<CoverFile | null> {
   if (!(await Work.findByPk(workId, { attributes: ['id'] }))) return null
   const [files, urls] = await Promise.all([filesOf(workId), chosenUrls(workId)])

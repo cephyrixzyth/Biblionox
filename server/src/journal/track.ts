@@ -26,7 +26,8 @@ export interface TrackInput {
 // transaction's lock would never finish.
 const tracking = new Map<string, Promise<unknown>>()
 
-export function trackProgress(input: TrackInput, transaction?: Transaction): Promise<void> {
+/** Answers with the work this save finished, the first time it does, or null. */
+export function trackProgress(input: TrackInput, transaction?: Transaction): Promise<string | null> {
   if (transaction) return trackOne(input, transaction)
   const before = tracking.get(input.userId) ?? Promise.resolve()
   const run = before.then(() => trackOne(input, transaction))
@@ -38,14 +39,14 @@ export function trackProgress(input: TrackInput, transaction?: Transaction): Pro
   return run
 }
 
-async function trackOne(input: TrackInput, transaction?: Transaction): Promise<void> {
+async function trackOne(input: TrackInput, transaction?: Transaction): Promise<string | null> {
   const holding = await Holding.findByPk(input.holdingId, {
     attributes: ['id'],
     include: [{ model: Edition, as: 'edition', attributes: ['workId', 'format'] }],
     transaction
   })
   const edition = holding?.get('edition') as Edition | undefined
-  if (!edition) return
+  if (!edition) return null
   const workId = edition.get('workId') as string
   const kind = edition.get('format') === 'audiobook' ? 'listen' : 'read'
   const at = input.at
@@ -81,25 +82,28 @@ async function trackOne(input: TrackInput, transaction?: Transaction): Promise<v
 
   const current = await Read.findOne({ where: { userId: input.userId, workId, outcome: 'reading' }, order: [['createdAt', 'DESC']], transaction })
   if (input.finished) {
+    let justFinished = !!current
     if (current) await current.update({ outcome: 'finished', finishedAt: at }, { transaction })
     else {
       // A finish with no open read-through counts once, not again on every later save.
       const last = await Read.findOne({ where: { userId: input.userId, workId }, order: [['createdAt', 'DESC']], transaction })
       if (!last || last.get('outcome') !== 'finished') {
         await Read.create({ userId: input.userId, workId, startedAt: at, finishedAt: at, outcome: 'finished', source: 'progress' }, { transaction })
+        justFinished = true
       }
     }
     await clearStatus(input.userId, workId, ['want', 'reading', 'paused'], transaction)
-    return
+    return justFinished ? workId : null
   }
   if (!current) {
     // Starting again after a finish only counts once some real reading has happened, so a
     // stray sync of an old position doesn't open a re-read.
     const last = await Read.findOne({ where: { userId: input.userId, workId }, order: [['createdAt', 'DESC']], transaction })
-    if (last && last.get('outcome') === 'finished' && input.fraction > 0.98) return
+    if (last && last.get('outcome') === 'finished' && input.fraction > 0.98) return null
     await Read.create({ userId: input.userId, workId, startedAt: at, outcome: 'reading', source: 'progress' }, { transaction })
     await clearStatus(input.userId, workId, ['want'], transaction)
   }
+  return null
 }
 
 /** Starting or finishing a book replaces a status the person set that no longer fits. */

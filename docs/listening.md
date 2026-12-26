@@ -36,6 +36,9 @@ edited later.
 
 ## Audio tools
 
+Tracks play in the order they are numbered (`2.mp3` before `10.mp3`). A book kept in a folder per
+disc (`CD 1`, `Disc 02`) is one audiobook, as long as those folders hold nothing but that book.
+
 On an audiobook's page, people who can change the library (not guests or requesters) get
 **Audio tools**:
 
@@ -45,13 +48,15 @@ On an audiobook's page, people who can change the library (not guests or request
   them, then **Save chapters**. **Find chapters from pauses** suggests chapters from long pauses
   for you to check before saving.
 - **Write chapters into the file**: for a book that is one M4B, M4A or MP3 file.
-- **Merge into one M4B**: joins a book's files into one M4B with its chapters (re-encoded as AAC,
-  64 kbit/s by default).
+- **Merge into one M4B**: joins a book's files into one M4B with its chapters, details and cover.
+  Files that already hold the same kind of AAC are joined without touching the sound. Others are
+  re-encoded as AAC at about the quality they have, or at the size you choose.
 - **Split into a file per chapter**: cuts a one-file book at its chapters, without re-encoding.
 
 Merge, split and writing chapters keep the files they replace in a hidden `.biblionox-originals`
-folder inside the book's folder, unless you untick that. Delete it once you're happy. Library
-scans skip it. All the tools need ffmpeg on the server (the Docker image has it).
+folder inside the book's folder, unless you untick that. **Kept originals** lists them, puts a set
+back, or deletes it once you're happy. Library scans skip the folder. Merge and split check that
+the new files are as long as the old ones before they touch anything. All the tools need ffmpeg on the server (the Docker image has it).
 
 ## Listening in a podcast app
 

@@ -1,4 +1,4 @@
-import type { AudioChapters, AudioJob, AudioTool } from '@biblionox/api-client'
+import type { AudioChapters, AudioJob, AudioTool, KeptOriginals } from '@biblionox/api-client'
 import { useEffect, useState, useRef } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -25,19 +25,29 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
   const [rows, setRows] = useState<Row[]>([])
   const [job, setJob] = useState<AudioJob | null>(null)
   const [keep, setKeep] = useState(true)
+  const [bitrate, setBitrate] = useState('')
+  const [originals, setOriginals] = useState<KeptOriginals[]>([])
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const misses = useRef(0)
 
-  const load = () =>
-    client.audioChapters(holdingId).then(
+  const loadOriginals = () =>
+    client.audioOriginals(holdingId).then(
+      (r) => setOriginals(r.originals),
+      () => setOriginals([])
+    )
+
+  const load = () => {
+    void loadOriginals()
+    return client.audioChapters(holdingId).then(
       (d) => {
         setData(d)
         setRows(toRows(d.chapters))
       },
       (e) => setError((e as Error).message)
     )
+  }
 
   useEffect(() => {
     if (open) void load()
@@ -75,6 +85,28 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
   }, [job])
 
   if (!['admin', 'user'].includes(user.role)) return null
+
+  async function removeOriginals(id: string) {
+    if (!window.confirm(t('audio.deleteKeptConfirm'))) return
+    setError(null)
+    try {
+      await client.deleteAudioOriginals(holdingId, id)
+      setMessage(t('audio.keptDeleted'))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    await loadOriginals()
+  }
+
+  async function putBack(id: string) {
+    setError(null)
+    setMessage(null)
+    try {
+      setJob(await client.restoreAudioOriginals(holdingId, id))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   async function run(tool: AudioTool, extra: object = {}) {
     setError(null)
@@ -117,7 +149,7 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
           {t('audio.probe')}
         </button>
         {files > 1 && (
-          <button disabled={busy} onClick={() => void run('merge')}>
+          <button disabled={busy} onClick={() => void run('merge', bitrate ? { bitrate } : {})}>
             {t('audio.merge')}
           </button>
         )}
@@ -125,6 +157,19 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
           <button disabled={busy} onClick={() => void run('split')}>
             {t('audio.split')}
           </button>
+        )}
+        {files > 1 && (
+          <label className="inline">
+            {t('audio.quality')}{' '}
+            <select value={bitrate} disabled={busy} onChange={(e) => setBitrate(e.target.value)}>
+              <option value="">{t('audio.quality.match')}</option>
+              {['48', '64', '96', '128'].map((n) => (
+                <option key={n} value={`${n}k`}>
+                  {t('audio.quality.kbps', { n })}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <label className="inline">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t('audio.keepOriginals')}
@@ -187,6 +232,30 @@ export function AudioTools({ holdingId, files, onChanged }: { holdingId: string;
             )}
           </div>
         </fieldset>
+      )}
+      {originals.length > 0 && (
+        <section aria-label={t('audio.kept')}>
+          <h4>{t('audio.kept')}</h4>
+          <ul className="plain">
+            {originals.map((k) => {
+              const when = new Date(k.id.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z$/, 'T$1:$2:$3.$4Z')).toLocaleString()
+              const size = (k.size / 1e6).toFixed(k.size < 1e7 ? 1 : 0)
+              return (
+                <li key={k.id} className="actions">
+                  <span>
+                    {when} · {k.files.length === 1 ? t('audio.keptOne', { size }) : t('audio.keptWhat', { count: String(k.files.length), size })}
+                  </span>
+                  <button disabled={busy} onClick={() => void putBack(k.id)} aria-label={`${t('audio.restore')}: ${when}`}>
+                    {t('audio.restore')}
+                  </button>
+                  <button disabled={busy} onClick={() => void removeOriginals(k.id)} aria-label={`${t('audio.deleteKept')}: ${when}`}>
+                    {t('audio.deleteKept')}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
     </details>
   )

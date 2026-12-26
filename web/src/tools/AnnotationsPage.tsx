@@ -1,10 +1,12 @@
 import type { WorkDetail } from '@biblionox/api-client'
 import { useState } from 'react'
+import { t } from '../i18n'
 import { pickFile } from '../readers/ReaderPage'
 import { href, navigate } from '../router'
 import { ShareHighlight } from '../share/ShareHighlight'
 import { api, download, upload } from './api'
 import { s } from './strings'
+import { TopicEditor } from './TopicEditor'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 
 export interface Annotation {
@@ -22,6 +24,7 @@ export interface Annotation {
   locator: string | null
   source: string
   createdAt: string
+  topics?: string[]
 }
 
 /** Places a reader can open at: a PDF or comic page, or a spot in an EPUB. */
@@ -47,6 +50,8 @@ export function AnnotationsPage() {
   const params = new URLSearchParams({ ...(q ? { q } : {}), ...(source ? { source } : {}) })
   const { data, error, reload } = useLoad(() => api<{ annotations: Annotation[] }>(`/annotations?${params}`), [q, source])
   const action = useAction()
+  const topics = useLoad(() => api<{ topics: { name: string }[] }>('/annotations/topics'))
+  const topicNames = topics.data?.topics?.map((x) => x.name) ?? []
   const [importSource, setImportSource] = useState<'kindle' | 'kobo' | 'koreader'>('kindle')
   const selectionQuery = selected.length ? `?ids=${selected.join(',')}` : ''
 
@@ -75,6 +80,9 @@ export function AnnotationsPage() {
           </select>
         </label>
       </div>
+      <p>
+        <a href={href.page('topics')}>{t('topics.browse')}</a>
+      </p>
       {error && <p role="alert">{error}</p>}
       {data && !data.annotations.length && <p>{s('annotations.empty')}</p>}
       {[...books.entries()].map(([title, items]) => (
@@ -95,6 +103,17 @@ export function AnnotationsPage() {
                 {a.text && <blockquote>{a.text}</blockquote>}
                 {a.note && <p>{s('annotations.note', { note: a.note })}</p>}
                 {a.kind === 'drawing' && <p>{s('annotations.drawing')}</p>}
+                {(a.kind === 'highlight' || a.kind === 'note') && (
+                  <TopicEditor
+                    topics={a.topics ?? []}
+                    all={topicNames}
+                    onSave={async (next) => {
+                      const saved = (await api<{ topics: string[] }>(`/annotations/${a.id}/topics`, 'PUT', { topics: next })).topics
+                      topics.reload()
+                      return saved
+                    }}
+                  />
+                )}
                 <p className="tools-muted">
                   {[a.chapter, a.locator, a.source, new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
                   {canOpen(a) && (

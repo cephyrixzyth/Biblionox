@@ -11,6 +11,7 @@ import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
 import { PhysicalPage } from './PhysicalPage'
+import { TopicsPage } from './TopicsPage'
 import './tools.css'
 
 /** Pages for tidying the library, physical books and highlights, by navigation id. */
@@ -22,6 +23,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   doctor: DoctorPage,
   physical: PhysicalPage,
   annotations: AnnotationsPage,
+  topics: TopicsPage,
   stores: StoresPage,
   trackers: TrackersPage,
   noctiflux: NoctifluxPage,

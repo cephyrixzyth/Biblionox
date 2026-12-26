@@ -362,6 +362,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      // Reached from the highlights page, so it has no menu entry and writes its own heading.
+      if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (

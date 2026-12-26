@@ -6,6 +6,8 @@ export type AnnotationKind = (typeof ANNOTATION_KINDS)[number]
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export class Annotation extends Model<any, any> {}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class AnnotationTopic extends Model<any, any> {}
 
 export function initAnnotationModel(sequelize: Sequelize) {
   Annotation.init(
@@ -33,4 +35,16 @@ export function initAnnotationModel(sequelize: Sequelize) {
     },
     { sequelize, tableName: 'annotations' }
   )
+  AnnotationTopic.init(
+    {
+      id: uuidKey,
+      annotationId: { type: DataTypes.UUID, allowNull: false },
+      userId: { type: DataTypes.UUID, allowNull: false },
+      name: { type: DataTypes.STRING(60), allowNull: false },
+      norm: { type: DataTypes.STRING(60), allowNull: false }
+    },
+    { sequelize, tableName: 'annotation_topics', timestamps: false }
+  )
+  // Said here so a database copy fills annotations first.
+  AnnotationTopic.belongsTo(Annotation, { foreignKey: 'annotationId', onDelete: 'CASCADE' })
 }

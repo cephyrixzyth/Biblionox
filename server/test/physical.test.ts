@@ -107,6 +107,37 @@ describe('physical library', () => {
     expect(scanStep({ ...none, code: { kind: 'other', value: 'x' } })).toMatchObject({ kind: 'other' })
   })
 
+  it('records what someone knows about a copy, and carries it through CSV', async () => {
+    const path = '/api/v2/physical/copies'
+    const added = (await request(app).post(path).set(admin.auth).send({ title: 'Signed Thing' })).body
+    const one = `${path}/${added.holdingId}`
+    const set = await request(app).patch(one).set(admin.auth).send({ boughtOn: '2024-02-29', price: '12.5', currency: 'eur', signed: true, note: '=from a fair,\nwith a "dust jacket"' })
+    expect(set.body).toMatchObject({ boughtOn: '2024-02-29', price: 12.5, currency: 'EUR', signed: true, firstEdition: false })
+
+    for (const bad of [{ boughtOn: '2023-02-29' }, { price: -1 }, { price: 'lots' }, { currency: 'euro' }, { note: 'x'.repeat(1001) }]) {
+      expect((await request(app).patch(one).set(admin.auth).send(bad)).status).toBe(400)
+    }
+    expect((await request(app).patch(one).set(guest.auth).send({ signed: false })).status).toBe(403)
+
+    // A change to one field leaves the others, and an empty one clears.
+    const after = await request(app).patch(one).set(admin.auth).send({ price: '', firstEdition: true })
+    expect(after.body).toMatchObject({ price: null, currency: 'EUR', signed: true, firstEdition: true })
+
+    const csv = (await request(app).get('/api/v2/physical/csv').set(admin.auth)).text
+    expect(csv).toContain('bought_on,price,currency,signed,first_edition,note')
+    const lines = csv.split('\r\n')
+    const line = csv.slice(csv.indexOf(`"${added.holdingId}"`)).split('\r\n')[0]
+    await request(app).delete(one).set(admin.auth)
+    const back = `${lines[0]}\r\n${line}\r\n`
+    const preview = await request(app).post('/api/v2/physical/csv/preview').set(admin.auth).send({ csv: back })
+    expect(preview.body.rows[0]).toMatchObject({ status: 'ready' })
+    await request(app).post('/api/v2/physical/csv').set(admin.auth).send({ csv: back, selection: [2] })
+    expect((await request(app).get(one).set(admin.auth)).body).toMatchObject({ boughtOn: '2024-02-29', currency: 'EUR', signed: true, firstEdition: true, note: '=from a fair,\nwith a "dust jacket"' })
+
+    const wrong = await request(app).post('/api/v2/physical/csv/preview').set(admin.auth).send({ csv: 'copy_id,isbn,title,bought_on\r\nabc,,T,yesterday\r\n' })
+    expect(wrong.body.rows[0]).toMatchObject({ status: 'error', problem: 'Give the date bought as year-month-day' })
+  })
+
   it('moves copies between shelves and keeps shelf names in step', async () => {
     const copy = (await request(app).get(`/api/v2/physical/copies/${copyId}`).set(admin.auth)).body
     expect(copy).toMatchObject({ room: 'Study', shelf: 'Top', title: 'The Lantern Orchard' })

@@ -12,6 +12,13 @@ you already have a printed copy it says so, and only adds another if you ask. Th
 running counts once. **Undo the last one** takes the last book back, along with anything that scan
 created.
 
+## About a copy
+
+A copy's card has **About this copy**: the day it was bought, the price and its currency, whether it
+is signed or a first edition, and a note. Anyone who can see the copy can see these. They are in the
+CSV export too, as `bought_on`, `price`, `currency`, `signed`, `first_edition` and `note`; a file
+being imported may leave any of those columns out, and copies already there are not changed by it.
+
 ## Where you are in a print book
 
 Each print copy has a **Where I am** box, on the book's page and on the copy's card. Type the page

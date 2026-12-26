@@ -3,10 +3,11 @@ import { Op } from 'sequelize'
 import { Edition, Holding, Room, Shelf, Work } from '../model/index.js'
 import { parseCsv } from '../trackers/history.js'
 import { addPhysicalCopy } from './catalogue.js'
+import { copyFields, type CopyFields } from './details.js'
 import { isbn13to10, parseCode } from './isbn.js'
 import { UUID } from '../ids.js'
 
-const HEADERS = ['copy_id', 'isbn', 'barcode', 'title', 'authors', 'room', 'shelf', 'condition'] as const
+const HEADERS = ['copy_id', 'isbn', 'barcode', 'title', 'authors', 'room', 'shelf', 'condition', 'bought_on', 'price', 'currency', 'signed', 'first_edition', 'note'] as const
 
 function stableCopyId(value: string): string {
   if (!value || value.length > 255) return ''
@@ -17,6 +18,8 @@ function stableCopyId(value: string): string {
   const variant = ((Number.parseInt(hex[16], 16) & 3) | 8).toString(16)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
+
+const YES = /^(yes|true|1|y)$/i
 
 const unescapeCell = (value: string) => /^'['=+@-]/.test(value) ? value.slice(1) : value
 
@@ -43,7 +46,23 @@ export async function previewPhysicalCsv(input: unknown) {
     const shelves = shelf ? locations.filter((item) => item.get('name') === shelf && (!room || (item.get('room') as Room).get('name') === room)) : []
     let problem = ''
     let exists = false
-    if (!UUID.test(id) || seen.has(id)) problem = 'Copy ID is missing, invalid, or repeated'
+    // These columns may be left out altogether, as in a file from before they existed.
+    let details: CopyFields = {}
+    try {
+      details = copyFields({
+        boughtOn: read(row, 'bought_on'),
+        price: read(row, 'price'),
+        currency: read(row, 'currency'),
+        signed: YES.test(read(row, 'signed')),
+        firstEdition: YES.test(read(row, 'first_edition')),
+        note: read(row, 'note')
+      })
+    } catch (err) {
+      problem = (err as Error).message
+    }
+    if (problem) {
+      // Keep the reason found above.
+    } else if (!UUID.test(id) || seen.has(id)) problem = 'Copy ID is missing, invalid, or repeated'
     else if (row.length !== headers.length || !title || title.length > 500 || condition.length > 40 || authors.some((name) => name.length > 255)) problem = 'Check the title, row columns and field lengths'
     else if (isbnText && !isbn) problem = 'Invalid ISBN'
     else if ((room || shelf) && shelves.length !== 1) problem = 'Choose an existing, unambiguous room and shelf'
@@ -58,7 +77,7 @@ export async function previewPhysicalCsv(input: unknown) {
       }
     }
     seen.add(id)
-    result.push({ row: index + 2, id, title, isbn, authors, room, shelf, shelfId: shelves[0]?.get('id') as string | undefined, condition, status: problem ? 'error' : exists ? 'existing' : 'ready', problem })
+    result.push({ row: index + 2, id, title, isbn, authors, room, shelf, shelfId: shelves[0]?.get('id') as string | undefined, condition, details, status: problem ? 'error' : exists ? 'existing' : 'ready', problem })
   }
   return result
 }
@@ -75,7 +94,7 @@ export async function importPhysicalCsv(csv: unknown, selection: unknown) {
       continue
     }
     try {
-      await addPhysicalCopy(Work.sequelize!, { title: row.title, isbn: row.isbn || undefined, authors: row.authors, condition: row.condition || undefined, shelfId: row.shelfId }, row.id)
+      await addPhysicalCopy(Work.sequelize!, { title: row.title, isbn: row.isbn || undefined, authors: row.authors, condition: row.condition || undefined, shelfId: row.shelfId, ...row.details }, row.id)
       results.push({ row: row.row, id: row.id, status: 'added' })
     } catch (err) {
       results.push({ row: row.row, id: row.id, status: 'error', problem: (err as Error).message })
@@ -84,11 +103,11 @@ export async function importPhysicalCsv(csv: unknown, selection: unknown) {
   return results
 }
 
-export function physicalCsv(rows: { id: string; isbn: unknown; title: string; authors: string; room: string | null; shelf: string | null; condition: unknown }[]) {
+export function physicalCsv(rows: { id: string; isbn: unknown; title: string; authors: string; room: string | null; shelf: string | null; condition: unknown; boughtOn?: unknown; price?: unknown; currency?: unknown; signed?: boolean; firstEdition?: boolean; note?: unknown }[]) {
   const cell = (value: unknown) => {
     const text = String(value ?? '')
     const escaped = /^[\s]*['=+@-]/.test(text) ? `'${text.trimStart()}` : text
     return `"${escaped.replace(/"/g, '""')}"`
   }
-  return HEADERS.join(',') + '\r\n' + rows.map((row) => [row.id, row.isbn, '', row.title, row.authors, row.room, row.shelf, row.condition].map(cell).join(',') + '\r\n').join('')
+  return HEADERS.join(',') + '\r\n' + rows.map((row) => [row.id, row.isbn, '', row.title, row.authors, row.room, row.shelf, row.condition, row.boughtOn, row.price, row.currency, row.signed ? 'yes' : '', row.firstEdition ? 'yes' : '', row.note].map(cell).join(',') + '\r\n').join('')
 }

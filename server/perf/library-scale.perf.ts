@@ -79,6 +79,7 @@ describe(`library with ${WORKS} books`, () => {
   it('one library', () => time('library, audiobooks only', PAGE, () => `/api/v2/works?limit=60&libraryId=${scale.libraries.audio}`))
   it('search', () => time('search for a title word', PAGE, () => '/api/v2/works?limit=60&q=lantern'))
   it('book page', () => time('book page', PAGE, () => `/api/v2/works/${someWork()}`))
+  it('similar books', () => time('book page, more like this', PAGE, () => `/api/v2/works/${someWork()}/similar`))
   it('continue', () => time('home, continue', PAGE, () => '/api/v2/continue'))
   it('legacy app library', () => time('legacy app, library page 100', DEVICE, () => `/api/libraries/${scale.libraries.audio}/items?limit=50&page=100`))
   it('opds library', () => time('OPDS, library feed page 50', DEVICE, () => `/opds/t/${opds}/v1.2/library/${scale.libraries.books}?page=50`))

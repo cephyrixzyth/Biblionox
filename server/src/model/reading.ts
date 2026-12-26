@@ -73,6 +73,7 @@ export function initReadingModels(sequelize: Sequelize) {
       jobId: DataTypes.UUID,
       holdingId: DataTypes.UUID,
       createdBy: DataTypes.UUID,
+      chapters: jsonColumn('chapters'),
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },

@@ -1,8 +1,9 @@
-import type { NarrationInfo, WorkDetail } from '@biblionox/api-client'
-import { useEffect, useState } from 'react'
+import { narrationSeconds, type NarrationChapter, type NarrationInfo, type WorkDetail } from '@biblionox/api-client'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { readingFeatures } from './LookupPanel'
+import './narration.css'
 
 const ACTIVE = ['queued', 'running', 'paused']
 
@@ -20,6 +21,10 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
   const [voice, setVoice] = useState('')
   const [speed, setSpeed] = useState(1)
   const [error, setError] = useState<string | null>(null)
+  const [book, setBook] = useState<{ chapters: NarrationChapter[]; sample: string } | null>(null)
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [hearing, setHearing] = useState(false)
+  const sample = useRef<HTMLAudioElement | null>(null)
   const canMake = ['admin', 'user'].includes(user.role)
   const hasEpub = work.editions.some((e) => e.format === 'ebook' && e.holdings.some((h) => h.files?.some((f) => ['epub', 'kepub'].includes(f.format.toLowerCase()))))
 
@@ -32,7 +37,19 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
       setVoices(f?.speech?.voices ?? [])
       setVoice(f?.speech?.voices[0] ?? '')
     })
+    if (canMake)
+      client.narrationChapters(work.id).then(
+        (r) => {
+          setBook(r)
+          setPicked(new Set(r.chapters.filter((c) => c.selected).map((c) => c.index)))
+        },
+        // No voices set up, or an older server: the whole book is read, as before.
+        () => setBook(null)
+      )
   }, [work.id])
+
+  // Leaving the page, or changing the voice or speed, stops the sample.
+  useEffect(() => () => sample.current?.pause(), [work.id, voice, speed])
 
   const busy = data?.narrations.some((n) => ACTIVE.includes(n.state))
   useEffect(() => {
@@ -51,12 +68,40 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
   async function start() {
     setError(null)
     try {
-      await client.startNarration(work.id, { voice: voice || undefined, speed })
+      await client.startNarration(work.id, { voice: voice || undefined, speed, ...(book ? { chapters: [...picked].sort((a, b) => a - b) } : {}) })
       await load()
     } catch (e) {
       setError((e as Error).message)
     }
   }
+
+  async function hear() {
+    if (!book?.sample) return
+    setError(null)
+    setHearing(true)
+    try {
+      const url = URL.createObjectURL(await client.speech({ text: book.sample, voice: voice || undefined, speed }))
+      sample.current?.pause()
+      const audio = new Audio(url)
+      sample.current = audio
+      audio.onended = () => URL.revokeObjectURL(url)
+      await audio.play()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setHearing(false)
+    }
+  }
+
+  const characters = book?.chapters.reduce((n, c) => n + (picked.has(c.index) ? c.characters : 0), 0) ?? 0
+  const minutes = Math.round(narrationSeconds(characters, speed) / 60)
+  const pick = (index: number, on: boolean) =>
+    setPicked((s) => {
+      const next = new Set(s)
+      if (on) next.add(index)
+      else next.delete(index)
+      return next
+    })
 
   return (
     <section className="edition readalong" aria-labelledby="narration-title">
@@ -73,6 +118,34 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
           )}
         </div>
       ))}
+      {canMake && !busy && book && (
+        <>
+          <details className="narration-chapters">
+            <summary>{t('narration.chapters', { picked: picked.size, total: book.chapters.length })}</summary>
+            <div className="row">
+              <button type="button" onClick={() => setPicked(new Set(book.chapters.map((c) => c.index)))}>
+                {t('narration.all')}
+              </button>
+              <button type="button" onClick={() => setPicked(new Set())}>
+                {t('narration.none')}
+              </button>
+            </div>
+            <ul className="plain">
+              {book.chapters.map((c) => (
+                <li key={c.index}>
+                  <label>
+                    <input type="checkbox" checked={picked.has(c.index)} onChange={(e) => pick(c.index, e.target.checked)} />
+                    {c.title}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <p className="muted" role="status">
+            {minutes >= 60 ? t('narration.estimateHours', { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : t('narration.estimateMinutes', { minutes: Math.max(picked.size ? 1 : 0, minutes) })}
+          </p>
+        </>
+      )}
       {canMake && !busy && (
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <label>
@@ -89,7 +162,12 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
             {t('readaloud.speed', { speed: speed.toFixed(1) })}{' '}
             <input type="range" min={0.5} max={2} step={0.1} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} />
           </label>
-          <button className="primary" onClick={() => void start()}>
+          {book?.sample && (
+            <button type="button" disabled={hearing} onClick={() => void hear()}>
+              {hearing ? t('narration.sampling') : t('narration.sample')}
+            </button>
+          )}
+          <button className="primary" disabled={!!book && !picked.size} onClick={() => void start()}>
             {t('narration.start')}
           </button>
         </div>

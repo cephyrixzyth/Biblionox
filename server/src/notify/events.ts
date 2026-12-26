@@ -13,6 +13,7 @@ export const NOTIFY_EVENTS = {
   'store.added': { audience: 'admins', push: false },
   'store.attention': { audience: 'admins', push: true },
   'job.failed': { audience: 'admins', push: true },
+  'narration.ready': { audience: 'requester', push: true },
   'social.recommendation': { audience: 'requester', push: true },
   'social.together': { audience: 'requester', push: true },
   'social.comment': { audience: 'requester', push: true },

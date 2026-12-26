@@ -1,11 +1,13 @@
-import { canSeeWork, requestAccess } from '../auth/access.js'
+import { existsSync } from 'node:fs'
+import { canSeeWork, holdingAllowed, requestAccess, type Access } from '../auth/access.js'
 import express, { type NextFunction, type Request, type Response, type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { Edition, File, Holding, Job, Narration, ReaderFont, UserPreferences, VocabularyWord, Work, WORD_STATES, type WordState } from '../model/index.js'
 import { buildApkg, buildCsv, buildTsv, type Flashcard } from '../reading/anki.js'
 import { DictionaryShelf, wiktionary, type DictionaryEntry } from '../reading/dictionary.js'
-import { removeNarrationFiles, startNarration } from '../reading/narrate.js'
+import { chunkText, epubChapters, type Chapter } from '../reading/epub-text.js'
+import { chosenChapters, removeNarrationFiles, startNarration } from '../reading/narrate.js'
 import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
 import { aiConfig } from '../reading/ai.js'
 import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
@@ -95,10 +97,21 @@ async function narrationJson(row: Narration) {
   }
 }
 
-/** EPUB files of a work, for read-aloud audiobooks. */
-async function epubFilesOf(workId: string) {
+/** EPUB files of a work this person may use, for read-aloud audiobooks. */
+async function epubFilesOf(workId: string, access: Access) {
   const editions = await Edition.findAll({ where: { workId, format: 'ebook' }, include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }] })
-  return editions.flatMap((e) => ((e.get('holdings') as Holding[]) ?? []).flatMap((h) => ((h.get('files') as File[]) ?? []).filter((f) => /\.(epub|kepub)$/i.test(f.get('path') as string))))
+  return editions.flatMap((e) =>
+    ((e.get('holdings') as Holding[]) ?? [])
+      .filter((h) => holdingAllowed(access, h.get('libraryId') as string | null))
+      .flatMap((h) => ((h.get('files') as File[]) ?? []).filter((f) => /\.(epub|kepub)$/i.test(f.get('path') as string)))
+  )
+}
+
+/** The first words of the first chapter with some text, for hearing a voice before making a book. */
+function sampleOf(chapters: Chapter[], language: string): string {
+  const read = chosenChapters(chapters, null)
+  const from = read.find((c) => c.text.length > 200) ?? read[0]
+  return from ? (chunkText(from.text, language, 240)[0] ?? '') : ''
 }
 
 /**
@@ -415,7 +428,26 @@ export function readingRouter(services: V2Services): Router {
       if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
       const rows = await Narration.findAll({ where: { workId }, order: [['createdAt', 'ASC']] })
       const speech = speechConfig()
-      res.json({ configured: !!speech, epubFiles: (await epubFilesOf(workId)).map((f) => ({ id: f.get('id'), name: String(f.get('path')).split(/[\\/]/).pop() })), narrations: await Promise.all(rows.map(narrationJson)) })
+      res.json({ configured: !!speech, epubFiles: (await epubFilesOf(workId, await requestAccess(req))).map((f) => ({ id: f.get('id'), name: String(f.get('path')).split(/[\\/]/).pop() })), narrations: await Promise.all(rows.map(narrationJson)) })
+    })
+  )
+
+  // The book's chapters, to choose what is read and to say how long it will be.
+  r.get(
+    '/works/:id/narrations/chapters',
+    requireUser,
+    memberOnly,
+    wrap(async (req, res) => {
+      const workId = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!UUID.test(workId) || !(await canSeeWork(access, workId))) return void res.status(404).json({ error: 'Not found' })
+      const files = await epubFilesOf(workId, access)
+      const file = typeof req.query.textFileId === 'string' ? files.find((f) => f.get('id') === req.query.textFileId) : files[0]
+      if (!file || !existsSync(file.get('path') as string)) return void res.status(404).json({ error: 'This book has no EPUB to read aloud' })
+      const language = ((await Work.findByPk(workId))?.get('language') as string | null) || 'en'
+      const chapters = epubChapters(file.get('path') as string)
+      const read = new Set(chosenChapters(chapters, null))
+      res.json({ chapters: chapters.map((c, index) => ({ index, title: c.title, characters: c.text.length, selected: read.has(c) })), sample: sampleOf(chapters, language) })
     })
   )
 
@@ -430,8 +462,10 @@ export function readingRouter(services: V2Services): Router {
       if (!speech) return void res.status(501).json({ error: 'Read-aloud voices are not set up on this server: set TTS_URL' })
       const workId = String(req.params.id)
       if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
-      const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown }
-      const files = await epubFilesOf(workId)
+      const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown; chapters?: unknown }
+      const chapters = b.chapters === undefined ? null : Array.isArray(b.chapters) ? [...new Set(b.chapters.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < 10_000))] : []
+      if (chapters && !chapters.length) throw new Error('Choose at least one chapter')
+      const files = await epubFilesOf(workId, await requestAccess(req))
       const file = typeof b.textFileId === 'string' ? files.find((f) => f.get('id') === b.textFileId) : files[0]
       if (!file) throw new Error('This book has no EPUB to read aloud')
       const running = await Narration.findAll({ where: { workId, textFileId: file.get('id') } })
@@ -441,7 +475,7 @@ export function readingRouter(services: V2Services): Router {
       }
       const voice = typeof b.voice === 'string' && b.voice.trim() ? b.voice.trim().slice(0, 100) : speech.voices[0]
       const speed = typeof b.speed === 'number' && b.speed >= 0.5 && b.speed <= 2 ? b.speed : 1
-      const row = await startNarration(services.queue, { workId, textFileId: file.get('id') as string, voice, speed, userId: req.user!.get('id') as string })
+      const row = await startNarration(services.queue, { workId, textFileId: file.get('id') as string, voice, speed, chapters, userId: req.user!.get('id') as string })
       res.status(202).json(await narrationJson(row))
     })
   )

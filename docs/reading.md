@@ -96,7 +96,7 @@ The phone apps read EPUB, FB2 and MOBI books aloud with the phone's own voices. 
 
 ## Make an audiobook from an ebook
 
-With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. Biblionox reads the whole book with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
+With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. **Chapters to read** lists the book's chapters: front matter and reference lists start unticked. The page says about how long the audiobook will be, and **Hear a sample** plays a few lines in the chosen voice first. There is a short pause between paragraphs and a longer one after headings and between chapters, and you get a notification when it is ready. Biblionox reads the chosen chapters with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
 
 ## Recaps and the book guide
 

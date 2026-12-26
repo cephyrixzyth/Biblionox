@@ -1,4 +1,5 @@
 import { DataTypes, type QueryInterface } from 'sequelize'
+import { dropColumn } from '../drop-column.js'
 
 // Links that let someone in once: to choose a new password, or to make an account they were invited
 // to. Only a hash of each link's code is kept. And an address to send a person's reset link to.
@@ -27,7 +28,5 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
   await qi.dropTable('account_links')
-  // On SQLite, removeColumn rebuilds the table (see 0145).
-  if (qi.sequelize.getDialect() === 'sqlite') await qi.sequelize.query('ALTER TABLE `users` DROP COLUMN `email`')
-  else await qi.removeColumn('users', 'email')
+  await dropColumn(qi, 'users', 'email')
 }

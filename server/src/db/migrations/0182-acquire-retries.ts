@@ -1,4 +1,5 @@
 import { DataTypes, type QueryInterface } from 'sequelize'
+import { dropColumn } from '../drop-column.js'
 
 // Trying again after a failed or stuck download: when a wanted book may next be searched for and
 // how many times it has failed, and when a download last moved. Kept here so a restart forgets
@@ -15,11 +16,11 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 }
 
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
-  await qi.removeColumn('downloads', 'seenAt')
-  await qi.removeColumn('downloads', 'progressAt')
-  await qi.removeColumn('wanted_items', 'holdFrom')
-  await qi.removeColumn('wanted_items', 'holdHours')
-  await qi.removeColumn('wanted_items', 'preferId')
-  await qi.removeColumn('wanted_items', 'failures')
-  await qi.removeColumn('wanted_items', 'nextSearchAt')
+  await dropColumn(qi, 'downloads', 'seenAt')
+  await dropColumn(qi, 'downloads', 'progressAt')
+  await dropColumn(qi, 'wanted_items', 'holdFrom')
+  await dropColumn(qi, 'wanted_items', 'holdHours')
+  await dropColumn(qi, 'wanted_items', 'preferId')
+  await dropColumn(qi, 'wanted_items', 'failures')
+  await dropColumn(qi, 'wanted_items', 'nextSearchAt')
 }

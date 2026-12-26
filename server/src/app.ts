@@ -135,7 +135,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
     }
     app.use(express.static(webDir, { index: false, maxAge: '1h' }))
     app.get(/^(?!\/api\/|\/healthz$).*/, (_req, res) => {
-      res.sendFile(path.join(webDir, 'index.html'))
+      // From the folder, so that a dot in the path to it (an install under ~/.apps) isn't refused.
+      res.sendFile('index.html', { root: path.resolve(webDir) })
     })
   }
 

@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { resetAuthConfigCache } from '../src/auth/config.js'
+import { inLanguage } from '../src/i18n/index.js'
 import { internetChecks, looksPublic, tooWide } from '../src/housekeeping/internet-checks.js'
 import { Setting, User } from '../src/model/index.js'
 import { freshDatabase, tempDir } from './helpers.js'
@@ -26,7 +27,7 @@ afterAll(async () => {
 })
 
 async function check(env: Record<string, string> = {}) {
-  const checks = await internetChecks(db, env as NodeJS.ProcessEnv)
+  const checks = (await internetChecks(db, env as NodeJS.ProcessEnv)).map((c) => ({ ...c, name: inLanguage(c.name), detail: inLanguage(c.detail) }))
   for (const c of checks) if (c.status === 'warn' || c.status === 'fail') expect(c.fix, c.name).toBeTruthy()
   return Object.fromEntries(checks.map((c) => [c.name, c]))
 }

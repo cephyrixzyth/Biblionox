@@ -4,6 +4,7 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
+import { useTimeLeft } from '../lib/timeLeft'
 import { contentBox, fractionOf, pageNames, spreadOf, spreads, type ComicLayout } from './comic'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, useReaderKeys } from './keys'
@@ -64,6 +65,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
   const [pages, setPages] = useState<string[]>([])
   const [wide, setWide] = useState<Set<number>>(new Set())
   const [page, setPage] = useState(0)
+  const timeLeft = useTimeLeft(work.id, holding.id, pages.length ? (page + 1) / pages.length : undefined)
   const [settings, setSettings] = useState(loadSettings)
   const [cropUrls, setCropUrls] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -187,7 +189,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
 
   return (
     <div className="reader comic">
-      <ReaderChrome workId={work.id} title={work.title} status={pages.length ? t('reader.page', { page: String(page + 1), total: String(pages.length) }) : null}>
+      <ReaderChrome workId={work.id} title={work.title} status={pages.length ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setShowSettings((s) => !s)} aria-pressed={showSettings}>
           {t('reader.settings')}
         </button>

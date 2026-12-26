@@ -11,6 +11,7 @@ import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { usePlayer } from '../player/Player'
+import { useTimeLeft } from '../lib/timeLeft'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
 import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
@@ -421,10 +422,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   }
 
   const percent = loc ? Math.round(loc.fraction * 100) : 0
+  const timeLeft = useTimeLeft(work.id, holding.id, loc?.fraction)
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} status={loc ? `${loc.tocItem?.label ?? ''} · ${percent}%` : null}>
+      <ReaderChrome workId={work.id} title={work.title} status={loc ? [`${loc.tocItem?.label ?? ''} · ${percent}%`, timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setPanel(panel === 'toc' ? null : 'toc')} aria-pressed={panel === 'toc'}>
           {t('reader.contents')}
         </button>

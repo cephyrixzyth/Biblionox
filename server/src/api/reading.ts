@@ -95,6 +95,9 @@ async function narrationJson(row: Narration) {
   }
 }
 
+/** Pages of the web app a person can arrange. */
+const LAYOUT_PAGES = ['home', 'book', 'player']
+
 /** EPUB files of a work, for read-aloud audiobooks. */
 async function epubFilesOf(workId: string) {
   const editions = await Edition.findAll({ where: { workId, format: 'ebook' }, include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }] })
@@ -116,7 +119,7 @@ export function readingRouter(services: V2Services): Router {
     requireUser,
     wrap(async (req, res) => {
       const row = await UserPreferences.findByPk(req.user!.get('id') as string)
-      res.json({ locale: (row?.get('locale') as string | null) ?? null, reader: (row?.get('reader') as object) ?? {}, tour: tourOf(row) })
+      res.json({ locale: (row?.get('locale') as string | null) ?? null, reader: (row?.get('reader') as object) ?? {}, tour: tourOf(row), layouts: (row?.get('layouts') as object | null) ?? {} })
     })
   )
 
@@ -126,7 +129,7 @@ export function readingRouter(services: V2Services): Router {
     requireUser,
     notGuest,
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { locale?: unknown; reader?: unknown; tour?: unknown }
+      const b = (req.body ?? {}) as { locale?: unknown; reader?: unknown; tour?: unknown; layouts?: unknown }
       const userId = req.user!.get('id') as string
       const row = (await UserPreferences.findByPk(userId)) ?? UserPreferences.build({ userId, reader: {} })
       if (b.locale !== undefined) row.set('locale', b.locale === null ? null : (cleanLang(b.locale) ?? row.get('locale')))
@@ -149,8 +152,18 @@ export function readingRouter(services: V2Services): Router {
         }
         row.set('tour', seen)
       }
+      if (b.layouts !== undefined) {
+        if (!b.layouts || typeof b.layouts !== 'object' || Array.isArray(b.layouts)) throw new Error('layouts must be an object')
+        const given = b.layouts as Record<string, unknown>
+        const next = { ...((row.get('layouts') as Record<string, unknown> | null) ?? {}) }
+        // Page by page, so arranging one page on one device leaves the others as they are.
+        for (const page of LAYOUT_PAGES) if (given[page] !== undefined) next[page] = given[page]
+        // Counted in bytes: the column holds 64 KB on some databases.
+        if (Buffer.byteLength(JSON.stringify(next)) > 60_000) throw new Error('Saved layouts are too large')
+        row.set('layouts', next)
+      }
       await row.save()
-      res.json({ locale: row.get('locale') ?? null, reader: row.get('reader') ?? {}, tour: tourOf(row) })
+      res.json({ locale: row.get('locale') ?? null, reader: row.get('reader') ?? {}, tour: tourOf(row), layouts: (row?.get('layouts') as object | null) ?? {} })
     })
   )
 

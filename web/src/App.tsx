@@ -1,6 +1,8 @@
 import type { About, BiblionoxClient, LibrarySummary, SessionUser } from '@biblionox/api-client'
 import { color, type Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { AppearancePage } from './appearance/AppearancePage'
+import { applyAppearance, useAppearance } from './appearance/store'
 import { AccountMenu } from './components/AccountMenu'
 import { askSecret, tell } from './components/ask'
 import { Breadcrumb } from './components/Breadcrumb'
@@ -11,6 +13,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
 import { applyEink, stopSync, syncPrefs } from './lib/prefs'
+import { forgetLayouts, panelCommands } from './panels/store'
+import { PlayerPage } from './player/PlayerPage'
 import { flushQueue } from './lib/progress'
 import { Book } from './pages/Book'
 import { Home } from './pages/Home'
@@ -57,6 +61,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   // On phones the full menu opens as a sheet over the page.
   const [menuOpen, setMenuOpen] = useState(false)
   // On wide screens the menu can shrink to icons or go away.
+  const appearance = useAppearance()
   const [look, setLook] = useState<MenuLook>(storedLook)
   useEffect(() => saveLook(look), [look])
   const toggleMenu = () => setLook((l) => (l === 'hidden' ? storedOpenLook() : 'hidden'))
@@ -122,10 +127,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
 
   useEffect(() => {
     applyTheme(theme)
+    applyAppearance(appearance, theme)
     localStorage.setItem('theme', theme)
     // For public/first-paint.js, the next time the app opens.
     localStorage.setItem('theme.ground', color[theme].bg)
-  }, [theme])
+  }, [theme, appearance])
 
   useEffect(() => {
     const check = () =>
@@ -214,6 +220,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     // Ends the session on the server too; signing out works offline all the same.
     client.logout().catch(() => undefined)
     clearSession(client)
+    forgetLayouts()
     setUser(null)
   }
 
@@ -342,12 +349,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           {!reading && menuOpen && <div className="rail-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
           <main id="main" tabIndex={-1}>
             <ErrorBoundary resetKey={window.location.hash}>
-              <Page route={route} onPodcastsChange={setPodcastsOn} />
+              {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={look} onLook={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
             </ErrorBoundary>
           </main>
-          <MiniPlayer />
+          <MiniPlayer away={route.name === 'page' && route.page === 'player'} />
         </div>
-        <CommandPalette commands={commands} open={palette} onClose={() => setPalette(false)} />
+        <CommandPalette commands={palette ? [...panelCommands().map((c) => ({ ...c, group: 'actions' as const })), ...commands] : commands} open={palette} onClose={() => setPalette(false)} />
         <TourHost client={client} user={user} seen={tourSeen?.userId === user.id ? tourSeen.seen : undefined} route={route} />
       </PlayerProvider>
     </AppContext.Provider>
@@ -396,6 +403,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
+      if (route.page === 'player') return <PlayerPage />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)

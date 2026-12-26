@@ -37,6 +37,22 @@ test('the palette offers to search everything', async ({ page }) => {
   await expect(page.locator('.card-title')).toHaveText(['The Lantern'])
 })
 
+test('the palette keeps what is typed straight after the shortcut', async ({ page }) => {
+  // Shortcut and first letters arrive together, faster than the page can be drawn.
+  const typed = await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+    return new Promise<string>((done) =>
+      queueMicrotask(() => {
+        const box = document.querySelector<HTMLInputElement>('.palette input')
+        if (!box || document.activeElement !== box) return done('the box was not ready')
+        document.execCommand('insertText', false, 'lantern')
+        setTimeout(() => done(box.value), 300)
+      })
+    )
+  })
+  expect(typed).toBe('lantern')
+})
+
 test('the bell shows unread notifications, and settings choose what arrives', async ({ page }) => {
   const bell = page.getByRole('link', { name: /Notifications, \d+ unread/ })
   await expect(bell).toBeVisible()

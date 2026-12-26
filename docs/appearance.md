@@ -17,6 +17,25 @@ device's light or dark setting; your choice is remembered in the browser you mak
 
 E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
 
+## Look and spacing
+
+**Look and spacing**, in the menu under Settings and at the end of the list of themes, has the rest. These
+choices stay in the browser you make them in, so each screen can have its own.
+
+| Setting | What it does |
+| --- | --- |
+| Accent colour | A colour of your own for links and buttons. If it would be hard to read in your theme, the nearest shade that can be read is used |
+| Text size | Small, normal, large or larger, for everything but the page of a book, which has its own size |
+| Spacing | Compact, normal or roomy |
+| Labels | Titles under covers and words on the top bar's buttons: shown, shown when pointed at, or hidden. Screen readers always get them |
+| Movement | Turns off gliding and fading, whatever your device's setting |
+| Menu | Icons and names, icons only, or hidden |
+
+## On the phone app
+
+**More → Look** has the same themes, a choice of accent colours, and a switch for the titles under covers on
+Home. They are kept on the phone. Until you pick a theme, the app follows the phone's light or dark setting.
+
 ## The menu
 
 On a computer the menu on the left can make way for the page:

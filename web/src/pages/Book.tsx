@@ -1,5 +1,6 @@
 import { ApiError, forReading, type EditionInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { LayoutGrid } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
@@ -7,6 +8,8 @@ import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
+import { Board, type PanelDef } from '../panels/Board'
+import { p } from '../panels/text'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
 import { BookHistory } from '../tools/ActivityPage'
@@ -80,10 +83,10 @@ function OfflineButton({ holding }: { holding: HoldingInfo }) {
 function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; edition: EditionInfo; holding: HoldingInfo; onChange: () => Promise<void> }) {
   const { user } = useApp()
   const player = usePlayer()
-  const p = work.progress?.[holding.id]
-  const percent = p ? Math.round(p.fraction * 100) : 0
-  const resume = p && !p.finished && percent > 0
-  const further = furtherElsewhere(work, holding.id, p?.finished ? 1 : (p?.fraction ?? 0))
+  const at = work.progress?.[holding.id]
+  const percent = at ? Math.round(at.fraction * 100) : 0
+  const resume = at && !at.finished && percent > 0
+  const further = furtherElsewhere(work, holding.id, at?.finished ? 1 : (at?.fraction ?? 0))
 
   if (holding.kind === 'physical') {
     return (
@@ -99,7 +102,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   return (
     <div className="actions">
       {edition.format === 'audiobook' ? (
-        <button className="primary" onClick={() => player.start(work, holding.id, holding.files!, p && !p.finished ? (p.positionSec ?? 0) : 0)}>
+        <button className="primary" onClick={() => player.start(work, holding.id, holding.files!, at && !at.finished ? (at.positionSec ?? 0) : 0)}>
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.listen')}
         </button>
       ) : (
@@ -181,6 +184,14 @@ export function Book({ id }: { id: string }) {
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  const [arranging, setArranging] = useState(false)
+  const presets = useMemo(
+    () => [
+      { name: p('preset.simple'), layout: { hidden: ['elsewhere', 'readalong', 'similar', 'social', 'narration', 'details', 'access', 'history'] } },
+      { name: p('preset.sideBySide'), layout: { order: ['copies', 'journal', 'about', 'social', 'readalong', 'narration', 'similar', 'elsewhere', 'details', 'access', 'history'], width: { copies: 3 as const, journal: 3 as const, about: 3 as const, social: 3 as const, readalong: 3 as const, narration: 3 as const } } }
+    ],
+    []
+  )
   useCrumb(work?.title)
 
   const request = useRef(0)
@@ -215,6 +226,36 @@ export function Book({ id }: { id: string }) {
 
   const authors = work.contributors.filter((c) => c.role === 'author' || c.role === 'writer').map((c) => c.name)
 
+  const admin = user.role === 'admin' && !user.kidsMode
+  const copies = work.editions.filter((e) => e.holdings.length)
+  const panels: PanelDef[] = [
+    { id: 'about', title: p('book.about'), content: work.description ? <p className="description">{work.description}</p> : null },
+    {
+      id: 'copies',
+      title: p('book.copies'),
+      content: copies.length
+        ? copies.map((e) => (
+            <section key={e.id} className="edition" aria-label={t(`format.${e.format}` as StringKey)}>
+              <h2>{t(`format.${e.format}` as StringKey)}</h2>
+              {e.format === 'audiobook' && names(e, ['narrator']) && <p className="muted">{t('work.narratedBy', { names: names(e, ['narrator']) })}</p>}
+              {e.holdings.map((h) => (
+                <HoldingRow key={h.id} work={work} edition={e} holding={h} onChange={reload} />
+              ))}
+            </section>
+          ))
+        : null
+    },
+    { id: 'elsewhere', title: p('book.elsewhere'), content: <HeldElsewhere workId={work.id} onAdded={reload} /> },
+    { id: 'readalong', title: p('book.readalong'), content: <ReadAlongPanel work={work} /> },
+    { id: 'journal', title: t('journal.title'), content: <JournalPanel work={work} /> },
+    { id: 'similar', title: t('work.similar'), content: <SimilarBooks key={work.id} workId={work.id} /> },
+    { id: 'social', title: p('book.social'), content: <BookSocial workId={work.id} /> },
+    { id: 'narration', title: p('book.narration'), content: <NarrationPanel work={work} onMade={reload} /> },
+    { id: 'details', title: p('book.details'), content: user.role === 'admin' ? <BookDetailsPanel workId={work.id} onChange={reload} /> : null },
+    { id: 'access', title: t('book.access'), content: admin ? <BookAccess workId={work.id} /> : null },
+    { id: 'history', title: p('book.history'), content: admin ? <BookHistory workId={work.id} /> : null }
+  ]
+
   return (
     <article className="book">
       <CoverBackdrop key={`b${work.coverUrl}`} work={work} />
@@ -234,27 +275,12 @@ export function Book({ id }: { id: string }) {
         <FormatChips formats={work.formats} />
         <ShelfPicker workId={work.id} />
         <BookTrackers workId={work.id} />
-        {work.description && <p className="description">{work.description}</p>}
-        {work.editions
-          .filter((e) => e.holdings.length)
-          .map((e) => (
-            <section key={e.id} className="edition" aria-label={t(`format.${e.format}` as StringKey)}>
-              <h2>{t(`format.${e.format}` as StringKey)}</h2>
-              {e.format === 'audiobook' && names(e, ['narrator']) && <p className="muted">{t('work.narratedBy', { names: names(e, ['narrator']) })}</p>}
-              {e.holdings.map((h) => (
-                <HoldingRow key={h.id} work={work} edition={e} holding={h} onChange={reload} />
-              ))}
-            </section>
-          ))}
-        <HeldElsewhere workId={work.id} onAdded={reload} />
-        <ReadAlongPanel work={work} />
-        <JournalPanel work={work} />
-        <SimilarBooks key={work.id} workId={work.id} />
-        <BookSocial workId={work.id} />
-        <NarrationPanel work={work} onMade={reload} />
-        <BookDetailsPanel workId={work.id} onChange={reload} />
-        {user.role === 'admin' && !user.kidsMode && <BookAccess workId={work.id} />}
-        {user.role === 'admin' && !user.kidsMode && <BookHistory workId={work.id} />}
+        <p className="actions">
+          <button type="button" className="with-icon" aria-expanded={arranging} onClick={() => setArranging((a) => !a)}>
+            <LayoutGrid size={16} aria-hidden="true" /> {p('arrange')}
+          </button>
+        </p>
+        <Board screen="book" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
       </div>
     </article>
   )

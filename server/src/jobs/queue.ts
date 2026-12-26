@@ -92,6 +92,11 @@ export class JobQueue extends EventEmitter {
     if (!keep && this.repeating.get(type)!() > 0) await this.enqueue(type, {}, { runAfter: new Date(Date.now() + firstAfterMs) })
   }
 
+  /** Takes back the waiting run of a repeating type, for when its schedule changed or was turned off. */
+  async unschedule(type: string) {
+    for (const j of await this.scheduledRuns(type, ['queued', 'paused'])) await Job.destroy({ where: { id: j.get('id'), status: { [Op.in]: ['queued', 'paused'] } } })
+  }
+
   private async scheduledRuns(type: string, statuses: JobStatus[]) {
     const rows = await Job.findAll({ where: { type, status: { [Op.in]: statuses } }, order: [['runAfter', 'ASC']] })
     return rows.filter((j) => !Object.keys((j.get('payload') as Record<string, unknown> | null) ?? {}).length)

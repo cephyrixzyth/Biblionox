@@ -6,6 +6,7 @@ import { migrateUp } from './db/migrate.js'
 import { upgradeFromListeningRoom } from './importers/upgrade.js'
 import { defineAcquisitionJobs, scheduleAcquisition, watchDownloads } from './acquisition/jobs.js'
 import { defineHousekeepingJobs, scheduleDbStats } from './housekeeping/jobs.js'
+import { defineBackupJobs, scheduleBackups } from './housekeeping/backup.js'
 import { recoverFileMoves } from './housekeeping/rename.js'
 import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
@@ -51,6 +52,7 @@ queue.on('error', (err) => console.error('Job queue error', err))
 defineMetadataJobs(queue, plugins, providerOrder)
 defineInboxJobs(queue, plugins, providerOrder)
 defineHousekeepingJobs(queue)
+defineBackupJobs(queue, sequelize)
 defineLibraryJobs(queue, sequelize)
 defineAudioJobs(queue, sequelize)
 defineNoctifluxJobs(queue, sequelize)
@@ -82,6 +84,7 @@ if (recovered) console.log(`Put back ${recovered} file action${recovered === 1 ?
 await queue.start()
 await scheduleLoanReminders(queue)
 await scheduleDbStats(queue)
+await scheduleBackups(queue)
 await scheduleLibraryScans(queue)
 await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)

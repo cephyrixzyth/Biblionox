@@ -8,10 +8,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         // pdf.js worker and reader chunks are large; keep them precached so books open offline.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // Offline text keeps its typeface; other alphabets' files are fetched when a page needs them.
-        globPatterns: ['**/*.{js,css,html}', 'assets/ibm-plex-sans-latin-?00-normal-*.woff2'],
         // The app lives at the one address and tells its pages apart by the part after "#". Every other
         // address is the server's to answer: an AI assistant's sign-in, e-reader catalogues, the API.
         navigateFallbackAllowlist: [/^\/(index\.html)?(\?|$)/],

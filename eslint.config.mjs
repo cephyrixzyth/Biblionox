@@ -8,5 +8,9 @@ export default tseslint.config(
   {
     files: ['scripts/**/*.mjs', 'services/*/test/**/*.mjs'],
     languageOptions: { globals: { process: 'readonly', console: 'readonly', setTimeout: 'readonly', fetch: 'readonly' } }
+  },
+  {
+    files: ['web/public/*.js'],
+    languageOptions: { globals: { document: 'readonly', localStorage: 'readonly' } }
   }
 )

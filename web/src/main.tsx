@@ -2,9 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { loadLocale, preferredLocale } from './i18n'
-import '@fontsource/ibm-plex-sans/400.css'
-import '@fontsource/ibm-plex-sans/500.css'
-import '@fontsource/ibm-plex-sans/600.css'
+import './fonts/fonts.css'
 import './styles.css'
 
 // A scanned shelf label opens /copy/<id>; show that copy on the Physical page.

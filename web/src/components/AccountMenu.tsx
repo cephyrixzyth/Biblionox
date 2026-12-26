@@ -1,7 +1,7 @@
 import type { SessionUser } from '@biblionox/api-client'
 import { LogOut, Map as MapIcon, SlidersHorizontal, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
-import { usePopup } from '../lib/popup'
 import { href } from '../router'
 import { offerTour } from '../tour/state'
 import { partsFor } from '../tour/steps'
@@ -9,17 +9,29 @@ import { w } from '../tour/strings'
 
 /** The person's button in the top bar: their settings and signing out. */
 export function AccountMenu({ user, onSignOut }: { user: SessionUser; onSignOut: () => void }) {
-  const { open, setOpen, box } = usePopup()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
   const name = user.username
 
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => box.current && !box.current.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
   return (
-    <div className="popup account-menu" ref={box}>
+    <div className="account-menu" ref={box}>
       <button type="button" className="avatar-button" aria-expanded={open} aria-haspopup="true" aria-controls="account-menu" onClick={() => setOpen((o) => !o)} title={t('nav.accountMenu')}>
         <span className="avatar" aria-hidden="true">
           {name.slice(0, 1).toUpperCase()}
         </span>
-        <span className="sr">{t('nav.accountMenu')}: </span>
-        <span className="account-name">{name}</span>
+        <span className="sr">{t('nav.accountMenu')}</span>
       </button>
       {open && (
         <div id="account-menu" className="menu-pop" role="group" aria-label={t('nav.accountMenu')}>

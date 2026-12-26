@@ -2,16 +2,18 @@
 
 ## Themes
 
-The palette button in the top bar changes the colours. Biblionox starts in **Dark**; your choice
-is remembered in the browser you make it in.
+The palette button in the top bar changes the colours. Until you pick a theme, Biblionox follows your
+device's light or dark setting; your choice is remembered in the browser you make it in.
 
-| Theme | Looks like |
-| --- | --- |
-| Dark | Near-black with violet |
-| Reading room | Warm brown with lamplight amber |
-| Aurora | Deep green |
-| True black | Black, for OLED screens |
-| Light | Cream paper with indigo |
+| Dark themes | Looks like | Light themes | Looks like |
+| --- | --- | --- | --- |
+| Night study | Near-black with violet | Daylight | Cream paper with indigo |
+| True black | Black, for OLED screens | Parchment | Old paper with russet |
+| Green lamp | Dark green with brass | Sage | Soft green |
+| Tape room | Warm grey with orange | Harbour | Cool blue-grey |
+| Aurora | Blue-black with bright green | Rosewater | Pale pink with rose |
+| Listening room | Navy with sky blue | | |
+| Claret | Wine red with pink | | |
 
 E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
 

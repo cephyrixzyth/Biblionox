@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useEffect, useState } from 'react'
 import { href } from '../router'
 import { storedUser } from '../session'
@@ -322,8 +323,8 @@ function AccountCard({ account, reload, onMessage }: { account: Account; reload:
           )}
           <button
             disabled={action.busy}
-            onClick={() => {
-              if (!window.confirm(st('accounts.removeConfirm', { name: account.name }))) return
+            onClick={async () => {
+              if (!(await confirmRemove(st('accounts.removeConfirm', { name: account.name }), st('accounts.remove')))) return
               action.run(async () => {
                 const r = await api<{ warning: string | null }>(`/stores/accounts/${account.id}`, 'DELETE')
                 onMessage(r.warning ?? st('accounts.removed', { name: account.name }), !!r.warning)

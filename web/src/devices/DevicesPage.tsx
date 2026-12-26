@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useState, type FormEvent } from 'react'
 import { t, type StringKey } from '../i18n'
 import { api } from '../tools/api'
@@ -64,8 +65,8 @@ export function DevicesPage() {
                 <button
                   className="danger"
                   disabled={action.busy}
-                  onClick={() => {
-                    if (!window.confirm(t('devices.removeConfirm', { name: d.name }))) return
+                  onClick={async () => {
+                    if (!(await confirmRemove(t('devices.removeConfirm', { name: d.name }), t('admin.remove')))) return
                     void action.run(async () => {
                       await api(`/devices/${d.id}`, 'DELETE')
                       reload()

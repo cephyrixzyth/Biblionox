@@ -9,7 +9,7 @@ async function signIn(page: Page) {
 }
 
 async function openLantern(page: Page) {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Lantern')
   await page.locator('.card-title', { hasText: 'The Lantern' }).click()
   // Earlier tests leave a saved place: start each test at the top of chapter one.

@@ -1,17 +1,19 @@
 import { existsSync } from 'node:fs'
 import { canSeeWork, holdingAllowed, requestAccess, type Access } from '../auth/access.js'
-import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import express, { type Router } from 'express'
 import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { Edition, File, Holding, Job, Narration, ReaderFont, UserPreferences, VocabularyWord, Work, WORD_STATES, type WordState } from '../model/index.js'
 import { buildApkg, buildCsv, buildTsv, type Flashcard } from '../reading/anki.js'
 import { DictionaryShelf, wiktionary, type DictionaryEntry } from '../reading/dictionary.js'
+import { applyPronunciations } from '@biblionox/api-client'
+import { pronunciationsFor } from '../library/pronunciations.js'
 import { chunkText, epubChapters, type Chapter } from '../reading/epub-text.js'
 import { chosenChapters, removeNarrationFiles, startNarration } from '../reading/narrate.js'
 import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
 import { aiConfig } from '../reading/ai.js'
 import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
-import { memberOnly, wrap } from './util.js'
+import { memberOnly, notGuest, wrap } from './util.js'
 import type { V2Services } from './v2.js'
 import { UUID } from '../ids.js'
 
@@ -30,11 +32,6 @@ const TOUR_PARTS = ['user', 'admin'] as const
 function tourOf(row: UserPreferences | null): Record<string, number> | null {
   if ((process.env.WALKTHROUGH ?? '').toLowerCase() === 'off') return null
   return (row?.get('tour') as Record<string, number> | null) ?? {}
-}
-
-function notGuest(req: Request, res: Response, next: NextFunction) {
-  if (req.user?.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
-  next()
 }
 
 const onlineDictionary = () => /^(on|1|true|yes)$/i.test(process.env.DICTIONARY_ONLINE ?? '')
@@ -447,7 +444,7 @@ export function readingRouter(services: V2Services): Router {
       const language = ((await Work.findByPk(workId))?.get('language') as string | null) || 'en'
       const chapters = epubChapters(file.get('path') as string, language)
       const read = new Set(chosenChapters(chapters, null))
-      res.json({ chapters: chapters.map((c, index) => ({ index, title: c.title, characters: c.text.length, selected: read.has(c) })), sample: sampleOf(chapters, language) })
+      res.json({ chapters: chapters.map((c, index) => ({ index, title: c.title, characters: c.text.length, selected: read.has(c) })), sample: applyPronunciations(sampleOf(chapters, language), await pronunciationsFor(req.user!.get('id') as string, workId)) })
     })
   )
 

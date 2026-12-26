@@ -5,6 +5,7 @@ import { jsonColumn, uuidKey } from './columns.js'
 export class UserPreferences extends Model<any, any> {}
 export class ReaderFont extends Model<any, any> {}
 export class VocabularyWord extends Model<any, any> {}
+export class Pronunciation extends Model<any, any> {}
 export class Narration extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -39,6 +40,19 @@ export function initReadingModels(sequelize: Sequelize) {
       updatedAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'reader_fonts' }
+  )
+  Pronunciation.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      workId: { type: DataTypes.UUID, allowNull: true },
+      seriesId: { type: DataTypes.UUID, allowNull: true },
+      term: { type: DataTypes.STRING(100), allowNull: false },
+      say: { type: DataTypes.STRING(200), allowNull: false },
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'pronunciations' }
   )
   VocabularyWord.init(
     {

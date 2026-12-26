@@ -188,9 +188,6 @@ export class ReadAloud {
     private sayable: (text: string, lang: string | null) => string = (text) => text
   ) {}
 
-  setSayable(sayable: (text: string, lang: string | null) => string) {
-    this.sayable = sayable
-  }
 
   setSpeaker(s: Speaker) {
     this.speaker = s

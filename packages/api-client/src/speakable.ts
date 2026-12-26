@@ -63,3 +63,30 @@ export function speakable(text: string, language: string | null | undefined): st
       .join('\n')
   )
 }
+
+/** "Say this as that", as a person wrote it. */
+export interface PronunciationRule {
+  term: string
+  say: string
+}
+
+// Writing that runs words together has no edges to look for.
+const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]/u
+
+/**
+ * Puts each person's pronunciations into text about to be spoken: whole words, whatever their
+ * case, the longest first. One pass, so what one rule says is never changed by another.
+ */
+export function applyPronunciations(text: string, rules: PronunciationRule[]): string {
+  if (!rules.length) return text
+  const by = new Map(rules.map((r) => [r.term.toLowerCase(), r.say]))
+  const patterns = [...by.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((term) => {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const before = /^[\p{L}\p{N}]/u.test(term) && !UNSPACED.test(term[0]) ? '(?<![\\p{L}\\p{N}])' : ''
+      const after = /[\p{L}\p{N}]$/u.test(term) && !UNSPACED.test(term.at(-1)!) ? '(?![\\p{L}\\p{N}])' : ''
+      return before + escaped + after
+    })
+  return text.replace(new RegExp(patterns.join('|'), 'giu'), (found) => by.get(found.toLowerCase()) ?? found)
+}

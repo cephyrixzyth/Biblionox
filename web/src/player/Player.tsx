@@ -244,11 +244,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // The book's settings (speed and the rest), when a book starts.
   const workId = session?.work?.id
+  const changes = useRef(0)
   useEffect(() => {
     if (!workId) return
     let live = true
+    const asked = changes.current
     client.listeningSettings(workId).then(
-      (r) => live && setSettings(r.effective),
+      // Something changed while this was on its way: the answer to that is newer.
+      (r) => live && changes.current === asked && setSettings(r.effective),
       () => undefined
     )
     return () => {
@@ -382,6 +385,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const saveSettings = useCallback(
     async (patch: SettingsPatch, scope: 'book' | 'default') => {
       // Show the change at once; the server's answer settles it.
+      changes.current++
       setSettings((s) => ({ ...s, ...(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as Partial<ListeningSettings>) }))
       if (typeof patch.speed === 'number') localStorage.setItem(RATE_KEY, String(patch.speed))
       try {

@@ -65,8 +65,9 @@ describe('comparing books', () => {
     const qi = sequelize.getQueryInterface()
     // MySQL and MariaDB answer with objects, the others with names.
     const tables = ((await qi.showAllTables()) as (string | { tableName: string })[]).map((t) => (typeof t === 'string' ? t : t.tableName)).filter((t) => t !== 'works')
-    const withWork: string[] = []
-    for (const t of tables) if ('workId' in (await qi.describeTable(t))) withWork.push(t)
+    // Together, because SQL Server takes a while over each.
+    const columns = await Promise.all(tables.map((t) => qi.describeTable(t)))
+    const withWork = tables.filter((_, i) => 'workId' in columns[i])
     expect(withWork.sort()).toEqual([...WORK_TABLES].sort())
   })
 })

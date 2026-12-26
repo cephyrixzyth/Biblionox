@@ -67,6 +67,14 @@ export interface WorkRules {
   sort?: 'title' | 'added' | 'rating'
 }
 
+/** How one book of a selection went. */
+export interface SelectionResult {
+  workId: string
+  ok: boolean
+  title?: string
+  error?: string
+}
+
 /** unread, reading and finished follow your progress unless you set a status; the rest you set yourself. */
 export type ReadingStatus = 'unread' | 'want' | 'reading' | 'paused' | 'finished' | 'dnf'
 /** A status you can set on a book by hand. */
@@ -1063,6 +1071,31 @@ export class BiblionoxClient {
 
   works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
     return this.request('GET', `/api/v2/works${query(params)}`)
+  }
+
+  /** Every book the filters match, in the order shown (at most 5000 of them). */
+  workIds(params: WorkRules = {}): Promise<{ total: number; ids: string[] }> {
+    return this.request('GET', `/api/v2/work-ids${query(params)}`)
+  }
+
+  /** Sets a reading status or a shelf on up to 500 books, saying how each one went. */
+  selectionMine(input: { workIds: string[]; action: 'status'; status: UserStatus | null } | { workIds: string[]; action: 'shelf-add' | 'shelf-remove'; shelfId: string }): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/mine', input)
+  }
+
+  /** Changes up to 500 books for everyone (admins): tags, genres, series, or taking them out of the library. */
+  selectionBooks(
+    input:
+      | { workIds: string[]; action: 'tags-add' | 'tags-remove' | 'genres-add' | 'genres-remove'; names: string[] }
+      | { workIds: string[]; action: 'series'; name: string; start: number }
+      | { workIds: string[]; action: 'remove' }
+  ): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/books', input)
+  }
+
+  /** Looks the details of many books up again, in the background (admins). */
+  matchWorks(workIds: string[]): Promise<{ jobIds: string[]; workIds: string[] }> {
+    return this.request('POST', '/api/v2/metadata/match', { workIds })
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */

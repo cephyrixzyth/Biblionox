@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { LayoutGrid, List } from 'lucide-react'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
+import { SelectionBar } from '../library/SelectionBar'
+import { useSelection } from '../library/selection'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { addPage, useShowing } from '../lib/pages'
@@ -25,7 +27,9 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('biblionox.libraryView') === 'list' ? 'list' : 'grid'))
   useEffect(() => localStorage.setItem('biblionox.libraryView', view), [view])
+  const [reload, setReload] = useState(0)
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
+  const selection = useSelection(works, JSON.stringify(rules))
   const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v !== undefined)
   const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
 
@@ -51,7 +55,7 @@ export function Library({ libraryId }: { libraryId?: string }) {
       live = false
       clearTimeout(timer)
     }
-  }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters)])
+  }, [client, libraryId, periodicalLibrary, q, JSON.stringify(filters), reload])
 
   const asked = JSON.stringify(rules)
   const stillShowing = useShowing(asked)
@@ -112,6 +116,9 @@ export function Library({ libraryId }: { libraryId?: string }) {
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
+        <button type="button" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+          {t('select.start')}
+        </button>
         <div className="segmented" role="group" aria-label={t('library.view')}>
           <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
             <LayoutGrid size={16} aria-hidden="true" />
@@ -155,17 +162,18 @@ export function Library({ libraryId }: { libraryId?: string }) {
           {t('error.generic', { message: loadError })}
         </p>
       )}
+      {selection.selecting && <SelectionBar selection={selection} rules={rules} works={works} onChanged={() => setReload((n) => n + 1)} />}
       {total === 0 && <p>{t('library.empty')}</p>}
       {view === 'grid' ? (
         <ul className="grid">
           {works.map((w) => (
-            <WorkCard key={w.id} work={w} />
+            <WorkCard key={w.id} work={w} pick={selection.pick(w.id)} />
           ))}
         </ul>
       ) : (
         <ul className="work-rows">
           {works.map((w) => (
-            <WorkRow key={w.id} work={w} />
+            <WorkRow key={w.id} work={w} pick={selection.pick(w.id)} />
           ))}
         </ul>
       )}

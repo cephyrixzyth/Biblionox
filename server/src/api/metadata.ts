@@ -154,7 +154,8 @@ export function metadataRouter(services: V2Services): Router {
       const works = await existingWorks(ids)
       const jobs: string[] = []
       for (const w of works) jobs.push((await services.queue.enqueue('metadata.match-work', { workId: w.get('id') })).get('id') as string)
-      res.status(202).json({ jobIds: jobs })
+      // Which books were queued, so the caller can say which were not.
+      res.status(202).json({ jobIds: jobs, workIds: works.map((w) => w.get('id') as string) })
     })
   )
 

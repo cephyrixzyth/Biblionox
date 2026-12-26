@@ -602,7 +602,11 @@ function pruneEmpty(dir: string, root: string) {
  * folder (emptied after TRASH_DAYS); otherwise they stay where they are and scans skip them.
  * Progress, highlights and the play queue move to a remaining copy of the same format.
  */
-export async function removeCopies(sequelize: Sequelize, holdingIds: string[], options: { deleteFiles?: boolean } = {}): Promise<RemoveResult> {
+export async function removeCopies(
+  sequelize: Sequelize,
+  holdingIds: string[],
+  options: { deleteFiles?: boolean; reason?: string; excludeMissing?: boolean } = {}
+): Promise<RemoveResult> {
   const result: RemoveResult = { removed: 0, trashed: 0, hidden: 0, problems: [] }
   const ids = [...new Set(holdingIds)]
   if (!ids.length) return result
@@ -652,8 +656,9 @@ export async function removeCopies(sequelize: Sequelize, holdingIds: string[], o
       if (heir) for (const table of FOLLOWS_COPY) await qi.bulkUpdate(table, { holdingId: heir }, { holdingId }, { transaction })
       for (const f of files) {
         const p = f.get('path') as string
-        if (existsSync(p)) {
-          await LibraryExclusion.findOrCreate({ where: { pathHash: pathHash(p) }, defaults: { pathHash: pathHash(p), path: p, reason: 'duplicate' }, transaction })
+        // A file on a drive that is away for now can be told to stay out too.
+        if (options.excludeMissing || existsSync(p)) {
+          await LibraryExclusion.findOrCreate({ where: { pathHash: pathHash(p) }, defaults: { pathHash: pathHash(p), path: p, reason: options.reason ?? 'duplicate' }, transaction })
           result.hidden++
         }
       }

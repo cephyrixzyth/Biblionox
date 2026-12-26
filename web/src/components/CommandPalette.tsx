@@ -1,5 +1,5 @@
 import type { WorkSummary } from '@biblionox/api-client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { Cover } from './WorkCard'
 import { t } from '../i18n'
@@ -31,11 +31,12 @@ export function CommandPalette({ commands, open, onClose }: { commands: Command[
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  // Before it is drawn, so nothing typed straight after the shortcut is lost.
+  useLayoutEffect(() => {
     if (open) {
       setQ('')
       setActive(0)
-      setTimeout(() => input.current?.focus())
+      input.current?.focus()
     }
   }, [open])
 

@@ -40,6 +40,7 @@ import {
   History,
   Stethoscope,
   Package,
+  Palette,
   Flame,
   Trophy,
   HeartHandshake,
@@ -120,6 +121,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'navgroup.settings',
     closed: true,
     items: [
+      { id: 'appearance', label: 'nav.appearance', icon: Palette },
       { id: 'preferences', label: 'nav.preferences', icon: SlidersHorizontal },
       { id: 'account', label: 'nav.account', icon: UserRound },
       { id: 'devices', label: 'nav.devices', icon: Tablets },

@@ -2,7 +2,8 @@
 
 Home is a set of rows. Most come from your own library; three come from outside it: deals in
 shops and free books you can download. Each person chooses which rows they see and in what
-order with **Customise Home**. Rows with nothing in them are left out.
+order with **Customise Home**, which can also [make them narrower, fold them and save whole
+layouts](./arranging-pages). Rows with nothing in them are left out.
 
 ## Rows from your library
 

@@ -33,6 +33,8 @@ export interface ReaderPrefs extends LookPrefs {
   readAloud: { engine: 'device' | 'server'; voice: string | null; rate: number }
   /** Language to translate into; null is the interface language. */
   translateTo: string | null
+  /** Comics closed within a few pages of the end count as finished. */
+  comicNearEnd: boolean
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -43,7 +45,8 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   readAloud: { engine: 'device', voice: null, rate: 1 },
   translateTo: null,
   page: {},
-  pageBooks: {}
+  pageBooks: {},
+  comicNearEnd: true
 }
 
 const KEY = 'biblionox.reader'

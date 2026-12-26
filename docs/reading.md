@@ -15,6 +15,18 @@ Add short topics to a highlight or note, on the **Highlights and notes** page or
 ## Share a highlight as a picture
 
 **Share as picture**, beside a highlight, draws the quote with the title, author and cover. Choose one of four designs, then download it or hand it to another app where your device offers that. The picture is made in your browser. A very long quote is cut at a word and ends with “…”.
+## Read comics
+
+Comics and manga open in the comic reader. A large comic (over 25 MB) opens straight away and fetches pages as you read; a copy saved for offline reading is used as before. Its settings are kept for each person, so they follow you to other browsers.
+
+- **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
+- At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
+- The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
+- **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
+- Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
+- A page can be fitted whole, to the width, to the height or shown at its original size. Zoom with two fingers, `Ctrl` and the wheel, or `+`, `-` and `0`. A page taller than the screen is read a screen at a time before turning. `r` rotates a sideways page, and it stays rotated.
+- A setting you change is kept for that book. **Always for this series** uses the current settings for every book in the series. **Reset to defaults** forgets both.
 
 ## Mark up a PDF
 

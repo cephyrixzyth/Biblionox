@@ -6,6 +6,7 @@ export class UserPreferences extends Model<any, any> {}
 export class ReaderFont extends Model<any, any> {}
 export class VocabularyWord extends Model<any, any> {}
 export class Narration extends Model<any, any> {}
+export class ReadingView extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const WORD_STATES = ['new', 'learning', 'known'] as const
@@ -26,6 +27,18 @@ export function initReadingModels(sequelize: Sequelize) {
       updatedAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'user_preferences' }
+  )
+  ReadingView.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      scope: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [['book', 'series']] } },
+      targetId: { type: DataTypes.UUID, allowNull: false },
+      settings: jsonColumn('settings', {}),
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'reading_views' }
   )
   ReaderFont.init(
     {

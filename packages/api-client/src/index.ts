@@ -58,6 +58,13 @@ export interface WorkRules {
   status?: ReadingStatus
   authorId?: string
   seriesId?: string
+  /** Any of these; likewise tags, publishers and languages. */
+  genres?: string[]
+  tags?: string[]
+  publishers?: string[]
+  languages?: string[]
+  yearFrom?: number
+  yearTo?: number
   /** Only books added in the last this many days. */
   addedWithinDays?: number
   /** Only books you marked as a favourite. */
@@ -65,6 +72,20 @@ export interface WorkRules {
   /** Only books you rated at least this. */
   minRating?: number
   sort?: 'title' | 'added' | 'rating'
+}
+
+export interface LibraryFacet {
+  value: string
+  name: string
+  books: number
+}
+
+export interface LibraryFacets {
+  genres: LibraryFacet[]
+  tags: LibraryFacet[]
+  publishers: LibraryFacet[]
+  languages: LibraryFacet[]
+  years: { min: number; max: number } | null
 }
 
 /** How one book of a selection went. */
@@ -924,7 +945,9 @@ export interface PodcastDirectorySettings {
 }
 
 const query = (params: object) => {
-  const qs = new URLSearchParams(Object.entries(params as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+  // A list is sent as the same name several times.
+  const pairs = Object.entries(params as Record<string, unknown>).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => [k, x] as const))
+  const qs = new URLSearchParams(pairs.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
   return qs.size ? `?${qs}` : ''
 }
 
@@ -1096,6 +1119,11 @@ export class BiblionoxClient {
   /** Looks the details of many books up again, in the background (admins). */
   matchWorks(workIds: string[]): Promise<{ jobIds: string[]; workIds: string[] }> {
     return this.request('POST', '/api/v2/metadata/match', { workIds })
+  }
+
+  /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
+  libraryFacets(): Promise<LibraryFacets> {
+    return this.request('GET', '/api/v2/library/facets')
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */

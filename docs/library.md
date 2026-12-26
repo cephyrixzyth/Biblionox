@@ -21,3 +21,11 @@ history, ratings and shelf places of removed books are lost. A copy at a connect
 the next time the store is synced.
 
 After each action the page says how many books it was done for and lists the ones it wasn't.
+
+## Filters
+
+Under **Filters** you can narrow the list by format, reading status, rating, favourites, when a book
+was added, and also by genre, tag, publisher, language and the years it was published. Choosing
+several genres (or tags, publishers or languages) shows books with any of them; different filters
+must all match. The lists offer only what is on books you can see. The filters are part of the page
+address, so a filtered view can be bookmarked, and **Save as smart shelf** keeps them as a shelf.

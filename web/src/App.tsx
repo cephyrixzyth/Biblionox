@@ -32,7 +32,7 @@ import { CommunityPage } from './social/Community'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
-import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
+import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu } from 'lucide-react'
@@ -89,11 +89,16 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     const onScroll = (e: Event) => {
       if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
     }
+    const onReplace = () => {
+      here = window.location.hash
+    }
+    window.addEventListener(REPLACE_EVENT, onReplace)
     document.addEventListener('click', onIntent, true)
     window.addEventListener(NAVIGATE_EVENT, onIntent)
     window.addEventListener('hashchange', onHash)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => {
+      window.removeEventListener(REPLACE_EVENT, onReplace)
       document.removeEventListener('click', onIntent, true)
       window.removeEventListener(NAVIGATE_EVENT, onIntent)
       window.removeEventListener('hashchange', onHash)
@@ -324,7 +329,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'home':
       return <Home />
     case 'library':
-      return <Library libraryId={route.id} />
+      return <Library libraryId={route.id} route={route} />
     case 'work':
       return <Book id={route.id} />
     case 'read':

@@ -8,17 +8,26 @@ import { useSelection } from '../library/selection'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { addPage, useShowing } from '../lib/pages'
-import { href, navigate } from '../router'
+import { rulesFromQuery, rulesToQuery } from '../library/address'
+import { href, navigate, replaceAddress, type Route } from '../router'
 import { RuleFields, SortField } from '../shelves/Shelves'
 import { Periodicals } from './Periodicals'
 
 const PAGE = 60
 
-export function Library({ libraryId }: { libraryId?: string }) {
+export function Library({ libraryId, route }: { libraryId?: string; route?: Route }) {
   const { client } = useApp()
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
-  const [q, setQ] = useState('')
-  const [filters, setFilters] = useState<WorkRules>({})
+  const query = route?.name === 'library' ? route.query : undefined
+  const [q, setQ] = useState(() => rulesFromQuery(query).q ?? '')
+  const [filters, setFilters] = useState<WorkRules>(() => ({ ...rulesFromQuery(query), q: undefined }))
+  // A new address (a link, Back, or the menu) sets the filters; changes made here are written into it.
+  const [from, setFrom] = useState(route)
+  if (route !== from) {
+    setFrom(route)
+    setQ(rulesFromQuery(query).q ?? '')
+    setFilters({ ...rulesFromQuery(query), q: undefined })
+  }
   const [works, setWorks] = useState<WorkSummary[]>([])
   const [total, setTotal] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -31,6 +40,10 @@ export function Library({ libraryId }: { libraryId?: string }) {
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
   const selection = useSelection(works, JSON.stringify(rules))
   const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v !== undefined)
+  const address = rulesToQuery({ ...filters, q: q || undefined })
+  useEffect(() => {
+    if (route) replaceAddress(`${href.library(libraryId)}${address ? `?${address}` : ''}`)
+  }, [address, libraryId, route])
   const periodicalLibrary = libraries.find((library) => library.id === libraryId && library.type === 'periodicals')
 
   useEffect(() => {

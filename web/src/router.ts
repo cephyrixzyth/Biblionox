@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | { name: 'home' }
-  | { name: 'library'; id?: string }
+  | { name: 'library'; id?: string; query?: string }
   | { name: 'work'; id: string }
   | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; find?: string; at?: string; mark?: string; markId?: string }
   | { name: 'search'; q: string }
@@ -24,14 +24,21 @@ function decode(part: string) {
 }
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode)
+  let path = hash.replace(/^#\/?/, '')
+  // The Library page keeps its filters after a "?"; they are not part of the path.
+  let query: string | undefined
+  if (/^library(?=[/?]|$)/.test(path) && path.includes('?')) {
+    query = path.slice(path.indexOf('?') + 1)
+    path = path.slice(0, path.indexOf('?'))
+  }
+  const parts = path.split('/').filter(Boolean).map(decode)
   switch (parts[0]) {
     case undefined:
     case '':
     case 'home':
       return { name: 'home' }
     case 'library':
-      return { name: 'library', id: parts[1] }
+      return { name: 'library', id: parts[1], ...(query ? { query } : {}) }
     case 'work':
       return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
     case 'playlists':
@@ -85,6 +92,16 @@ export const NAVIGATE_EVENT = 'biblionox:navigate'
 export function navigate(to: string) {
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
   window.location.hash = to.replace(/^#/, '')
+}
+
+/** Sent after the address is changed in place, with no new page. */
+export const REPLACE_EVENT = 'biblionox:replaced'
+
+/** Writes the address of what is on screen now, without adding to the history or changing the page. */
+export function replaceAddress(to: string) {
+  if (window.location.hash === to) return
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${to}`)
+  window.dispatchEvent(new Event(REPLACE_EVENT))
 }
 
 export function useRoute(): Route {

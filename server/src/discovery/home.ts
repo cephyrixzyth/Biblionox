@@ -3,8 +3,9 @@ import type { Access } from '../auth/access.js'
 import { continueWorkIds } from '../api/library.js'
 import { hasHighlights } from '../library/daily-highlight.js'
 import { shelfQuery } from '../api/shelves.js'
+import { similarTo } from '../library/similar.js'
 import { workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
-import { Edition, Holding, Read, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkTag, WorkUserState } from '../model/index.js'
+import { Edition, Holding, Read, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkUserState } from '../model/index.js'
 import { UUID } from '../ids.js'
 
 /** Rows built from the library itself. */
@@ -263,15 +264,13 @@ export class HomeRows {
       .slice(0, LIMIT)
   }
 
-  /** Unread books sharing the most tags with the last book finished. */
+  /** Unread books most like the last book finished. Books by its author have a row of their own. */
   private async because(): Promise<HomeRow | null> {
     for (const last of (await this.finished()).slice(0, 5)) {
-      const tags = (await WorkTag.findAll({ attributes: ['tag'], where: { workId: last } })).map((t) => t.get('tag') as string)
-      if (!tags.length) continue
-      const shared = await WorkTag.findAll({ attributes: ['workId', 'tag'], where: { tag: { [Op.in]: tags.slice(0, 50) }, workId: { [Op.ne]: last } }, limit: 5000 })
-      const score = new Map<string, number>()
-      for (const s of shared) score.set(s.get('workId') as string, (score.get(s.get('workId') as string) ?? 0) + 1)
-      const unread = await this.ids({ status: 'unread' }, { ids: [...score.keys()].slice(0, 2000), limit: 300, order: [['id', 'ASC']] })
+      const alike = (await similarTo(last)).filter((s) => s.tags.length)
+      const score = new Map(alike.slice(0, 2000).map((s) => [s.workId, s.score]))
+      if (!score.size) continue
+      const unread = await this.ids({ status: 'unread' }, { ids: [...score.keys()], limit: score.size, order: [['id', 'ASC']] })
       const ordered = seededShuffle(unread, today()).sort((a, b) => score.get(b)! - score.get(a)!)
       if (!ordered.length) continue
       const work = await Work.findByPk(last, { attributes: ['title'] })

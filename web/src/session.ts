@@ -1,10 +1,13 @@
 import { BiblionoxClient, type SessionUser } from '@biblionox/api-client'
+import { currentLocale } from './i18n'
 
 const TOKEN_KEY = 'biblionox.token'
 const USER_KEY = 'biblionox.user'
 
 export function createClient(base = window.location.origin) {
-  return new BiblionoxClient(base, localStorage.getItem(TOKEN_KEY) ?? undefined)
+  const client = new BiblionoxClient(base, localStorage.getItem(TOKEN_KEY) ?? undefined)
+  client.language = currentLocale
+  return client
 }
 
 export function storedUser(): SessionUser | null {

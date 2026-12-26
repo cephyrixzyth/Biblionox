@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { Op, type Transaction } from 'sequelize'
 import { record } from '../activity/log.js'
-import { AccountLink, User, UserIdentity } from '../model/index.js'
+import { AccountLink, ApiKey, OAuthGrant, Passkey, User, UserIdentity } from '../model/index.js'
 import { sendingEnabled, sendMail } from '../sync/send.js'
 import { getAuthConfig } from './config.js'
 import { hashPassword, signOutEverywhere } from './index.js'
@@ -112,7 +112,10 @@ export async function resetLinkFor(user: User, adminId: string, base: string) {
   return { url: linkUrl(base, 'reset', code), expiresAt: link.get('expiresAt') as Date }
 }
 
-/** Sets the new password a reset link is for, and signs the account out everywhere. Two-step sign-in stays on. */
+/**
+ * Sets the new password a reset link is for, and ends every other way in: sessions, API keys,
+ * assistants and passkeys, as when an admin sets the password. Two-step sign-in stays on.
+ */
 export async function useReset(code: unknown, password: unknown): Promise<User> {
   const link = await openLink('reset', code)
   if (!link) throw linkGone()
@@ -125,6 +128,9 @@ export async function useReset(code: unknown, password: unknown): Promise<User> 
   await user.update({ passwordHash })
   const userId = user.get('id') as string
   await signOutEverywhere(userId)
+  await ApiKey.update({ revokedAt: new Date() }, { where: { userId, revokedAt: null } })
+  await OAuthGrant.update({ revokedAt: new Date(), refreshHash: null }, { where: { userId, revokedAt: null } })
+  await Passkey.destroy({ where: { userId } })
   await endResetLinks(userId)
   await record('Password reset with a link', { userId, username: user.get('username') as string })
   return user

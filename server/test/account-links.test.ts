@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { hashPassword, issueToken } from '../src/auth/index.js'
 import { resetRateLimits } from '../src/auth/rate-limit.js'
-import { AccountLink, ActivityEvent, AuthSession, Library, Setting, User, UserIdentity, UserLibraryGrant } from '../src/model/index.js'
+import { AccountLink, ActivityEvent, ApiKey, AuthSession, Library, OAuthGrant, Passkey, Setting, User, UserIdentity, UserLibraryGrant } from '../src/model/index.js'
 import { setMailTransport } from '../src/sync/send.js'
 import { freshDatabase, userWithToken } from './helpers.js'
 
@@ -55,12 +55,21 @@ describe('a forgotten password', () => {
     expect(JSON.stringify(await AccountLink.findAll())).not.toContain(code)
 
     expect((await post('/auth/reset/check', { code })).body.username).toBe('ada')
+    const userId = ada.get('id') as string
+    const grant = await OAuthGrant.create({ userId, clientId: 'helper', clientName: 'Helper', refreshHash: 'r', lastUsedAt: new Date() })
+    const key = await ApiKey.create({ userId, name: 'Script', keyHash: 'k', prefix: 'p' })
+    await Passkey.create({ userId, name: 'Laptop', credentialId: 'c', credentialHash: 'c', publicKey: 'p', site: 'books.example.com' })
     // Too short: the link still works after.
     expect((await post('/auth/reset', { code, password: 'short' })).status).toBe(400)
     const done = await post('/auth/reset', { code, password: 'a new password' })
     expect(done.body).toEqual({ username: 'ada' })
     expect((await request(app).get(`${v2}/me`).set({ Authorization: `Bearer ${token}` })).status).toBe(401)
     expect((await post('/login', { username: 'ada', password: 'old password' })).status).toBe(401)
+    // Every other way in ends too.
+    expect((await key.reload()).get('revokedAt')).toBeTruthy()
+    expect((await grant.reload()).get('revokedAt')).toBeTruthy()
+    expect(grant.get('refreshHash')).toBeNull()
+    expect(await Passkey.count({ where: { userId } })).toBe(0)
     expect((await post('/login', { username: 'ada', password: 'a new password' })).status).toBe(200)
     expect((await post('/auth/reset', { code, password: 'another password' })).status).toBe(410)
     expect(await ActivityEvent.count({ where: { action: 'Password reset with a link', userId: ada.get('id') } })).toBe(1)

@@ -18,6 +18,7 @@ import { NarrationPanel } from '../readers/NarrationPanel'
 import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
+import { SimilarBooks } from '../components/SimilarBooks'
 import { JournalPanel } from '../journal/JournalPanel'
 import { BookTimeLeft } from '../journal/BookTimeLeft'
 import { BookSocial } from '../social/BookSocial'
@@ -250,6 +251,7 @@ export function Book({ id }: { id: string }) {
         <HeldElsewhere workId={work.id} onAdded={reload} />
         <ReadAlongPanel work={work} />
         <JournalPanel work={work} />
+        <SimilarBooks key={work.id} workId={work.id} />
         <BookSocial workId={work.id} />
         <NarrationPanel work={work} onMade={reload} />
         <BookDetailsPanel workId={work.id} onChange={reload} />

@@ -19,7 +19,6 @@ interface Check {
   covers: number
 }
 interface Overview {
-  supported: boolean
   database: string
   folder: string
   settings: Settings
@@ -27,8 +26,7 @@ interface Overview {
   backups: { name: string; size: number; at: string }[]
 }
 
-/** The tool that comes with each database server, for when Biblionox can't make the backup itself. */
-const TOOLS: Record<string, string> = { postgres: 'pg_dump', mysql: 'mysqldump', mariadb: 'mariadb-dump', mssql: 'BACKUP DATABASE' }
+const SERVERS: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mssql: 'SQL Server' }
 
 function sizeText(bytes: number) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -65,16 +63,10 @@ export function Backups() {
 
   if (loaded.error) return <Section title={t('admin.backups')}><p role="alert">{loaded.error}</p></Section>
   if (!data) return null
-  if (!data.supported) {
-    return (
-      <Section title={t('admin.backups')}>
-        <p>{t('admin.backupsOtherDatabase', { database: data.database, tool: TOOLS[data.database] ?? '' })}</p>
-      </Section>
-    )
-  }
   return (
     <Section title={t('admin.backups')}>
       <p className="muted">{t('admin.backupsHelp')}</p>
+      {SERVERS[data.database] && <p className="muted">{t('admin.backupsOtherDatabase', { database: SERVERS[data.database] })}</p>}
       <p className="muted">
         {t('admin.backupsFolder')} <code>{data.folder}</code>
       </p>

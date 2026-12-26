@@ -383,7 +383,7 @@
   "admin.uploadsMax": "Tamaño máximo por archivo, en MB",
   "admin.backups": "Copias de seguridad",
   "admin.backupsHelp": "Una copia guarda la base de datos (libros, cuentas, progreso, subrayados y todos los ajustes hechos en la aplicación) y las portadas subidas. No guarda tus archivos de libros, los complementos, las variables de entorno del servidor ni SECRETS_KEY.",
-  "admin.backupsOtherDatabase": "Biblionox solo puede hacer copias de su base de datos SQLite integrada. Este servidor usa {database}, así que haz la copia con la herramienta de esa base de datos ({tool}) y guarda con ella la carpeta de datos. La página de copias de seguridad de la documentación explica los pasos.",
+  "admin.backupsOtherDatabase": "Este servidor usa {database}. Su contenido se guarda en la copia como un solo archivo SQLite, que se puede devolver a cualquier base de datos compatible con Biblionox.",
   "admin.backupsFolder": "Las copias se guardan en",
   "admin.backupsSchedule": "Hacer una copia automáticamente",
   "admin.backupsSchedule.off": "Nunca",

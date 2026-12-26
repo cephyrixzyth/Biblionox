@@ -1,6 +1,6 @@
 import express, { type Router } from 'express'
 import { requireUser } from '../auth/index.js'
-import { BACKUP_CHECK_JOB, BACKUP_JOB, backupDir, backupPath, backupSettings, backupsSupported, deleteBackup, downloadCode, listBackups, nextBackupAt, saveBackupSettings, takeDownload } from '../housekeeping/backup.js'
+import { BACKUP_CHECK_JOB, BACKUP_JOB, backupDir, backupPath, backupSettings, deleteBackup, downloadCode, listBackups, nextBackupAt, saveBackupSettings, takeDownload } from '../housekeeping/backup.js'
 import { User } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, wrap } from './util.js'
@@ -18,7 +18,6 @@ export function backupsRouter(services: V2Services): Router {
   const overview = async () => {
     const settings = await backupSettings()
     return {
-      supported: backupsSupported(db()),
       database: db().getDialect(),
       folder: backupDir(),
       settings,
@@ -33,7 +32,6 @@ export function backupsRouter(services: V2Services): Router {
     '/admin/backups',
     ...guard,
     wrap(async (req, res) => {
-      if (!backupsSupported(db())) throw new Error(`Biblionox can only back up a SQLite database. Use the backup tools of ${db().getDialect()}.`)
       const job = await queue().enqueue(BACKUP_JOB, { by: req.user!.get('username') })
       res.status(202).json({ jobId: job.get('id') })
     })

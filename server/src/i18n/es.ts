@@ -168,8 +168,6 @@ export const es: Record<string, string> = {
   'Each admin can turn it on under Account.': 'Cada administrador puede activarla en Cuenta.',
   'On for every admin with a password': 'Activada para todos los administradores con contraseña',
   'Recent backup': 'Copia de seguridad reciente',
-  "Biblionox can't see backups of a {database} database": 'Biblionox no puede ver las copias de seguridad de una base de datos {database}',
-  "Make sure the database's own backup tool runs on a schedule.": 'Asegúrate de que la herramienta de copias de la propia base de datos se ejecute de forma programada.',
   '{name}, made today': '{name}, hecha hoy',
   '{name}, days old: {days}': '{name}, días de antigüedad: {days}',
   'No backup has been made in the app': 'No se ha hecho ninguna copia de seguridad en la aplicación',

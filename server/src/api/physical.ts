@@ -13,7 +13,8 @@ import {
   loanJson,
   lookupCode,
   refreshShelfNames,
-  shelveCopy
+  shelveCopy,
+  undoPhysicalCopy
 } from '../physical/catalogue.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
@@ -155,7 +156,10 @@ export function physicalRouter(services: V2Services): Router {
     '/physical/copies/:id',
     ...write,
     wrap(async (req, res) => {
-      const n = await Holding.destroy({ where: { id: String(req.params.id), kind: 'physical' } })
+      const id = String(req.params.id)
+      if (!(await canSeeHolding(await requestAccess(req), id))) return void res.status(404).end()
+      // ?undo=true also takes away a book the same scan created.
+      const n = req.query.undo === 'true' ? await undoPhysicalCopy(Work.sequelize!, id) : await Holding.destroy({ where: { id, kind: 'physical' } })
       res.status(n ? 204 : 404).end()
     })
   )

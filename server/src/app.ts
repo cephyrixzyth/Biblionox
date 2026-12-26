@@ -32,6 +32,7 @@ import { readingRouter } from './api/reading.js'
 import { guideRouter } from './api/guide.js'
 import { notificationsRouter } from './api/notifications.js'
 import { searchRouter } from './api/search.js'
+import { selectionRouter } from './api/selection.js'
 import { discoveryRouter } from './api/discovery.js'
 import { DiscoveryService } from './discovery/service.js'
 import { v2Router, type V2Services } from './api/v2.js'
@@ -93,7 +94,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
-  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), journalRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
+  app.use('/api/v2', adminRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), shelvesRouter(), selectionRouter(options), journalRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), audioRouter(options))
   // The API described as OpenAPI, read from the route table (built once, on first request).
   let spec: ReturnType<typeof openApi> | null = null
   app.get('/api/v2/openapi.json', (req, res) => {

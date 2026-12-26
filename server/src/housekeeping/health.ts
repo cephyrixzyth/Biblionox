@@ -13,6 +13,7 @@ import {
   WorkSeries
 } from '../model/index.js'
 import { findDuplicates } from './duplicates.js'
+import { hasNoCover } from '../library/covers.js'
 import { imageSize } from './image-size.js'
 
 export const HEALTH_KINDS = ['missing-metadata', 'small-cover', 'broken-audio', 'missing-file', 'duplicate', 'series-gap'] as const
@@ -54,6 +55,7 @@ interface FileRow {
   holdingId: string
   path: string
   size: number | string | null
+  trackIndex: number | null
   mime: string | null
   durationSec: number | null
 }
@@ -73,7 +75,13 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
   const issues: HealthIssue[] = []
   const want = new Set(kinds)
   const workOf = await fileWorks()
-  const files = (await File.findAll({ attributes: ['id', 'holdingId', 'path', 'size', 'mime', 'durationSec'], raw: true })) as unknown as FileRow[]
+  const files = (await File.findAll({ attributes: ['id', 'holdingId', 'path', 'size', 'trackIndex', 'mime', 'durationSec'],
+    // The order covers are looked for in.
+    order: [
+      ['trackIndex', 'ASC'],
+      ['path', 'ASC']
+    ],
+    raw: true })) as unknown as FileRow[]
   // Asked once per file, whichever checks want it.
   const onDisk = new Map<string, boolean>()
   const exists = (p: string) => {
@@ -95,17 +103,27 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
     const hasCoverUrl = new Set(provided.filter((v) => v.field === 'coverUrl').map((v) => v.entityId))
     const hasDescription = new Set(provided.filter((v) => v.field === 'description').map((v) => v.entityId))
     const coverFiles = new Map<string, FileRow>()
+    const paths = new Map<string, string[]>()
     for (const f of files) {
-      if (!(f.mime ?? '').startsWith('image/') && !IMAGE.test(f.path)) continue
       const w = workOf(f.holdingId)
+      if (w) paths.get(w.workId)?.push(f.path) ?? paths.set(w.workId, [f.path])
+      if (!(f.mime ?? '').startsWith('image/') && !IMAGE.test(f.path)) continue
       if (w && !coverFiles.has(w.workId)) coverFiles.set(w.workId, f)
+    }
+    // A cover inside a book's own file counts too.
+    const noCover = new Set<string>()
+    if (want.has('missing-metadata')) {
+      const unsure = works.filter((w) => !coverFiles.has(w.id) && !hasCoverUrl.has(w.id))
+      for (let i = 0; i < unsure.length; i += 50) {
+        await Promise.all(unsure.slice(i, i + 50).map(async (w) => (await hasNoCover(w.id, paths.get(w.id) ?? [])) && noCover.add(w.id)))
+      }
     }
     for (const w of works) {
       const id = w.id
       const missing: string[] = []
       if (noDescription.has(id) && !hasDescription.has(id)) missing.push('description')
       if (!authored.has(id)) missing.push('author')
-      if (!coverFiles.has(id) && !hasCoverUrl.has(id)) missing.push('cover')
+      if (noCover.has(id)) missing.push('cover')
       if (want.has('missing-metadata') && missing.length) {
         issues.push({
           id: `missing-metadata:${id}`,

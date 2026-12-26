@@ -30,13 +30,16 @@ want under **Notifications**.
   and come back as they were if it is shared again.
 - A like or a comment is something you choose to show: your name appears on it even if you don't
   share your own reading.
-- You can remove your own comments. The person whose activity it is can remove any comment under
+- You can change your own comments, which then show **edited**, and remove them. The person whose activity it is can remove any comment under
   it, and so can an admin.
 
 ## Following people
 
 On the **People** tab choose **Follow** next to anyone on the server. On **Activity**, **People
 I follow** then narrows the list to them; **Everyone** shows the whole list again.
+
+When someone you follow finishes a book, you are told, once per read-through and only if you may see
+the book. Turn it off under **Notifications** if you'd rather not know.
 
 Following never shows you more than the activity list already does: someone who doesn't share
 their reading shows nothing, followed or not. The people you follow are told, and see **Follows

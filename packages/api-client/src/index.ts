@@ -711,6 +711,8 @@ export interface SocialComment {
   mine: boolean
   text: string
   at: string
+  /** When its writer last changed it. */
+  editedAt: string | null
   canRemove: boolean
 }
 
@@ -1227,6 +1229,10 @@ export class BiblionoxClient {
 
   addActivityComment(itemId: string, text: string): Promise<SocialComment> {
     return this.request('POST', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`, { text })
+  }
+
+  editActivityComment(id: string, text: string): Promise<SocialComment> {
+    return this.request('PATCH', `/api/v2/social/comments/${encodeURIComponent(id)}`, { text })
   }
 
   removeActivityComment(id: string): Promise<void> {

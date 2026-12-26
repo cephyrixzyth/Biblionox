@@ -953,6 +953,7 @@
   "notify.event.social.comment": "Alguien comentó tu actividad",
   "notify.event.social.like": "A alguien le gustó tu actividad",
   "notify.event.social.follow": "Alguien empezó a seguir tu lectura",
+  "notify.event.social.finished": "Alguien a quien sigues terminó un libro",
   "notify.event.server.message": "Otras novedades del servidor",
   "notify.event.test": "Prueba",
   "admin.search": "Búsqueda dentro de los libros",

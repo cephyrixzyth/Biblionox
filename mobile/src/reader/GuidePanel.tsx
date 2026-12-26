@@ -1,8 +1,9 @@
-import type { BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
+import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { t, type StringKey } from '../i18n'
 import { useSession } from '../session'
+import { kv } from '../storage'
 import { space, typeScale, usePalette } from '../theme'
 import { Body, Button, Field, Heading, Loading, Notice, Segments, Title } from '../ui'
 
@@ -42,31 +43,46 @@ function Entry({ entry }: { entry: GuideEntryInfo }) {
   )
 }
 
+/** What the recap is for: a book file that is open in the reader, or an audiobook that is playing. */
+export type GuideSource = { fileId: string; place: GuidePlace } | { holdingId: string; place: Pick<AudioGuidePlace, 'position'> }
+
+const estimateKey = (holdingId: string) => `guide.estimate.${holdingId}`
+
 /**
  * The story so far and the guide to the book's characters, places and terms. The server only
  * ever answers with what lies before `place`, so nothing here can give away what comes next.
  * Writing starts when the reader asks for it; after that it keeps up as they read.
  */
-export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlace }) {
+export function GuidePanel({ source }: { source: GuideSource }) {
   const { client } = useSession()
+  const holdingId = 'holdingId' in source ? source.holdingId : null
+  const id = 'holdingId' in source ? source.holdingId : source.fileId
+  // An audiobook with no read-along is placed by estimate only once the listener has said yes to that, for this book.
+  const [estimate, setEstimate] = useState(() => !!holdingId && kv.get<boolean>(estimateKey(holdingId), false))
   const [guide, setGuide] = useState<BookGuideInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'recap' | 'guide'>('recap')
   const [filter, setFilter] = useState('')
-  // The panel lies over the book, so the place can't move while it is open.
-  const placeRef = useRef(place)
+  // The place is the one the panel was opened at: the book lies behind it, and an audiobook that
+  // plays on is caught up with the next time it is opened.
+  const sourceRef = useRef(source)
+  const ask = (what: 'look' | 'write') => {
+    const s = sourceRef.current
+    if ('holdingId' in s) return client[what === 'look' ? 'audioGuide' : 'writeAudioGuide'](s.holdingId, { ...s.place, estimate })
+    return client[what === 'look' ? 'bookGuide' : 'writeBookGuide'](s.fileId, s.place)
+  }
   // Once the reader has asked for this book's guide, it is kept up to date without asking again.
   const started = useRef(false)
 
   const write = () => {
     started.current = true
     setError(null)
-    client.writeBookGuide(fileId, placeRef.current).then(setGuide, (e: Error) => setError(e.message))
+    ask('write').then(setGuide, (e: Error) => setError(e.message))
   }
 
   useEffect(() => {
     let current = true
-    client.bookGuide(fileId, placeRef.current).then(
+    ask('look').then(
       (g) => {
         if (!current) return
         setGuide(g)
@@ -79,13 +95,13 @@ export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlac
       current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, fileId])
+  }, [client, id, estimate])
 
   // While it is being written, look again every few seconds.
   useEffect(() => {
     if (guide?.state !== 'working') return
     const timer = setInterval(() => {
-      client.bookGuide(fileId, placeRef.current).then(
+      ask('look').then(
         (g) => {
           setGuide(g)
           if (g.state === 'behind' && started.current) write()
@@ -95,7 +111,7 @@ export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlac
     }, 4000)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, fileId, guide?.state])
+  }, [client, id, estimate, guide?.state])
 
   const entries = useMemo(() => {
     const words = filter.trim().toLowerCase()
@@ -106,7 +122,24 @@ export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlac
   if (error && !guide) return <Notice kind="error" message={t('common.error', { message: error })} testID="guide-error" />
   if (!guide) return <Loading />
   if (!guide.configured) return <Body muted>{t('guide.notSetUp')}</Body>
-  if (!guide.available) return <Body muted>{t('guide.noText')}</Body>
+  if (!guide.available && guide.reason === 'estimate' && holdingId) {
+    return (
+      <ScrollView contentContainerStyle={{ gap: space[3] }}>
+        <Title>{t('guide.title')}</Title>
+        <Body>{t('guide.estimateOffer')}</Body>
+        <Button
+          testID="guide-estimate"
+          label={t('guide.estimateUse')}
+          onPress={() => {
+            kv.set(estimateKey(holdingId), true)
+            setGuide(null)
+            setEstimate(true)
+          }}
+        />
+      </ScrollView>
+    )
+  }
+  if (!guide.available) return <Body muted>{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</Body>
 
   const percent = guide.covers ? Math.round(guide.covers.fraction * 100) : 0
   return (
@@ -115,12 +148,12 @@ export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlac
       <Notice kind="error" message={error ? t('common.error', { message: error }) : null} />
       {guide.state === 'none' ? (
         <>
-          <Body>{t('guide.intro')}</Body>
+          <Body>{t(holdingId ? 'guide.introAudio' : 'guide.intro')}</Body>
           <Body muted>{t('guide.privacy')}</Body>
           <Button testID="guide-start" label={t('guide.start')} onPress={write} />
         </>
       ) : null}
-      {guide.state === 'early' ? <Body muted>{t('guide.early')}</Body> : null}
+      {guide.state === 'early' ? <Body muted>{t(holdingId ? 'guide.earlyAudio' : 'guide.early')}</Body> : null}
       {guide.state === 'working' ? <Notice testID="guide-working" message={t('guide.working', { count: guide.waiting ?? 0 })} /> : null}
       {guide.state === 'failed' ? (
         <>
@@ -131,8 +164,9 @@ export function GuidePanel({ fileId, place }: { fileId: string; place: GuidePlac
       {guide.recap ? (
         <>
           <Body muted>
-            {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t('guide.noSpoilers')}
+            {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t(holdingId ? 'guide.noSpoilersAudio' : 'guide.noSpoilers')}
           </Body>
+          {guide.exact === false ? <Body muted>{t('guide.estimated')}</Body> : null}
           <Segments
             label={t('guide.title')}
             value={tab}

@@ -31,7 +31,7 @@ test('imports a Goodreads export and lists what is waiting for a book', async ({
 })
 
 test('an admin edits a book’s details from its page', async ({ page }) => {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('Harbor')
   await page.locator('.card-title', { hasText: 'Harbor Notes' }).click()
   await page.getByRole('button', { name: 'Book details' }).click()

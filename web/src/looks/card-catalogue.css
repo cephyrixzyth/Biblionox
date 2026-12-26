@@ -1,0 +1,90 @@
+/* Card catalogue: an oak cabinet. The menu is its drawers and every book is a typed card. */
+:root[data-look='card-catalogue']:not(.eink) {
+  --card: #f4ecd6; --ink: #2a2520; --ink-soft: #5c5344; --red: #96331f;
+  --radius-md: 2px !important;
+  --radius-lg: 3px !important;
+  --grain: repeating-linear-gradient(1deg, rgb(0 0 0 / 0.08) 0 1px, transparent 1px 6px, rgb(255 255 255 / 0.03) 6px 7px, transparent 7px 15px);
+
+  /* Card stock keeps its own ink, whatever the theme. */
+  & .card, & .people-grid > li, & .library-tiles a, & .rail .navlink, & .work-rows, & .home-row h2, & .book-main > .description {
+    --text: var(--ink); --muted: var(--ink-soft); --accent: var(--red); --accent-text: #fff; --surface: var(--card); --bg: #fffaf0;
+    --border: rgb(42 37 32 / 0.2); --hover: rgb(150 51 31 / 0.08);
+    color: var(--ink);
+  }
+
+  & .rail, & main > :is(h1, .page-head, .masthead):first-child {
+    --text: #f7ecd9; --muted: #dcc7a5; --surface: #4c3019; --bg: #38220f; --accent: #ecc67c; --accent-text: #24160b; --border: rgb(0 0 0 / 0.35); --control-line: #a58a63;
+    color: var(--text); background: var(--grain), #5a3a1f;
+  }
+  & .rail { border-right: 0; box-shadow: inset -5px 0 8px rgb(0 0 0 / 0.35); }
+  & .rail-full { background: inherit; }
+  & .brand-mark { background: var(--card); color: var(--red); }
+  & .rail .rail-list, & .rail .rail-sub { gap: 7px; }
+  & .rail ul { grid-template-columns: minmax(0, 1fr); }
+  & .rail .rail-sub { border: 0; }
+  /* A drawer front: a label in its holder and a brass pull. */
+  & .rail .navlink { position: relative; min-height: 34px; padding: 5px 38px 5px 9px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); border: 1px solid #2c1a0a; background: linear-gradient(90deg, var(--card) calc(100% - 30px), #2c1a0a calc(100% - 30px) calc(100% - 29px), #7a5230 calc(100% - 29px)); box-shadow: 0 2px 3px rgb(0 0 0 / 0.4); }
+  & .rail .navlink::after { content: ''; position: absolute; right: 7px; top: calc(50% - 4px); width: 15px; height: 9px; border-radius: 2px 2px 8px 8px; background: linear-gradient(#f3d791, #a47a30); box-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
+  & .rail .navlink:hover { transform: translateX(3px); color: var(--ink); }
+  & .rail .navlink[aria-current='page'] { background: linear-gradient(90deg, var(--red) calc(100% - 30px), #2c1a0a calc(100% - 30px) calc(100% - 29px), #7a5230 calc(100% - 29px)); border-color: #2c1a0a; color: #fff; transform: translateX(6px); }
+  & .rail .navlink[aria-current='page'] .navicon { color: #fff; }
+  & .menu-icons .rail-full .navlink { padding: 5px 0; background: var(--card); }
+  & .menu-icons .rail-full .navlink[aria-current='page'] { background: var(--red); transform: none; }
+  & .menu-icons .rail-full .navlink::after { display: none; }
+
+  /* The cabinet's top drawer. */
+  & main > :is(h1, .page-head):first-child { border: 1px solid #2c1a0a; border-radius: 3px; box-shadow: inset 0 0 0 7px #6d4828, inset 0 0 0 8px rgb(0 0 0 / 0.4), 0 5px 12px rgb(0 0 0 / 0.3); padding: 20px 28px; }
+  & main > :is(h1, .page-head):first-child::after { inset: auto 0 10px; margin: auto; z-index: -1; width: 86px; height: 16px; border-radius: 3px 3px 40px 40px; background: linear-gradient(#f3d791, #a47a30); mask: none; opacity: 1; box-shadow: 0 2px 4px rgb(0 0 0 / 0.5); }
+  & h1 { font-family: var(--font-mono); font-size: 28px; letter-spacing: -0.02em; }
+
+  /* Guide cards stick up behind each row. */
+  & .home-row h2 { margin: 0 0 0 18px; padding: 6px 20px 8px; border-radius: 8px 8px 0 0; background: var(--card); font-family: var(--font-mono); font-size: 14px; }
+  & .home-row .shelf, & .home-row > .library-tiles { padding: 14px 12px 16px; scroll-padding-inline: 12px; border-radius: 3px; background: var(--grain), #5a3a1f; box-shadow: inset 0 6px 14px rgb(0 0 0 / 0.5); }
+
+  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 18px; }
+  & .shelf { grid-auto-columns: 290px; gap: 14px; }
+  /* The card: a red margin, blue rules, and the hole for the rod. */
+  & :is(.grid, .shelf) > .card, & .people-grid > li { position: relative; min-height: 172px; padding: 12px 14px 30px 30px; border-radius: 3px; font-family: var(--font-mono); background: radial-gradient(circle at 50% calc(100% - 14px), rgb(0 0 0 / 0.55) 0 6px, rgb(0 0 0 / 0.15) 6.5px 7px, transparent 7.5px), linear-gradient(90deg, transparent 20px, rgb(196 74 58 / 0.55) 20px 21px, transparent 21px), repeating-linear-gradient(transparent 0 21px, rgb(74 116 160 / 0.2) 21px 22px), var(--card); box-shadow: 0 1px 0 #fff inset, 0 2px 6px rgb(0 0 0 / 0.35); transition: transform var(--motion-normal) var(--easing); }
+  & :is(.grid, .shelf) > .card:hover, & .people-grid > li:hover { transform: translateY(-4px); }
+  & .podcast-grid .card { padding: 12px; border-radius: 3px; font-family: var(--font-mono); background: repeating-linear-gradient(transparent 0 21px, rgb(74 116 160 / 0.2) 21px 22px), var(--card); box-shadow: 0 1px 0 #fff inset, 0 2px 6px rgb(0 0 0 / 0.35); }
+  & .podcast-grid .card > :first-child { width: 100% !important; height: auto !important; aspect-ratio: 1; }
+  & .spine-row > .card { font-family: var(--font-mono); }
+  & :is(.grid, .shelf) > .card > a { grid-template-columns: minmax(0, 1fr) 74px; column-gap: 12px; align-content: start; }
+  & :is(.grid, .shelf) > .card > a > * { grid-column: 1; }
+  & :is(.grid, .shelf) > .card .card-art { grid-column: 2; grid-row: 1 / span 9; align-self: start; margin: 0; transform: none; }
+  & :is(.grid, .shelf) .cover { border-radius: 1px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+  & :is(.grid, .shelf) .cover-title { font-size: 10px; }
+  & :is(.grid, .shelf) .cover-text { padding: 7px 6px 6px 9px; }
+  & :is(.grid, .shelf) .cover-by, & :is(.grid, .shelf) .badge:nth-child(n + 3) { display: none; }
+  & .card-by { order: -1; font-size: 12px; text-transform: uppercase; }
+  & .card-art { order: -2; }
+  & .card-title { font-size: 14px; font-weight: 400; -webkit-line-clamp: 3; }
+  & .card-series { font-size: 11.5px; white-space: normal; }
+  & .card-done { top: auto; bottom: -24px; left: 0; border-radius: 0; background: none; border: 2px solid var(--red); color: var(--red); transform: rotate(-7deg); text-transform: uppercase; font-size: 10px; padding: 0 4px; }
+  & .podcast-grid > li { font-family: var(--font-mono); }
+
+  & .people-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 18px; }
+  & .people-grid .card-by { order: 0; }
+  & .people-grid .stack { height: 96px; }
+  & .people-grid .cover-title { font-size: 9px; }
+  & .people-grid .stack .cover { width: 58px; }
+  & .people-grid .stack .cover:nth-child(2) { left: 26px; }
+  & .people-grid .stack .cover:nth-child(3) { left: 50px; }
+
+  & .library-tiles a { background: var(--card); font-family: var(--font-mono); font-weight: 400; font-size: 14px; border-radius: 2px; border-top: 4px solid var(--red); }
+  & .work-rows { padding: 6px 14px 6px 34px; font-family: var(--font-mono); background: linear-gradient(90deg, transparent 24px, rgb(196 74 58 / 0.55) 24px 25px, transparent 25px), var(--card); box-shadow: 0 2px 6px rgb(0 0 0 / 0.3); }
+  & .work-row + .work-row { border-top-color: rgb(74 116 160 / 0.35); }
+  & .work-row .card-by { order: 0; }
+  & .book-main > .description { padding: 18px 22px 22px 46px; font-family: var(--font-mono); font-size: 14px; line-height: 24px; background: linear-gradient(90deg, transparent 32px, rgb(196 74 58 / 0.55) 32px 33px, transparent 33px), repeating-linear-gradient(transparent 0 23px, rgb(74 116 160 / 0.2) 23px 24px) 0 14px, var(--card); box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+  & .book h1 { font-size: 30px; }
+}
+@media (max-width: 720px) {
+  :root[data-look='card-catalogue']:not(.eink) {
+    & main > :is(h1, .page-head):first-child::after { inset: auto 24px 12px auto; }
+    & .tabbar { gap: 4px; }
+    & .tabbar .navlink { padding: 5px 2px; background: var(--card); transform: none !important; }
+    & .tabbar .navlink[aria-current='page'] { background: var(--red); }
+    & .tabbar .navlink::after { display: none; }
+    & .shelf { grid-auto-columns: 260px; }
+  }
+}

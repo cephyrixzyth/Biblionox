@@ -1,0 +1,72 @@
+/* Tape shelf: every book is a cassette with its cover on the label, and the frame is the deck that plays them. */
+@keyframes reel { to { transform: rotate(1turn); } }
+:root[data-look='tape-shelf']:not(.eink) {
+  --hand: 'Segoe Print', 'Bradley Hand', 'Marker Felt', 'Chalkboard SE', 'Comic Sans MS', cursive;
+  --shell: #1b1a19;
+
+  /* The deck: dark metal with lit lettering in every theme. */
+  & .rail, & .appbar, & .miniplayer, & main > :is(h1, .page-head, .masthead):first-child {
+    --text: #f5efe4; --muted: #c5bdae; --surface: #34322e; --bg: #211f1d; --accent: #ffa261; --accent-text: #211206; --danger: #ffa59a;
+    --border: rgb(255 255 255 / 0.12); --hover: rgb(255 255 255 / 0.08); --accent-soft: rgb(255 162 97 / 0.16); --accent-line: rgb(255 162 97 / 0.5); --control-line: #8b8477;
+    color: var(--text); background: repeating-linear-gradient(rgb(255 255 255 / 0.022) 0 1px, transparent 1px 3px), linear-gradient(#2f2d2a, #242220);
+  }
+  & .appbar { border-bottom: 1px solid #000; box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); z-index: 7; }
+  & .rail { border-right: 1px solid #000; }
+  & .rail-full { background: inherit; }
+  /* The menu is a rack of tapes, each with its coloured strip. */
+  & .rail .rail-list { gap: 4px; }
+  & .rail .navlink { border: 1px solid #0d0c0b; border-left: 5px solid #d9774a; border-radius: 3px; background: #2b2926; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07); }
+  & .rail li:nth-child(4n + 2) > .navlink { border-left-color: #5fa8a0; }
+  & .rail li:nth-child(4n + 3) > .navlink { border-left-color: #d8b24a; }
+  & .rail li:nth-child(4n + 4) > .navlink { border-left-color: #a06a9c; }
+  & .rail .navlink[aria-current='page'] { background: #f3ead8; color: #221c15; transform: translateX(6px); }
+  & .rail .navlink[aria-current='page'] .navicon { color: #a5421a; }
+
+  /* A level meter runs beside the page's name. */
+  & main > :is(h1, .page-head):first-child { border: 1px solid #000; border-radius: 8px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 4px 12px rgb(0 0 0 / 0.3); }
+  & main > :is(h1, .page-head):first-child::after { inset: 18px 24px 18px auto; width: min(420px, 45%); opacity: 0.85; background: linear-gradient(90deg, #58c98b 0 58%, #f0c04c 58% 80%, #e8583f 80%); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px), linear-gradient(#000 0 42%, transparent 42% 58%, #000 58%); mask-composite: intersect; clip-path: polygon(0 0, 88% 0, 88% 50%, 71% 50%, 71% 100%, 0 100%); }
+  & main > .page-head:first-child:has(button)::after { right: 210px; width: min(360px, 38%); }
+  /* Found words are gone over with a marker. */
+  & mark { background: #f3d36b; color: #221c15; }
+  & h1 { font-family: var(--font-mono); font-size: 29px; }
+  & .home-row h2 { padding: 2px 16px 3px; background: #f3ead8; color: #221c15; font-family: var(--hand); font-size: 17px; border-radius: 2px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transform: rotate(-0.6deg); }
+
+  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 28px 24px; }
+  & .shelf { grid-auto-columns: 226px; gap: 20px; }
+  /* The cassette: shell, label with the cover, and two reels in the window. */
+  & :is(.grid, .shelf) .card-art { border-radius: 9px; }
+  & :is(.grid, .shelf) .cover { aspect-ratio: 1.58; border-radius: 9px; background: radial-gradient(circle at 4% 6%, #6a6660 0 2.5px, transparent 3px), radial-gradient(circle at 96% 6%, #6a6660 0 2.5px, transparent 3px), radial-gradient(circle at 4% 94%, #6a6660 0 2.5px, transparent 3px), radial-gradient(circle at 96% 94%, #6a6660 0 2.5px, transparent 3px), linear-gradient(transparent 82%, rgb(255 255 255 / 0.09) 82%) 50% 0 / 58% 100% no-repeat, linear-gradient(color-mix(in srgb, hsl(var(--hue) 40% 30%) 35%, var(--shell)), var(--shell)); }
+  & :is(.grid, .shelf) .cover img { inset: 8% 7% auto; width: 86%; height: 70%; border-radius: 4px; object-position: 50% 24%; }
+  & :is(.grid, .shelf) .cover-text { inset: 8% 7% 22%; padding: 5px 9px; border-radius: 4px; justify-content: flex-start; gap: 1px; opacity: 1; color: #221c15; background: linear-gradient(hsl(var(--hue) 62% 58%) 0 9px, transparent 9px), repeating-linear-gradient(transparent 0 17px, rgb(34 28 21 / 0.2) 17px 18px) 0 14px, #f3ead8; }
+  & :is(.grid, .shelf) .cover-title { margin-top: 6px; font-family: var(--hand); font-size: 13px; line-height: 18px; font-weight: 400; -webkit-line-clamp: 1; }
+  & :is(.grid, .shelf) .cover-by { display: none; }
+  & :is(.grid, .shelf) .card-art::before, & :is(.grid, .shelf) .card-art::after { content: ''; position: absolute; z-index: 1; top: 43%; width: 15%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #1b1a19 0 27%, transparent 29%), repeating-conic-gradient(#f5efe4 0 32deg, #8b8477 32deg 60deg); box-shadow: 0 0 0 4px #1b1a19, 0 0 0 5px rgb(255 255 255 / 0.3); }
+  & :is(.grid, .shelf) .card-art::before { left: 24%; }
+  & :is(.grid, .shelf) .card-art::after { right: 24%; }
+  & .badges { right: 9%; bottom: 3px; }
+  & .badge { background: transparent; color: #f5efe4; }
+  & .bar.on-cover { left: 7%; right: 7%; bottom: 20%; height: 5px; border-radius: 0; }
+  & .card-done { top: 5px; left: auto; right: 8px; }
+  @media (prefers-reduced-motion: no-preference) { & .card a:is(:hover, :focus-visible) .card-art:is(*)::before, & .card a:is(:hover, :focus-visible) .card-art:is(*)::after { animation: reel 1.8s linear infinite; } }
+
+  /* Keys that press in. */
+  & .mp-controls button, & .primary { border-color: #000; border-radius: 4px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 3px 0 #000; }
+  & .mp-controls button:active, & .primary:active { transform: translateY(3px); box-shadow: none; }
+  & .mp-time { font-family: var(--font-mono); padding: 2px 8px; border-radius: 3px; background: #0c0b0a; color: #ffa261; }
+
+  & .library-tiles a { border-left: 7px solid var(--accent); font-family: var(--hand); }
+  & .work-row a { border-left: 5px solid var(--accent-line); border-radius: 3px; margin-block: 3px; background: var(--surface); }
+  & .work-row { border: 0 !important; }
+  /* The case a tape comes in. */
+  & .book-cover .cover-lg { border-radius: 5px; border: 7px solid rgb(150 150 150 / 0.28); border-left-width: 20px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), var(--shadow-lg); }
+}
+@media (max-width: 720px) {
+  :root[data-look='tape-shelf']:not(.eink) {
+    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+    & .shelf { grid-auto-columns: 180px; }
+    & .rail { border-right: 0; }
+    & .tabbar .navlink { border-left-width: 1px; border-bottom: 3px solid #d9774a; transform: none !important; }
+    & main > :is(h1, .page-head):first-child::after { width: 32%; }
+    & main > .page-head:first-child:has(button)::after { display: none; }
+  }
+}

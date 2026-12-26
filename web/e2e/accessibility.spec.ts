@@ -37,6 +37,8 @@ const PAGES = [
   '#/account'
 ]
 
+const THEMES = ['dark', 'black', 'light', 'parchment', 'green-lamp', 'tape-room', 'aurora', 'listening-room', 'claret', 'sage', 'harbour', 'rosewater']
+
 async function audit(page: Page, where: string) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   const problems = results.violations.map((v) => `${v.id} (${v.impact}): ${v.help}\n    ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join('\n    ')}`)
@@ -60,12 +62,12 @@ test('sign-in page', async ({ page }) => {
 test.beforeAll(async ({ request }) => {
   const login = await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })
   const { token } = (await login.json()) as { token: string }
-  for (const theme of ['light', 'dark', 'black']) {
+  for (const theme of THEMES) {
     await request.post('/api/v2/admin/users', { headers: { Authorization: `Bearer ${token}` }, data: { username: `audit-${theme}`, password: 'check every page', role: 'admin' } })
   }
 })
 
-for (const theme of ['light', 'dark', 'black']) {
+for (const theme of THEMES) {
   test(`every page in the ${theme} theme`, async ({ page }) => {
     test.setTimeout(240_000)
     await page.goto('/')
@@ -73,8 +75,11 @@ for (const theme of ['light', 'dark', 'black']) {
     await page.getByLabel('Password').fill('check every page')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
-    await page.getByRole('button', { name: 'Your profile' }).click()
-    await page.getByLabel('Theme').selectOption(theme)
+    await page.getByRole('button', { name: /^Theme: / }).click()
+    await page.locator(`.theme-list label:has(input[value="${theme}"])`).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await audit(page, `theme list (${theme})`)
+    await page.keyboard.press('Escape')
     for (const hash of PAGES) {
       await page.goto(`/${hash}`)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

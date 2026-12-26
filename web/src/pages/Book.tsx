@@ -4,6 +4,7 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { AudioTools } from '../player/AudioTools'
@@ -179,6 +180,7 @@ export function Book({ id }: { id: string }) {
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [missing, setMissing] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  useCrumb(work?.title)
 
   const request = useRef(0)
   const reload = useCallback(async () => {

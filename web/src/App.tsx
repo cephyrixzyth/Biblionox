@@ -1,9 +1,12 @@
 import type { About, BiblionoxClient, LibrarySummary, SessionUser } from '@biblionox/api-client'
-import type { Theme } from '@biblionox/ui'
+import { color, type Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { AccountMenu } from './components/AccountMenu'
+import { askSecret, tell } from './components/ask'
+import { Breadcrumb } from './components/Breadcrumb'
 import { CommandPalette, type Command } from './components/CommandPalette'
-import { ALL_ITEMS, Sidebar, showItem } from './components/Sidebar'
+import { ALL_ITEMS, saveLook, Sidebar, showItem, storedLook, storedOpenLook, type MenuLook } from './components/Sidebar'
+import { ThemeMenu } from './components/ThemeMenu'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
@@ -34,9 +37,10 @@ import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
+import { applyLook, initialLook, LOOKS, saveLook as saveAppLook, type Look } from './looks/looks'
 import { applyTheme, initialTheme, THEMES } from './theme'
-import { Menu } from 'lucide-react'
-import { offerTour } from './tour/state'
+import { Menu, PanelLeft } from 'lucide-react'
+import { offerTour, useTourStep } from './tour/state'
 import { partsFor } from './tour/steps'
 import { w } from './tour/strings'
 import { TourHost, useTourMenu } from './tour/Tour'
@@ -44,6 +48,8 @@ import { TourHost, useTourMenu } from './tour/Tour'
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  // How the app is built up, above its colours. (`look` below is only how wide the menu is.)
+  const [appLook, setAppLook] = useState<Look>(initialLook)
   const [user, setUser] = useState<SessionUser | null>(storedUser)
   const [about, setAbout] = useState<About | null>(null)
   const [online, setOnline] = useState<boolean | null>(null)
@@ -53,10 +59,15 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
   // On phones the full menu opens as a sheet over the page.
   const [menuOpen, setMenuOpen] = useState(false)
+  // On wide screens the menu can shrink to icons or go away.
+  const [look, setLook] = useState<MenuLook>(storedLook)
+  useEffect(() => saveLook(look), [look])
+  const toggleMenu = () => setLook((l) => (l === 'hidden' ? storedOpenLook() : 'hidden'))
   // Which walkthrough parts the server says this person has seen; unknown until it answers.
   const [tourSeen, setTourSeen] = useState<{ userId: string; seen: Record<string, number> | null | undefined } | null>(null)
   // The walkthrough opens the phone menu while it points at something in it.
   const tourMenu = useTourMenu()
+  const touring = !!useTourStep()
   const route = useRoute()
 
   useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
@@ -68,6 +79,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     // A click or a navigate() just before the address changes means a new page; an address that
     // changes by itself is Back or Forward.
     let intent = 0
+    let settling = 0
     const main = () => document.getElementById('main')
     const onIntent = () => {
       intent = Date.now()
@@ -80,11 +92,20 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       here = to
       if (!box) return
       const top = back ? (places.get(to) ?? 0) : 0
-      // After the new page has drawn; once more for pages that fill in after loading.
+      // After the new page has drawn; again when a page that fills in after loading is long enough.
       requestAnimationFrame(() => {
         box.scrollTop = top
       })
-      if (top) setTimeout(() => window.location.hash === to && (box.scrollTop = top), 400)
+      clearInterval(settling)
+      if (!top) return
+      const until = Date.now() + 4000
+      settling = window.setInterval(() => {
+        // Stops once the page is long enough to hold the place, or the reader has gone elsewhere.
+        if (window.location.hash !== to || Date.now() > until) return clearInterval(settling)
+        if (box.scrollHeight - box.clientHeight < top) return
+        box.scrollTop = top
+        clearInterval(settling)
+      }, 100)
     }
     const onScroll = (e: Event) => {
       if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
@@ -94,6 +115,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     window.addEventListener('hashchange', onHash)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => {
+      clearInterval(settling)
       document.removeEventListener('click', onIntent, true)
       window.removeEventListener(NAVIGATE_EVENT, onIntent)
       window.removeEventListener('hashchange', onHash)
@@ -104,7 +126,14 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   useEffect(() => {
     applyTheme(theme)
     localStorage.setItem('theme', theme)
+    // For public/first-paint.js, the next time the app opens.
+    localStorage.setItem('theme.ground', color[theme].bg)
   }, [theme])
+
+  useEffect(() => {
+    applyLook(appLook)
+    saveAppLook(appLook)
+  }, [appLook])
 
   useEffect(() => {
     const check = () =>
@@ -157,6 +186,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPalette((p) => !p)
+      } else if (e.code === 'Backslash' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        e.preventDefault()
+        if (e.shiftKey) toggleMenu()
+        else setLook((l) => (l === 'full' ? 'icons' : 'full'))
       } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]'))) {
         // "/" jumps to the search box, as on most sites.
         const box = document.getElementById('appbar-search')
@@ -198,12 +231,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }
 
   async function leaveKidsMode() {
-    const pin = window.prompt(t('kids.pinPrompt')) ?? undefined
-    if (pin === undefined) return
+    const pin = await askSecret(t('kids.pinPrompt'), t('kids.exit'), { inputMode: 'numeric', optional: true })
+    if (pin === null) return
     try {
       updateUser(await api<SessionUser>('/account/kids-mode', 'POST', { on: false, pin }))
     } catch (err) {
-      window.alert((err as Error).message)
+      await tell((err as Error).message)
     }
   }
 
@@ -212,6 +245,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       ...ALL_ITEMS.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : n.id === 'search' ? href.search() : href.page(n.id)) })),
       ...libraries.map((l) => ({ id: `library:${l.id}`, label: l.name, group: 'pages' as const, run: () => navigate(href.library(l.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
+      ...LOOKS.map((l) => ({ id: `look:${l}`, label: t('palette.look', { name: t(`look.${l}` as StringKey) }), group: 'actions' as const, run: () => setAppLook(l) })),
       ...(user && !user.kidsMode ? [{ id: 'tour', label: w('menu.start'), group: 'actions' as const, run: () => offerTour(partsFor(user.role)) }] : []),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
@@ -231,11 +265,13 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }
 
   const reading = route.name === 'read'
+  // The walkthrough needs the menu's names while it runs.
+  const shownLook = touring ? 'full' : look
 
   return (
     <AppContext.Provider value={{ client, user, signOut, updateUser }}>
       <PlayerProvider>
-        <div className={reading ? 'shell reading' : 'shell'}>
+        <div className={reading ? 'shell reading' : `shell menu-${shownLook}`}>
           <a className="skip" href="#main">
             {t('nav.skip')}
           </a>
@@ -244,7 +280,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               <button type="button" className="icon-button menu-open" aria-label={t('nav.more')} aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
                 <Menu size={20} aria-hidden="true" />
               </button>
+              <button type="button" className="icon-button menu-hide" aria-label={t(look === 'hidden' ? 'menu.show' : 'menu.hide')} title={`${t(look === 'hidden' ? 'menu.show' : 'menu.hide')} (Ctrl+Shift+\\)`} aria-expanded={look !== 'hidden'} onClick={toggleMenu}>
+                <PanelLeft size={18} aria-hidden="true" />
+              </button>
               <span className="wordmark appbar-mark">{t('app.name')}</span>
+              <Breadcrumb route={route} libraries={libraries} />
               {user.kidsMode && (
                 <span className="kids-badge" role="status">
                   {t('kids.banner')}
@@ -269,11 +309,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                   <span className="sr">{t('nav.palette')}</span>
                   <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
+                <ThemeMenu theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} />
                 <NotificationBell />
                 {user.kidsMode ? (
                   <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
                 ) : (
-                  <AccountMenu user={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
+                  <AccountMenu user={user} onSignOut={signOut} />
                 )}
               </div>
             </header>
@@ -287,7 +328,25 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               open={menuOpen || tourMenu}
               onOpen={() => setMenuOpen(true)}
               onClose={() => setMenuOpen(false)}
-            />
+              look={shownLook}
+              onLook={setLook}
+            >
+              <footer className={online === false ? 'status offline' : 'status'} role="status">
+                {online === null ? null : online ? t('status.connected') : t('status.offline')}
+                {about && (
+                  <>
+                    {' · '}
+                    {t('about.license', { license: about.license })}
+                    {about.source && (
+                      <>
+                        {' · '}
+                        <a href={about.source}>{t('about.source')}</a>
+                      </>
+                    )}
+                  </>
+                )}
+              </footer>
+            </Sidebar>
           )}
           {!reading && menuOpen && <div className="rail-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
           <main id="main" tabIndex={-1}>
@@ -296,23 +355,6 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
             </ErrorBoundary>
           </main>
           <MiniPlayer />
-          {!reading && (
-            <footer className="status" role="status">
-              {online === null ? null : online ? t('status.connected') : t('status.offline')}
-              {about && (
-                <>
-                  {' · '}
-                  {t('about.license', { license: about.license })}
-                  {about.source && (
-                    <>
-                      {' · '}
-                      <a href={about.source}>{t('about.source')}</a>
-                    </>
-                  )}
-                </>
-              )}
-            </footer>
-          )}
         </div>
         <CommandPalette commands={commands} open={palette} onClose={() => setPalette(false)} />
         <TourHost client={client} user={user} seen={tourSeen?.userId === user.id ? tourSeen.seen : undefined} route={route} />

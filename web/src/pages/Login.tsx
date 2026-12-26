@@ -1,5 +1,6 @@
 import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Scene } from '../components/Scene'
 import { t } from '../i18n'
 
 /** The page someone was headed for when they left for the single sign-on provider. */
@@ -23,6 +24,13 @@ function takeSignOnParams(): { code: string | null; error: string | null } {
   }
   return { code, error }
 }
+
+const Brand = () => (
+  <p className="brand">
+    <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={30} height={30} />
+    <span className="wordmark">{t('app.name')}</span>
+  </p>
+)
 
 /**
  * Sign-in: password (with a second step for two-step sign-in), single sign-on, or a trusted
@@ -139,8 +147,9 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
   if (ticket) {
     return (
       <main className="login" id="main">
+        <Scene />
         <form onSubmit={verify} aria-labelledby="login-title">
-          <p className="wordmark">{t('app.name')}</p>
+          <Brand />
           <h1 id="login-title">{t('login.twoFactorTitle')}</h1>
           <p>{t('login.twoFactorHelp')}</p>
           <label>
@@ -168,8 +177,9 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
 
   return (
     <main className="login" id="main">
+      <Scene />
       <form onSubmit={submit} aria-labelledby="login-title">
-        <p className="wordmark">{t('app.name')}</p>
+        <Brand />
         <h1 id="login-title">{setup ? t('setup.title') : t('login.title')}</h1>
         {setup && <p>{t('setup.intro')}</p>}
         {!setup && methods.proxy && (

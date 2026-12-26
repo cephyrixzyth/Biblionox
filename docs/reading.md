@@ -6,6 +6,10 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Share a highlight as a picture
+
+**Share as picture**, beside a highlight, draws the quote with the title, author and cover. Choose one of four designs, then download it or hand it to another app where your device offers that. The picture is made in your browser. A very long quote is cut at a word and ends with “…”.
+
 ## Mark up a PDF
 
 Open a PDF in the browser reader and press **Mark up** for the tools:

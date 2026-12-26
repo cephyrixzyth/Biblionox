@@ -55,7 +55,11 @@ export function annotationsRouter(): Router {
       const titles = await titlesFor(rows)
       // A reader opening one book needs where each mark sits; the list of everything doesn't.
       const withData = !!q('workId')
-      res.json({ annotations: rows.map((a) => ({ ...annotationJson(a, withData), workTitle: titles.get(a.get('workId') as string)?.title ?? null })) })
+      res.json({ annotations: rows.map((a) => ({
+          ...annotationJson(a, withData),
+          workTitle: titles.get(a.get('workId') as string)?.title ?? null,
+          workAuthor: titles.get(a.get('workId') as string)?.author || null
+        })) })
     })
   )
   r.post(

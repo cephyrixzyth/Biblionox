@@ -2,6 +2,7 @@ import type { WorkDetail } from '@biblionox/api-client'
 import { useState } from 'react'
 import { pickFile } from '../readers/ReaderPage'
 import { href, navigate } from '../router'
+import { ShareHighlight } from '../share/ShareHighlight'
 import { api, download, upload } from './api'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -11,6 +12,7 @@ interface Annotation {
   workId: string | null
   holdingId: string | null
   workTitle: string | null
+  workAuthor: string | null
   bookTitle: string | null
   bookAuthor: string | null
   kind: string
@@ -99,6 +101,9 @@ export function AnnotationsPage() {
                     <button className="tools-link" onClick={() => action.run(() => openMark(a))}>
                       {s('annotations.open')}
                     </button>
+                  )}{' '}
+                  {a.text && (
+                    <ShareHighlight className="tools-link" quote={{ text: a.text, title: a.workTitle ?? a.bookTitle ?? '', author: a.workAuthor ?? a.bookAuthor, workId: a.workId }} />
                   )}{' '}
                   <button className="tools-link" onClick={() => action.run(async () => (await api(`/annotations/${a.id}`, 'DELETE'), reload()))}>
                     {s('annotations.delete')}

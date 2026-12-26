@@ -11,6 +11,7 @@ import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { usePlayer } from '../player/Player'
+import { ShareHighlight } from '../share/ShareHighlight'
 import { useTimeLeft } from '../lib/timeLeft'
 import { buildTimeline } from '../player/timeline'
 import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
@@ -567,6 +568,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                           if (e.target.value !== (a.note ?? '')) void store.update(a.id, { note: e.target.value })
                         }}
                       />
+                      {a.text && <ShareHighlight quote={{ text: a.text, title: work.title, author: authorsOf(work), workId: work.id }} />}
                       <button onClick={() => void removeAnnotation(a)}>{t('reader.delete')}</button>
                     </li>
                   ))}
@@ -587,6 +589,12 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     </div>
   )
 }
+
+const authorsOf = (work: ReaderProps['work']) =>
+  work.contributors
+    .filter((c) => c.role === 'author' || c.role === 'writer')
+    .map((c) => c.name)
+    .join(', ')
 
 function TocList({ items, go }: { items: TocItem[]; go: (href: string) => void }) {
   return (

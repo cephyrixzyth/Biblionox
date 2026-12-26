@@ -228,4 +228,37 @@ describe('book covers', () => {
     expect((await request(app).put(`/api/v2/works/${ids.One}/cover`).set(reader.auth).send({ url: 'https://example.invalid/y.jpg' })).status).toBe(403)
     expect((await request(app).delete(`/api/v2/works/${ids.One}/cover`).set(reader.auth)).status).toBe(403)
   })
+
+  it('offers every cover the files and matched sources have, and keeps the one picked', async () => {
+    const { recordSource } = await import('../src/library/metadata.js')
+    const dir = path.join(root, 'Choices')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'choices.epub'), makeEpub('Choices'))
+    writeFileSync(path.join(dir, 'choices.pdf'), makePdf(['Drawn page']))
+    writeFileSync(path.join(dir, 'plain.epub'), makeEpub('Plain', undefined, false))
+    writeFileSync(path.join(dir, 'choices.jpg'), Buffer.concat([JPEG_START, Buffer.from('beside it, a picture')]))
+    await book('Choices', [path.join(dir, 'choices.epub'), path.join(dir, 'choices.pdf')], (await Library.findOne())!.get('id') as string)
+    const id = ids.Choices
+    await recordSource('work', id, 'provider:builtin.open-library', 'coverUrl', 'https://example.invalid/c.jpg')
+    const list = await request(app).get(`/api/v2/works/${id}/covers`).set(auth)
+    expect(list.status).toBe(200)
+    const own = (choice: string) => `/api/v2/works/${id}/covers/${encodeURIComponent(choice)}`
+    expect(list.body.covers).toEqual([
+      { id: 'beside', from: 'choices.jpg', url: own('beside') },
+      { id: 'file:0', from: 'choices.epub', url: own('file:0') },
+      { id: 'file:1', from: 'choices.pdf', url: own('file:1') },
+      { id: 'provider:builtin.open-library', from: 'builtin.open-library', url: 'https://example.invalid/c.jpg' }
+    ])
+    // Automatic takes the one beside the files; picking the EPUB's own replaces it.
+    expect((await cover('Choices')).headers['content-type']).toBe('image/jpeg')
+    const shown = await request(app).get(own('file:0')).set(auth)
+    expect(Buffer.compare(Buffer.from(shown.body), PNG)).toBe(0)
+    expect((await request(app).put(`/api/v2/works/${id}/cover`).set(auth).send({ choice: 'file:0' })).status).toBe(200)
+    expect(Buffer.compare(Buffer.from((await cover('Choices')).body), PNG)).toBe(0)
+    expect((await request(app).put(`/api/v2/works/${id}/cover`).set(auth).send({ choice: 'file:9' })).status).toBe(400)
+    expect((await request(app).get(own('../../etc'))).status).toBe(401)
+    expect((await request(app).get(own('../../etc')).set(auth)).status).toBe(404)
+    const reader = await userWithToken('choosy', 'user')
+    expect((await request(app).get(`/api/v2/works/${id}/covers`).set(reader.auth)).status).toBe(403)
+  })
 })

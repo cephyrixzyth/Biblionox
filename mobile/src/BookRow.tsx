@@ -1,8 +1,9 @@
 import type { WorkSummary } from '@biblionox/api-client'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { Image, Pressable, ScrollView, Text, View } from 'react-native'
 import { t } from './i18n'
+import { useLook } from './look'
 import { useSession } from './session'
 import { radius, space, typeScale, usePalette } from './theme'
 import { Cover, ProgressBar } from './ui'
@@ -54,5 +55,44 @@ export function BookRow({ work, detail, testID }: { work: Pick<WorkSummary, 'id'
         {fraction > 0 && fraction < 1 ? <ProgressBar value={fraction} /> : null}
       </View>
     </Pressable>
+  )
+}
+
+const COVER = 104
+
+/** Books as covers side by side, for the rows of Home. */
+export function CoverStrip({ works, testID }: { works: Pick<WorkSummary, 'id' | 'title' | 'contributors' | 'progress' | 'coverUrl'>[]; testID?: string }) {
+  const p = usePalette()
+  const { titles } = useLook()
+  return (
+    <ScrollView testID={testID} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[3], paddingVertical: space[2] }}>
+      {works.map((work) => {
+        const fraction = workFraction(work)
+        const by = work.contributors[0]?.name
+        return (
+          <Pressable
+            key={work.id}
+            testID={testID && `${testID}-${work.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={[work.title, by, fraction ? t('book.progress', { percent: Math.round(fraction * 100) }) : ''].filter(Boolean).join(', ')}
+            onPress={() => router.push({ pathname: '/book/[id]', params: { id: work.id } })}
+            style={({ pressed }) => ({ width: COVER, gap: space[1], opacity: pressed ? 0.7 : 1 })}
+          >
+            <BookCover work={work} size={COVER} />
+            {fraction > 0 && fraction < 1 ? <ProgressBar value={fraction} /> : null}
+            {titles ? (
+              <Text numberOfLines={2} style={{ color: p.text, fontSize: typeScale.sm, fontWeight: '600' }}>
+                {work.title}
+              </Text>
+            ) : null}
+            {titles && by ? (
+              <Text numberOfLines={1} style={{ color: p.muted, fontSize: typeScale.xs }}>
+                {by}
+              </Text>
+            ) : null}
+          </Pressable>
+        )
+      })}
+    </ScrollView>
   )
 }

@@ -25,8 +25,9 @@ The buttons all work from the keyboard. `Esc` lets go of a panel you are draggin
   browser blocked it: allow pop-ups for your Biblionox address.
 - On a phone the panels stay in one column. You can still move, fold and hide them there.
 
-A book's page has one arrangement for all books. Home's rows, their order and which are hidden are the
-same in the phone app.
+A book's page has one arrangement for all books. The phone app's Home has the same
+book rows in the same order, without the ones you hid; **Continue** is always there, and the shops and
+libraries are not.
 
 ## Layouts
 

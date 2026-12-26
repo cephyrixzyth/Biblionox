@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
+import { isLight } from '../src/look'
 import { attach } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
 import { flushMarks } from '../src/marks'
@@ -52,7 +53,7 @@ function Gate() {
 
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style={isLight(p) ? 'dark' : 'light'} />
       <Stack screenOptions={{ headerTintColor: p.accent, headerStyle: { backgroundColor: p.bg }, headerTitleStyle: { color: p.text }, contentStyle: { backgroundColor: p.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('app.name') }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
@@ -69,6 +70,7 @@ function Gate() {
         <Stack.Screen name="community" options={{ title: t('more.community') }} />
         <Stack.Screen name="achievements" options={{ title: t('more.achievements') }} />
         <Stack.Screen name="marks/[workId]" options={{ title: t('marks.title') }} />
+        <Stack.Screen name="look" options={{ title: t('look.title') }} />
         <Stack.Screen name="resume" options={{ title: '' }} />
         <Stack.Screen name="feature" options={{ headerShown: false }} />
       </Stack>

@@ -1,8 +1,8 @@
-import { color, type Theme } from '@biblionox/ui'
+import { color, readableAccent, type Theme } from '@biblionox/ui'
 import type { MenuLook } from '../components/Sidebar'
 import { ThemeChoices } from '../components/ThemeMenu'
 import { t, type StringKey } from '../i18n'
-import { CHOICES, readableAccent, setAppearance, useAppearance, USUAL, type Appearance } from './store'
+import { CHOICES, setAppearance, useAppearance, USUAL, type Appearance } from './store'
 import { a } from './text'
 
 function Choice<K extends keyof typeof CHOICES>({ of, value }: { of: K; value: Appearance[K] }) {

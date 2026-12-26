@@ -78,24 +78,23 @@ test('kids mode hides unrated books and the other menus, and its PIN locks it on
   await expect(page.getByRole('status').filter({ hasText: 'Kids mode is on' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   // None of the sample books has an age rating, so none shows.
   await expect(page.locator('.card-title')).toHaveCount(0)
 
-  // A wrong PIN is refused (prompt, then an alert), the right one leaves kids mode.
-  const answers = ['1111', '', '2468']
-  const seen: string[] = []
-  page.on('dialog', (d) => {
-    seen.push(d.type())
-    void d.accept(answers.shift())
-  })
+  // A wrong PIN is refused with a message, the right one leaves kids mode.
+  const box = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Leave kids mode' }).click()
-  await expect.poll(() => seen.length).toBe(2)
-  expect(seen).toEqual(['prompt', 'alert'])
+  await box.locator('input').fill('1111')
+  await box.getByRole('button', { name: 'Leave kids mode' }).click()
+  await box.getByRole('button', { name: 'OK' }).click()
+  await expect(box).toHaveCount(0)
   await page.getByRole('button', { name: 'Leave kids mode' }).click()
+  await box.locator('input').fill('2468')
+  await box.getByRole('button', { name: 'Leave kids mode' }).click()
   await expect(page.getByRole('button', { name: 'Your profile' })).toBeVisible()
   await page.getByRole('link', { name: 'Home' }).click()
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await expect(page.locator('.card-title').first()).toBeVisible()
 })
 

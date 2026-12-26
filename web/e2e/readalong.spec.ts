@@ -6,7 +6,7 @@ async function openKeeper(page: Page) {
   await page.getByLabel('Password').fill('turn the page')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('Keeper')
   await page.locator('.card-title', { hasText: 'The Keeper' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'The Keeper' })).toBeVisible()

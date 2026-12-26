@@ -1,9 +1,11 @@
 import type { PlaylistPage, PlaylistSummary, QueueItem } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { WorkCard } from '../components/WorkCard'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { usePlayer } from '../player/Player'
+import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 
 /** Every playlist, and a form for a new one. */
@@ -94,6 +96,7 @@ export function Playlist({ id }: { id: string }) {
   const { client } = useApp()
   const player = usePlayer()
   const [list, setList] = useState<PlaylistPage | null>(null)
+  useCrumb(list?.name)
   const [missing, setMissing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
@@ -162,7 +165,7 @@ export function Playlist({ id }: { id: string }) {
         <button
           className="danger"
           onClick={async () => {
-            if (!window.confirm(t('playlists.removeConfirm', { name: list.name }))) return
+            if (!(await confirmRemove(t('playlists.removeConfirm', { name: list.name }), t('playlists.remove')))) return
             try {
               await client.deletePlaylist(id)
               navigate(href.page('playlists'))

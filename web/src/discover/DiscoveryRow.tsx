@@ -1,6 +1,7 @@
 import type { DiscoveryOffer, DiscoveryShelfData, DiscoveryShelfId, Money } from '@biblionox/api-client'
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { ScrollRow } from '../components/ScrollRow'
 import { coverHue } from '../components/WorkCard'
 import { useApp } from '../context'
 import { currentLocale, formatDate, t, type StringKey } from '../i18n'
@@ -57,11 +58,11 @@ export function DiscoveryRow({ shelf, title, hasSources, isAdmin }: { shelf: Dis
       {hasSources && !data && <p className="muted">{t('home.offer.loading')}</p>}
       {empty && <p className="muted">{shelf === 'free' ? t('home.offer.noFree') : t('home.offer.noDeals', { n: String(minDiscount ?? 50) })}</p>}
       {data && data.items.length > 0 && (
-        <ul className="shelf">
+        <ScrollRow>
           {data.items.map((o) => (
             <OfferCard key={o.key} offer={o} canAdd={isAdmin} />
           ))}
-        </ul>
+        </ScrollRow>
       )}
       {isAdmin && data && data.problems.length > 0 && (
         <ul className="muted discovery-problems">

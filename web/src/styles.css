@@ -706,7 +706,9 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .guide [role="tab"][aria-selected="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 
 /* Marks on a PDF page: highlights, pinned notes and pen drawings, layered over the picture of the page. */
-.markup-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 12px; background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+/* One height whatever the tool shows, so the page under the pen stays put. */
+.markup-bar { min-height: 52px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 12px; background: var(--surface); border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+.markup-bar select { height: 35px; font-size: 14px; }
 .markup-bar label.row { align-items: center; font-size: 14px; }
 .mark-colors { display: inline-flex; gap: 4px; align-items: center; }
 .mark-color { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px color-mix(in srgb, var(--muted) 60%, transparent); }

@@ -1,5 +1,6 @@
 import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Scene } from '../components/Scene'
 import { t } from '../i18n'
 
 /** The page someone was headed for when they left for the single sign-on provider. */
@@ -139,8 +140,12 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
   if (ticket) {
     return (
       <main className="login" id="main">
+        <Scene />
         <form onSubmit={verify} aria-labelledby="login-title">
-          <p className="wordmark">{t('app.name')}</p>
+          <p className="login-brand">
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={38} height={38} />
+            <span className="wordmark">{t('app.name')}</span>
+          </p>
           <h1 id="login-title">{t('login.twoFactorTitle')}</h1>
           <p>{t('login.twoFactorHelp')}</p>
           <label>
@@ -168,8 +173,12 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
 
   return (
     <main className="login" id="main">
+      <Scene />
       <form onSubmit={submit} aria-labelledby="login-title">
-        <p className="wordmark">{t('app.name')}</p>
+        <p className="login-brand">
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={38} height={38} />
+            <span className="wordmark">{t('app.name')}</span>
+          </p>
         <h1 id="login-title">{setup ? t('setup.title') : t('login.title')}</h1>
         {setup && <p>{t('setup.intro')}</p>}
         {!setup && methods.proxy && (

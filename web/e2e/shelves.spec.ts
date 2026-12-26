@@ -11,7 +11,7 @@ async function signIn(page: Page) {
 test.beforeEach(async ({ page }) => signIn(page))
 
 test('a book goes on a new manual shelf from its page, and comes off again', async ({ page }) => {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('Tides')
   await page.locator('.card-title', { hasText: 'Tides' }).click()
   await page.getByText('Shelves (0)').click()
@@ -26,14 +26,14 @@ test('a book goes on a new manual shelf from its page, and comes off again', asy
   await expect(page.locator('.card-title', { hasText: 'Tides' })).toBeVisible()
   await page.getByRole('button', { name: 'Take Tides off this shelf' }).click()
   await expect(page.getByText('Nothing on this shelf yet.')).toBeVisible()
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Remove shelf' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove shelf' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Shelves' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Weekend comics' })).toHaveCount(0)
 })
 
 test('library filters save as a smart shelf that follows them', async ({ page }) => {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByText('Filters').click()
   await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption({ label: 'Audiobook' })
   await expect(page.locator('.card-title')).toHaveText(['Chorus', 'The Drift Net', 'Echo One', 'Echo Two', 'The Keeper'])
@@ -47,8 +47,8 @@ test('library filters save as a smart shelf that follows them', async ({ page })
   await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption({ label: 'Comic' })
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.card-title')).toHaveText(['Tides', 'Waves'])
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Remove shelf' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove shelf' }).click()
   // Another test may have a shelf of its own at this moment.
   await expect(page.getByRole('heading', { level: 1, name: 'Shelves' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Listening' })).toHaveCount(0)

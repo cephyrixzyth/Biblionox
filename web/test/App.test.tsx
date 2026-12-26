@@ -155,7 +155,7 @@ describe('signed in', () => {
   it('shows the licence and source link from the server', async () => {
     render(<App client={fakeClient()} />)
     expect(await screen.findByText('Source code')).toHaveProperty('href', 'https://example.com/src')
-    expect(screen.getByRole('status').textContent).toContain('AGPL-3.0-only')
+    expect(screen.getByText(/AGPL-3.0-only/)).toBeTruthy()
   })
 
   it('says when the server is unreachable', async () => {
@@ -165,11 +165,29 @@ describe('signed in', () => {
 
   it('switches theme and remembers it', () => {
     render(<App client={fakeClient()} />)
-    // The theme is in the person's menu in the top bar.
-    fireEvent.click(screen.getByRole('button', { name: 'Your profile' }))
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'black' } })
-    expect(document.documentElement.dataset.theme).toBe('black')
-    expect(localStorage.getItem('theme')).toBe('black')
+    // Dark to start with, whatever the system is set to.
+    fireEvent.click(screen.getByRole('button', { name: /^Theme:\s*Dark$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reading room' }))
+    expect(document.documentElement.dataset.theme).toBe('reading-room')
+    expect(localStorage.getItem('theme')).toBe('reading-room')
+    expect(screen.getByRole('button', { name: /^Theme:\s*Reading room$/ }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('shrinks the menu to icons, hides it, and remembers', () => {
+    const { container, unmount } = render(<App client={fakeClient()} />)
+    const shell = () => container.querySelector('.shell')!.className
+    expect(shell()).toContain('menu-full')
+    fireEvent.click(screen.getByRole('button', { name: 'Show icons only' }))
+    expect(shell()).toContain('menu-icons')
+    // Every page is still there by name, in sections that can no longer be folded.
+    expect(screen.getByRole('link', { name: 'Series' }).getAttribute('title')).toBe('Series')
+    fireEvent.keyDown(document, { code: 'Backslash', key: '|', ctrlKey: true, shiftKey: true })
+    expect(shell()).toContain('menu-hidden')
+    unmount()
+    const again = render(<App client={fakeClient()} />)
+    expect(again.container.querySelector('.shell')!.className).toContain('menu-hidden')
+    fireEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+    expect(again.container.querySelector('.shell')!.className).toContain('menu-full')
   })
 
   it('shows Continue with progress and format chips on home', async () => {

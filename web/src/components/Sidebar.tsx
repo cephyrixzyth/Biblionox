@@ -5,6 +5,7 @@ import {
   BookOpen,
   BookOpenText,
   ChevronDown,
+  ChevronLeft,
   CloudDownload,
   Compass,
   Download,
@@ -43,7 +44,7 @@ import {
   HeartHandshake,
   type LucideIcon
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, type StringKey } from '../i18n'
 import { href, type Route } from '../router'
 import { useTourStep } from '../tour/state'
@@ -187,12 +188,12 @@ function storedOpen(): Record<string, boolean> {
   }
 }
 
-const linkFor = (id: string) => (id === 'home' ? href.home() : id === 'search' ? href.search() : href.page(id))
+export const linkFor = (id: string) => (id === 'home' ? href.home() : id === 'search' ? href.search() : href.page(id))
 
-function Item({ id, label, icon: Icon, current, onPick }: { id: string; label: string; icon: LucideIcon; current: boolean; onPick?: () => void }) {
+function Item({ id, label, icon: Icon, current, tip, onPick }: { id: string; label: string; icon: LucideIcon; current: boolean; /** Names the page on hover, when only its icon shows. */ tip?: boolean; onPick?: () => void }) {
   return (
     <li>
-      <a className="navlink" href={id.startsWith('library:') ? href.library(id.slice(8)) : linkFor(id)} aria-current={current ? 'page' : undefined} onClick={onPick}>
+      <a className="navlink" href={id.startsWith('library:') ? href.library(id.slice(8)) : linkFor(id)} aria-current={current ? 'page' : undefined} title={tip ? label : undefined} onClick={onPick}>
         <Icon className="navicon" aria-hidden="true" size={18} strokeWidth={1.8} />
         <span className="navlabel">{label}</span>
       </a>
@@ -207,7 +208,10 @@ export function Sidebar({
   hidden,
   open,
   onOpen,
-  onClose
+  onClose,
+  icons,
+  onIcons,
+  footer
 }: {
   user: SessionUser
   route: Route
@@ -218,12 +222,27 @@ export function Sidebar({
   open: boolean
   onOpen: () => void
   onClose: () => void
+  /** Icons only, without the labels. */
+  icons: boolean
+  onIcons: () => void
+  footer: ReactNode
 }) {
   const current = navId(route)
   // The walkthrough opens the section it is talking about.
   const tourGroup = useTourStep()?.group
   const [expanded, setExpanded] = useState<Record<string, boolean>>(storedOpen)
   useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(expanded)), [expanded])
+
+  // The page you're on stays in sight in a menu longer than the screen.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = list.current
+    const item = box?.querySelector('[aria-current="page"]')
+    if (!box || !item) return
+    const [b, i] = [box.getBoundingClientRect(), item.getBoundingClientRect()]
+    if (i.top < b.top) box.scrollTop -= b.top - i.top + 12
+    else if (i.bottom > b.bottom - 12) box.scrollTop += i.bottom - b.bottom + 12
+  }, [current, libraries.length])
 
   const visible = (n: NavItem) => showItem(n, user) && (!hidden.has(n.id) || current === n.id)
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length)
@@ -234,47 +253,53 @@ export function Sidebar({
     <nav className={open ? 'rail open' : 'rail'} aria-label={t('nav.main')}>
       <div className="rail-full">
         <a className="brand" href={href.home()} onClick={onClose}>
-          <span className="brand-mark" aria-hidden="true">
-            <BookOpen size={18} strokeWidth={2} />
-          </span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={34} height={34} />
           <span className="wordmark">{t('app.name')}</span>
         </a>
-        <ul className="rail-list">
-          {TOP_ITEMS.filter(visible).map((n) => (
-            <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} onPick={onClose} />
-          ))}
-          {showLibraries && (
-            <li>
-              <ul className="rail-sub" aria-label={t('nav.libraries')}>
-                {libraries.map((l) => (
-                  <Item key={l.id} id={`library:${l.id}`} label={l.name} icon={libraryIcon(l.type)} current={current === `library:${l.id}`} onPick={onClose} />
-                ))}
-              </ul>
-            </li>
-          )}
-        </ul>
-        {groups.map((g) => {
-          const holdsCurrent = g.items.some((n) => n.id === current)
-          const isOpen = holdsCurrent || tourGroup === g.id || (expanded[g.id] ?? !g.closed)
-          return (
-            <div key={g.id} className="rail-group" data-tour={`group-${g.id}`}>
-              <h2 className="rail-heading">
-                <button type="button" aria-expanded={isOpen} aria-controls={`rail-${g.id}`} onClick={() => setExpanded((e) => ({ ...e, [g.id]: !isOpen }))} disabled={holdsCurrent}>
-                  <span>{t(g.label)}</span>
-                  <ChevronDown className="chev" aria-hidden="true" size={14} />
-                </button>
-              </h2>
-              {isOpen && (
-                <ul id={`rail-${g.id}`} className="rail-list">
-                  {g.items.map((n) => (
-                    <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} onPick={onClose} />
+        <div className="rail-scroll" ref={list}>
+          <ul className="rail-list">
+            {TOP_ITEMS.filter(visible).map((n) => (
+              <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} tip={icons} onPick={onClose} />
+            ))}
+            {showLibraries && (
+              <li>
+                <ul className="rail-sub" aria-label={t('nav.libraries')}>
+                  {libraries.map((l) => (
+                    <Item key={l.id} id={`library:${l.id}`} label={l.name} icon={libraryIcon(l.type)} current={current === `library:${l.id}`} tip={icons} onPick={onClose} />
                   ))}
                 </ul>
-              )}
-            </div>
-          )
-        })}
+              </li>
+            )}
+          </ul>
+          {groups.map((g) => {
+            const holdsCurrent = g.items.some((n) => n.id === current)
+            // With icons only there are no headings to open a section by, so every section shows.
+            const isOpen = icons || holdsCurrent || tourGroup === g.id || (expanded[g.id] ?? !g.closed)
+            return (
+              <div key={g.id} className="rail-group" data-tour={`group-${g.id}`}>
+                <h2 className="rail-heading">
+                  <button type="button" aria-expanded={isOpen} aria-controls={`rail-${g.id}`} onClick={() => setExpanded((e) => ({ ...e, [g.id]: !isOpen }))} disabled={holdsCurrent}>
+                    <ChevronDown className="chev" aria-hidden="true" size={14} />
+                    <span>{t(g.label)}</span>
+                  </button>
+                </h2>
+                {isOpen && (
+                  <ul id={`rail-${g.id}`} className="rail-list">
+                    {g.items.map((n) => (
+                      <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id} tip={icons} onPick={onClose} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          })}
+          {footer}
+        </div>
       </div>
+      <button type="button" className="rail-edge" aria-expanded={!icons} title={t(icons ? 'nav.labels' : 'nav.iconsOnly')} aria-keyshortcuts="Control+\" onClick={onIcons}>
+        <ChevronLeft size={14} aria-hidden="true" />
+        <span className="sr">{t(icons ? 'nav.labels' : 'nav.iconsOnly')}</span>
+      </button>
       {/* Phones: the pages used most, and a button for the rest. */}
       <ul className="tabbar">
         {TOP_ITEMS.filter(visible).map((n) => (

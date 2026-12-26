@@ -1,12 +1,15 @@
 import type { About, BiblionoxClient, LibrarySummary, SessionUser } from '@biblionox/api-client'
-import type { Theme } from '@biblionox/ui'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { AccountMenu } from './components/AccountMenu'
+import { askSecret, tell } from './components/ask'
+import { Breadcrumb } from './components/Breadcrumb'
 import { CommandPalette, type Command } from './components/CommandPalette'
 import { ALL_ITEMS, Sidebar, showItem } from './components/Sidebar'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { ThemeSwitcher } from './components/ThemeSwitcher'
 import { AppContext } from './context'
 import { currentLocale, t, type StringKey } from './i18n'
+import { useMenuMode } from './lib/menu'
 import { applyEink, stopSync, syncPrefs } from './lib/prefs'
 import { flushQueue } from './lib/progress'
 import { Book } from './pages/Book'
@@ -34,9 +37,9 @@ import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
-import { applyTheme, initialTheme, THEMES } from './theme'
-import { Menu } from 'lucide-react'
-import { offerTour } from './tour/state'
+import { applyTheme, initialTheme, THEMES, type Theme } from './theme'
+import { Menu, PanelLeft } from 'lucide-react'
+import { offerTour, useTourStep } from './tour/state'
 import { partsFor } from './tour/steps'
 import { w } from './tour/strings'
 import { TourHost, useTourMenu } from './tour/Tour'
@@ -57,7 +60,10 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const [tourSeen, setTourSeen] = useState<{ userId: string; seen: Record<string, number> | null | undefined } | null>(null)
   // The walkthrough opens the phone menu while it points at something in it.
   const tourMenu = useTourMenu()
+  const touring = !!useTourStep()
   const route = useRoute()
+  const reading = route.name === 'read'
+  const menu = useMenuMode(!!user && !reading)
 
   useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
 
@@ -68,6 +74,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     // A click or a navigate() just before the address changes means a new page; an address that
     // changes by itself is Back or Forward.
     let intent = 0
+    let settling = 0
     const main = () => document.getElementById('main')
     const onIntent = () => {
       intent = Date.now()
@@ -80,11 +87,20 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       here = to
       if (!box) return
       const top = back ? (places.get(to) ?? 0) : 0
-      // After the new page has drawn; once more for pages that fill in after loading.
+      // After the new page has drawn; again when a page that fills in after loading is long enough.
       requestAnimationFrame(() => {
         box.scrollTop = top
       })
-      if (top) setTimeout(() => window.location.hash === to && (box.scrollTop = top), 400)
+      clearInterval(settling)
+      if (!top) return
+      const until = Date.now() + 4000
+      settling = window.setInterval(() => {
+        // Stops once the page is long enough to hold the place, or the reader has gone elsewhere.
+        if (window.location.hash !== to || Date.now() > until) return clearInterval(settling)
+        if (box.scrollHeight - box.clientHeight < top) return
+        box.scrollTop = top
+        clearInterval(settling)
+      }, 100)
     }
     const onScroll = (e: Event) => {
       if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
@@ -94,6 +110,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     window.addEventListener('hashchange', onHash)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => {
+      clearInterval(settling)
       document.removeEventListener('click', onIntent, true)
       window.removeEventListener(NAVIGATE_EVENT, onIntent)
       window.removeEventListener('hashchange', onHash)
@@ -196,12 +213,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }
 
   async function leaveKidsMode() {
-    const pin = window.prompt(t('kids.pinPrompt')) ?? undefined
-    if (pin === undefined) return
+    const pin = await askSecret(t('kids.pinPrompt'), t('kids.exit'), { inputMode: 'numeric', optional: true })
+    if (pin === null) return
     try {
       updateUser(await api<SessionUser>('/account/kids-mode', 'POST', { on: false, pin }))
     } catch (err) {
-      window.alert((err as Error).message)
+      await tell((err as Error).message)
     }
   }
 
@@ -228,12 +245,13 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     )
   }
 
-  const reading = route.name === 'read'
+  // The walkthrough needs the menu's names while it runs.
+  const menuMode = touring ? 'full' : menu.mode
 
   return (
     <AppContext.Provider value={{ client, user, signOut, updateUser }}>
       <PlayerProvider>
-        <div className={reading ? 'shell reading' : 'shell'}>
+        <div className={reading ? 'shell reading' : `shell menu-${menuMode}`}>
           <a className="skip" href="#main">
             {t('nav.skip')}
           </a>
@@ -242,7 +260,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               <button type="button" className="icon-button menu-open" aria-label={t('nav.more')} aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
                 <Menu size={20} aria-hidden="true" />
               </button>
+              <button type="button" className="icon-button menu-hide" aria-expanded={menuMode !== 'hidden'} aria-label={t(menuMode === 'hidden' ? 'nav.showMenu' : 'nav.hideMenu')} title={t(menuMode === 'hidden' ? 'nav.showMenu' : 'nav.hideMenu')} aria-keyshortcuts="Control+Shift+\" onClick={menu.toggleHidden}>
+                <PanelLeft size={17} aria-hidden="true" />
+              </button>
               <span className="wordmark appbar-mark">{t('app.name')}</span>
+              <Breadcrumb route={route} libraries={libraries} />
               {user.kidsMode && (
                 <span className="kids-badge" role="status">
                   {t('kids.banner')}
@@ -263,15 +285,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                 </kbd>
               </form>
               <div className="appbar-tools">
+                <span className={online === false ? 'link-state away' : 'link-state'} role="status">
+                  {online === null ? null : online ? <span className="sr">{t('status.connected')}</span> : t('status.offline')}
+                </span>
                 <button className="palette-open" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
                   <span className="sr">{t('nav.palette')}</span>
                   <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
+                <ThemeSwitcher theme={theme} onTheme={setTheme} />
                 <NotificationBell />
                 {user.kidsMode ? (
                   <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
                 ) : (
-                  <AccountMenu user={user} theme={theme} onTheme={setTheme} onSignOut={signOut} />
+                  <AccountMenu user={user} onSignOut={signOut} />
                 )}
               </div>
             </header>
@@ -285,6 +311,23 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               open={menuOpen || tourMenu}
               onOpen={() => setMenuOpen(true)}
               onClose={() => setMenuOpen(false)}
+              icons={menuMode === 'icons'}
+              onIcons={menu.toggleLabels}
+              footer={
+                <p className="rail-foot">
+                  {about && (
+                    <>
+                      {t('about.license', { license: about.license })}
+                      {about.source && (
+                        <>
+                          {' · '}
+                          <a href={about.source}>{t('about.source')}</a>
+                        </>
+                      )}
+                    </>
+                  )}
+                </p>
+              }
             />
           )}
           {!reading && menuOpen && <div className="rail-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
@@ -294,23 +337,6 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
             </ErrorBoundary>
           </main>
           <MiniPlayer />
-          {!reading && (
-            <footer className="status" role="status">
-              {online === null ? null : online ? t('status.connected') : t('status.offline')}
-              {about && (
-                <>
-                  {' · '}
-                  {t('about.license', { license: about.license })}
-                  {about.source && (
-                    <>
-                      {' · '}
-                      <a href={about.source}>{t('about.source')}</a>
-                    </>
-                  )}
-                </>
-              )}
-            </footer>
-          )}
         </div>
         <CommandPalette commands={commands} open={palette} onClose={() => setPalette(false)} />
         <TourHost client={client} user={user} seen={tourSeen?.userId === user.id ? tourSeen.seen : undefined} route={route} />

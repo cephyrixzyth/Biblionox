@@ -14,6 +14,8 @@ packages below, under their own licences.
 | tedious | MIT |
 | react, react-dom | MIT |
 | workbox (service worker) | MIT |
+| lucide-react (icons) | ISC |
+| IBM Plex Sans (typeface, through @fontsource) | OFL-1.1 |
 | foliate-js (ebook rendering) | MIT |
 | pdfjs-dist (PDF rendering) | Apache-2.0 |
 | @cantoo/pdf-lib (writing notes into a PDF copy) | MIT |

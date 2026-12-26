@@ -1,0 +1,30 @@
+# Themes and the menu
+
+## Themes
+
+The palette button in the top bar changes the colours. Biblionox starts in **Dark**; your choice
+is remembered in the browser you make it in.
+
+| Theme | Looks like |
+| --- | --- |
+| Dark | Near-black with violet |
+| Reading room | Warm brown with lamplight amber |
+| Aurora | Deep green |
+| True black | Black, for OLED screens |
+| Light | Cream paper with indigo |
+
+E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
+
+## The menu
+
+On a computer the menu on the left can make way for the page:
+
+| To do this | Use | Or press |
+| --- | --- | --- |
+| Show icons only, or the names again | The round button on the menu's edge | `Ctrl` + `\` |
+| Hide the menu, or bring it back | The button at the left of the top bar | `Ctrl` + `Shift` + `\` |
+
+With icons only, point at one to see its name. Biblionox remembers how you left the menu. The top bar
+shows where you are, with links back to the page a book, shelf or show belongs to.
+
+On a phone the main pages are along the bottom, and **Menu** opens the rest.

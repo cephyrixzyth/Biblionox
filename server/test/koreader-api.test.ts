@@ -74,7 +74,7 @@ describe('KOReader plugin API', () => {
   })
 
   it('keeps highlights in step with KOReader, removals included', async () => {
-    const a = { datetime: '2026-12-01 10:00:00', text: 'The harbor slept!', chapter: 'Chapter 1', pos0: '/body/DocFragment[2]/body/p/text().10', pos1: '/body/DocFragment[2]/body/p/text().27', color: 'yellow', drawer: 'lighten' }
+    const a = { datetime: '2026-12-01 10:00:00', text: 'The harbor slept!', chapter: 'Chapter 1', pos0: '/body/DocFragment/body/p/text().22', pos1: '/body/DocFragment/body/p/text().39', color: 'yellow', drawer: 'lighten' }
     const b = { datetime: '2026-12-01 10:05:00', text: 'Did anyone notice?', note: 'Ask later', pos0: '/x.1', pos1: '/x.9' }
     const first = await request(app).put(`/api/v2/koreader/books/${document}/annotations`).set(auth).send({ title: 'Quiet Harbor', annotations: [a, b] })
     expect(first.body).toEqual({ saved: 2, deleted: 0, matched: true })
@@ -83,6 +83,9 @@ describe('KOReader plugin API', () => {
       ['highlight', 'The harbor slept!', holdingId],
       ['note', 'Did anyone notice?', holdingId]
     ])
+    // The first is a range the web and phone readers draw; the other points at nothing in this book.
+    expect(rows[0].get('locator')).toBe('epubcfi(/6/2!/4/4,/1:22,/1:39)')
+    expect(JSON.parse(rows[1].get('locator') as string)).toMatchObject({ type: 'koreader', pos0: '/x.1' })
     const second = await request(app).put(`/api/v2/koreader/books/${document}/annotations`).set(auth).send({ annotations: [{ ...a, note: 'Lovely' }] })
     expect(second.body).toMatchObject({ saved: 1, deleted: 1 })
     const list = await request(app).get(`/api/v2/koreader/books/${document}/annotations`).set(auth)

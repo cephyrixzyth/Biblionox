@@ -163,6 +163,8 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       ({ locale, tour }) => {
         setTourSeen({ userId, seen: tour })
         if (locale && locale !== currentLocale()) void changeLanguage(client, locale)
+        // The language came from the browser: tell the server too, which writes the notifications.
+        else if (!locale && currentLocale() !== 'en') void client.savePreferences({ locale: currentLocale() }).catch(() => undefined)
       },
       () => undefined
     )

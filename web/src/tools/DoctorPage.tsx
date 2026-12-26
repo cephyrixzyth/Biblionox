@@ -1,6 +1,7 @@
 import { api } from './api'
 import { s, type ToolsKey } from './strings'
 import { RequireSignIn, useLoad } from './ui'
+import { currentLocale } from '../i18n'
 
 export interface DoctorCheck {
   group: 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs'
@@ -15,7 +16,7 @@ const MARK: Record<DoctorCheck['status'], string> = { ok: '✓', warn: '!', fail
 
 /** Checks the server's surroundings: database, folders, ffmpeg and friends, download clients, jobs. */
 export function DoctorPage() {
-  const { data, error, reload } = useLoad(() => api<{ checks: DoctorCheck[]; at: string }>('/admin/doctor'))
+  const { data, error, reload } = useLoad(() => api<{ checks: DoctorCheck[]; at: string }>(`/admin/doctor?lang=${encodeURIComponent(currentLocale())}`))
   const problems = data?.checks.filter((c) => c.status === 'fail' || c.status === 'warn').length ?? 0
   return (
     <RequireSignIn>

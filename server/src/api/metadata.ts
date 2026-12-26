@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import express, { type Request, type Router } from 'express'
 import type { MetadataCandidate, MetadataQuery } from '@biblionox/sdk'
 import { Op } from 'sequelize'
@@ -7,7 +8,7 @@ import { EDITABLE, applyMatch, editBook, effectiveBook, type EditableField } fro
 import { matchBook } from '../library/match.js'
 import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
-import { forgetUploadedCover, saveUploadedCover } from '../library/covers.js'
+import { choicePicture, coverChoices, forgetUploadedCover, saveUploadedCover, sizedCover, type CoverChoice } from '../library/covers.js'
 import { clearOverride, setOverride, USER_SOURCE } from '../library/metadata.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
@@ -168,6 +169,46 @@ export function metadataRouter(services: V2Services): Router {
     work.changed('updatedAt' as never, true)
     await work.save()
   }
+  // Covers to pick from: those in and beside the files and those matched sources gave. With
+  // ?search=1 every metadata source is asked too, which takes a few seconds.
+  r.get(
+    '/works/:id/covers',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      const work = await loadWork(id)
+      const found: CoverChoice[] = await coverChoices(id)
+      const errors: { provider: string; error: string }[] = []
+      if (req.query.search !== undefined && services.plugins) {
+        const result = await matchBook(services.plugins, queryFor(work), providerOrder())
+        errors.push(...result.errors)
+        for (const c of result.candidates) {
+          if (!c.coverUrl || !/^https?:\/\//i.test(c.coverUrl) || found.some((f) => f.url === c.coverUrl)) continue
+          found.push({ id: `search:${found.length}`, from: c.provider, url: c.coverUrl })
+        }
+      }
+      // Sources go by their plugins' names.
+      const names = new Map<string, string>()
+      for (const c of found) if (c.url && !names.has(c.from)) names.set(c.from, (await services.plugins?.manifestOf(c.from).catch(() => null))?.name ?? c.from)
+      res.json({
+        covers: found.slice(0, 60).map((c) => (c.url ? { ...c, from: names.get(c.from) } : { ...c, url: `/api/v2/works/${id}/covers/${encodeURIComponent(c.id)}` })),
+        errors
+      })
+    })
+  )
+  r.get(
+    '/works/:id/covers/:choice',
+    ...guard,
+    wrap(async (req, res) => {
+      const picture = await choicePicture(workId(req), String(req.params.choice))
+      if (!picture) return void res.status(404).json({ error: 'No cover' })
+      // A picture beside the files is sent as it is: smaller copies are only made inside the cache folder.
+      const cover = req.params.choice === 'beside' ? picture : await sizedCover(picture, Number(req.query.w) || 0)
+      res.type(cover.type)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.sendFile(cover.path, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=600' } })
+    })
+  )
   r.put(
     '/works/:id/cover',
     ...guard,
@@ -177,7 +218,12 @@ export function metadataRouter(services: V2Services): Router {
       if (!(await Work.findByPk(id, { attributes: ['id'] }))) throw new Error('Work not found')
       let value: string
       if (Buffer.isBuffer(req.body)) value = await saveUploadedCover(id, new Uint8Array(req.body))
-      else {
+      else if (typeof (req.body as { choice?: unknown } | undefined)?.choice === 'string') {
+        // One of the book's own pictures (see /covers above), kept as if it had been uploaded.
+        const picture = await choicePicture(id, (req.body as { choice: string }).choice)
+        if (!picture) throw new Error('That cover is no longer there')
+        value = await saveUploadedCover(id, new Uint8Array(await readFile(picture.path)))
+      } else {
         const url = str((req.body as { url?: unknown } | undefined)?.url, 2000)
         if (!url || !/^https?:\/\//i.test(url)) throw new Error('Send a JPEG, PNG or WebP picture, or { "url": "https://…" }')
         value = url

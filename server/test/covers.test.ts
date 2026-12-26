@@ -10,7 +10,10 @@ import { addWork } from '../src/library/catalog.js'
 import { setOverride } from '../src/library/metadata.js'
 import { Library, Work } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
+import { png, rar4 } from './helpers/archives.js'
 import { makeEpub } from './helpers/epub.js'
+import { makeMobi } from './helpers/mobi.js'
+import { makePdf } from './helpers/pdf.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const JPEG_START = Buffer.from([0xff, 0xd8, 0xff])
@@ -100,6 +103,38 @@ describe('book covers', () => {
     const res = await cover('Issue')
     expect(res.status).toBe(200)
     expect(Buffer.compare(Buffer.from(res.body), PNG)).toBe(0)
+  })
+
+  it('shows the first page of a CBR, the cover inside a Kindle file and the first page of a PDF', async () => {
+    const dir = path.join(root, 'Others')
+    mkdirSync(dir, { recursive: true })
+    const libraryId = (await Library.findOne())!.get('id') as string
+    const first = png(200, 30, 30)
+    writeFileSync(path.join(dir, 'packed.cbr'), rar4({ 'p10.png': png(0, 0, 0), 'p2.png': first }))
+    await book('Packed', [path.join(dir, 'packed.cbr')], libraryId)
+    const packed = await cover('Packed')
+    expect(packed.status).toBe(200)
+    expect(Buffer.compare(Buffer.from(packed.body), Buffer.from(first))).toBe(0)
+
+    const index = Buffer.alloc(4)
+    index.writeUInt32BE(1)
+    writeFileSync(path.join(dir, 'kindle.mobi'), makeMobi({ name: 'Kindle', extra: [[201, index]], images: [png(0, 0, 0), first] }))
+    await book('Kindle', [path.join(dir, 'kindle.mobi')], libraryId)
+    expect(Buffer.compare(Buffer.from((await cover('Kindle')).body), Buffer.from(first))).toBe(0)
+
+    writeFileSync(path.join(dir, 'paper.pdf'), makePdf(['The first page', 'The second']))
+    await book('Paper', [path.join(dir, 'paper.pdf')], libraryId)
+    const paper = await cover('Paper')
+    expect(paper.status).toBe(200)
+    expect(paper.headers['content-type']).toBe('image/jpeg')
+    // As wide as the largest size the apps ask for, in the page's own shape, and not blank.
+    const { loadImage, createCanvas } = await import('@napi-rs/canvas')
+    const image = await loadImage(Buffer.from(paper.body))
+    expect([image.width, image.height]).toEqual([960, 1280])
+    const ctx = createCanvas(960, 1280).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const pixels = ctx.getImageData(0, 0, 960, 120).data
+    expect(Math.min(...pixels.filter((_, i) => i % 4 === 0))).toBeLessThan(100)
   })
 
   it('loads with the token in the address, as an <img> does, and not without one', async () => {
@@ -192,5 +227,38 @@ describe('book covers', () => {
     const reader = await userWithToken('plain', 'user')
     expect((await request(app).put(`/api/v2/works/${ids.One}/cover`).set(reader.auth).send({ url: 'https://example.invalid/y.jpg' })).status).toBe(403)
     expect((await request(app).delete(`/api/v2/works/${ids.One}/cover`).set(reader.auth)).status).toBe(403)
+  })
+
+  it('offers every cover the files and matched sources have, and keeps the one picked', async () => {
+    const { recordSource } = await import('../src/library/metadata.js')
+    const dir = path.join(root, 'Choices')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'choices.epub'), makeEpub('Choices'))
+    writeFileSync(path.join(dir, 'choices.pdf'), makePdf(['Drawn page']))
+    writeFileSync(path.join(dir, 'plain.epub'), makeEpub('Plain', undefined, false))
+    writeFileSync(path.join(dir, 'choices.jpg'), Buffer.concat([JPEG_START, Buffer.from('beside it, a picture')]))
+    await book('Choices', [path.join(dir, 'choices.epub'), path.join(dir, 'choices.pdf')], (await Library.findOne())!.get('id') as string)
+    const id = ids.Choices
+    await recordSource('work', id, 'provider:builtin.open-library', 'coverUrl', 'https://example.invalid/c.jpg')
+    const list = await request(app).get(`/api/v2/works/${id}/covers`).set(auth)
+    expect(list.status).toBe(200)
+    const own = (choice: string) => `/api/v2/works/${id}/covers/${encodeURIComponent(choice)}`
+    expect(list.body.covers).toEqual([
+      { id: 'beside', from: 'choices.jpg', url: own('beside') },
+      { id: 'file:0', from: 'choices.epub', url: own('file:0') },
+      { id: 'file:1', from: 'choices.pdf', url: own('file:1') },
+      { id: 'provider:builtin.open-library', from: 'builtin.open-library', url: 'https://example.invalid/c.jpg' }
+    ])
+    // Automatic takes the one beside the files; picking the EPUB's own replaces it.
+    expect((await cover('Choices')).headers['content-type']).toBe('image/jpeg')
+    const shown = await request(app).get(own('file:0')).set(auth)
+    expect(Buffer.compare(Buffer.from(shown.body), PNG)).toBe(0)
+    expect((await request(app).put(`/api/v2/works/${id}/cover`).set(auth).send({ choice: 'file:0' })).status).toBe(200)
+    expect(Buffer.compare(Buffer.from((await cover('Choices')).body), PNG)).toBe(0)
+    expect((await request(app).put(`/api/v2/works/${id}/cover`).set(auth).send({ choice: 'file:9' })).status).toBe(400)
+    expect((await request(app).get(own('../../etc'))).status).toBe(401)
+    expect((await request(app).get(own('../../etc')).set(auth)).status).toBe(404)
+    const reader = await userWithToken('choosy', 'user')
+    expect((await request(app).get(`/api/v2/works/${id}/covers`).set(reader.auth)).status).toBe(403)
   })
 })

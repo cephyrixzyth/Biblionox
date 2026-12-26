@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { t } from '../i18n'
+import { ReleaseSlider } from './ReleaseSlider'
 
 interface Props {
   page: number
@@ -16,22 +17,6 @@ interface Props {
  */
 export function ComicScrubber({ page, total, rtl, marked, onJump }: Props) {
   const [aim, setAim] = useState<number | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const jump = useRef(onJump)
-  jump.current = onJump
-
-  // React's onChange follows every movement; the browser's own "change" comes once, on letting go.
-  useEffect(() => {
-    const el = input.current
-    if (!el) return
-    const done = () => {
-      setAim(null)
-      jump.current(Number(el.value) - 1)
-    }
-    el.addEventListener('change', done)
-    return () => el.removeEventListener('change', done)
-  }, [])
-
   const shown = aim ?? page
   const along = total > 1 ? shown / (total - 1) : 0
   const at = (p: number) => `${(total > 1 ? (rtl ? 1 - p / (total - 1) : p / (total - 1)) : 0) * 100}%`
@@ -47,16 +32,18 @@ export function ComicScrubber({ page, total, rtl, marked, onJump }: Props) {
         {marked.map((p) => (
           <span key={p} className="comic-tick" style={{ left: at(p) }} aria-hidden="true" />
         ))}
-        <input
-          ref={input}
-          type="range"
+        <ReleaseSlider
           min={1}
           max={total}
           value={shown + 1}
           dir={rtl ? 'rtl' : 'ltr'}
           aria-label={t('reader.goToPage')}
           aria-valuetext={label}
-          onChange={(e) => setAim(Number(e.target.value) - 1)}
+          onMove={(v) => setAim(v - 1)}
+          onRelease={(v) => {
+            setAim(null)
+            onJump(v - 1)
+          }}
         />
       </div>
     </div>

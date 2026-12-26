@@ -10,6 +10,8 @@ export interface ComicView {
   layout?: 'single' | 'double' | 'shifted' | 'webtoon'
   rtl?: boolean
   crop?: boolean
+  /** How much of the reader's width a long strip takes, in percent. */
+  width?: number
 }
 
 const LAYOUTS = ['single', 'double', 'shifted', 'webtoon']
@@ -27,6 +29,10 @@ export function cleanView(raw: unknown): ComicView {
     if (v[key] === undefined) continue
     if (typeof v[key] !== 'boolean') throw new Error(`${key} must be true or false`)
     out[key] = v[key] as boolean
+  }
+  if (v.width !== undefined) {
+    if (typeof v.width !== 'number' || !Number.isInteger(v.width) || v.width < 15 || v.width > 100) throw new Error('width must be a whole number from 15 to 100')
+    out.width = v.width
   }
   return out
 }

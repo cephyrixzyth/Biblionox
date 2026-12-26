@@ -508,6 +508,8 @@ export interface ComicView {
   layout?: 'single' | 'double' | 'shifted' | 'webtoon'
   rtl?: boolean
   crop?: boolean
+  /** How much of the reader's width a long strip takes, in percent. */
+  width?: number
 }
 
 export interface ComicViewInfo {

@@ -27,6 +27,8 @@ export function resolveView(info: ComicViewInfo, device: ComicView | null): View
     layout: device?.layout ?? 'single',
     crop: device?.crop ?? false,
     rtl: info.defaults.rtl,
+    // A phone has no width to spare.
+    width: window.innerWidth < 700 ? 100 : 70,
     ...info.series?.view,
     ...info.book
   }
@@ -91,7 +93,9 @@ export function useComicView(holdingId: string) {
     const now = current.current
     if (!now?.series) return
     touched.current = true
-    const view = resolveView(now, read<ComicView>(DEVICE_KEY))
+    // What is on screen, but a width nobody chose stays with each screen's own default.
+    const { layout, rtl, crop } = resolveView(now, read<ComicView>(DEVICE_KEY))
+    const view = { layout, rtl, crop, ...now.series.view, ...now.book }
     apply({ ...now, book: null, series: { ...now.series, view } })
     send(() => client.saveComicView(holdingId, 'series', view))
   }, [apply, client, holdingId, send])

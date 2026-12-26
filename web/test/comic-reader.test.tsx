@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { zipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/context'
+import { setReaderPrefs } from '../src/lib/prefs'
 import ComicReader from '../src/readers/ComicReader'
 
 let calls: { method: string; path: string; body: unknown }[] = []
@@ -218,5 +219,68 @@ describe('moving about and bookmarks', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ note: 'The storm' }))
     fireEvent.click(screen.getByRole('button', { name: 'Page 5' }))
     expect(shown()).toEqual(['Page 5 of 6'])
+  })
+})
+
+describe('long strip', () => {
+  beforeEach(() => {
+    view = { book: { layout: 'webtoon' }, series: null, defaults: { rtl: false } }
+    Element.prototype.scrollBy = vi.fn()
+  })
+  const strip = () => document.querySelector('.strip') as HTMLElement
+  const size = (top: number) => Object.defineProperties(strip(), { clientHeight: { configurable: true, value: 1000 }, scrollHeight: { configurable: true, value: 5000 }, scrollTop: { configurable: true, value: top } })
+
+  it('moves most of a screen by tap or key, and offers the next issue at the bottom', async () => {
+    extra = (_m, path) => (path.includes('/neighbours') ? { list: null, previous: null, next: { workId: 'w2', holdingId: 'h2', title: 'Harbour 2', position: '2' } } : undefined)
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    await screen.findByRole('button', { name: 'Next: Harbour 2' })
+    size(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll down' }))
+    expect(strip().scrollBy).toHaveBeenLastCalledWith({ top: 850, behavior: 'smooth' })
+    fireEvent.keyDown(document.body, { key: 'PageUp' })
+    expect(window.location.hash).toBe('')
+    size(4000)
+    fireEvent.keyDown(document.body, { key: ' ' })
+    screen.getByText('Turn the page again to open it.')
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(window.location.hash).toBe('#/read/w2/h2')
+  })
+
+  it('saves a new page width once, when the slider is let go', async () => {
+    open()
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    const slider = screen.getByLabelText(/Page width/)
+    fireEvent.input(slider, { target: { value: '40' } })
+    expect(strip().style.getPropertyValue('--strip-width')).toBe('40%')
+    expect(saves()).toEqual([])
+    fireEvent(slider, new Event('change'))
+    await waitFor(() => expect(saves()).toEqual([{ scope: 'book', view: { width: 40 } }]))
+  })
+})
+
+describe('closing near the end', () => {
+  const finished = () => calls.filter((c) => c.path === '/api/v2/progress' && (c.body as { finished: boolean }).finished)
+  async function closeAt(page: number) {
+    pageCount = 20
+    open({ start: { locator: `page:${page}`, fraction: 0 } })
+    await screen.findByAltText(`Page ${page} of 20`)
+    cleanup()
+    await new Promise((r) => setTimeout(r, 20))
+  }
+
+  it('counts the book as finished with a few pages left', async () => {
+    await closeAt(18)
+    await waitFor(() => expect(finished()).toHaveLength(1))
+  })
+
+  it('does not before the last tenth, or when the person has switched it off', async () => {
+    await closeAt(17)
+    expect(finished()).toEqual([])
+    setReaderPrefs({ comicNearEnd: false })
+    await closeAt(19)
+    expect(finished()).toEqual([])
+    setReaderPrefs({ comicNearEnd: true })
   })
 })

@@ -34,7 +34,9 @@ const PAGES = [
   '#/sources',
   '#/trackers',
   '#/admin',
-  '#/account'
+  '#/account',
+  '#/appearance',
+  '#/player'
 ]
 
 const THEMES = ['dark', 'black', 'light', 'parchment', 'green-lamp', 'tape-room', 'aurora', 'listening-room', 'claret', 'sage', 'harbour', 'rosewater']

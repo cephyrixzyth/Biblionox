@@ -24,6 +24,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { mediaUrl } from '../lib/offline'
+import { p as panelText } from '../panels/text'
 import { episodeSaver } from '../podcasts/progress'
 import { progressSaver } from '../lib/progress'
 import { GuidePanel } from '../readers/GuidePanel'
@@ -509,43 +510,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
 type Panel = null | 'queue' | 'bookmarks' | 'transcript' | 'guide' | 'sleep' | 'settings'
 
-export function MiniPlayer() {
+/** Play, skip, place, chapter and speed: the same in the bar and on the player's own page. */
+export function Transport() {
   const p = usePlayer()
-  const { client } = useApp()
-  const [panel, setPanel] = useState<Panel>(null)
-  const [hasGuide, setHasGuide] = useState(false)
-  const [, tick] = useState(0)
-  const playingBook = !!p.session?.work
-  useEffect(() => {
-    if (playingBook) void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
-  }, [client, playingBook])
-  // The panel reads the position when it asks, not on every tick of the clock.
-  const positionRef = useRef(p.position)
-  positionRef.current = p.position
-  const guidePlace = useCallback(() => ({ position: positionRef.current }), [])
-  // Keeps the sleep countdown moving.
-  useEffect(() => {
-    if (!p.sleep) return
-    const id = setInterval(() => tick((n) => n + 1), 1000)
-    return () => clearInterval(id)
-  }, [p.sleep])
-  if (!p.session) return null
-  const { timeline } = p.session
+  const { timeline } = p.session!
   const total = p.duration
   const ch = chapterAt(timeline, p.position)
-  const toggle = (which: Panel) => setPanel((cur) => (cur === which ? null : which))
-  const sleepLeft = p.sleep ? formatTime(sleepRemaining(p.sleep, timeline, p.position, p.rate)) : null
   return (
-    <section className="miniplayer" aria-label={t('player.title')}>
-      <a className="mp-title" href={p.session.link}>
-        <strong>{p.session.title}</strong>
-        <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>
-      </a>
-      {p.playError && (
-        <p className="error" role="alert">
-          {t('player.cantPlay')}
-        </p>
-      )}
+    <>
       <div className="mp-controls">
         <button onClick={() => p.skip(-p.settings.skipBack)} aria-label={t('player.back', { seconds: String(p.settings.skipBack) })}>
           ↺{p.settings.skipBack}
@@ -592,7 +564,55 @@ export function MiniPlayer() {
           ))}
         </select>
       </label>
+    </>
+  )
+}
+
+/** The bar along the bottom. The player's own page has the same controls, so it is left out there. */
+export function MiniPlayer({ away = false }: { away?: boolean }) {
+  const p = usePlayer()
+  const { client } = useApp()
+  const [panel, setPanel] = useState<Panel>(null)
+  const [hasGuide, setHasGuide] = useState(false)
+  const [, tick] = useState(0)
+  const playingBook = !!p.session?.work
+  useEffect(() => {
+    if (playingBook) void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
+  }, [client, playingBook])
+  // The panel reads the position when it asks, not on every tick of the clock.
+  const positionRef = useRef(p.position)
+  positionRef.current = p.position
+  const guidePlace = useCallback(() => ({ position: positionRef.current }), [])
+  // Keeps the sleep countdown moving.
+  useEffect(() => {
+    if (!p.sleep) return
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [p.sleep])
+  if (!p.session || away) return null
+  const { timeline } = p.session
+  const ch = chapterAt(timeline, p.position)
+  const toggle = (which: Panel) => setPanel((cur) => (cur === which ? null : which))
+  const sleepLeft = p.sleep ? formatTime(sleepRemaining(p.sleep, timeline, p.position, p.rate)) : null
+  return (
+    <section className="miniplayer" aria-label={t('player.title')}>
+      <a className="mp-title" href={p.session.link}>
+        <strong>{p.session.title}</strong>
+        <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>
+      </a>
+      {p.playError && (
+        <p className="error" role="alert">
+          {t('player.cantPlay')}
+        </p>
+      )}
+      <Transport />
+      <button onClick={p.close} aria-label={t('player.close')}>
+        ✕
+      </button>
       <div className="mp-more" role="group" aria-label={t('player.more')}>
+        <a className="button" href={href.page('player')}>
+          {panelText('player.open')}
+        </a>
         <button aria-expanded={panel === 'queue'} onClick={() => toggle('queue')}>
           {t('player.upNext')}
           {p.queue.length ? ` (${p.queue.length})` : ''}
@@ -619,9 +639,6 @@ export function MiniPlayer() {
           {t('player.settings')}
         </button>
       </div>
-      <button onClick={p.close} aria-label={t('player.close')}>
-        ✕
-      </button>
       {panel && (
         <div className="mp-panel" role="region" aria-label={panel === 'guide' ? t('guide.title') : t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
           {panel === 'queue' && <QueuePanel />}
@@ -658,7 +675,7 @@ const TranscriptLines = memo(function TranscriptLines({ cues, current, seek }: {
 })
 
 /** What is being said, following along; the time beside a line plays from there. */
-function TranscriptPanel({ episodeId }: { episodeId: string }) {
+export function TranscriptPanel({ episodeId }: { episodeId: string }) {
   const { client } = useApp()
   const p = usePlayer()
   const [cues, setCues] = useState<TranscriptCue[] | null>(null)
@@ -678,7 +695,7 @@ function TranscriptPanel({ episodeId }: { episodeId: string }) {
   useEffect(() => {
     const el = box.current
     const line = el?.querySelector<HTMLElement>('[aria-current]')
-    const panel = el?.closest<HTMLElement>('.mp-panel')
+    const panel = el?.closest<HTMLElement>('.mp-panel, .panel-scroll')
     // Hold still while someone is reading or choosing a line.
     if (!line || !panel || panel.matches(':hover') || panel.contains(document.activeElement)) return
     panel.scrollTop += line.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 3
@@ -699,7 +716,7 @@ function TranscriptPanel({ episodeId }: { episodeId: string }) {
   )
 }
 
-function QueuePanel() {
+export function QueuePanel() {
   const { client } = useApp()
   const p = usePlayer()
   const items = p.queue
@@ -761,7 +778,7 @@ function QueuePanel() {
   )
 }
 
-function BookmarksPanel() {
+export function BookmarksPanel() {
   const { client } = useApp()
   const p = usePlayer()
   const session = p.session!
@@ -841,7 +858,7 @@ function BookmarksPanel() {
   )
 }
 
-function SleepPanel({ onDone }: { onDone: () => void }) {
+export function SleepPanel({ onDone }: { onDone: () => void }) {
   const p = usePlayer()
   const pick = (c: 'off' | 'chapter' | number) => {
     p.setSleep(c)
@@ -861,7 +878,7 @@ function SleepPanel({ onDone }: { onDone: () => void }) {
   )
 }
 
-function SettingsPanel() {
+export function SettingsPanel() {
   const p = usePlayer()
   const s = p.settings
   return (

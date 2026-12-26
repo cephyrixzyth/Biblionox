@@ -1,7 +1,8 @@
 import { color, type Theme } from '@biblionox/ui'
-import { Palette } from 'lucide-react'
+import { Palette, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { t, type StringKey } from '../i18n'
+import { href } from '../router'
 import { THEMES } from '../theme'
 
 /** The colour themes, behind a button in the top bar. Each shows as a few book spines in its own colours. */
@@ -38,23 +39,31 @@ export function ThemeMenu({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme
         <span className="tool-label">{name}</span>
       </button>
       {open && (
-        <div id="theme-list" className="menu-pop theme-list" role="radiogroup" aria-label={t('theme.label')}>
-          {THEMES.map((id) => {
-            const c = color[id]
-            return (
-              <label key={id}>
-                <input type="radio" className="sr" name="theme" value={id} checked={id === theme} onChange={() => onTheme(id)} />
-                <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
-                  {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
-                    <i key={i} style={{ background: fill }} />
-                  ))}
-                </span>
-                {t(`theme.${id}` as StringKey)}
-              </label>
-            )
-          })}
+        <div id="theme-list" className="menu-pop theme-list" role="group" aria-label={t('theme.label')}>
+          <ThemeChoices name="theme" theme={theme} onTheme={onTheme} />
+          <a className="menu-item" href={href.page('appearance')} onClick={() => setOpen(false)}>
+            <SlidersHorizontal size={16} aria-hidden="true" /> {t('nav.appearance')}
+          </a>
         </div>
       )}
     </div>
   )
+}
+
+/** Every theme as a choice, drawn as book spines in its colours. */
+export function ThemeChoices({ name, theme, onTheme }: { name: string; theme: Theme; onTheme: (t: Theme) => void }) {
+  return THEMES.map((id) => {
+    const c = color[id]
+    return (
+      <label key={id}>
+        <input type="radio" className="sr" name={name} value={id} checked={id === theme} onChange={() => onTheme(id)} />
+        <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
+          {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
+            <i key={i} style={{ background: fill }} />
+          ))}
+        </span>
+        {t(`theme.${id}` as StringKey)}
+      </label>
+    )
+  })
 }

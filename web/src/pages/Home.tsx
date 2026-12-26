@@ -1,6 +1,6 @@
 import type { HomeData, HomeLayout, HomeRowData, LibrarySummary, ReadingGoal, ReadingStats } from '@biblionox/api-client'
 import { ArrowUpRight, BookOpen, Settings2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Scene } from '../components/Scene'
 import { ScrollRow } from '../components/ScrollRow'
 import { libraryIcon } from '../components/Sidebar'
@@ -8,10 +8,13 @@ import { WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { duration, localZone } from '../journal/format'
+import { Board, type PanelDef } from '../panels/Board'
+import { p } from '../panels/text'
 import { href } from '../router'
-import { CustomizeHome } from '../discover/CustomizeHome'
 import { DiscoveryRow } from '../discover/DiscoveryRow'
 
+/** The rows in the order they come in. */
+const ROWS = ['continue', 'up-next', 'recent', 'deals-digital', 'free', 'want', 'more-by-authors', 'because', 'deals-print', 'rediscover', 'quick-listens', 'favourites', 'finished', 'libraries']
 const SHOP_ROWS = ['deals-digital', 'free', 'deals-print'] as const
 type ShopRow = (typeof SHOP_ROWS)[number]
 const isShopRow = (id: string): id is ShopRow => (SHOP_ROWS as readonly string[]).includes(id)
@@ -30,12 +33,17 @@ export function Home() {
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
   const [today, setToday] = useState<ReadingStats | null>(null)
   const [goals, setGoals] = useState<ReadingGoal[]>([])
+  const [saveFailed, setSaveFailed] = useState(false)
   const [customizing, setCustomizing] = useState(false)
+
+  // The arrangement made here, which an answer already on its way from the server must not undo.
+  const arranged = useRef<HomeLayout | null>(null)
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
 
   const load = useCallback(() => {
     client.home().then(
       (d) => {
-        setData(d)
+        setData(arranged.current ? { ...d, layout: arranged.current } : d)
         setFailed(false)
       },
       () => setFailed(true)
@@ -55,15 +63,45 @@ export function Home() {
   const todaySeconds = today ? today.totals.readSeconds + today.totals.listenSeconds : 0
   const isAdmin = user.role === 'admin' && !user.kidsMode
   const libraryRows = new Map((data?.rows ?? []).map((r) => [r.id, r]))
-  const hidden = new Set(data?.layout.hidden ?? [])
+  const shelves = (data?.layout.order ?? []).filter((id) => id.startsWith('shelf:')).sort()
 
-  const saveLayout = async (layout: HomeLayout) => {
-    const saved = await client.saveHomeLayout(layout)
-    setData((d) => (d ? { ...d, layout: saved } : d))
-    load()
+  const saveLayout = (layout: HomeLayout) => {
+    // Shown at once; the server's answer brings the rows that were turned on.
+    arranged.current = layout
+    setData((d) => (d ? { ...d, layout } : d))
+    // One after another, so the last change made is the last one kept.
+    saving.current = saving.current
+      .then(() => client.saveHomeLayout(layout))
+      .then(
+        () => setSaveFailed(false),
+        () => setSaveFailed(true)
+      )
+      .then(() => arranged.current === layout && load())
   }
 
-  const shown = (data?.layout.order ?? []).filter((id) => !hidden.has(id))
+  const presets = useMemo(
+    () => [
+      { name: p('preset.reading'), layout: { order: ['continue', 'up-next', 'quick-listens', 'libraries'], hidden: [...ROWS.filter((id) => !['continue', 'up-next', 'quick-listens', 'libraries'].includes(id)), ...shelves], width: { 'up-next': 3 as const, 'quick-listens': 3 as const } } },
+      { name: p('preset.browse'), layout: { order: ['recent', 'because', 'more-by-authors', 'rediscover', 'free', 'deals-digital', 'want'], hidden: ['continue', 'up-next', 'finished', 'deals-print', ...shelves] } }
+    ],
+    [shelves.join()]
+  )
+  const content = (id: string) => {
+    if (id === 'libraries') return libraries.length > 1 ? <LibraryTiles libraries={libraries} /> : null
+    if (isShopRow(id)) {
+      if (!data?.discovery.enabled) return null
+      const sources = data.discovery.sources[id] ?? 0
+      // Only admins can turn sources on, so only they see an empty row with a hint.
+      if (!sources && !isAdmin) return null
+      return <DiscoveryRow shelf={id} title={rowTitle(id)} hasSources={sources > 0} isAdmin={isAdmin} />
+    }
+    const row = libraryRows.get(id)
+    return row ? <WorkRow row={row} /> : null
+  }
+  // A row's usual place is the app's own order, then the person's shelves, which start out hidden.
+  const panels: PanelDef[] = data
+    ? [...ROWS, ...shelves].filter((id) => data.layout.order.includes(id)).map((id) => ({ id, title: rowTitle(id, id.startsWith('shelf:') ? data.shelfNames[id] : libraryRows.get(id)?.about), content: content(id), hidden: id.startsWith('shelf:') }))
+    : []
   const latest = libraryRows.get('continue')?.works[0]
   const nothingYet = data && data.rows.length === 0
 
@@ -99,20 +137,13 @@ export function Home() {
           </div>
         </div>
       </header>
-      {customizing && data && <CustomizeHome layout={data.layout} shelfNames={data.shelfNames} onSave={saveLayout} onClose={() => setCustomizing(false)} />}
+      {saveFailed && (
+        <p className="error" role="alert">
+          {p('notSaved')}
+        </p>
+      )}
       {failed && <p role="alert">{t('home.loadFailed')}</p>}
-      {shown.map((id) => {
-        if (id === 'libraries') return libraries.length > 1 ? <LibraryTiles key={id} libraries={libraries} /> : null
-        if (isShopRow(id)) {
-          if (!data?.discovery.enabled) return null
-          const sources = data.discovery.sources[id] ?? 0
-          // Only admins can turn sources on, so only they see an empty row with a hint.
-          if (!sources && !isAdmin) return null
-          return <DiscoveryRow key={id} shelf={id} title={rowTitle(id)} hasSources={sources > 0} isAdmin={isAdmin} />
-        }
-        const row = libraryRows.get(id)
-        return row ? <WorkRow key={id} row={row} /> : null
-      })}
+      {data && <Board screen="home" panels={panels} presets={presets} arranging={customizing} onArrange={setCustomizing} shared={{ order: data.layout.order, hidden: data.layout.hidden, save: (order, hidden) => saveLayout({ order, hidden }) }} />}
       {nothingYet && libraries.length === 0 && <p>{t('home.empty')}</p>}
     </>
   )

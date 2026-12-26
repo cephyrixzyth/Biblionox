@@ -511,6 +511,8 @@ export interface Preferences {
    * skipped. Null when the server owner turned the walkthrough off; missing on older servers.
    */
   tour?: Record<string, number> | null
+  /** How the web app's pages are arranged, by page. When saving, only the pages given are replaced. Missing on older servers. */
+  layouts?: Record<string, unknown>
 }
 
 export interface ReadingFeatures {

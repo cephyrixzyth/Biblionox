@@ -29,6 +29,8 @@ export interface SessionUser {
 export interface SignInMethods {
   password: boolean
   sso: { label: string } | null
+  /** A link to choose a new password can be sent by mail. */
+  reset?: boolean
   /** A trusted reverse proxy already knows who this is. */
   proxy: boolean
 }
@@ -855,6 +857,7 @@ export type NotifyEvent =
   | 'social.comment'
   | 'social.like'
   | 'social.follow'
+  | 'account.sign-in'
   | 'server.message'
   | 'test'
 
@@ -1196,6 +1199,30 @@ export class BiblionoxClient {
   /** The second sign-in step: a code from the authenticator app, or a recovery code. */
   loginTwoFactor(ticket: string, code: string): Promise<{ token: string; user: SessionUser }> {
     return this.request('POST', '/api/v2/login/two-factor', { ticket, code })
+  }
+
+  /** Asks for a mailed link to choose a new password. The answer never says whether there is such an account. */
+  forgotPassword(account: string): Promise<{ ok: true }> {
+    return this.request('POST', '/api/v2/auth/forgot', { account })
+  }
+
+  /** Whose password a reset link is for. 410 when it was used or is too old. */
+  checkResetLink(code: string): Promise<{ username: string; expiresAt: string }> {
+    return this.request('POST', '/api/v2/auth/reset/check', { code })
+  }
+
+  resetPassword(code: string, password: string): Promise<{ username: string }> {
+    return this.request('POST', '/api/v2/auth/reset', { code, password })
+  }
+
+  /** What an invitation is for. 410 when it was used, withdrawn or is too old. */
+  checkInvite(code: string): Promise<{ role: string; expiresAt: string }> {
+    return this.request('POST', '/api/v2/auth/invite/check', { code })
+  }
+
+  /** Makes the invited account and signs it in. */
+  acceptInvite(code: string, username: string, password: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/invite', { code, username, password })
   }
 
   signInMethods(): Promise<SignInMethods> {

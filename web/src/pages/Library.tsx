@@ -10,6 +10,7 @@ import { SelectionBar } from '../library/SelectionBar'
 import { useSelection } from '../library/selection'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { AddBooksLink } from '../tools/AddBooks'
 import { addPage, useShowing } from '../lib/pages'
 import { useReaderPrefs } from '../lib/prefs'
 import { rulesFromQuery, rulesToQuery } from '../library/address'
@@ -120,6 +121,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
           </h1>
           {total !== null && <p className="muted page-sub">{t('library.count', { count: total })}</p>}
         </div>
+        <AddBooksLink />
       </header>
       {libraries.length > 1 && (
         <nav className="pills" aria-label={t('nav.libraries')}>

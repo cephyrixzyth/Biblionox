@@ -25,6 +25,8 @@ export interface FileInput {
   chapters?: { title: string; start: number; end: number }[]
   detailsMtime?: Date
   details?: unknown
+  fingerprint?: string
+  fingerprintMtime?: Date
 }
 
 export interface HoldingInput {

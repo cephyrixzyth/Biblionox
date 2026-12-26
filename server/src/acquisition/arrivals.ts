@@ -1,4 +1,5 @@
 import { Op } from 'sequelize'
+import { say } from '../i18n/index.js'
 import { accessFor, canSeeWork } from '../auth/access.js'
 import { BookRequest, Edition, Holding, User, WantedItem, Work, WorkContributor, Contributor, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -97,7 +98,7 @@ async function close(host: PluginHost | undefined, r: BookRequest, workId: strin
   }
   const work = await loadWork(workId)
   const title = work ? bookOf(work).title : (r.get('title') as string)
-  await notify(host, { event: 'request.ready', userIds: [r.get('userId') as string], title: 'Requested book ready', body: `${title} is now in the library.`, link: `#/work/${workId}` })
+  await notify(host, { event: 'request.ready', userIds: [r.get('userId') as string], title: say('Requested book ready'), body: say('{title} is already in the library.', { title }), link: `#/work/${workId}` })
   return true
 }
 

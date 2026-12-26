@@ -1,0 +1,9 @@
+.backup-settings { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.backup-settings label { display: grid; gap: 4px; }
+.backup-settings select, .backup-settings input, .backup-list button, main button.backup-now { min-height: 40px; }
+.backup-settings input { width: 7rem; }
+.backup-list { margin-top: 16px; }
+.backup-list > li { flex-wrap: wrap; }
+.backup-list code { overflow-wrap: anywhere; }
+.backup-ok, .backup-bad { margin: 4px 0 0; padding-left: 8px; border-left: 4px solid var(--accent); }
+.backup-bad { border-left-color: var(--danger); }

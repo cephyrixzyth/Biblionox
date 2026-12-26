@@ -9,6 +9,9 @@ import { AudiobookshelfMigration } from './AudiobookshelfMigration'
 import { ReferenceImports } from './ReferenceImports'
 import { DiscoverySources } from './DiscoverySources'
 import { OutsideApps } from './OutsideApps'
+import { Backups } from './Backups'
+import { Invites } from './Invites'
+import { UploadSettings } from './UploadSettings'
 
 interface AdminLibrary {
   id: string
@@ -41,9 +44,12 @@ export function AdminPage() {
       <Libraries />
       <ReferenceImports />
       <Accounts />
+      <Invites />
       <SignInSettings />
       <OutsideApps />
       <ServerSettings />
+      <UploadSettings />
+      <Backups />
       <DiscoverySources />
       <SearchIndex />
       <AudiobookshelfMigration />

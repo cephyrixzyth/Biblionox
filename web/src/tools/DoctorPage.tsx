@@ -4,14 +4,14 @@ import { RequireSignIn, useLoad } from './ui'
 import { currentLocale } from '../i18n'
 
 export interface DoctorCheck {
-  group: 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs'
+  group: 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs' | 'internet'
   name: string
   status: 'ok' | 'warn' | 'fail' | 'info'
   detail: string
   fix?: string
 }
 
-const GROUPS: DoctorCheck['group'][] = ['server', 'database', 'folders', 'tools', 'connections', 'jobs']
+const GROUPS: DoctorCheck['group'][] = ['server', 'database', 'folders', 'tools', 'connections', 'jobs', 'internet']
 const MARK: Record<DoctorCheck['status'], string> = { ok: '✓', warn: '!', fail: '✕', info: 'i' }
 
 /** Checks the server's surroundings: database, folders, ffmpeg and friends, download clients, jobs. */

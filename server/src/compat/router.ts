@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import express, { type Request, type Response, type Router } from 'express'
 import { accessFor, canSeeWork, requestAccess } from '../auth/access.js'
-import { issueToken, requireUser } from '../auth/index.js'
+import { signInFrom } from '../auth/devices.js'
+import { requireUser } from '../auth/index.js'
 import { legacySignIn } from '../auth/legacy.js'
 import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { recordProgress } from '../library/progress.js'
@@ -135,7 +136,7 @@ export function compatRouter(): Router {
         return
       }
       clearFailures(account)
-      const token = await issueToken(user.get('id') as string, { method: 'password', req })
+      const token = await signInFrom(res, user, { method: 'password', req })
       const access = await accessFor(user)
       const first = (await Library.findAll({ order: [['createdAt', 'ASC']] })).find((l) => access.libraryIds === null || access.libraryIds.includes(l.get('id') as string))
       res.json({

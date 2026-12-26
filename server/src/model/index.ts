@@ -85,6 +85,8 @@ export function initModels(sequelize: Sequelize) {
       id: uuid,
       username: { type: DataTypes.STRING(100), allowNull: false, unique: true },
       passwordHash: DataTypes.STRING(255),
+      // Where a link to choose a new password is sent. Never shown to other people.
+      email: DataTypes.STRING(255),
       role: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'user', validate: oneOf(['admin', 'user', 'requester', 'guest']) },
       // What this person may see and do (see auth/access.ts).
       allLibraries: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
@@ -211,7 +213,10 @@ export function initModels(sequelize: Sequelize) {
       tags: json('tags', {}),
       // What the scan read from inside the file, and the file's change time when it did.
       detailsMtime: DataTypes.DATE(3),
-      details: json('details', null)
+      details: json('details', null),
+      // Size and a hash of both ends (see library/moved.ts), and the change time when it was taken.
+      fingerprint: DataTypes.STRING(64),
+      fingerprintMtime: DataTypes.DATE(3)
     },
     opts('files')
   )

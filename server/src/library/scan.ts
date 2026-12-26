@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { access, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
 import { refreshPlannerStats } from '../db/stats.js'
@@ -18,8 +18,9 @@ import { groupHasDetails, overlayDetails, type FileDetails } from './file-detail
 import { applyFileDetails, keepFileDetails } from './file-details-db.js'
 import { classifyFile } from './library-types.js'
 import { peopleIn } from './names.js'
+import { changeTime, checkListedFiles, followMovedFiles } from './moved.js'
 import { pathHash } from './paths.js'
-import { addPeriodicalIssue, readPeriodical } from './periodicals.js'
+import { addPeriodicalIssue, readPeriodical, sameIssue } from './periodicals.js'
 
 export const LIBRARY_SCAN_JOB = 'library.scan'
 
@@ -30,6 +31,8 @@ export interface ScanReport {
   known: number
   /** Files added to books the library already had (a new track in an audiobook's folder). */
   filesAdded: number
+  /** Files that were moved or renamed on disk since the last scan, and stayed with their book. */
+  moved: number
   /** Books already here whose details were brought in line with what their files say. */
   updated: number
   /** Files the library lists that are no longer on disk. They are kept and shown on the Health page. */
@@ -53,9 +56,6 @@ function guessGroup(type: LibraryType, g: Group, root: string): Detected {
 
 /** The details inside a book's files (see file-details.ts), read off the main thread. */
 const readDetails = (files: string[]) => offload<FileDetails | null>('library/file-details', 'readFileDetails', [files]).catch(() => null)
-
-/** The change time kept with what was read, to the millisecond every database holds. */
-const changeTime = (mtimeMs: number) => new Date(Math.floor(mtimeMs))
 
 /**
  * Reads a known book's file again when it is new to this or has changed on disk, and brings the
@@ -85,7 +85,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   if (!library) throw new Error('Library not found')
   const type = library.get('type') as LibraryType
   const formats = LIBRARY_FORMATS[type]
-  const report: ScanReport = { added: 0, joined: 0, known: 0, filesAdded: 0, updated: 0, missing: 0, problems: [] }
+  const report: ScanReport = { added: 0, joined: 0, known: 0, filesAdded: 0, moved: 0, updated: 0, missing: 0, problems: [] }
   const folders = (library.get('folders') as string[] | null) ?? []
   // Episodes of subscribed shows are kept by the podcast feature, not as books.
   const showFolders = (await Podcast.findAll({ attributes: ['folder'], where: { folder: { [Op.ne]: null } } })).map((p) => path.resolve(p.get('folder') as string))
@@ -96,21 +96,36 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   const carries = (g: Group) => reads && groupHasDetails(g.files)
   let matcher: BookMatcher | null = null
   const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
+  const found: { root: string; groups: Group[] }[] = []
   for (const folder of folders) {
     const root = path.resolve(folder)
     if (!existsSync(root)) {
       report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
       continue
     }
-    const groups = (await mediaGroups(root, signal)).filter(
-      (g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media')
-    )
-    for (const [i, raw] of groups.entries()) {
+    const groups = (await mediaGroups(root, signal))
+      .filter((g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media'))
+      // Files taken out of the library on purpose (a removed duplicate) stay out.
+      .map((g) => (excluded.size ? { ...g, files: g.files.filter((f) => !excluded.has(pathHash(f))) } : g))
+      .filter((g) => g.files.length)
+    found.push({ root, groups })
+  }
+  // Before anything is added: a file that only moved goes on being the book it was.
+  const rootOf = new Map(found.flatMap(({ root, groups }) => groups.map((g) => [g, root] as const)))
+  const { moved, prints } = await followMovedFiles(sequelize, libraryId, [...rootOf.keys()], {
+    signal,
+    // An issue is dated and named by where it sits, so one put under another date is another issue.
+    accept: type === 'periodicals' ? async (g, holdingId) => sameIssue(rootOf.get(g)!, g.path, holdingId) : undefined
+  })
+  report.moved = moved
+  const printed = (file: string) => {
+    const p = prints.get(file)
+    return p ? { fingerprint: p.fingerprint, fingerprintMtime: p.fingerprintMtime } : {}
+  }
+  for (const { root, groups } of found) {
+    for (const [i, g] of groups.entries()) {
       // Paused, cancelled or shutting down: stop here. What was added stays, and the next scan carries on.
       if (signal?.aborted) return report
-      // Files taken out of the library on purpose (a removed duplicate) stay out.
-      const g = excluded.size ? { ...raw, files: raw.files.filter((f) => !excluded.has(pathHash(f))) } : raw
-      if (!g.files.length) continue
       // Any file of the group being known makes it a known book: its first file may be the new one.
       const hashes = g.files.map((f) => pathHash(f))
       const have: File[] = []
@@ -119,7 +134,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
         report.known++
         if (have.length < g.files.length) {
           try {
-            report.filesAdded += await addNewFiles(g, root, have)
+            report.filesAdded += await addNewFiles(g, root, have, printed)
           } catch (err) {
             report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
           }
@@ -157,7 +172,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
               asin: details?.asin,
               publisher: d.publisher,
               contributors: peopleIn(d.narrator ?? '').map((name) => ({ name, role: 'narrator' as const })),
-              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, ...(mtime && f.path === g.files[0] ? { detailsMtime: mtime, details } : {}) })) }]
+              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, ...printed(f.path), ...(mtime && f.path === g.files[0] ? { detailsMtime: mtime, details } : {}) })) }]
             }
           ]
         }
@@ -185,7 +200,10 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       if (onProgress && i % 50 === 0) await onProgress(i, groups.length)
     }
   }
-  report.missing = await countMissing(libraryId, folders, signal)
+  // Nothing listed is removed when its file is gone: a folder that is empty or not there is far more
+  // often a drive that isn't mounted than a library that was deleted, and removing the books would
+  // take their progress and highlights with them.
+  report.missing = (await checkListedFiles(libraryId, found.map((f) => f.root), signal)).missing
   if (report.added) await refreshPlannerStats(sequelize)
   return report
 }
@@ -208,7 +226,7 @@ async function renumberTracks(files: string[], holdingId: string) {
 }
 
 /** Adds the files of a known book that the library doesn't list yet, to the copy the rest belong to. */
-async function addNewFiles(g: { files: string[] } & Parameters<typeof detectGroup>[0], root: string, have: File[]): Promise<number> {
+async function addNewFiles(g: { files: string[] } & Parameters<typeof detectGroup>[0], root: string, have: File[], printed: (file: string) => object): Promise<number> {
   const known = new Set(have.map((f) => f.get('pathHash') as string))
   // Tracks of one audiobook live in one copy; go with the copy most of them are in.
   const counts = new Map<string, number>()
@@ -218,29 +236,10 @@ async function addNewFiles(g: { files: string[] } & Parameters<typeof detectGrou
   for (const f of detectGroup(g, root).files) {
     const hash = pathHash(f.path)
     if (known.has(hash)) continue
-    await File.create({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, holdingId, pathHash: hash })
+    await File.create({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, holdingId, pathHash: hash, ...printed(f.path) })
     added++
   }
   return added
-}
-
-/**
- * How many of a library's files are gone from disk. Nothing is removed here: a folder that is
- * empty or not there is far more often a drive that isn't mounted than a library that was
- * deleted, and removing the books would take their progress and highlights with them.
- */
-async function countMissing(libraryId: string, folders: string[], signal?: AbortSignal): Promise<number> {
-  const mounted = folders.map((f) => path.resolve(f)).filter((f) => existsSync(f))
-  if (!mounted.length) return 0
-  const files = await File.findAll({ attributes: ['path'], include: [{ model: Holding, as: 'holding', attributes: [], where: { libraryId } }], raw: true })
-  const paths = files.map((f) => path.resolve((f as unknown as { path: string }).path)).filter((p) => mounted.some((m) => p.startsWith(m + path.sep)))
-  let missing = 0
-  // A few at a time, off the main thread: one check per file adds up on a big library.
-  for (let at = 0; at < paths.length && !signal?.aborted; at += 32) {
-    const there = await Promise.all(paths.slice(at, at + 32).map((p) => access(p).then(() => true, () => false)))
-    missing += there.filter((ok) => !ok).length
-  }
-  return missing
 }
 
 /** Audiobook copies in a library with audio files whose length isn't known yet. */

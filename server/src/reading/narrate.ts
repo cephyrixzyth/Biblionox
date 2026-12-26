@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { say } from '../i18n/index.js'
 import { moveIntoPlace } from '../library/place.js'
 import type { Sequelize } from 'sequelize'
 import { freeName, targetLibrary, templateValues } from '../acquisition/import.js'
@@ -230,7 +231,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           })
           await row.update({ status: 'ready', stage: null, progress: 1, holdingId: holding.get('id') })
           rmSync(dir, { recursive: true, force: true })
-          await publish({ event: 'narration.ready', userIds: row.get('createdBy') ? [row.get('createdBy') as string] : [], workId: work.get('id') as string, title: 'Audiobook ready', body: work.get('title') as string, link: `#/work/${work.get('id')}` })
+          await publish({ event: 'narration.ready', userIds: row.get('createdBy') ? [row.get('createdBy') as string] : [], workId: work.get('id') as string, title: say('Audiobook ready'), body: work.get('title') as string, link: `#/work/${work.get('id')}` })
           await ctx.progress(1)
         }
       }

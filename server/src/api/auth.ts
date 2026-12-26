@@ -1,12 +1,17 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { accessFor } from '../auth/access.js'
 import { getAuthConfig } from '../auth/config.js'
-import { authenticate, checkPassword, hasTwoFactor, issueToken, readTicket, signTicket, type SessionContext } from '../auth/index.js'
+import { signInFrom } from '../auth/devices.js'
+import { authenticate, checkPassword, hashPassword, hasTwoFactor, readTicket, signTicket, type SessionContext } from '../auth/index.js'
 import { finishCallback, startSignOn, takeHandoff } from '../auth/oidc.js'
+import { checkNewPassword, claimLink, linkGone, mailedResets, mailReset, openInvite, openLink, useReset } from '../auth/links.js'
 import { proxyUser } from '../auth/proxy.js'
-import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
+import { clearFailures, clientIp, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { checkSecondFactor } from '../auth/second-factor.js'
+import { record } from '../activity/log.js'
+import { inTurn } from '../jobs/turns.js'
 import { AuthSession, User } from '../model/index.js'
+import { applyAccess } from './user-access.js'
 import { publicUrl, wrap } from './util.js'
 
 /** The signed-in person as the apps keep it. */
@@ -29,8 +34,8 @@ function tooMany(res: Response, seconds: number) {
   res.status(429).json({ error: `Too many tries. Wait ${Math.ceil(seconds / 60)} minutes and try again.` })
 }
 
-async function signedIn(res: Response, user: User, ctx: SessionContext) {
-  res.json({ token: await issueToken(user.get('id') as string, ctx), user: await sessionUserJson(user) })
+async function signedIn(res: Response, user: User, ctx: SessionContext & { req: Request }) {
+  res.json({ token: await signInFrom(res, user, ctx), user: await sessionUserJson(user) })
 }
 
 /** The phone app's own address scheme; the only place besides the web app a sign-on may return to. */
@@ -48,6 +53,8 @@ export function authRouter(): Router {
       const cfg = await getAuthConfig()
       res.json({
         password: cfg.passwordLogin,
+        // Whether a forgotten password can be reset by mail; otherwise an admin makes the link.
+        reset: mailedResets(),
         sso: cfg.oidc.enabled ? { label: cfg.oidc.buttonLabel } : null,
         proxy: cfg.proxy.enabled && !!(await proxyUser(req))
       })
@@ -103,6 +110,102 @@ export function authRouter(): Router {
       clearFailures(user.get('username') as string)
       await signedIn(res, user, { method: 'two-factor', req, client: claims.client as string | undefined })
     })
+  )
+
+  // Asks for a link to choose a new password. The answer is the same, and comes just as fast,
+  // whether or not there is such an account.
+  r.post(
+    '/auth/forgot',
+    wrap(async (req, res) => {
+      const account = String(req.body?.account ?? '').slice(0, 255)
+      const key = `${account.trim()}#reset`
+      const wait = retryAfter(req, key)
+      if (wait) return tooMany(res, wait)
+      recordFailure(req, key)
+      res.status(202).json({ ok: true })
+      void mailReset(account).catch((err) => console.error('Could not send a password reset mail', err))
+    })
+  )
+
+  /** Counts tries at links that don't work, as wrong passwords are counted. */
+  const linkTries = async (req: Request, res: Response, fn: () => Promise<unknown>) => {
+    const wait = retryAfter(req, `${clientIp(req)}#link`)
+    if (wait) return tooMany(res, wait)
+    try {
+      await fn()
+    } catch (err) {
+      if ((err as { status?: number }).status === 410) recordFailure(req, `${clientIp(req)}#link`)
+      throw err
+    }
+  }
+
+  // Whose password a reset link is for, for the page that asks for the new one.
+  r.post(
+    '/auth/reset/check',
+    wrap((req, res) =>
+      linkTries(req, res, async () => {
+        const link = await openLink('reset', req.body?.code)
+        const user = link && (await User.findByPk(link.get('userId') as string))
+        if (!user) throw linkGone()
+        res.json({ username: user.get('username'), expiresAt: link.get('expiresAt') })
+      })
+    )
+  )
+
+  r.post(
+    '/auth/reset',
+    wrap((req, res) =>
+      linkTries(req, res, async () => {
+        const user = await useReset(req.body?.code, req.body?.password)
+        clearFailures(user.get('username') as string)
+        // They sign in with it next: that way two-step sign-in is asked for as ever.
+        res.json({ username: user.get('username') })
+      })
+    )
+  )
+
+  // Invitations: the person picks their own name and password, the admin chose the rest.
+  r.post(
+    '/auth/invite/check',
+    wrap((req, res) =>
+      linkTries(req, res, async () => {
+        const link = await openInvite(req.body?.code)
+        if (!link) throw linkGone()
+        res.json({ role: link.get('role'), expiresAt: link.get('expiresAt') })
+      })
+    )
+  )
+
+  r.post(
+    '/auth/invite',
+    wrap((req, res) =>
+      linkTries(req, res, async () => {
+        const link = await openInvite(req.body?.code)
+        if (!link) throw linkGone()
+        const username = String(req.body?.username ?? '').trim()
+        if (!username) throw new Error('Give a username')
+        if (username.length > 100 || /\p{Cc}/u.test(username)) throw new Error('That username is too long or has characters that can\'t be used')
+        checkNewPassword(req.body?.password)
+        const passwordHash = await hashPassword(req.body.password)
+        if (await User.findOne({ where: { username } })) {
+          // Counted, so an invitation can't be used to try out who has an account.
+          recordFailure(req, `${clientIp(req)}#link`)
+          throw new Error('That username is taken')
+        }
+        // All or nothing: an account that can't be made leaves the invitation unused.
+        const user = await inTurn('take-up-invite', () =>
+          User.sequelize!.transaction(async (transaction) => {
+            if (!(await claimLink(link, { usedBy: username, transaction }))) throw linkGone()
+            const made = await User.create({ username, role: link.get('role'), passwordHash }, { transaction })
+            await applyAccess(made, link.get('access') ?? undefined, transaction)
+            await made.save({ transaction })
+            return made
+          })
+        )
+        await record('Account made from an invitation', { userId: user.get('id') as string, username, summary: [link.get('role'), link.get('note')].filter(Boolean).join(': ') })
+        await signedIn(res, user, { method: 'invite', req })
+      })
+    )
   )
 
   // Single sign-on. With a token, links the provider account to the signed-in person instead.

@@ -17,6 +17,8 @@ import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
+import { AddBooksPage } from './tools/AddBooks'
+import { LinkPage } from './account/LinkPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
@@ -223,14 +225,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     [user?.role, user?.kidsMode, libraries]
   )
 
+  const signIn = (token: string, u: SessionUser) => {
+    saveSession(client, token, u)
+    setUser(u)
+  }
+
+  // Opened from a mail or a message, by someone who may be signed in here or not.
+  if (route.name === 'link') return <LinkPage key={route.code} client={client} kind={route.kind} code={route.code} onSignedIn={signIn} />
+
   if (!user) {
     return (
       <Login
         client={client}
-        onSignedIn={(token, u) => {
-          saveSession(client, token, u)
-          setUser(u)
-        }}
+        onSignedIn={signIn}
       />
     )
   }
@@ -362,6 +369,13 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <YearPage year={route.year} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
+    case 'session':
+      return (
+        <>
+          <h1>{t('nav.account')}</h1>
+          <AccountPage session={route.id} />
+        </>
+      )
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
@@ -371,6 +385,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
+      if (route.page === 'add-books') return <AddBooksPage />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       // Reached from the highlights page, so it has no menu entry and writes its own heading.
       if (route.page === 'topics') return <TOOL_PAGES.topics />

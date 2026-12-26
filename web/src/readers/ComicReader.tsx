@@ -8,6 +8,8 @@ import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { href, navigate } from '../router'
 import { contentBox, fractionOf, pageNames, spreadOf, spreads } from './comic'
 import { useComicView } from './comic-view'
+import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
+import { ComicScrubber } from './ComicScrubber'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
@@ -67,6 +69,10 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const heldBack = useRef(!!end)
   const cropping = useRef(new Set<number>())
   const made = useRef<string[]>([])
+  const [showMarks, setShowMarks] = useState(false)
+  const marks = useBookmarks(work.id, holding.id)
+  // Where a jump left from, and where it landed: offered as the way back until a few pages are read on.
+  const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   useSaveOnLeave(saver)
 
@@ -148,6 +154,9 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     [neighbours, saver]
   )
 
+  /** Forgets the way back once a few pages have been read where the jump landed. */
+  const readOn = useCallback((to: number) => setBack((b) => (b && Math.abs(to - b.landed) >= 3 ? null : b)), [])
+
   const go = useCallback(
     (d: number) => {
       if (!ready) return
@@ -158,11 +167,35 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       if (to) {
         heldBack.current = false
         setPage(to[0])
+        readOn(to[0])
       } else if (offer === way) openIssue(way)
       else if (neighbours?.[way]) setOffer(way)
     },
     [ready, offer, groups, current, neighbours, openIssue]
   )
+
+  const jumpTo = useCallback(
+    (to: number) => {
+      const target = Math.min(pages.length - 1, Math.max(0, to))
+      if (target === page) return
+      setOffer(null)
+      heldBack.current = false
+      if (Math.abs(target - page) >= 3) setBack({ from: page, landed: target })
+      setPage(target)
+      strip.current?.querySelectorAll('img')[target]?.scrollIntoView()
+    },
+    [page, pages.length]
+  )
+
+  const goBack = () => {
+    if (!back) return
+    jumpTo(back.from)
+    setBack(null)
+  }
+
+  const toggleMark = useCallback(() => {
+    if (ready) marks.toggle(layout === 'webtoon' ? [page] : (groups[current] ?? [page]))
+  }, [ready, marks.toggle, layout, page, groups, current])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -170,12 +203,15 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       if (e.key === ']') openIssue('next')
       else if (e.key === '[') openIssue('previous')
       else if (e.key === 'Escape' && offer) setOffer(null)
+      else if (e.key === 'b' && !e.repeat) toggleMark()
+      else if (e.key === 'Home') jumpTo(0)
+      else if (e.key === 'End') jumpTo(pages.length - 1)
       else return
       e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openIssue, offer])
+  }, [openIssue, offer, toggleMark, jumpTo, pages.length])
 
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
@@ -189,7 +225,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     if (!paged || !rtl) return
     // In right-to-left books the arrow keys follow the page direction.
     const flip = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      // The page bar and note fields keep their own arrows.
+      if (typing(e.target) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
       e.preventDefault()
       e.stopImmediatePropagation()
       go(e.key === 'ArrowLeft' ? 1 : -1)
@@ -208,7 +245,10 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     const imgs = [...el.querySelectorAll('img')]
     const top = el.scrollTop + el.clientHeight / 3
     const idx = imgs.findIndex((im) => im.offsetTop + im.offsetHeight > top)
-    if (idx >= 0 && idx !== page) setPage(idx)
+    if (idx >= 0 && idx !== page) {
+      setPage(idx)
+      readOn(idx)
+    }
   }
 
   // Jump the long strip to the saved page once, when it first renders.
@@ -227,7 +267,22 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   return (
     <div className="reader comic">
       <ReaderChrome workId={work.id} title={work.title} status={ready ? t('reader.page', { page: String(page + 1), total: String(pages.length) }) : null}>
-        <button onClick={() => setShowSettings((s) => !s)} aria-pressed={showSettings}>
+        <button
+          onClick={() => {
+            setShowMarks((s) => !s)
+            setShowSettings(false)
+          }}
+          aria-pressed={showMarks}
+        >
+          {t('reader.bookmarks')}
+        </button>
+        <button
+          onClick={() => {
+            setShowSettings((s) => !s)
+            setShowMarks(false)
+          }}
+          aria-pressed={showSettings}
+        >
           {t('reader.settings')}
         </button>
       </ReaderChrome>
@@ -274,6 +329,21 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             </button>
             <button onClick={() => setOffer(null)}>{t('reader.furtherStay')}</button>
           </div>
+        )}
+        {back && back.from !== page && (
+          <button className="comic-jumpback" onClick={goBack}>
+            {t('reader.backTo', { page: String(back.from + 1) })}
+          </button>
+        )}
+        {showMarks && (
+          <BookmarkPanel
+            bookmarks={marks.bookmarks}
+            shown={layout === 'webtoon' ? [page] : (groups[current] ?? [])}
+            error={marks.error}
+            onToggle={toggleMark}
+            onNote={marks.setNote}
+            onOpen={jumpTo}
+          />
         )}
         {showSettings && settings && (
           <aside className="reader-panel settings">
@@ -327,6 +397,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           </aside>
         )}
       </div>
+      {ready && pages.length > 1 && <ComicScrubber page={page} total={pages.length} rtl={rtl} marked={marks.bookmarks.map((b) => b.page)} onJump={jumpTo} />}
     </div>
   )
 }

@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { zipSync } from 'fflate'
 import request from 'supertest'
 import type { Sequelize } from 'sequelize'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -5,8 +8,8 @@ import { createApp } from '../src/app.js'
 import { addWork } from '../src/library/catalog.js'
 import { recordSource } from '../src/library/metadata.js'
 import { findOrCreateSeries } from '../src/library/people.js'
-import { Edition, Holding, Library, ReadingView, UserLibraryGrant, WorkSeries } from '../src/model/index.js'
-import { freshDatabase, userWithToken } from './helpers.js'
+import { Edition, File, Holding, Library, ReadingView, UserLibraryGrant, WorkSeries } from '../src/model/index.js'
+import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let sequelize: Sequelize
 let app: ReturnType<typeof createApp>
@@ -147,5 +150,40 @@ describe('the issue before and after', () => {
     const other = (await around('Harbour 1', me, arc.body.id).expect(200)).body
     expect(other.list).toBeNull()
     expect(other.next.title).toBe('Harbour 2')
+  })
+})
+
+describe('a page at a time', () => {
+  async function fileOf(name: string, bytes?: Uint8Array) {
+    const f = (await File.findOne({ where: { holdingId: made[name].holding } }))!
+    if (bytes) {
+      const p = path.join(tempDir('pages'), `${name}.cbz`)
+      writeFileSync(p, bytes)
+      await f.update({ path: p })
+    }
+    return f.get('id') as string
+  }
+  const get = (url: string, who = me) => request(app).get(url).set(who.auth)
+
+  it('gives the pages in reading order, and only to people who may see the book', async () => {
+    const zip = zipSync({ 'page10.png': new Uint8Array([10]), 'page2.bmp': new Uint8Array([2]), 'page1.png': new Uint8Array([1]), '__MACOSX/page0.png': new Uint8Array([0]), 'ComicInfo.xml': new Uint8Array([9]) })
+    const id = await fileOf('Harbour 3', zip)
+    expect((await get(`/api/v2/files/${id}/pages`).expect(200)).body).toEqual({ count: 3 })
+    const first = await get(`/api/v2/files/${id}/pages/0`).expect(200)
+    expect(first.headers['content-type']).toBe('image/png')
+    expect([...first.body]).toEqual([1])
+    expect((await get(`/api/v2/files/${id}/pages/1`)).headers['content-type']).toBe('image/bmp')
+    await get(`/api/v2/files/${id}/pages/3`).expect(404)
+    await get(`/api/v2/files/${id}/pages/-1`).expect(404)
+    // In a library the child has no access to.
+    await get(`/api/v2/files/${id}/pages`, kid).expect(404)
+    await get(`/api/v2/files/${id}/pages/0`, kid).expect(404)
+    await request(app).get(`/api/v2/files/${id}/pages/0`).expect(401)
+  })
+
+  it('says so for an archive it cannot page through, and for a missing one', async () => {
+    const broken = await fileOf('Harbour 10', new Uint8Array([1, 2, 3, 4]))
+    await get(`/api/v2/files/${broken}/pages`).expect(422)
+    await get(`/api/v2/files/${await fileOf('Harbour 4')}/pages`).expect(404)
   })
 })

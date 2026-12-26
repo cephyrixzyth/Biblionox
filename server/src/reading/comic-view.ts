@@ -104,7 +104,8 @@ export async function saveView(userId: string, holdingId: string, scope: unknown
   else {
     const series = await mainSeries(workId)
     if (!series) throw new Error('This book is not part of a series')
-    const { rotate: _, ...shared } = view
+    const shared = { ...view }
+    delete shared.rotate
     await write(userId, 'series', series.get('id') as string, shared)
     // Turned pages belong to this book alone, and stay.
     const own = await row(userId, 'book', workId)

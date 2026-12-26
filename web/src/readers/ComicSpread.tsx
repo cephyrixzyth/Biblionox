@@ -12,6 +12,7 @@ interface Props {
   /** Degrees each turned page is turned, by page number from 0. */
   rotate: Record<string, number>
   onImage: (index: number, image: HTMLImageElement) => void
+  onError: () => void
   /** The scrolling box, for reading a tall page a screen at a time. */
   box: RefObject<HTMLDivElement | null>
 }
@@ -25,7 +26,7 @@ const span = (points: Map<number, { x: number; y: number }>) => {
  * One page or a pair, fitted, zoomed and turned. Zoom with two fingers, or Ctrl and the wheel; what
  * no longer fits is scrolled.
  */
-export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, box }: Props) {
+export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, onError, box }: Props) {
   const [area, setArea] = useState<Size>({ width: 0, height: 0 })
   const [natural, setNatural] = useState<Record<string, Size>>({})
   const now = useRef({ zoom, onZoom })
@@ -107,6 +108,7 @@ export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, 
             src={p.src}
             alt={t('reader.page', { page: String(p.index + 1), total: String(total) })}
             draggable={false}
+            onError={onError}
             style={{
               // The frame is the page as turned; the picture inside is laid out before turning.
               ...(size && (sideways(p.index) ? { width: size.height, height: size.width } : size)),

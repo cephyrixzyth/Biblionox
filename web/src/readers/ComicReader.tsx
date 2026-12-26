@@ -1,9 +1,9 @@
-import type { ComicNeighbours } from '@biblionox/api-client'
+import type { BiblionoxClient, ComicNeighbours, FileInfo } from '@biblionox/api-client'
 import { unzip } from 'fflate'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
-import { loadFile } from '../lib/offline'
+import { isSaved, loadFile } from '../lib/offline'
 import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { href, navigate } from '../router'
@@ -26,6 +26,37 @@ function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
 }
 
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp' }
+
+/** The whole file, unpacked in the browser. */
+async function unpacked(client: BiblionoxClient, file: FileInfo): Promise<string[]> {
+  const data = new Uint8Array(await (await loadFile(client, file)).arrayBuffer())
+  const entries = await unzipAsync(data)
+  return pageNames(Object.keys(entries)).map((name) => {
+    const ext = name.split('.').pop()!.toLowerCase()
+    return URL.createObjectURL(new Blob([entries[name] as BlobPart], { type: MIME[ext] ?? 'image/jpeg' }))
+  })
+}
+
+/** Above this a comic is read a page at a time instead of being downloaded first. */
+const STREAM_OVER = 25 * 1024 * 1024
+/** How many pages past the screen are fetched before they are asked for. */
+const AHEAD = 4
+
+/**
+ * The server's page addresses for a large comic, or null when the whole file should be used: it is
+ * small, saved for offline reading, or the server can't take it apart. A converted archive has no
+ * size until it is made, and counts as large.
+ */
+async function streamed(client: BiblionoxClient, file: FileInfo): Promise<string[] | null> {
+  if (file.size !== null && file.size <= STREAM_OVER) return null
+  if (await isSaved([file]).catch(() => false)) return null
+  try {
+    const { count } = await client.comicPages(file.id)
+    return count > 0 ? Array.from({ length: count }, (_, i) => client.comicPageUrl(file.id, i)) : null
+  } catch {
+    return null
+  }
+}
 
 /** Trims plain margins from a page image, returning a new object URL (or the original if nothing to trim). */
 async function cropped(url: string): Promise<string> {
@@ -85,6 +116,9 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const marks = useBookmarks(work.id, holding.id)
   // Where a jump left from, and where it landed: offered as the way back until a few pages are read on.
   const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
+  // Set while pages come one at a time from the server; holds what to do if one won't load.
+  const whole = useRef<(() => void) | null>(null)
+  const ahead = useRef(new Set<string>())
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   useSaveOnLeave(saver)
 
@@ -102,21 +136,31 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   useEffect(() => {
     let cancelled = false
     let urls: string[] = []
+    const show = (found: string[]) => {
+      urls = found
+      setPages(found)
+      setEmpty(found.length === 0)
+    }
     ;(async () => {
-      const data = new Uint8Array(await (await loadFile(client, file)).arrayBuffer())
-      const entries = await unzipAsync(data)
-      if (cancelled) return
-      urls = pageNames(Object.keys(entries)).map((name) => {
-        const ext = name.split('.').pop()!.toLowerCase()
-        return URL.createObjectURL(new Blob([entries[name] as BlobPart], { type: MIME[ext] ?? 'image/jpeg' }))
-      })
-      setPages(urls)
-      setEmpty(urls.length === 0)
+      const remote = await streamed(client, file)
+      const found = remote ?? (await unpacked(client, file))
+      if (cancelled) return found.forEach((u) => URL.revokeObjectURL(u))
+      show(found)
+      if (remote)
+        whole.current = () => {
+          whole.current = null
+          // If the whole file can't be had either, the pages that did load stay.
+          unpacked(client, file).then(
+            (all) => (cancelled ? all.forEach((u) => URL.revokeObjectURL(u)) : show(all)),
+            () => undefined
+          )
+        }
       const p = pageFromLocator(start.locator)
-      setPage(Math.min(urls.length - 1, Math.max(0, p ? p - 1 : Math.round(start.fraction * (urls.length - 1)))))
+      setPage(Math.min(found.length - 1, Math.max(0, p ? p - 1 : Math.round(start.fraction * (found.length - 1)))))
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {
       cancelled = true
+      whole.current = null
       void saver.flush()
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
@@ -132,6 +176,20 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     if (!ready || heldBack.current) return
     saver.update({ fraction: fractionOf(current, groups.length), locator: `page:${page + 1}`, finished: current === groups.length - 1 })
   }, [page, current, groups.length, ready, saver])
+
+  // Fetch the next pages before they are turned to, and the one just behind.
+  useEffect(() => {
+    if (!whole.current) return
+    const shown = layout === 'webtoon' ? [page] : (groups[current] ?? [])
+    if (!shown.length) return
+    const last = shown[shown.length - 1]
+    for (let i = shown[0] - 1; i <= last + AHEAD; i++) {
+      const url = pages[i]
+      if (!url || shown.includes(i) || ahead.current.has(url)) continue
+      ahead.current.add(url)
+      new Image().src = url
+    }
+  }, [pages, page, current, groups, layout])
 
   // Trim borders of the pages on screen (and the next spread, so turning is instant).
   useEffect(() => {
@@ -161,7 +219,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       const issue = neighbours?.[way]
       if (!issue) return
       void saver.flush()
-      navigate(href.issue(issue.workId, issue.holdingId, { list: neighbours.list?.id, end: way === 'previous' }))
+      navigate(href.issue(issue.workId, issue.holdingId, { list: neighbours.list?.id, end: way === 'previous', on: way === 'next' }))
     },
     [neighbours, saver]
   )
@@ -367,7 +425,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           <button className="page-turn prev" onClick={() => scrollStrip(-1)} aria-label={t('reader.scrollUp')} />
           <div className="strip" ref={strip} onScroll={onScroll} style={{ '--strip-width': `${stripWidth}%` } as CSSProperties}>
             {pages.map((u, i) => (
-              <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" />
+              <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" onLoad={(e) => (e.currentTarget.dataset.loaded = '')} onError={() => whole.current?.()} />
             ))}
             {neighbours?.next && (
               <button className="primary comic-strip-next" onClick={() => openIssue('next')}>
@@ -389,6 +447,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
               onZoom={setZoom}
               rotate={rotate}
               onImage={onImg}
+              onError={() => whole.current?.()}
             />
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>

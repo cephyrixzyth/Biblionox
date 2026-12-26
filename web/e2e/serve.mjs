@@ -45,6 +45,8 @@ await User.create({ username: 'guarded', passwordHash: await hashPassword('two s
 await User.create({ username: 'parent', passwordHash: await hashPassword('kids come first'), role: 'admin' })
 // Its own account for the reader-extras tests, so their saved settings don't reach other tests.
 await User.create({ username: 'lexi', passwordHash: await hashPassword('turn the page'), role: 'user' })
+// The app saves the language it is shown in, which would follow a shared account into other tests.
+await User.create({ username: 'ines', passwordHash: await hashPassword('turn the page'), role: 'user' })
 const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
 const libraryId = lib.get('id')
 const local = (paths, extra = {}) => [

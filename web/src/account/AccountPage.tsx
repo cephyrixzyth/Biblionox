@@ -1,6 +1,7 @@
 import type { SessionUser } from '@biblionox/api-client'
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import { useEffect, useState, type FormEvent } from 'react'
+import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { api } from '../tools/api'
@@ -342,8 +343,8 @@ function Sessions() {
         <button
           className="danger"
           disabled={action.busy}
-          onClick={() => {
-            if (!window.confirm(t('account.signOutAllConfirm'))) return
+          onClick={async () => {
+            if (!(await confirmRemove(t('account.signOutAllConfirm'), t('account.signOutAll')))) return
             void action.run(async () => {
               await api('/account/sessions/sign-out-everywhere', 'POST', { everything: true })
               signOut()

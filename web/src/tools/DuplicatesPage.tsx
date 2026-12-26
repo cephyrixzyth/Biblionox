@@ -1,3 +1,4 @@
+import { confirmRemove, confirmStep } from '../components/ask'
 import { useEffect, useState } from 'react'
 import { Cover } from '../components/WorkCard'
 import { href } from '../router'
@@ -157,7 +158,7 @@ function DuplicateBooks() {
 
   const mergeAll = () =>
     action.run(async () => {
-      if (!window.confirm(s('dupes.allConfirm', { count: groups.length }))) return
+      if (!(await confirmStep(s('dupes.allConfirm', { count: groups.length }), s('dupes.all')))) return
       let done = 0
       try {
         for (const g of groups) {
@@ -302,7 +303,7 @@ function DuplicateGroup({
           disabled={busy || (!many && !remove.size) || remove.size >= g.copies.length}
           onClick={() =>
             run(async () => {
-              if (trash && !window.confirm(s('dupes.trashConfirm', { count: remove.size }))) return
+              if (trash && !(await confirmRemove(s('dupes.trashConfirm', { count: remove.size }), label))) return
               const r = await merge({ keep, workIds: g.books.map((b) => b.id), removeHoldingIds: [...remove], deleteFiles: trash })
               done()
               return [r.message, ...r.problems].join('. ')

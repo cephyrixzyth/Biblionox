@@ -1,7 +1,7 @@
 import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
-import { BookOpen } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Scene } from '../components/Scene'
 import { t } from '../i18n'
 
 /** The page someone was headed for when they left for the single sign-on provider. */
@@ -28,9 +28,7 @@ function takeSignOnParams(): { code: string | null; error: string | null } {
 
 const Brand = () => (
   <p className="brand">
-    <span className="brand-mark" aria-hidden="true">
-      <BookOpen size={18} strokeWidth={2} />
-    </span>
+    <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={30} height={30} />
     <span className="wordmark">{t('app.name')}</span>
   </p>
 )
@@ -165,6 +163,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
   if (ticket) {
     return (
       <main className="login" id="main">
+        <Scene />
         <form onSubmit={verify} aria-labelledby="login-title">
           <Brand />
           <h1 id="login-title">{t('login.twoFactorTitle')}</h1>
@@ -194,6 +193,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
 
   return (
     <main className="login" id="main">
+      <Scene />
       <form onSubmit={submit} aria-labelledby="login-title">
         <Brand />
         <h1 id="login-title">{setup ? t('setup.title') : t('login.title')}</h1>

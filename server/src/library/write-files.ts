@@ -179,7 +179,6 @@ export function rewriteOpf(opf: string, m: BookMeta): string {
   return opf.slice(0, open.index) + nsFix + '\n' + [...kept.map((l) => `    ${l}`), ...lines].join('\n') + '\n  ' + opf.slice(close.index)
 }
 
-/** Zips an EPUB back with the mimetype entry first and stored, as readers expect. */
 /** Packs an EPUB, with the mimetype first and unpacked, as the format asks. */
 export function zipEpub(entries: Record<string, Uint8Array>): Uint8Array {
   const out: Zippable = {}

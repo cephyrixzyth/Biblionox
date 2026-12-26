@@ -60,7 +60,7 @@ async function collect(dialect: string): Promise<Metric[]> {
     gauge('info', 'Always 1; the labels say what this server runs on.', [{ labels: { database: dialect, node: process.versions.node }, value: 1 }]),
     gauge('books', 'Books in the catalogue.', works),
     gauge('editions', 'Editions of those books, by format.', formats),
-    gauge('library_books', 'Copies in each library.', libraries.map((l) => ({ labels: { library: l.get('name') as string, type: l.get('type') as string }, value: held.get(l.get('id') as string) ?? 0 }))),
+    gauge('library_books', 'Copies in each library.', libraries.map((l) => ({ labels: { library: l.get('name') as string, type: l.get('type') as string, id: l.get('id') as string }, value: held.get(l.get('id') as string) ?? 0 }))),
     gauge('files', 'Files in every library.', files),
     gauge('files_bytes', 'Size of those files.', Number(bytes[0]?.bytes ?? 0)),
     gauge('users', 'Accounts.', users),

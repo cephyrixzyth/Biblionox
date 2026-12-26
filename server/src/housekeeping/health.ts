@@ -12,6 +12,7 @@ import {
   WorkContributor,
   WorkSeries
 } from '../model/index.js'
+import { seriesGaps } from '../library/series-gaps.js'
 import { findDuplicates } from './duplicates.js'
 import { imageSize } from './image-size.js'
 
@@ -221,20 +222,15 @@ export async function healthReport(kinds: readonly HealthKind[] = HEALTH_KINDS):
 
   if (want.has('series-gap')) {
     const links = (await WorkSeries.findAll({ attributes: ['seriesId', 'position'], raw: true })) as unknown as { seriesId: string; position: string | null }[]
-    const bySeries = new Map<string, number[]>()
+    const bySeries = new Map<string, (string | null)[]>()
     for (const l of links) {
-      const n = Number.parseFloat(l.position ?? '')
-      if (!Number.isFinite(n)) continue
       const list = bySeries.get(l.seriesId)
-      if (list) list.push(n)
-      else bySeries.set(l.seriesId, [n])
+      if (list) list.push(l.position)
+      else bySeries.set(l.seriesId, [l.position])
     }
     const gapped: { id: string; gaps: number[] }[] = []
     for (const [id, positions] of bySeries) {
-      const have = new Set(positions.map(Math.floor))
-      const max = Math.floor(Math.max(...positions))
-      const gaps: number[] = []
-      for (let i = 1; i <= max && gaps.length < 50; i++) if (!have.has(i)) gaps.push(i)
+      const gaps = seriesGaps(positions)
       if (gaps.length) gapped.push({ id, gaps })
     }
     const series = new Map((await Series.findAll({ where: { id: { [Op.in]: gapped.map((g) => g.id).slice(0, 2000) } } })).map((s) => [s.get('id') as string, s]))

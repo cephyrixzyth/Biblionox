@@ -48,6 +48,18 @@ export interface PersonDetail {
   id: string
   name: string
   works: WorkSummary[]
+  /** For a series: how far you are through it. */
+  progress?: SeriesProgress
+}
+
+export interface SeriesProgress {
+  read: number
+  /** Books of the series there are to read. */
+  total: number
+  /** The first one not finished, in reading order. */
+  next: string | null
+  /** Whole numbers with no book in the library. */
+  gaps: number[]
 }
 
 /** A filter over the library, as the library list takes it and a smart shelf saves it. */
@@ -407,6 +419,7 @@ export interface BookCandidate {
   description?: string
   language?: string
   provider?: string
+  series?: { name: string; position?: string }[]
 }
 
 export interface BookRequest {

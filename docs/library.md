@@ -35,3 +35,9 @@ address, so a filtered view can be bookmarked, and **Save as smart shelf** keeps
 **Pick for me** offers one book you haven't finished (and haven't given up on) from whatever the page
 is filtered to, with a line saying why it might suit you. **Another one** tries again, without
 repeating until it has to.
+
+## Series pages
+
+A series page says how many of its books you have read and has a button for the next one. Missing
+numbers show as greyed places (whole numbers only; series numbered by date or in the hundreds are
+left alone), and anyone who can send a [request](acquisition.md) can ask for one there.

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { SeriesBooks } from '../library/SeriesBooks'
 import { addPage, useShowing } from '../lib/pages'
 import { href } from '../router'
 
@@ -95,11 +96,15 @@ export function Person({ kind, id }: { kind: 'series' | 'authors'; id: string })
       </p>
       <h1>{person.name}</h1>
       <p className="muted">{t('library.count', { count: person.works.length })}</p>
-      <ul className="grid">
-        {person.works.map((w) => (
-          <WorkCard key={w.id} work={w} />
-        ))}
-      </ul>
+      {kind === 'series' && person.progress ? (
+        <SeriesBooks key={person.id} series={person} />
+      ) : (
+        <ul className="grid">
+          {person.works.map((w) => (
+            <WorkCard key={w.id} work={w} />
+          ))}
+        </ul>
+      )}
     </>
   )
 }

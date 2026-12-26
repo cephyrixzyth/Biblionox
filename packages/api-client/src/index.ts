@@ -930,6 +930,14 @@ export function worthRetrying(err: unknown): boolean {
   return err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500
 }
 
+/** A cover a book could have. An address starting with "/" is this server's, for one of the book's own pictures. */
+export interface CoverChoice {
+  id: string
+  /** The file it is in, or the name of the source that gave it. */
+  from: string
+  url: string
+}
+
 export class BiblionoxClient {
   constructor(
     private readonly baseUrl: string,
@@ -973,8 +981,13 @@ export class BiblionoxClient {
   }
 
   /** Sets a book's cover from a JPEG, PNG or WebP picture, or a web address. Admins only. */
-  setCover(workId: string, picture: Blob | { url: string }): Promise<{ coverUrl: string }> {
+  setCover(workId: string, picture: Blob | { url: string } | { choice: string }): Promise<{ coverUrl: string }> {
     return this.request('PUT', `/api/v2/works/${encodeURIComponent(workId)}/cover`, picture)
+  }
+
+  /** Covers to pick from: the ones in the book's files and matched details, and with `search` those every metadata source finds. Admins only. */
+  async covers(workId: string, search = false): Promise<CoverChoice[]> {
+    return (await this.request<{ covers: CoverChoice[] }>('GET', `/api/v2/works/${encodeURIComponent(workId)}/covers${search ? '?search=1' : ''}`)).covers
   }
 
   /** Goes back to the cover found in the book's files or its matched details. */

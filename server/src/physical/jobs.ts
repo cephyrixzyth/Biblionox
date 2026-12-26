@@ -3,6 +3,7 @@ import { publish } from '../notify/index.js'
 import { loansNeedingReminder } from '../library/loans.js'
 import { Edition, Holding, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { say, type Text } from '../i18n/index.js'
 
 export const LOAN_REMINDER_JOB = 'loans.remind'
 const DAY = 86_400_000
@@ -25,14 +26,14 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
             const holding = await Holding.findByPk(loan.get('holdingId') as string, {
               include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work' }] }]
             })
-            const title = ((holding?.get('edition') as Edition | undefined)?.get('work') as Work | undefined)?.get('title') ?? 'A book'
+            const title = ((holding?.get('edition') as Edition | undefined)?.get('work') as Work | undefined)?.get('title') ?? say('A book')
             const due = new Date(loan.get('dueAt') as Date)
             const overdue = due < now
             await publish(
               {
                 event: 'loan.due',
-                title: overdue ? 'Loan overdue' : 'Loan due soon',
-                body: `${title} (lent to ${loan.get('borrower')}) ${overdue ? 'was' : 'is'} due ${due.toISOString().slice(0, 10)}.`,
+                title: overdue ? say('Loan overdue') : say('Loan due soon'),
+                body: say(overdue ? '{title} (lent to {borrower}) was due {date}.' : '{title} (lent to {borrower}) is due {date}.', { title: title as Text, borrower: String(loan.get('borrower')), date: due.toISOString().slice(0, 10) }),
                 level: overdue ? 'warning' : 'info',
                 link: '#/physical'
               },

@@ -198,8 +198,8 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
   r.get(
     '/admin/doctor',
     ...guard,
-    wrap(async (_req, res) => {
-      res.json({ checks: await runDoctor(Library.sequelize!, services.plugins), at: new Date().toISOString() })
+    wrap(async (req, res) => {
+      res.json({ checks: await runDoctor(Library.sequelize!, services.plugins, typeof req.query.lang === 'string' ? req.query.lang : undefined), at: new Date().toISOString() })
     })
   )
 

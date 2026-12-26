@@ -4,6 +4,7 @@ import { UUID } from '../ids.js'
 import { Achievement, Read, SocialComment, SocialLike, User, WorkUserState } from '../model/index.js'
 import { publish } from '../notify/index.js'
 import { sharers, usernames } from './people.js'
+import { say } from '../i18n/index.js'
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 const notFound = () => Object.assign(new Error('Not found'), { name: 'NotFound' })
@@ -119,7 +120,7 @@ export async function like(from: User, access: Access, key: string): Promise<Rea
     }
   }
   if (added && item.ownerId !== userId) {
-    await publish({ event: 'social.like', title: `${from.get('username')} liked your activity`, userIds: [item.ownerId], workId: item.workId ?? undefined, link: '#/community' })
+    await publish({ event: 'social.like', title: say('{name} liked your activity', { name: from.get('username') as string }), userIds: [item.ownerId], workId: item.workId ?? undefined, link: '#/community' })
   }
   return (await reactionsFor(userId, [key])).get(key)!
 }
@@ -161,7 +162,7 @@ export async function addComment(from: User, access: Access, key: string, input:
   const userId = from.get('id') as string
   const row = await SocialComment.create({ itemKey: key, ownerId: item.ownerId, userId, text })
   if (item.ownerId !== userId) {
-    await publish({ event: 'social.comment', title: `${from.get('username')} commented on your activity`, body: text.slice(0, 300), userIds: [item.ownerId], workId: item.workId ?? undefined, link: '#/community' })
+    await publish({ event: 'social.comment', title: say('{name} commented on your activity', { name: from.get('username') as string }), body: text.slice(0, 300), userIds: [item.ownerId], workId: item.workId ?? undefined, link: '#/community' })
   }
   return { id: row.get('id') as string, userId, username: from.get('username') as string, mine: true, text, at: row.get('createdAt') as Date, canRemove: true }
 }

@@ -176,7 +176,7 @@ async function checkContents(file: string, name: string) {
         : ext === 'pdf'
           ? head.includes('%PDF')
           : !(starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0x23, 0x21))
-  if (!fits) throw problem(`"${name}" is not really a ${ext.toUpperCase()} file`)
+  if (!fits) throw problem(`"${name}" says it is ${ext.toUpperCase()}, but what is in it is something else`)
 }
 
 /** Name, then "Name (2)", "Name (3)": the first the disk, the inbox and the library don't know. */

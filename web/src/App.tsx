@@ -330,12 +330,13 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'read':
       return (
         <ReaderPage
-          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.end ? 1 : 0}`}
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.end ? 1 : 0}/${route.on ? 1 : 0}`}
           workId={route.workId}
           holdingId={route.holdingId}
           readAlong={route.readAlong}
           list={route.list}
           end={route.end}
+          on={route.on}
           find={route.find ? { words: route.find, at: route.at } : undefined}
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />

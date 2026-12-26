@@ -4,7 +4,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'library'; id?: string }
   | { name: 'work'; id: string }
-  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; end?: boolean; find?: string; at?: string; mark?: string; markId?: string }
+  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; end?: boolean; on?: boolean; find?: string; at?: string; mark?: string; markId?: string }
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
@@ -42,9 +42,13 @@ export function parseRoute(hash: string): Route {
       if (parts[3] === 'find' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], find: parts[4], ...(parts[5] ? { at: parts[5] } : {}) }
       // read/<work>/<holding>/mark/<place>[/<mark>]: opens at a highlight, note or drawing.
       if (parts[3] === 'mark' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], mark: parts[4], ...(parts[5] ? { markId: parts[5] } : {}) }
-      // read/<work>/<holding>[/list/<id>][/end]: from a reading list, and at the last page when turning back into it.
-      if (parts[3] === 'list' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], list: parts[4], ...(parts[5] === 'end' ? { end: true } : {}) }
-      if (parts[3] === 'end') return { name: 'read', workId: parts[1], holdingId: parts[2], end: true }
+      // read/<work>/<holding>[/list/<id>][/on|/end]: from a reading list; "on" from the issue before,
+      // "end" turning back from the one after.
+      if (parts[3] === 'list' || parts[3] === 'on' || parts[3] === 'end') {
+        const list = parts[3] === 'list' ? parts[4] : undefined
+        const how = parts[list ? 5 : 3]
+        return { name: 'read', workId: parts[1], holdingId: parts[2], ...(list ? { list } : {}), ...(how === 'on' ? { on: true } : how === 'end' ? { end: true } : {}) }
+      }
       return { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) }
     case 'search':
       return { name: 'search', q: parts.slice(1).join('/') }
@@ -70,8 +74,8 @@ export const href = {
   library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
   work: (id: string) => `#/work/${encodeURIComponent(id)}`,
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
-  issue: (workId: string, holdingId: string, { list, end }: { list?: string; end?: boolean } = {}) =>
-    `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : ''}`,
+  issue: (workId: string, holdingId: string, { list, on, end }: { list?: string; on?: boolean; end?: boolean } = {}) =>
+    `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : on ? '/on' : ''}`,
   find: (workId: string, holdingId: string, words: string, section?: string | null) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}/find/${encodeURIComponent(words)}${section ? `/${encodeURIComponent(section)}` : ''}`,
   mark: (workId: string, holdingId: string, locator: string, markId?: string) =>

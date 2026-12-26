@@ -4,8 +4,8 @@ import { inflateSync } from 'fflate'
 import { needsConversion, readableCbz } from './archive.js'
 
 /**
- * Single pages out of a comic archive, for apps that stream a comic a page at a time (OPDS page
- * streaming) instead of downloading it. Only the zip's table of contents and the one page asked
+ * Single pages out of a comic archive, for readers and apps that stream a comic a page at a time
+ * instead of downloading it. Only the zip's table of contents and the one page asked
  * for are read, so a 500 MB comic costs no more than a small one.
  */
 
@@ -17,9 +17,9 @@ interface Entry {
   offset: number
 }
 
-const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i
+const IMAGE = /\.(jpe?g|png|webp|gif|avif|bmp)$/i
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' }
+const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp' }
 
 function readAt(fd: number, position: number, length: number): Buffer {
   const buf = Buffer.alloc(length)
@@ -101,6 +101,8 @@ export async function comicPage(source: string, index: number): Promise<{ data: 
   const { file, pages } = await pageList(source)
   const entry = pages[index]
   if (!entry) return null
+  // The size is the archive's own claim, and memory is set aside for it before unpacking.
+  if (entry.size > 200 * 1024 * 1024) throw new Error(`${entry.name} is too large for a page`)
   const fd = openSync(file, 'r')
   try {
     const local = readAt(fd, entry.offset, 30)

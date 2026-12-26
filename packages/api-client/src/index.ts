@@ -1643,6 +1643,16 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
   }
 
+  /** How many pages a comic has, for reading it a page at a time. */
+  comicPages(fileId: string): Promise<{ count: number }> {
+    return this.request('GET', `/api/v2/files/${encodeURIComponent(fileId)}/pages`)
+  }
+
+  /** One page of a comic, counted from 0, as a URL a picture can load. */
+  comicPageUrl(fileId: string, page: number): string {
+    return this.fileUrl({ url: `/api/v2/files/${encodeURIComponent(fileId)}/pages/${page}` })
+  }
+
   preferences(): Promise<Preferences> {
     return this.request('GET', '/api/v2/me/preferences')
   }

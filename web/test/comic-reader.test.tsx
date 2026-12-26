@@ -6,6 +6,7 @@ import { AppContext } from '../src/context'
 import { setReaderPrefs } from '../src/lib/prefs'
 import { pageSizes } from '../src/readers/comic'
 import ComicReader from '../src/readers/ComicReader'
+import { href, parseRoute } from '../src/router'
 
 let calls: { method: string; path: string; body: unknown }[] = []
 let view: ComicViewInfo
@@ -135,7 +136,7 @@ describe('next and previous issue', () => {
     expect(shown()).toEqual(['Page 2 of 2'])
     turn()
     turn()
-    expect(window.location.hash).toBe('#/read/w2/h2')
+    expect(window.location.hash).toBe('#/read/w2/h2/on')
     await waitFor(() => expect(calls.some((c) => c.path === '/api/v2/progress' && (c.body as { finished: boolean }).finished)).toBe(true))
   })
 
@@ -146,7 +147,13 @@ describe('next and previous issue', () => {
     await waitFor(() => expect(calls.some((c) => c.path === '/api/v2/holdings/h1/neighbours?list=a1')).toBe(true))
     await new Promise((r) => setTimeout(r))
     fireEvent.keyDown(document.body, { key: ']' })
-    expect(window.location.hash).toBe('#/read/w2/h2/list/a1')
+    expect(window.location.hash).toBe('#/read/w2/h2/list/a1/on')
+  })
+
+  it('tells the two ways of arriving apart in the address', () => {
+    expect(parseRoute('#/read/w/h/list/a/end')).toEqual({ name: 'read', workId: 'w', holdingId: 'h', list: 'a', end: true })
+    expect(parseRoute(href.issue('w', 'h', { on: true }))).toEqual({ name: 'read', workId: 'w', holdingId: 'h', on: true })
+    expect(parseRoute('#/read/w/h/read-along')).toEqual({ name: 'read', workId: 'w', holdingId: 'h', readAlong: true })
   })
 
   it('saves nothing for a book turned back into until a page is turned', async () => {
@@ -245,7 +252,7 @@ describe('long strip', () => {
     fireEvent.keyDown(document.body, { key: ' ' })
     screen.getByText('Turn the page again to open it.')
     fireEvent.keyDown(document.body, { key: ' ' })
-    expect(window.location.hash).toBe('#/read/w2/h2')
+    expect(window.location.hash).toBe('#/read/w2/h2/on')
   })
 
   it('saves a new page width once, when the slider is let go', async () => {
@@ -339,5 +346,51 @@ describe('fit, zoom and rotate', () => {
     key('r')
     key('r')
     expect(screen.getByAltText('Page 1 of 6').style.transform).toBe('')
+  })
+})
+
+describe('large comics', () => {
+  const big = { ...file, size: 200 * 1024 * 1024 }
+  const src = () => (document.querySelector('.spread img') as HTMLImageElement).getAttribute('src')
+  const wholeFile = () => calls.filter((c) => c.path === '/api/v2/files/f1')
+
+  it('are read a page at a time, with a few fetched ahead', async () => {
+    const asked: string[] = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(url: string) {
+          asked.push(url)
+        }
+      }
+    )
+    extra = (_m, path) => (path === '/api/v2/files/f1/pages' ? { count: 30 } : undefined)
+    open({ file: big })
+    await screen.findByAltText('Page 1 of 30')
+    expect(src()).toMatch(/\/api\/v2\/files\/f1\/pages\/0$/)
+    await waitFor(() => expect(asked.map((u) => u.split('/').pop())).toEqual(['1', '2', '3', '4']))
+    expect(wholeFile()).toEqual([])
+  })
+
+  it('are downloaded whole when the server cannot page them, or a page will not load', async () => {
+    open({ file: big })
+    await screen.findByAltText('Page 1 of 6')
+    expect(src()).toMatch(/^blob:/)
+    cleanup()
+    calls = []
+    extra = (_m, path) => (path === '/api/v2/files/f1/pages' ? { count: 6 } : undefined)
+    open({ file: big })
+    await screen.findByAltText('Page 1 of 6')
+    fireEvent.error(document.querySelector('.spread img')!)
+    await waitFor(() => expect(src()).toMatch(/^blob:/))
+    expect(wholeFile()).toHaveLength(1)
+  })
+
+  it('use the copy saved for offline reading', async () => {
+    const hit = () => new Response(cbz(3) as BlobPart)
+    vi.stubGlobal('caches', { open: async () => ({ match: async () => hit() }) })
+    open({ file: big })
+    await screen.findByAltText('Page 1 of 3')
+    expect(calls.some((c) => c.path.includes('/pages'))).toBe(false)
   })
 })

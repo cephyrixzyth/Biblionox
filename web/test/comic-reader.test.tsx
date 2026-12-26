@@ -1,5 +1,5 @@
 import { BiblionoxClient, type ComicViewInfo, type FileInfo, type HoldingInfo, type WorkDetail } from '@biblionox/api-client'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { zipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/context'
@@ -54,6 +54,13 @@ afterEach(() => {
 
 const client = new BiblionoxClient('http://books.example')
 
+/** Waits for a page to be on screen, and for the reader to listen to the keys, which comes a moment after. */
+async function pageUp(name: string) {
+  const img = await screen.findByAltText(name)
+  await act(async () => undefined)
+  return img
+}
+
 function open(props: Partial<Parameters<typeof ComicReader>[0]> = {}) {
   return render(
     <AppContext.Provider value={{ client, user: { id: 'u1', username: 'tester', role: 'user' }, signOut: () => undefined }}>
@@ -69,7 +76,7 @@ describe('comic reader view', () => {
   it('opens a right-to-left book so that the left side turns forward', async () => {
     view = { book: null, series: null, defaults: { rtl: true } }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
     expect(shown()).toEqual(['Page 2 of 6'])
   })
@@ -77,7 +84,7 @@ describe('comic reader view', () => {
   it("applies the series' choice, with the book's own on top", async () => {
     view = { book: { rtl: false }, series: { id: 's1', name: 'Harbour', view: { layout: 'double', rtl: true } }, defaults: { rtl: false } }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     expect(shown()).toEqual(['Page 1 of 6', 'Page 2 of 6'])
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     expect(shown()).toEqual(['Page 3 of 6', 'Page 4 of 6'])
@@ -86,7 +93,7 @@ describe('comic reader view', () => {
   it('saves a change for the book, keeps it for the series when asked, and resets', async () => {
     view = { book: null, series: { id: 's1', name: 'Harbour', view: null }, defaults: { rtl: false } }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     fireEvent.click(screen.getByLabelText('Two pages'))
     await waitFor(() => expect(saves()).toEqual([{ scope: 'book', view: { layout: 'double' } }]))
@@ -102,12 +109,12 @@ describe('comic reader view', () => {
   it('remembers the choice in this browser for reading without the server', async () => {
     view = { book: { layout: 'double' }, series: null, defaults: { rtl: false } }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     await waitFor(() => expect(shown()).toHaveLength(2))
     cleanup()
     view = undefined as never
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     expect(shown()).toHaveLength(2)
   })
 })
@@ -123,7 +130,7 @@ describe('next and previous issue', () => {
     pageCount = 2
     extra = (_m, path) => around(path)
     open()
-    await screen.findByAltText('Page 1 of 2')
+    await pageUp('Page 1 of 2')
     await waitFor(() => expect(calls.some((c) => c.path.includes('/neighbours'))).toBe(true))
     turn()
     expect(screen.queryByText('Next: Harbour 2')).toBeNull()
@@ -143,7 +150,7 @@ describe('next and previous issue', () => {
   it('keeps to the reading list it was opened from', async () => {
     extra = (_m, path) => around(path)
     open({ list: 'a1' })
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     await waitFor(() => expect(calls.some((c) => c.path === '/api/v2/holdings/h1/neighbours?list=a1')).toBe(true))
     await new Promise((r) => setTimeout(r))
     fireEvent.keyDown(document.body, { key: ']' })
@@ -158,7 +165,7 @@ describe('next and previous issue', () => {
 
   it('saves nothing for a book turned back into until a page is turned', async () => {
     open({ end: true, start: { locator: null, fraction: 1 } })
-    await screen.findByAltText('Page 6 of 6')
+    await pageUp('Page 6 of 6')
     cleanup()
     await new Promise((r) => setTimeout(r))
     expect(calls.filter((c) => c.path === '/api/v2/progress')).toEqual([])
@@ -172,7 +179,7 @@ describe('moving about and bookmarks', () => {
   it('moves only when the bar is let go, and offers the way back after a long jump', async () => {
     pageCount = 20
     open()
-    await screen.findByAltText('Page 1 of 20')
+    await pageUp('Page 1 of 20')
     fireEvent.input(slider(), { target: { value: '9' } })
     expect(shown()).toEqual(['Page 1 of 20'])
     expect(document.querySelector('.comic-bubble')?.textContent).toBe('Page 9 of 20')
@@ -186,7 +193,7 @@ describe('moving about and bookmarks', () => {
   it('drops the way back once a few pages are read, and offers none for a short hop', async () => {
     pageCount = 20
     open()
-    await screen.findByAltText('Page 1 of 20')
+    await pageUp('Page 1 of 20')
     slide(3)
     fireEvent(slider(), new Event('change'))
     expect(screen.queryByRole('button', { name: /Back to page/ })).toBeNull()
@@ -199,7 +206,7 @@ describe('moving about and bookmarks', () => {
   it('leaves the arrow keys to the page bar in a right-to-left book', async () => {
     view = { book: null, series: null, defaults: { rtl: true } }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.keyDown(slider(), { key: 'ArrowLeft' })
     expect(shown()).toEqual(['Page 1 of 6'])
     expect(slider().getAttribute('dir')).toBe('rtl')
@@ -213,7 +220,7 @@ describe('moving about and bookmarks', () => {
       if (method === 'PATCH') return made
     }
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     fireEvent.keyDown(document.body, { key: 'b' })
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/api/v2/annotations')?.body).toMatchObject({ kind: 'bookmark', locator: 'page:2', holdingId: 'h1', workId: 'w1' }))
@@ -241,7 +248,7 @@ describe('long strip', () => {
   it('moves most of a screen by tap or key, and offers the next issue at the bottom', async () => {
     extra = (_m, path) => (path.includes('/neighbours') ? { list: null, previous: null, next: { workId: 'w2', holdingId: 'h2', title: 'Harbour 2', position: '2' } } : undefined)
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     await screen.findByRole('button', { name: 'Next: Harbour 2' })
     size(0)
     fireEvent.click(screen.getByRole('button', { name: 'Scroll down' }))
@@ -257,7 +264,7 @@ describe('long strip', () => {
 
   it('saves a new page width once, when the slider is let go', async () => {
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     const slider = screen.getByLabelText(/Page width/)
     fireEvent.input(slider, { target: { value: '40' } })
@@ -273,7 +280,7 @@ describe('closing near the end', () => {
   async function closeAt(page: number) {
     pageCount = 20
     open({ start: { locator: `page:${page}`, fraction: 0 } })
-    await screen.findByAltText(`Page ${page} of 20`)
+    await pageUp(`Page ${page} of 20`)
     cleanup()
     await new Promise((r) => setTimeout(r, 20))
   }
@@ -311,7 +318,7 @@ describe('fit, zoom and rotate', () => {
 
   it('zooms with keys and with Ctrl and the wheel, within limits', async () => {
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     key('+')
     expect(spread().dataset.zoom).toBe('1.25')
     key('0')
@@ -327,7 +334,7 @@ describe('fit, zoom and rotate', () => {
   it('moves down a tall page before turning it', async () => {
     Element.prototype.scrollBy = vi.fn()
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     Object.defineProperties(spread(), { clientHeight: { value: 1000 }, scrollHeight: { value: 2000 } })
     key('ArrowRight')
     expect(spread().scrollBy).toHaveBeenCalledWith({ top: 900 })
@@ -336,7 +343,7 @@ describe('fit, zoom and rotate', () => {
 
   it('remembers the fit and the pages turned', async () => {
     open()
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     fireEvent.click(screen.getByLabelText('Fit width'))
     key('r')
@@ -366,7 +373,7 @@ describe('large comics', () => {
     )
     extra = (_m, path) => (path === '/api/v2/files/f1/pages' ? { count: 30 } : undefined)
     open({ file: big })
-    await screen.findByAltText('Page 1 of 30')
+    await pageUp('Page 1 of 30')
     expect(src()).toMatch(/\/api\/v2\/files\/f1\/pages\/0$/)
     await waitFor(() => expect(asked.map((u) => u.split('/').pop())).toEqual(['1', '2', '3', '4']))
     expect(wholeFile()).toEqual([])
@@ -374,13 +381,13 @@ describe('large comics', () => {
 
   it('are downloaded whole when the server cannot page them, or a page will not load', async () => {
     open({ file: big })
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     expect(src()).toMatch(/^blob:/)
     cleanup()
     calls = []
     extra = (_m, path) => (path === '/api/v2/files/f1/pages' ? { count: 6 } : undefined)
     open({ file: big })
-    await screen.findByAltText('Page 1 of 6')
+    await pageUp('Page 1 of 6')
     fireEvent.error(document.querySelector('.spread img')!)
     await waitFor(() => expect(src()).toMatch(/^blob:/))
     expect(wholeFile()).toHaveLength(1)
@@ -390,7 +397,7 @@ describe('large comics', () => {
     const hit = () => new Response(cbz(3) as BlobPart)
     vi.stubGlobal('caches', { open: async () => ({ match: async () => hit() }) })
     open({ file: big })
-    await screen.findByAltText('Page 1 of 3')
+    await pageUp('Page 1 of 3')
     expect(calls.some((c) => c.path.includes('/pages'))).toBe(false)
   })
 })

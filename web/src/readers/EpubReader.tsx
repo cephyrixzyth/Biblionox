@@ -40,6 +40,8 @@ export interface EpubSettings {
 const SETTINGS_KEY = 'biblionox.epub'
 const DEFAULTS: EpubSettings = { flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }
 const HIGHLIGHT = '#f5c542'
+/** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
+const drawable = (list: Annotation[]) => list.filter((a) => a.locator?.startsWith('epubcfi('))
 
 export function loadSettings(): EpubSettings {
   try {
@@ -232,7 +234,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       // Overlays are rebuilt each time a section loads, so redraw that section's highlights.
       view.addEventListener('create-overlay', () => {
-        for (const a of annotationsRef.current) void view!.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
+        for (const a of drawable(annotationsRef.current)) void view!.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
       })
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
@@ -276,7 +278,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       const list = await store.list()
       if (cancelled) return
       setAnnotations(list)
-      for (const a of list) void view.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
+      for (const a of drawable(list)) void view.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {
       cancelled = true

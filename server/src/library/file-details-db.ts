@@ -1,5 +1,5 @@
 import { Op } from 'sequelize'
-import { Contributor, Edition, File, Holding, ImportMap, InboxItem, MetadataValue, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
+import { Contributor, Edition, EditionContributor, File, Holding, ImportMap, InboxItem, MetadataValue, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 import { FILE_SOURCE, fromRows, rememberFileValues, storedValues } from './book-metadata.js'
 import { sortKey } from './catalog.js'
 import type { FileDetails } from './file-details.js'
@@ -37,6 +37,8 @@ export async function keepFileDetails(workId: string, shown: { title: string; au
     publisher: shown.publisher,
     publishedDate: details.publishedDate,
     isbn: shown.isbn,
+    asin: details.asin,
+    narrators: details.narrators,
     series: shown.series ? { name: shown.series, position: shown.position } : undefined,
     issueNumber: shown.series ? shown.position : undefined,
     subjects: details.subjects,
@@ -117,13 +119,22 @@ export async function applyFileDetails(file: { holdingId: string }, details: Fil
   const editionFields: [keyof FileDetails & string, string, string | undefined, number][] = [
     ['publisher', 'publisher', details.publisher, 255],
     ['publishedDate', 'releaseDate', details.publishedDate, 10],
-    ['isbn', 'isbn', details.isbn, 20]
+    ['isbn', 'isbn', details.isbn, 20],
+    ['asin', 'asin', details.asin, 20]
   ]
   for (const [field, column, value, max] of editionFields) {
     const current = edition.get(column)
     if (!value || same(current, value) || !open(field, current, undefined, previous?.[field])) continue
     edition.set(column, value.slice(0, max))
     if (empty(rows[field as 'publisher']) || same(rows[field as 'publisher'], current)) fileValues[field] = value
+  }
+
+  // Who reads it aloud, when nobody is named yet.
+  if (details.narrators?.length && !rows.narrators?.length && !decided('narrators')) {
+    fileValues.narrators = details.narrators
+    steps.push(async () => {
+      for (const [position, name] of details.narrators!.entries()) await EditionContributor.create({ editionId: edition.get('id'), contributorId: (await findOrCreateContributor(name)).get('id'), role: 'narrator', position })
+    })
   }
 
   if (details.series && !decided('series')) {
@@ -163,7 +174,7 @@ export async function applyFileDetails(file: { holdingId: string }, details: Fil
   // and those an edit or a match has decided, so clearing the edit falls back to the file as it is now.
   const extras: Record<string, unknown> = {}
   const word: Record<string, unknown> = { subjects: details.subjects, genres: details.genres, rightToLeft: details.rightToLeft }
-  for (const field of ['title', 'authors', 'description', 'language', 'publisher', 'publishedDate', 'isbn'] as const) if (decided(field)) word[field] = details[field]
+  for (const field of ['title', 'authors', 'description', 'language', 'publisher', 'publishedDate', 'isbn', 'asin', 'narrators'] as const) if (decided(field)) word[field] = details[field]
   if (decided('series') && details.series) word.series = { name: details.series, position: details.position }
   for (const [field, value] of Object.entries(word)) {
     if (!empty(value) && JSON.stringify(stored.get(field)?.get(FILE_SOURCE) ?? null) !== JSON.stringify(value)) extras[field] = value

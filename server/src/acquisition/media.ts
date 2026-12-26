@@ -43,9 +43,12 @@ export interface Probe {
 export async function probe(file: string): Promise<Probe | null> {
   const ffprobe = tool('ffprobe')
   if (!ffprobe) return null
-  const out = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration:format_tags', '-of', 'json', file], 30_000)
+  const out = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration:format_tags:stream_tags', '-of', 'json', file], 30_000)
   if (out.code !== 0) return { tags: {} }
-  const f = (JSON.parse(out.stdout || '{}') as { format?: { duration?: string; tags?: Record<string, string> } }).format ?? {}
+  const read = JSON.parse(out.stdout || '{}') as { format?: { duration?: string; tags?: Record<string, string> }; streams?: { tags?: Record<string, string> }[] }
+  const f = read.format ?? {}
+  // Ogg files keep the book's tags with the sound; elsewhere those only describe the track.
+  if (/\.(ogg|oga|opus)$/i.test(file)) f.tags = { ...read.streams?.[0]?.tags, ...f.tags }
   const tags: Record<string, string> = {}
   for (const [k, v] of Object.entries(f.tags ?? {})) tags[k.toLowerCase()] = v
   return { durationSec: f.duration ? Number(f.duration) : undefined, tags, names: Object.keys(f.tags ?? {}) }

@@ -79,6 +79,13 @@ export function savedWork(workId: string): WorkDetail | null {
   return Object.values(index).find((b) => b.workId === workId)?.work ?? null
 }
 
+/** The answer, or an error once `ms` have passed: with a weak signal a request can hang for minutes. */
+export function within<T>(ms: number, answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('No answer in time')), ms)))
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer))
+}
+
 /** A saved copy of a file, if this device has one. */
 export function localFile(fileId: string): SavedFile | null {
   for (const b of Object.values(index)) {

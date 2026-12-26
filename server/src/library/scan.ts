@@ -14,9 +14,10 @@ import { hashSoonForReaders } from '../sync/jobs.js'
 import { record } from '../activity/log.js'
 import { BookMatcher, personKey, titleKey } from '../housekeeping/duplicates.js'
 import { addEdition, addWork, type WorkInput } from './catalog.js'
-import { hasFileDetails, overlayDetails, type FileDetails } from './file-details.js'
+import { groupHasDetails, overlayDetails, type FileDetails } from './file-details.js'
 import { applyFileDetails, keepFileDetails } from './file-details-db.js'
 import { classifyFile } from './library-types.js'
+import { peopleIn } from './names.js'
 import { pathHash } from './paths.js'
 import { addPeriodicalIssue, readPeriodical } from './periodicals.js'
 
@@ -50,8 +51,8 @@ function guessGroup(type: LibraryType, g: Group, root: string): Detected {
   return d
 }
 
-/** The details inside a book file (see file-details.ts), read off the main thread. */
-const readDetails = (file: string) => offload<FileDetails | null>('library/file-details', 'readFileDetails', [file]).catch(() => null)
+/** The details inside a book's files (see file-details.ts), read off the main thread. */
+const readDetails = (files: string[]) => offload<FileDetails | null>('library/file-details', 'readFileDetails', [files]).catch(() => null)
 
 /** The change time kept with what was read, to the millisecond every database holds. */
 const changeTime = (mtimeMs: number) => new Date(Math.floor(mtimeMs))
@@ -65,7 +66,7 @@ async function rereadDetails(type: LibraryType, g: Group, root: string, row: Fil
   if (!st) return false
   const readAt = row.get('detailsMtime') as Date | null
   if (readAt && new Date(readAt).getTime() === changeTime(st.mtimeMs).getTime()) return false
-  const details = await readDetails(g.files[0])
+  const details = await readDetails(g.files)
   const previous = (row.get('details') as FileDetails | null) ?? null
   const changed = details && JSON.stringify(details) !== JSON.stringify(previous) ? await applyFileDetails({ holdingId: row.get('holdingId') as string }, details, guessGroup(type, g, root), previous) : false
   await row.update({ detailsMtime: changeTime(st.mtimeMs), details })
@@ -75,8 +76,8 @@ async function rereadDetails(type: LibraryType, g: Group, root: string, row: Fil
 /**
  * Adds the books already sitting in a library's folders, where they are: nothing is moved or
  * renamed. Files the library knows already are skipped, so a scan can run again at any time.
- * Titles, authors and series come from inside the files where they say (EPUB, CBZ), else from a
- * sidecar or the folder and file names.
+ * Titles, authors and series come from a sidecar, else from inside the files where they say, else
+ * from the folder and file names.
  * New downloads and loose files go through the inbox instead, which files them by template.
  */
 export async function scanLibrary(sequelize: Sequelize, libraryId: string, onProgress?: (done: number, total: number) => Promise<void> | void, signal?: AbortSignal): Promise<ScanReport> {
@@ -92,7 +93,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   const joinBooks = type !== 'periodicals' && (library.get('settings') as { joinBooks?: boolean } | null)?.joinBooks !== false
   // A periodical's title and date come from where its issue sits, not from the file.
   const reads = type !== 'periodicals' && (library.get('settings') as { readDetails?: boolean } | null)?.readDetails !== false
-  const carries = (g: Group) => reads && g.files.length === 1 && hasFileDetails(g.files[0])
+  const carries = (g: Group) => reads && groupHasDetails(g.files)
   let matcher: BookMatcher | null = null
   const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
   for (const folder of folders) {
@@ -124,9 +125,11 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
           }
         }
         if (g.files.length > 1) await renumberTracks(g.files, have[0].get('holdingId') as string)
-        if (carries(g)) {
+        // What was read, and when, is kept with the book's first file.
+        const lead = have.find((f) => f.get('pathHash') === hashes[0])
+        if (lead && carries(g)) {
           try {
-            if (await rereadDetails(type, g, root, have[0])) report.updated++
+            if (await rereadDetails(type, g, root, lead)) report.updated++
           } catch (err) {
             report.problems.push(`${g.path}: ${err instanceof Error ? err.message : String(err)}`)
           }
@@ -134,7 +137,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
         continue
       }
       try {
-        const details = carries(g) ? await readDetails(g.files[0]) : null
+        const details = carries(g) ? await readDetails(g.files) : null
         const d = overlayDetails(guessGroup(type, g, root), details)
         const mtime = carries(g) ? await stat(g.files[0]).then((st) => changeTime(st.mtimeMs), () => undefined) : undefined
         const ownFolder = g.path !== d.files[0].path
@@ -151,9 +154,10 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
               format: g.format,
               releaseDate: issue?.issueDate ?? details?.publishedDate,
               isbn: d.isbn,
+              asin: details?.asin,
               publisher: d.publisher,
-              contributors: d.narrator ? [{ name: d.narrator, role: 'narrator' as const }] : [],
-              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, ...(mtime ? { detailsMtime: mtime, details } : {}) })) }]
+              contributors: peopleIn(d.narrator ?? '').map((name) => ({ name, role: 'narrator' as const })),
+              holdings: [{ kind: 'local', libraryId, folder: ownFolder ? g.path : path.dirname(g.path), files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex, ...(mtime && f.path === g.files[0] ? { detailsMtime: mtime, details } : {}) })) }]
             }
           ]
         }

@@ -34,6 +34,9 @@ audiobook of the same book, add the
 The exact place is worked out from the book's file, so it needs the same file on both sides. In a
 book whose style sheet lays its text out in an unusual way, KOReader can land a line or two away.
 
+Highlights and notes sent by the plugin are drawn in the same place in the web and phone readers for
+EPUBs. In a PDF they are listed with their page.
+
 1. Under **E-readers and apps**, choose **KOReader**.
 2. In KOReader, open **Tools**, **Progress sync**, **Custom sync server**, and enter the server
    address Biblionox shows.

@@ -2,11 +2,12 @@ import { accessFor, canSeeWork } from '../auth/access.js'
 import type { Notifier } from '@biblionox/sdk'
 import { Op } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
-import { Notification, NotificationChannel, NotificationPrefs, PushDevice, User, type ChannelKind } from '../model/index.js'
+import { Notification, NotificationChannel, NotificationPrefs, PushDevice, User, UserPreferences, type ChannelKind } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { sendThrough, type Message } from './channels.js'
 import { NOTIFY_EVENTS, wants, type NotifyEvent, type NotifyPrefs } from './events.js'
 import { sendPush } from './push.js'
+import { inLanguage, jobName, say, type Text } from '../i18n/index.js'
 
 export const DELIVER_JOB = 'notify.deliver'
 export const PUSH_JOB = 'notify.push'
@@ -22,8 +23,8 @@ export function configureNotifications(options: { queue?: JobQueue; host?: Plugi
 
 export interface Publish {
   event: NotifyEvent
-  title: string
-  body?: string | null
+  title: Text
+  body?: Text | null
   level?: 'info' | 'warning' | 'error'
   /** A path in the web app, such as "#/work/<id>". The phone app maps it to its own screens. */
   link?: string | null
@@ -74,7 +75,9 @@ async function dispatch(type: string, payload: Record<string, unknown>) {
 export async function publish(p: Publish, pluginHost: PluginHost | undefined = host): Promise<number> {
   let told = 0
   try {
-    const message: Message = { event: p.event, title: p.title.slice(0, 255), body: p.body ?? null, level: p.level ?? 'info', url: absoluteLink(p.link), at: new Date().toISOString() }
+    const at = new Date().toISOString()
+    // Each person reads it in the language they chose for the app.
+    const written = (locale: string | null): Message => ({ event: p.event, title: inLanguage(p.title, locale).slice(0, 255), body: p.body ? inLanguage(p.body, locale) : null, level: p.level ?? 'info', url: absoluteLink(p.link), at })
     for (const user of await recipients(p)) {
       const userId = user.get('id') as string
       const role = user.get('role') as string
@@ -82,6 +85,7 @@ export async function publish(p: Publish, pluginHost: PluginHost | undefined = h
       if (p.workId && !(await canSeeWork(await accessFor(user), p.workId))) continue
       if (NOTIFY_EVENTS[p.event].audience === 'admins' && role !== 'admin' && !p.userIds) continue
       const prefs = await prefsOf(userId)
+      const message = written(((await UserPreferences.findByPk(userId, { attributes: ['userId', 'locale'] }))?.get('locale') as string | null) ?? null)
       if (wants(prefs, 'inApp', p.event)) await Notification.create({ userId, event: p.event, title: message.title, body: message.body, level: message.level, link: p.link ?? null })
       if (wants(prefs, 'push', p.event)) {
         const tokens = (await PushDevice.findAll({ where: { userId } })).map((d) => d.get('token') as string)
@@ -99,6 +103,7 @@ export async function publish(p: Publish, pluginHost: PluginHost | undefined = h
       told++
     }
     if (pluginHost && NOTIFY_EVENTS[p.event].audience === 'admins' && !p.userIds) {
+      const message = written(null)
       const plain: Parameters<Notifier['notify']>[0] = { title: message.title, body: message.body ?? '', level: message.level }
       for (const id of await pluginHost.providers('notifier')) {
         try {
@@ -158,7 +163,7 @@ export function watchFailedJobs(q: JobQueue) {
       const job = await Job.findByPk(id)
       const type = (job?.get('type') as string | undefined) ?? 'job'
       if (type.startsWith('notify.')) return
-      await publish({ event: 'job.failed', title: `A ${type} job failed`, body: error, level: 'error', link: '#/admin' })
+      await publish({ event: 'job.failed', title: say('A background job failed: {job}', { job: jobName(type) }), body: error, level: 'error', link: '#/admin' })
     })().catch(() => undefined)
   })
 }

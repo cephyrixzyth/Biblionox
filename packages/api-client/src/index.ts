@@ -31,6 +31,8 @@ export interface SignInMethods {
   sso: { label: string } | null
   /** A trusted reverse proxy already knows who this is. */
   proxy: boolean
+  /** Someone has a passkey for the address this server was asked at. */
+  passkey?: boolean
 }
 
 export type LoginResult = { token: string; user: SessionUser } | { twoFactor: true; ticket: string }
@@ -1037,6 +1039,16 @@ export class BiblionoxClient {
   /** Swaps the one-time code the sign-on hands back for a session. */
   finishSignOn(code: string, client?: string, proof?: string): Promise<{ token: string; user: SessionUser }> {
     return this.request('POST', '/api/v2/auth/oidc/finish', { code, client, proof })
+  }
+
+  /** What the browser needs to ask for a passkey, in the form WebAuthn libraries take. */
+  startPasskey(): Promise<Record<string, unknown>> {
+    return this.request('POST', '/api/v2/auth/passkey/start')
+  }
+
+  /** Swaps what the device signed for a session. */
+  finishPasskey(response: unknown, client?: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/passkey/finish', { response, client })
   }
 
   /** Behind a sign-in portal: turns what it knows into a session. */

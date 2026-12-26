@@ -14,6 +14,7 @@
   "dependencies": {
     "@biblionox/api-client": "*",
     "@biblionox/ui": "*",
+    "@simplewebauthn/browser": "^14.2.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "fflate": "^0.8.4",

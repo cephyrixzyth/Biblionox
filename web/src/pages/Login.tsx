@@ -1,4 +1,5 @@
 import { ApiError, type BiblionoxClient, type SessionUser, type SignInMethods } from '@biblionox/api-client'
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
 import { useEffect, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 
@@ -115,6 +116,21 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     }
   }
 
+  async function withPasskey() {
+    setError(null)
+    setBusy(true)
+    try {
+      const response = await startAuthentication({ optionsJSON: (await client.startPasskey()) as unknown as Parameters<typeof startAuthentication>[0]['optionsJSON'] })
+      const { token, user } = await client.finishPasskey(response)
+      onSignedIn(token, user)
+    } catch (err) {
+      // Closing the browser's own window isn't a failure to report.
+      if (!['NotAllowedError', 'AbortError'].includes((err as Error).name)) setError(t('login.passkeyFailed', { message: (err as Error).message }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function viaProxy() {
     setError(null)
     setBusy(true)
@@ -184,6 +200,11 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
             </button>
             <p className="muted login-or">{t('login.sso')}</p>
           </>
+        )}
+        {!setup && methods.passkey && browserSupportsWebAuthn() && (
+          <button type="button" onClick={withPasskey} disabled={busy}>
+            {t('login.passkey')}
+          </button>
         )}
         {!setup && demo && (
           <p className="demo-hint">

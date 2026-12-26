@@ -7,11 +7,12 @@ import { loadFile } from '../lib/offline'
 import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { href, navigate } from '../router'
-import { contentBox, fractionOf, nearEnd, pageNames, spreadOf, spreads } from './comic'
+import { clampZoom, contentBox, fractionOf, nearEnd, pageNames, spreadOf, spreads } from './comic'
 import { useComicView } from './comic-view'
 import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
 import { ComicScrubber } from './ComicScrubber'
 import { ReleaseSlider } from './ReleaseSlider'
+import { ComicSpread } from './ComicSpread'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
@@ -61,6 +62,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const rtl = settings?.rtl ?? false
   const crop = settings?.crop ?? false
   const prefs = useReaderPrefs()
+  const fit = settings?.fit ?? 'screen'
+  const rotate = settings?.rotate ?? {}
+  // Zoom lasts while the book is open; how pages are fitted is remembered.
+  const [zoom, setZoom] = useState(1)
+  const spreadBox = useRef<HTMLDivElement>(null)
   // The strip's width while its slider is moving.
   const [widening, setWidening] = useState<number | null>(null)
   const stripWidth = widening ?? settings?.width ?? 70
@@ -203,6 +209,25 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     if (ready) marks.toggle(layout === 'webtoon' ? [page] : (groups[current] ?? [page]))
   }, [ready, marks.toggle, layout, page, groups, current])
 
+  /** Turns the page, after first moving down (or up) a page too tall for the screen. */
+  const turn = useCallback(
+    (d: number) => {
+      const el = spreadBox.current
+      if (el && (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 0)) el.scrollBy({ top: d * el.clientHeight * 0.9 })
+      else go(d)
+    },
+    [go]
+  )
+
+  /** Turns the page on screen (the first of a pair) a quarter further round. */
+  const rotatePage = useCallback(() => {
+    if (!ready || layout === 'webtoon') return
+    const at = String(groups[current]?.[0] ?? page)
+    const { [at]: was = 0, ...others } = rotate
+    const by = (was + 90) % 360
+    change({ rotate: by ? { ...others, [at]: by } : others })
+  }, [ready, layout, groups, current, page, rotate, change])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
@@ -212,12 +237,17 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       else if (e.key === 'b' && !e.repeat) toggleMark()
       else if (e.key === 'Home') jumpTo(0)
       else if (e.key === 'End') jumpTo(pages.length - 1)
+      else if (layout === 'webtoon') return
+      else if (e.key === '+' || e.key === '=') setZoom((z) => clampZoom(z * 1.25))
+      else if (e.key === '-') setZoom((z) => clampZoom(z / 1.25))
+      else if (e.key === '0') setZoom(1)
+      else if (e.key === 'r' && !e.repeat) rotatePage()
       else return
       e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openIssue, offer, toggleMark, jumpTo, pages.length])
+  }, [openIssue, offer, toggleMark, jumpTo, pages.length, layout, rotatePage])
 
   /** Moves the long strip by most of a screen; at either end it turns to the issues around. */
   const scrollStrip = useCallback(
@@ -256,8 +286,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
   useReaderKeys({
-    next: paged ? () => go(1) : () => scrollStrip(1),
-    prev: paged ? () => go(-1) : () => scrollStrip(-1),
+    next: paged ? () => turn(1) : () => scrollStrip(1),
+    prev: paged ? () => turn(-1) : () => scrollStrip(-1),
     fullscreen: () => toggleFullscreen(),
     settings: () => setShowSettings((s) => !s)
   })
@@ -269,11 +299,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       if (typing(e.target) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      go(e.key === 'ArrowLeft' ? 1 : -1)
+      turn(e.key === 'ArrowLeft' ? 1 : -1)
     }
     window.addEventListener('keydown', flip, true)
     return () => window.removeEventListener('keydown', flip, true)
-  }, [go, paged, rtl])
+  }, [turn, paged, rtl])
 
   function onImg(i: number, img: HTMLImageElement) {
     if (img.naturalWidth > img.naturalHeight * 1.1 && !wide.has(i)) setWide((w) => new Set(w).add(i))
@@ -302,8 +332,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
 
   const shown = groups[current] ?? []
   const ordered = rtl ? shown.slice().reverse() : shown
-  const left = () => go(rtl ? 1 : -1)
-  const right = () => go(rtl ? -1 : 1)
+  const left = () => turn(rtl ? 1 : -1)
+  const right = () => turn(rtl ? -1 : 1)
 
   return (
     <div className="reader comic">
@@ -350,16 +380,16 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         ) : (
           <>
             <button className="page-turn prev" onClick={left} aria-label={rtl ? t('reader.next') : t('reader.prev')} />
-            <div className={`spread n${ordered.length}`}>
-              {ordered.map((i) => (
-                <img
-                  key={i}
-                  src={(crop && cropUrls[i]) || pages[i]}
-                  alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })}
-                  onLoad={(e) => onImg(i, e.currentTarget)}
-                />
-              ))}
-            </div>
+            <ComicSpread
+              box={spreadBox}
+              pages={ordered.map((i) => ({ index: i, src: (crop && cropUrls[i]) || pages[i] }))}
+              total={pages.length}
+              fit={fit}
+              zoom={zoom}
+              onZoom={setZoom}
+              rotate={rotate}
+              onImage={onImg}
+            />
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
         )}
@@ -433,6 +463,48 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                   }}
                 />
               </label>
+            )}
+            {layout !== 'webtoon' && (
+              <>
+                <fieldset>
+                  <legend>{t('reader.fit')}</legend>
+                  {(
+                    [
+                      ['screen', 'reader.fitScreen'],
+                      ['width', 'reader.fitWidth'],
+                      ['height', 'reader.fitHeight'],
+                      ['original', 'reader.fitOriginal']
+                    ] as const
+                  ).map(([v, label]) => (
+                    <label key={v}>
+                      <input
+                        type="radio"
+                        name="fit"
+                        checked={fit === v}
+                        onChange={() => {
+                          setZoom(1)
+                          change({ fit: v })
+                        }}
+                      />
+                      {t(label)}
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="comic-view-actions">
+                  <button onClick={() => setZoom(clampZoom(zoom / 1.25))} aria-keyshortcuts="-">
+                    {t('reader.zoomOut')}
+                  </button>
+                  <button onClick={() => setZoom(1)} aria-keyshortcuts="0" disabled={zoom === 1}>
+                    {t('reader.zoomReset', { percent: String(Math.round(zoom * 100)) })}
+                  </button>
+                  <button onClick={() => setZoom(clampZoom(zoom * 1.25))} aria-keyshortcuts="+">
+                    {t('reader.zoomIn')}
+                  </button>
+                  <button onClick={rotatePage} aria-keyshortcuts="r">
+                    {t('reader.rotate')}
+                  </button>
+                </div>
+              </>
             )}
             <label>
               <input type="checkbox" checked={rtl} onChange={(e) => change({ rtl: e.target.checked })} />

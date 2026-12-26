@@ -510,6 +510,9 @@ export interface ComicView {
   crop?: boolean
   /** How much of the reader's width a long strip takes, in percent. */
   width?: number
+  fit?: 'screen' | 'width' | 'height' | 'original'
+  /** Degrees each turned page is turned, by page number from 0. Kept for the book only. */
+  rotate?: Record<string, number>
 }
 
 export interface ComicViewInfo {

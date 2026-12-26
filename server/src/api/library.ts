@@ -250,8 +250,10 @@ export function libraryRouter(): Router {
       }
       const access = await requestAccess(req)
       const where = workWhere(rules, req.user!.get('id') as string, access)
-      const total = await Work.count({ where })
-      const page = await Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
+      const [total, page] = await Promise.all([
+        Work.count({ where }),
+        Work.findAll({ attributes: ['id'], where, order: workOrder(rules.sort, req.user!.get('id') as string), offset, limit })
+      ])
       const works = await loadForList(page.map((w) => w.get('id') as string))
       res.json({ total, works: await worksJson(works, req.user!.get('id') as string, access) })
     })

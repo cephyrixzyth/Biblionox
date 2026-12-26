@@ -441,7 +441,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       )}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       <div className="reader-body">
-        <button className="page-turn prev" onClick={() => go(-1)} aria-label={t('reader.prev')} />
+        <button className="page-turn prev" disabled={!doc} onClick={() => go(-1)} aria-label={t('reader.prev')} />
         <div className="reader-stage">
           <div className="reader-host pdf" ref={box}>
             <div
@@ -503,7 +503,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
           </div>
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
         </div>
-        <button className="page-turn next" onClick={() => go(1)} aria-label={t('reader.next')} />
+        <button className="page-turn next" disabled={!doc} onClick={() => go(1)} aria-label={t('reader.next')} />
         {panel === 'search' && hits && (
           <aside className="reader-panel">
             {hits.length === 0 && <p className="muted">{t('reader.noResults')}</p>}

@@ -29,6 +29,16 @@ makes them your defaults.
 
 Stop after 5 to 60 minutes, or at the end of the chapter. The countdown shows on the player.
 
+Over the last 20 seconds the sound eases down. Touch the player or add time and it is back to normal at
+once. Where a browser does not let a page change the volume, playback just stops.
+
+## When a book ends
+
+If Up Next has something, it comes first. Otherwise, when the book is part of a series, the next
+one you have not finished is offered: **Play now** or **Not now**. Turn on **Go on to the next book
+in a series after a short countdown** to have it start by itself after 10 seconds. Only books you may
+see are offered.
+
 ## Bookmarks
 
 Open **Bookmarks** in the player to mark the current place, with an optional note. Notes can be

@@ -1,0 +1,3 @@
+.scan-many button { min-height: 40px; }
+.scan-many li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 40px; }
+.scan-many-shelf { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

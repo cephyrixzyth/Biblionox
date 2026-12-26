@@ -184,6 +184,12 @@ export function initModels(sequelize: Sequelize) {
       room: DataTypes.STRING(120),
       shelf: DataTypes.STRING(120),
       condition: DataTypes.STRING(40),
+      boughtOn: DataTypes.STRING(10),
+      price: DataTypes.DOUBLE,
+      currency: DataTypes.STRING(3),
+      signed: DataTypes.BOOLEAN,
+      firstEdition: DataTypes.BOOLEAN,
+      note: DataTypes.STRING(1000),
       folder: DataTypes.TEXT,
       shelfId: DataTypes.UUID
     },

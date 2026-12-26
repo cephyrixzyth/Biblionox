@@ -126,7 +126,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const [note, setNote] = useState<FootnoteRender | null>(null)
   const noteHost = useRef<HTMLDivElement>(null)
   const [readingAloud, setReadingAloud] = useState(false)
-  const ra = useReadAloud(viewRef, work.title)
+  const ra = useReadAloud(viewRef, work.title, work.id)
   const ruler = useRef<RulerHandle>(null)
   const [flash, setFlash] = useState(false)
   const turns = useRef(0)

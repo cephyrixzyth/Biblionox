@@ -1,6 +1,6 @@
 import type { SocialBook, SocialComment, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
 import { Heart, Lock, MessageCircle } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
 import { shortDate } from '../journal/format'
@@ -151,7 +151,10 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
   const { client } = useApp()
   const [list, setList] = useState<SocialComment[] | null>(null)
   const [text, setText] = useState('')
+  const [answering, setAnswering] = useState<SocialComment | null>(null)
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const action = useAction()
+  const box = useRef<HTMLTextAreaElement>(null)
   const show = (next: SocialComment[]) => {
     setList(next)
     onCount(next.length)
@@ -163,41 +166,86 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
   const add = (e: FormEvent) => {
     e.preventDefault()
     void action.run(async () => {
-      const made = await client.addActivityComment(itemId, text)
+      await client.addActivityComment(itemId, text, answering?.id)
       setText('')
-      show([...(list ?? []), made])
+      setAnswering(null)
+      // Asked for again, since an answer goes under the comment it is for.
+      show((await client.activityComments(itemId)).comments)
+    })
+  }
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (!editing) return
+    void action.run(async () => {
+      const changed = await client.editActivityComment(editing.id, editing.text)
+      setEditing(null)
+      show((list ?? []).map((c) => (c.id === changed.id ? changed : c)))
     })
   }
   const remove = (id: string) =>
     action.run(async () => {
       await client.removeActivityComment(id)
-      show((list ?? []).filter((c) => c.id !== id))
+      if (answering?.id === id) setAnswering(null)
+      show((await client.activityComments(itemId)).comments)
     })
   return (
     <div className="social-detail">
       {list?.length === 0 && <p className="muted">{s('comments.none')}</p>}
       <ul className="social-notes">
         {(list ?? []).map((c) => (
-          <li key={c.id} className="social-note">
+          <li key={c.id} className={c.replyTo ? 'social-note reply' : 'social-note'}>
             <p className="muted">
-              {s('comments.by', { name: c.mine ? s('feed.you') : c.username })} · {shortDate(c.at)}
+              {c.replyTo && !(c.mine && c.replyTo.mine) ? s(c.replyTo.mine ? 'comments.answeredYou' : 'comments.answered', { name: c.mine ? s('feed.you') : c.username, to: c.replyTo.username }) : s('comments.by', { name: c.mine ? s('feed.you') : c.username })} · {shortDate(c.at)}
+              {c.editedAt && ` · ${s('comments.edited')}`}
             </p>
-            <p className="description">{c.text}</p>
-            {c.canRemove && (
-              <button className="link" disabled={action.busy} onClick={() => remove(c.id)}>
-                {s('comments.remove')}
-              </button>
+            {editing?.id === c.id ? (
+              <form className="social-form" onSubmit={save}>
+                <label htmlFor={`comment-edit-${c.id}`}>{s('comments.editLabel')}</label>
+                <textarea id={`comment-edit-${c.id}`} rows={2} maxLength={2000} value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} required autoFocus />
+                <div className="actions">
+                  <button className="primary" disabled={action.busy || !editing.text.trim()}>
+                    {s('comments.save')}
+                  </button>
+                  <button type="button" onClick={() => setEditing(null)}>
+                    {s('comments.cancel')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="description">{c.text}</p>
+                <div className="actions">
+                  <button className="link" aria-label={s('comments.replyTo', { name: c.mine ? s('feed.you') : c.username })} onClick={() => (setAnswering(c), box.current?.focus())}>
+                    {s('comments.reply')}
+                  </button>
+                  {c.mine && (
+                    <button className="link" disabled={action.busy} onClick={() => setEditing({ id: c.id, text: c.text })}>
+                      {s('comments.edit')}
+                    </button>
+                  )}
+                  {c.canRemove && (
+                    <button className="link" disabled={action.busy} onClick={() => remove(c.id)}>
+                      {s('comments.remove')}
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </li>
         ))}
       </ul>
       <form className="social-form" onSubmit={add}>
-        <label htmlFor={`comment-${itemId}`}>{s('comments.label')}</label>
-        <textarea id={`comment-${itemId}`} rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} required />
+        <label htmlFor={`comment-${itemId}`}>{answering ? s(answering.mine ? 'comments.answeringYou' : 'comments.answering', { name: answering.username }) : s('comments.label')}</label>
+        <textarea ref={box} id={`comment-${itemId}`} rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} required />
         <div className="actions">
           <button className="primary" disabled={action.busy || !text.trim()}>
             {s('comments.send')}
           </button>
+          {answering && (
+            <button type="button" onClick={() => setAnswering(null)}>
+              {s('comments.cancel')}
+            </button>
+          )}
         </div>
       </form>
       <Notice message={action.message} />

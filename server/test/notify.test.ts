@@ -220,7 +220,7 @@ describe('failed jobs', () => {
     await q.drain()
     await new Promise((r) => setTimeout(r, 100))
     const n = await Notification.findOne({ where: { event: 'job.failed', userId: admin.id, body: 'it broke' } })
-    expect(n?.get('title')).toBe('A boom job failed')
+    expect(n?.get('title')).toBe('A background job failed: boom')
     expect(await Notification.count({ where: { event: 'job.failed', userId: reader.id } })).toBe(0)
   })
 })

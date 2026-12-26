@@ -33,3 +33,22 @@ export function isbnKey(raw: string | null | undefined): string | null {
   for (let i = 0; i < 12; i++) sum += Number(core[i]) * (i % 2 ? 3 : 1)
   return core + ((10 - (sum % 10)) % 10)
 }
+
+/**
+ * The people named in one tag of an audio or Kindle file. Semicolons, slashes and ampersands
+ * separate them, and so do commas, except in a lone "Le Guin, Ursula K.", which is one person
+ * written surname first and is turned round.
+ */
+export function peopleIn(tag: string): string[] {
+  const parts = (s: string, by: RegExp) => s.split(by).map((x) => x.trim()).filter(Boolean)
+  const out: string[] = []
+  const pieces = parts(tag, /\s*;\s*|\s*\/\s*|\s+&\s+/)
+  for (const piece of pieces) {
+    const names = parts(piece.replace(/,\s*(?=(?:Jr|Sr|II|III|IV|Ph\.?D|M\.?D)\b\.?)/g, ' '), /,/)
+    const given = names[1]?.split(' ') ?? []
+    // A one-word surname ("King, Stephen"), or given names that end in initials. Two full names are neither.
+    const surnameFirst = names.length === 2 && (!names[0].includes(' ') || /^(\p{Lu}\.)+$/u.test(given.at(-1)!))
+    out.push(...(surnameFirst ? [`${names[1]} ${names[0]}`] : names))
+  }
+  return [...new Set(out)]
+}

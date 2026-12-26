@@ -1,3 +1,4 @@
+import { confirmRemove } from '../components/ask'
 import { useState, type FormEvent } from 'react'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
@@ -198,8 +199,8 @@ function AccountRow({ account: a, onChange, onRelink }: { account: Account; onCh
         <button
           className="danger"
           disabled={action.busy}
-          onClick={() => {
-            if (!window.confirm(tr('accounts.removeConfirm', { name: label }))) return
+          onClick={async () => {
+            if (!(await confirmRemove(tr('accounts.removeConfirm', { name: label }), tr('accounts.remove')))) return
             void action.run(async () => {
               await api(`/trackers/accounts/${a.id}`, 'DELETE')
               onChange()

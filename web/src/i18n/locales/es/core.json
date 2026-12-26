@@ -30,6 +30,10 @@
   "theme.aurora": "Aurora",
   "theme.listening-room": "Sala de escucha",
   "theme.parchment": "Pergamino",
+  "theme.sage": "Salvia",
+  "theme.harbour": "Puerto",
+  "theme.rosewater": "Agua de rosas",
+  "theme.claret": "Burdeos",
   "menu.shrink": "Mostrar solo iconos",
   "menu.widen": "Mostrar los nombres del menú",
   "menu.hide": "Ocultar el menú",
@@ -830,7 +834,7 @@
   "podcasts.website": "Sitio web",
   "podcasts.delete": "Quitar programa",
   "podcasts.deleteConfirm": "¿Quitar {title} para todos en este servidor?",
-  "podcasts.deleteFiles": "¿Eliminar también de la carpeta sus episodios descargados? Cancelar conserva los archivos.",
+  "podcasts.deleteFiles": "¿Eliminar también de la carpeta sus episodios descargados?",
   "podcasts.lastError": "La última comprobación ha fallado",
   "podcasts.checked": "Última comprobación: {when}",
   "podcasts.episodes": "Episodios ({count})",
@@ -1420,5 +1424,12 @@
   "reader.kind.bookmark": "Marcador",
   "reader.kind.drawing": "Dibujo",
   "reader.marksNotSaved": "No se pudieron guardar tus marcas: {message}",
-  "people.seriesCount_one": "{count} serie"
+  "people.seriesCount_one": "{count} serie",
+  "nav.breadcrumb": "Dónde estás",
+  "common.ok": "Aceptar",
+  "row.back": "Anteriores en esta fila",
+  "row.on": "Más en esta fila",
+  "home.continueWith": "Continuar con {title}",
+  "podcasts.deleteFilesYes": "Eliminar episodios",
+  "podcasts.deleteFilesNo": "Conservar episodios"
 }

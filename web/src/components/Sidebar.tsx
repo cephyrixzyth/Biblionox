@@ -45,7 +45,7 @@ import {
   HeartHandshake,
   type LucideIcon
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, type StringKey } from '../i18n'
 import { href, type Route } from '../router'
 import { useTourStep } from '../tour/state'
@@ -203,16 +203,7 @@ export function saveLook(look: MenuLook): void {
   if (look !== 'hidden') localStorage.setItem(LOOK_KEY + '.open', look)
 }
 
-/** The group and name of the page shown, for the top bar. */
-export function placeOf(route: Route, libraries: LibrarySummary[]): { group?: string; page?: string } {
-  const id = navId(route)
-  if (id.startsWith('library:')) return { group: t('nav.library'), page: libraries.find((l) => l.id === id.slice(8))?.name }
-  const group = NAV_GROUPS.find((g) => g.items.some((n) => n.id === id))
-  const item = ALL_ITEMS.find((n) => n.id === id)
-  return { group: group && t(group.label), page: item && t(item.label) }
-}
-
-const linkFor = (id: string) => (id === 'home' ? href.home() : id === 'search' ? href.search() : href.page(id))
+export const linkFor = (id: string) => (id === 'home' ? href.home() : id === 'search' ? href.search() : href.page(id))
 
 function Item({ id, label, icon: Icon, current, tip, onPick }: { id: string; label: string; icon: LucideIcon; current: boolean; /** Name it in a tooltip, where only the icon shows. */ tip?: boolean; onPick?: () => void }) {
   return (
@@ -258,6 +249,17 @@ export function Sidebar({
   const [expanded, setExpanded] = useState<Record<string, boolean>>(storedOpen)
   useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(expanded)), [expanded])
 
+  // The page you're on stays in sight in a menu longer than the screen.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = list.current
+    const item = box?.querySelector('[aria-current="page"]')
+    if (!box || !item) return
+    const [b, i] = [box.getBoundingClientRect(), item.getBoundingClientRect()]
+    if (i.top < b.top) box.scrollTop -= b.top - i.top + 12
+    else if (i.bottom > b.bottom - 12) box.scrollTop += i.bottom - b.bottom + 12
+  }, [current, libraries.length])
+
   const visible = (n: NavItem) => showItem(n, user) && (!hidden.has(n.id) || current === n.id)
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length)
   // The libraries themselves, under "Library", so each kind of book is one click away.
@@ -265,11 +267,9 @@ export function Sidebar({
 
   return (
     <nav className={open ? 'rail open' : 'rail'} aria-label={t('nav.main')}>
-      <div className="rail-full">
+      <div className="rail-full" ref={list}>
         <a className="brand" href={href.home()} onClick={onClose}>
-          <span className="brand-mark" aria-hidden="true">
-            <BookOpen size={18} strokeWidth={2} />
-          </span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={30} height={30} />
           <span className="wordmark">{t('app.name')}</span>
         </a>
         <ul className="rail-list">
@@ -288,7 +288,8 @@ export function Sidebar({
         </ul>
         {groups.map((g) => {
           const holdsCurrent = g.items.some((n) => n.id === current)
-          const isOpen = holdsCurrent || tourGroup === g.id || (expanded[g.id] ?? !g.closed)
+          // With icons only there are no headings to open a section by, so every section shows.
+          const isOpen = icons || holdsCurrent || tourGroup === g.id || (expanded[g.id] ?? !g.closed)
           return (
             <div key={g.id} className="rail-group" data-tour={`group-${g.id}`}>
               <h2 className="rail-heading">

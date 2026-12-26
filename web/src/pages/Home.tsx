@@ -1,6 +1,8 @@
 import type { HomeData, HomeLayout, HomeRowData, LibrarySummary, ReadingGoal, ReadingStats } from '@biblionox/api-client'
-import { Settings2 } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Settings2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { Scene } from '../components/Scene'
+import { ScrollRow } from '../components/ScrollRow'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
@@ -64,33 +66,42 @@ export function Home() {
   }
 
   const shown = (data?.layout.order ?? []).filter((id) => !hidden.has(id))
+  const latest = libraryRows.get('continue')?.works[0]
   const nothingYet = data && data.rows.length === 0
 
   return (
     <>
-      <header className="page-head">
-        <div>
+      <header className="masthead">
+        <Scene />
+        <div className="masthead-copy">
           <h1>{t('home.title')}</h1>
-          <p className="muted page-sub">{t('home.greeting', { name: user.username })}</p>
+          <p>{t('home.greeting', { name: user.username })}</p>
+          {today && (todaySeconds > 0 || today.streak.current > 0 || goals.length > 0) && (
+            <p className="home-today">
+              <a href={href.page('stats')}>
+                {minuteGoal
+                  ? t('stats.minutesGoalProgress', { n: String(minuteGoal.progress), target: String(minuteGoal.target) })
+                  : t('home.today', { time: duration(todaySeconds) })}
+              </a>
+              {today.streak.current > 1 && <span> · {t('home.streak', { n: String(today.streak.current) })}</span>}
+              {bookGoal && <span> · {t('stats.booksGoalProgress', { n: String(bookGoal.progress), target: String(bookGoal.target), year: String(year) })}</span>}
+            </p>
+          )}
+          <div className="actions">
+            {latest && (
+              <a className="button primary with-icon" href={href.work(latest.id)}>
+                <BookOpen size={16} aria-hidden="true" /> <span className="masthead-title">{t('home.continueWith', { title: latest.title })}</span>
+              </a>
+            )}
+            {data && user.role !== 'guest' && (
+              <button type="button" className="with-icon" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
+                <Settings2 size={16} aria-hidden="true" /> {t('home.customize')}
+              </button>
+            )}
+          </div>
         </div>
-        {data && user.role !== 'guest' && (
-          <button type="button" className="with-icon" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
-            <Settings2 size={16} aria-hidden="true" /> {t('home.customize')}
-          </button>
-        )}
       </header>
       {customizing && data && <CustomizeHome layout={data.layout} shelfNames={data.shelfNames} onSave={saveLayout} onClose={() => setCustomizing(false)} />}
-      {today && (todaySeconds > 0 || today.streak.current > 0 || goals.length > 0) && (
-        <p className="home-today">
-          <a href={href.page('stats')}>
-            {minuteGoal
-              ? t('stats.minutesGoalProgress', { n: String(minuteGoal.progress), target: String(minuteGoal.target) })
-              : t('home.today', { time: duration(todaySeconds) })}
-          </a>
-          {today.streak.current > 1 && <span> · {t('home.streak', { n: String(today.streak.current) })}</span>}
-          {bookGoal && <span> · {t('stats.booksGoalProgress', { n: String(bookGoal.progress), target: String(bookGoal.target), year: String(year) })}</span>}
-        </p>
-      )}
       {failed && <p role="alert">{t('home.loadFailed')}</p>}
       {shown.map((id) => {
         if (id === 'libraries') return libraries.length > 1 ? <LibraryTiles key={id} libraries={libraries} /> : null
@@ -124,11 +135,11 @@ function WorkRow({ row }: { row: HomeRowData }) {
           </a>
         )}
       </div>
-      <ul className="shelf">
+      <ScrollRow>
         {row.works.map((w) => (
           <WorkCard key={w.id} work={w} />
         ))}
-      </ul>
+      </ScrollRow>
     </section>
   )
 }
@@ -145,6 +156,7 @@ function LibraryTiles({ libraries }: { libraries: LibrarySummary[] }) {
               <a href={href.library(l.id)}>
                 <Icon size={22} aria-hidden="true" />
                 <span>{l.name}</span>
+                <ArrowUpRight className="tile-go" size={17} aria-hidden="true" />
               </a>
             </li>
           )

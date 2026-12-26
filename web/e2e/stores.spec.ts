@@ -33,7 +33,7 @@ test('store import asks for the notice, then starts a browser sign-in', async ({
 })
 
 test('a book can be noted as held at another store', async ({ page }) => {
-  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('Harbor Notes')
   await page.locator('.card-title', { hasText: 'Harbor Notes' }).click()
   await page.getByLabel('Also own it at', { exact: true }).selectOption({ label: 'Kindle' })

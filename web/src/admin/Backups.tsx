@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { confirmRemove } from '../components/ask'
 import { t, type StringKey } from '../i18n'
 import { api, waitForJob } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
@@ -182,8 +183,8 @@ export function Backups() {
                   className="danger"
                   disabled={action.busy}
                   aria-label={t('admin.backupsDeleteOf', { name: b.name })}
-                  onClick={() => {
-                    if (!window.confirm(t('admin.backupsDeleteConfirm', { name: b.name }))) return
+                  onClick={async () => {
+                    if (!(await confirmRemove(t('admin.backupsDeleteConfirm', { name: b.name }), t('common.delete')))) return
                     void action.run(async () => {
                       await api(`/admin/backups/${b.name}`, 'DELETE')
                       await refresh()

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { askSecret, confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { api } from '../tools/api'
@@ -239,8 +240,8 @@ function Libraries() {
               <button
                 className="danger"
                 disabled={action.busy}
-                onClick={() => {
-                  if (!window.confirm(t('admin.removeLibraryConfirm', { name: l.name }))) return
+                onClick={async () => {
+                  if (!(await confirmRemove(t('admin.removeLibraryConfirm', { name: l.name }), t('admin.remove')))) return
                   void action.run(async () => {
                     await api(`/admin/libraries/${l.id}`, 'DELETE')
                     reload()
@@ -379,8 +380,8 @@ function Accounts() {
                 </button>
                 <button
                   disabled={action.busy}
-                  onClick={() => {
-                    const next = window.prompt(t('admin.newPasswordFor', { name: u.username }))
+                  onClick={async () => {
+                    const next = await askSecret(t('admin.newPasswordFor', { name: u.username }), t('admin.setPassword'), { minLength: 8 })
                     if (!next) return
                     void action.run(async () => {
                       await api(`/admin/users/${u.id}`, 'PATCH', { password: next })
@@ -394,8 +395,8 @@ function Accounts() {
                   <button
                     className="danger"
                     disabled={action.busy}
-                    onClick={() => {
-                      if (!window.confirm(t('admin.removeAccountConfirm', { name: u.username }))) return
+                    onClick={async () => {
+                      if (!(await confirmRemove(t('admin.removeAccountConfirm', { name: u.username }), t('admin.remove')))) return
                       void action.run(async () => {
                         await api(`/admin/users/${u.id}`, 'DELETE')
                         reload()

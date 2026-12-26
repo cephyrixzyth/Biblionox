@@ -57,6 +57,7 @@ import * as m0132 from './migrations/0132-social-comments.js'
 import * as m0140 from './migrations/0140-kosync-shared-entry.js'
 import * as m0145 from './migrations/0145-file-details.js'
 import * as m0150 from './migrations/0150-walkthrough.js'
+import * as m0155 from './migrations/0155-comment-edits.js'
 import * as m0170 from './migrations/0170-reading-views.js'
 import * as m0172 from './migrations/0172-highlight-of-the-day.js'
 import * as m0173 from './migrations/0173-annotation-topics.js'
@@ -131,6 +132,7 @@ const MIGRATIONS = [
   { name: '0140-kosync-shared-entry', ...m0140 },
   { name: '0145-file-details', ...m0145 },
   { name: '0150-walkthrough', ...m0150 },
+  { name: '0155-comment-edits', ...m0155 },
   { name: '0170-reading-views', ...m0170 },
   { name: '0172-highlight-of-the-day', ...m0172 },
   { name: '0173-annotation-topics', ...m0173 },

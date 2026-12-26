@@ -105,6 +105,11 @@ test('likes and comments on activity, and follows the person', async ({ page }) 
   await line.getByLabel('Add a comment').fill('Now I want to read it.')
   await line.getByRole('button', { name: 'Post' }).click()
   await expect(line.getByText('Now I want to read it.')).toBeVisible()
+  await line.getByRole('button', { name: 'Edit' }).click()
+  await line.getByLabel('Change your comment').fill('Now I have to read it.')
+  await line.getByRole('button', { name: 'Save' }).click()
+  await expect(line.getByText('Now I have to read it.')).toBeVisible()
+  await expect(line.getByText('edited')).toBeVisible()
   await expect(line.getByRole('button', { name: '1 comment' })).toBeVisible()
 
   // Nobody followed yet, so the narrowed list is empty until pal is followed.

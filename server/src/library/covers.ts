@@ -259,7 +259,7 @@ async function keyFor(workId: string, files: string[], urls: { user?: string; pr
   return h.digest('hex').slice(0, 32)
 }
 
-/** Marks a book no cover was found for. Renamed when more kinds of file are looked into, so those books are looked at again. */
+/** Marks a book no cover was found for, and holds the book's id. Renamed when more kinds of file are looked into, so those books are looked at again. */
 const NOTHING = 'none2'
 
 async function cached(dir: string, key: string): Promise<CoverFile | null | undefined> {
@@ -269,6 +269,35 @@ async function cached(dir: string, key: string): Promise<CoverFile | null | unde
   }
   if (await exists(path.join(dir, `${key}.${NOTHING}`))) return null
   return undefined
+}
+
+/** Files a cover can be taken from. */
+const MAY_HOLD_COVER = new Set(['epub', 'kepub', 'pdf', 'mobi', 'azw3', 'cbz', ...CONVERTIBLE, ...AUDIO])
+
+/**
+ * Which of these books are known to have no cover: one was looked for and not found, or none of
+ * their files could have one. `books` are the ones with no picture beside them and none from a
+ * source, each with its paths in track order. Files are not opened here, so a book nobody has
+ * looked at yet counts as having a cover.
+ */
+export async function withoutCover(books: Map<string, string[]>): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const [id, files] of books) if (!files.some((f) => MAY_HOLD_COVER.has(extOf(f)))) out.add(id)
+  // Only books a look came up empty for are checked on disk: working out the key of every book in
+  // a large library takes minutes.
+  const dir = coverDir()
+  const marks = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(`.${NOTHING}`))
+  for (let i = 0; i < marks.length; i += 50) {
+    await Promise.all(
+      marks.slice(i, i + 50).map(async (mark) => {
+        const id = await readFile(path.join(dir, mark), 'utf8').catch(() => '')
+        const files = books.get(id)
+        // The mark is out of date once the book's files have changed.
+        if (files && !out.has(id) && mark === `${await keyFor(id, files, {})}.${NOTHING}`) out.add(id)
+      })
+    )
+  }
+  return out
 }
 
 async function find(workId: string): Promise<CoverFile | null> {
@@ -320,7 +349,7 @@ async function find(workId: string): Promise<CoverFile | null> {
     await rename(made, final)
     return { path: final, type: TYPES[ext] ?? 'image/jpeg' }
   }
-  await writeFile(path.join(dir, `${key}.${NOTHING}`), '')
+  await writeFile(path.join(dir, `${key}.${NOTHING}`), workId)
   return null
 }
 

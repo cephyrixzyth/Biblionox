@@ -1171,6 +1171,7 @@
   "notify.event.social.like": "A alguien le gustó tu actividad",
   "notify.event.social.follow": "Alguien empezó a seguir tu lectura",
   "notify.event.account.sign-in": "Tu cuenta ha iniciado sesión en un navegador o una aplicación nuevos",
+  "notify.event.social.finished": "Alguien a quien sigues terminó un libro",
   "notify.event.server.message": "Otras novedades del servidor",
   "notify.event.test": "Prueba",
   "admin.search": "Búsqueda dentro de los libros",

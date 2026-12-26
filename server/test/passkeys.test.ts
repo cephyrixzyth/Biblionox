@@ -182,4 +182,31 @@ describe('signing in with a passkey', () => {
     await User.destroy({ where: { username: 'ben' } })
     await finish(device.answer(await challenge())).expect(200)
   })
+
+  it('ends when an admin resets the account, but not when its owner changes their own password', async () => {
+    const boss = await User.create({ username: 'boss', passwordHash: await hashPassword('keys to the place'), role: 'admin' })
+    const admin = (await post('/login', { username: 'boss', password: 'keys to the place' }, '').expect(200)).body.token as string
+    const reset = (body: object) => request(app).patch(`/api/v2/admin/users/${ada.get('id')}`).set('Authorization', `Bearer ${admin}`).send(body).expect(200)
+    // Those signed out by the last reset sign in again to add the next one.
+    const back = async (password: string) => {
+      await new Promise((r) => setTimeout(r, 1100))
+      token = (await post('/login', { username: 'ada', password }, '').expect(200)).body.token
+    }
+
+    const kept = await added()
+    await post('/account/password', { password: 'correct horse', newPassword: 'correct horse' }).expect(200)
+    await reset({ role: 'user' })
+    await finish(kept.device.answer(await challenge())).expect(200)
+
+    for (const body of [{ password: 'correct horse' }, { resetTwoFactor: true }, { disabled: true }]) {
+      await Passkey.destroy({ where: {} })
+      const { device } = await added()
+      await reset(body)
+      await reset({ disabled: false })
+      await finish(device.answer(await challenge())).expect(401)
+      expect(await Passkey.count()).toBe(0)
+      await back('correct horse')
+    }
+    await boss.destroy()
+  })
 })

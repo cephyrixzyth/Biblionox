@@ -34,7 +34,8 @@ checks it is you, the two-step code isn't asked for either. Your password keeps 
 - The server keeps only the public half of the key, which is no use to anyone who copies the
   database.
 - Lost the device? Remove its passkey from the same list. Signing out everywhere doesn't remove
-  passkeys.
+  passkeys, and neither does changing your own password. All of them go when an admin sets a new
+  password for you, resets your two-step sign-in or turns your account off.
 - When password sign-in is limited to admins, so are passkeys.
 - The phone apps can't use passkeys on a server of your own. Sign in there with a QR code, single
   sign-on or a password.

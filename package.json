@@ -36,6 +36,9 @@
     "sqlite3@6.0.1": true
   },
   "overrides": {
+    "@rushstack/node-core-library": {
+      "semver": "^7.8.6"
+    },
     "tar": "^8.1.5",
     "uuid": "11.1.1",
     "workbox-build": {

@@ -15,10 +15,24 @@ on_fail() {
 }
 trap on_fail ERR
 
+# Runs one flow. The test runner's own link to the simulator sometimes dies halfway ("Failed to
+# connect to /127.0.0.1"), which says nothing about the app, so then, and only then, it runs again.
+flow() {
+  local name="$1" log
+  shift
+  log="$(mktemp -d)"
+  if maestro test "$@" --debug-output "$log" --format junit --output "$out/$name.xml" "$here/$name.yaml"; then return 0; fi
+  mkdir -p "$out/$name-log" && cp -R "$log/.maestro/tests/." "$out/$name-log/" || true
+  # The link is always refused at first while the runner starts, so look for one lost after the flow began.
+  grep -rhs "" "$log" --include=maestro.log | sed -n '/Running flow/,$p' | grep "ConnectException: Failed to connect" > /dev/null || return 1
+  echo "::warning::The simulator's test runner stopped answering during $name; running it once more"
+  maestro test "$@" --format junit --output "$out/$name.xml" "$here/$name.yaml"
+}
+
 xcrun simctl install booted "$app"
-maestro test -e SERVER=http://localhost:4319 --format junit --output "$out/sign-in.xml" "$here/sign-in.yaml"
-maestro test --output "$out/listen-start.xml" --format junit "$here/listen-start.yaml"
-maestro test --output "$out/listen-finish.xml" --format junit "$here/listen-finish.yaml"
+flow sign-in -e SERVER=http://localhost:4319
+flow listen-start
+flow listen-finish
 node "$here/check-server.mjs" http://localhost:4319 150
-maestro test --output "$out/read.xml" --format junit "$here/read.yaml"
-maestro test --output "$out/scan-and-request.xml" --format junit "$here/scan-and-request.yaml"
+flow read
+flow scan-and-request

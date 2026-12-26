@@ -25,6 +25,7 @@ export const es: Record<string, string> = {
   '{title} (lent to {borrower}) was due {date}.': '{title} (prestado a {borrower}) vencía el {date}.',
   '{title} (lent to {borrower}) is due {date}.': '{title} (prestado a {borrower}) vence el {date}.',
   '{name} follows your reading': '{name} sigue tus lecturas',
+  '{name} finished {title}': '{name} terminó {title}',
   '{name} recommends {title}': '{name} recomienda {title}',
   '{name} liked your activity': 'A {name} le gusta tu actividad',
   '{name} commented on your activity': '{name} comentó tu actividad',

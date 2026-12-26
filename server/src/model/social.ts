@@ -104,6 +104,7 @@ export function initSocialModels(sequelize: Sequelize) {
       ownerId: person(),
       userId: person(),
       text: { type: DataTypes.TEXT, allowNull: false },
+      editedAt: { type: DataTypes.DATE(3), allowNull: true },
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'social_comments', updatedAt: false }

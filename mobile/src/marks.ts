@@ -65,14 +65,17 @@ export function flushMarks(client: BiblionoxClient): Promise<void> {
 /** A book's marks: the server's list, or the last one it gave, with what is still waiting on top. */
 export async function listMarks(client: BiblionoxClient, workId: string): Promise<Annotation[]> {
   await flushMarks(client)
-  let list: Annotation[]
   try {
-    list = (await client.annotations(workId)).annotations
-    kv.set(CACHE + workId, list)
+    kv.set(CACHE + workId, (await client.annotations(workId)).annotations)
   } catch (e) {
     if (!worthRetrying(e)) throw e
-    list = kv.get<Annotation[]>(CACHE + workId, [])
   }
+  return keptMarks(workId)
+}
+
+/** A book's marks as this phone last had them, without asking the server. */
+export function keptMarks(workId: string): Annotation[] {
+  let list = kv.get<Annotation[]>(CACHE + workId, [])
   for (const w of readQueue()) {
     if (w.op === 'put' && w.input.workId === workId) {
       const a = asAnnotation(w)

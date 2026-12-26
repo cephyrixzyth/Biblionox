@@ -6,9 +6,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
-import { fileForReading, savedWork } from '../../src/downloads'
+import { fileForReading, savedWork, within } from '../../src/downloads'
 import { t } from '../../src/i18n'
-import { listMarks, patchMark, putMark, removeMark } from '../../src/marks'
+import { keptMarks, listMarks, patchMark, putMark, removeMark } from '../../src/marks'
 import { MarksList } from '../../src/MarksList'
 import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
@@ -123,14 +123,18 @@ export default function Reader() {
   useEffect(() => {
     let live = true
     ;(async () => {
-      const work = await client.work(workId).catch(() => savedWork(workId))
+      // A book saved on this device opens from there when the server is slow to answer.
+      const saved = savedWork(workId)
+      const isSaved = !!saved?.editions.some((e) => e.holdings.some((h) => h.id === holdingId && h.files?.some((f) => f.id === fileId)))
+      const soon = <T,>(answer: Promise<T>) => (isSaved ? within(4000, answer) : answer)
+      const work = await soon(client.work(workId)).catch(() => saved)
       if (!work) throw new Error(t('common.offline'))
       const holding = work.editions.flatMap((e) => e.holdings).find((h) => h.id === holdingId)
       const file = holding?.files?.find((f) => f.id === fileId)
       if (!holding || !file) throw new Error('File not found')
       if (live) setFound({ file, holding, progress: work.progress?.[holdingId] })
       // Offline this is the last list the server gave, plus what is waiting to be sent.
-      const list = await listMarks(client, workId).catch(() => [] as Annotation[])
+      const list = await soon(listMarks(client, workId)).catch(() => keptMarks(workId))
       if (live) {
         setMarks(list.filter((a) => !a.holdingId || a.holdingId === holdingId))
         setMarksReady(true)

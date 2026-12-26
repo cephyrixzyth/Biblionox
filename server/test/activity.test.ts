@@ -1,6 +1,6 @@
 import request from 'supertest'
 import type { Sequelize } from 'sequelize'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { record, tidyActivity } from '../src/activity/log.js'
 import { addWork } from '../src/library/catalog.js'
@@ -15,8 +15,6 @@ beforeAll(async () => {
   app = createApp(sequelize, {})
 })
 afterAll(() => sequelize.close())
-
-const settle = () => new Promise((r) => setTimeout(r, 50))
 
 describe('activity log', () => {
   it("records changes to the shared library, not anyone's own reading", async () => {
@@ -33,7 +31,8 @@ describe('activity log', () => {
     // A refused change isn't a change.
     await request(app).patch(`/api/v2/admin/libraries/${lib.get('id')}`).set(admin.auth).send({ name: '' }).expect(400)
     await request(app).post('/api/v2/duplicates/merge').set(admin.auth).send({ keep: one.get('id'), workIds: [two.get('id')] }).expect(200)
-    await settle()
+    // Events are written after the answer has gone out.
+    await vi.waitFor(async () => expect(await ActivityEvent.count()).toBe(3), 5000)
 
     const all = (await request(app).get('/api/v2/activity').set(admin.auth).expect(200)).body.events
     expect(all.map((e: { action: string }) => e.action)).toEqual(['POST /duplicates/merge', 'PATCH /admin/libraries/:id', 'Scan added a format or copy'])

@@ -14,6 +14,7 @@ import {
   type FileInfo,
   type PodcastEpisode,
   type ListeningSettings,
+  type NextInSeries,
   type Pause,
   type QueueItem,
   type SleepTimer,
@@ -30,6 +31,7 @@ import { progressSaver } from '../lib/progress'
 import { GuidePanel } from '../readers/GuidePanel'
 import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
+import { NextBookCard } from './NextBookCard'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
 interface Session {
@@ -80,6 +82,9 @@ interface PlayerApi {
   playNext: () => Promise<void>
   /** Whether skip silence has its pause map: null while unknown, false while the server finds pauses. */
   pausesReady: boolean | null
+  /** The next book of a series, offered when an audiobook ends. */
+  offer: NextInSeries | null
+  dismissOffer: () => void
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -126,6 +131,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [pauses, setPauses] = useState<Pause[] | null>(null)
   const [pausesReady, setPausesReady] = useState<boolean | null>(null)
+  const [offer, setOffer] = useState<NextInSeries | null>(null)
+  /** Counts what has been started or closed, so a late answer about an earlier book is dropped. */
+  const turn = useRef(0)
   const rate = settings.speed
   const pendingOffset = useRef(0)
   const pausedAt = useRef<number | null>(null)
@@ -179,6 +187,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const begin = useCallback(
     (s: Session, at: number) => {
+      turn.current++
+      setOffer(null)
       setSession(s)
       setPosition(at)
       setMediaDuration(0)
@@ -417,6 +427,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (back) seek(position - back)
       }
       pausedAt.current = null
+      setOffer(null)
       void el.play().catch(() => setPlaying(false))
     },
     skip: (d) => seek(position + d),
@@ -425,6 +436,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.current?.pause()
       void saver?.flush()
       setSleepState(null)
+      turn.current++
+      setOffer(null)
       setSession(null)
     },
     settings,
@@ -435,7 +448,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queue,
     refreshQueue,
     playNext,
-    pausesReady
+    pausesReady,
+    offer,
+    dismissOffer: () => setOffer(null)
   }
 
   // Lock-screen and headset controls. The handlers are set once per book and reach the newest
@@ -498,13 +513,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     saver?.update({ fraction: 1, positionSec: duration, finished: true })
     await saver?.flush()
     // Up next holds books; an episode ending stops here.
-    if (!settings.autoAdvance || !session.work) return
+    if (!session.work) return
+    const ended = turn.current
+    const done = session.work.id
     try {
-      const { next } = await client.advanceQueue(session.work.id)
-      await refreshQueue()
-      if (next) await playWork(next.workId, next.holdingId)
+      if (settings.autoAdvance) {
+        const { next } = await client.advanceQueue(done)
+        await refreshQueue()
+        if (next) return await playWork(next.workId, next.holdingId)
+      } else if ((await client.queue()).items.some((i) => i.workId !== done)) {
+        // Up Next comes first, even when it doesn't start by itself.
+        return
+      }
     } catch {
-      // Up Next isn't available; stop here.
+      // Up Next isn't available; the series may still have something.
+    }
+    try {
+      const { next } = await client.nextInSeries(done)
+      if (next && turn.current === ended) setOffer(next)
+    } catch {
+      // An older server, or offline; stop here.
     }
   }
 
@@ -662,6 +690,16 @@ export function MiniPlayer() {
       <button onClick={p.close} aria-label={t('player.close')}>
         ✕
       </button>
+      {p.offer && (
+        <NextBookCard
+          key={p.offer.workId}
+          next={p.offer}
+          // Someone who asked to stop at a chapter's end is not to be carried into another book.
+          countdown={p.settings.autoNextInSeries && p.sleep?.kind !== 'chapter'}
+          onPlay={() => void p.playWork(p.offer!.workId, p.offer!.holdingId)}
+          onDismiss={p.dismissOffer}
+        />
+      )}
       {panel && (
         <div className="mp-panel" role="region" aria-label={panel === 'guide' ? t('guide.title') : t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
           {panel === 'queue' && <QueuePanel />}
@@ -935,6 +973,10 @@ function SettingsPanel() {
         <label>
           <input type="checkbox" checked={s.autoAdvance} onChange={(e) => void p.saveSettings({ autoAdvance: e.target.checked }, 'default')} />
           {t('player.autoAdvance')}
+        </label>
+        <label>
+          <input type="checkbox" checked={s.autoNextInSeries} onChange={(e) => void p.saveSettings({ autoNextInSeries: e.target.checked }, 'default')} />
+          {t('player.autoNextInSeries')}
         </label>
         <label>
           {t('player.skipBackSetting')}

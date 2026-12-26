@@ -11,6 +11,8 @@ export interface ListeningSettings {
   skipBack: number
   skipForward: number
   autoAdvance: boolean
+  /** Go on to the next book of a series after a short countdown. */
+  autoNextInSeries: boolean
 }
 
 /** Only these can differ per book. */
@@ -30,8 +32,12 @@ export const DEFAULT_LISTENING: ListeningSettings = {
   shakeToExtend: true,
   skipBack: 30,
   skipForward: 30,
-  autoAdvance: true
+  autoAdvance: true,
+  autoNextInSeries: false
 }
+
+/** Seconds the next book of a series waits before it starts by itself. */
+export const NEXT_BOOK_COUNTDOWN = 10
 
 export interface Pause {
   start: number

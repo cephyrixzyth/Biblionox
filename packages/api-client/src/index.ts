@@ -455,6 +455,12 @@ export interface ShelfRoom {
   shelves: { id: string; name: string }[]
 }
 
+export interface NextInSeries extends NextUp {
+  seriesName: string
+  position: string
+  work: WorkSummary
+}
+
 export interface QueueItem {
   id: string
   workId: string
@@ -1383,6 +1389,11 @@ export class BiblionoxClient {
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  /** The next audiobook in this one's series, to offer when it ends. */
+  nextInSeries(workId: string): Promise<{ next: NextInSeries | null }> {
+    return this.request('GET', `/api/v2/listening/next-in-series/${encodeURIComponent(workId)}`)
   }
 
   queue(): Promise<{ items: QueueItem[] }> {

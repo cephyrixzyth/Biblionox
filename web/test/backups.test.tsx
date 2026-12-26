@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const overview = (extra = {}) => ({ supported: true, database: 'sqlite', folder: '/data/backups', settings: { schedule: 'off', hour: 3, keep: 7 }, next: null, backups: [], ...extra })
+const overview = (extra = {}) => ({ database: 'sqlite', folder: '/data/backups', settings: { schedule: 'off', hour: 3, keep: 7 }, next: null, backups: [], ...extra })
 const file = { name: 'biblionox-20260101-030000.tar.gz', size: 2048, at: '2026-01-01T03:00:00Z' }
 
 function serve(answers: Record<string, unknown>) {
@@ -20,11 +20,12 @@ function serve(answers: Record<string, unknown>) {
   return calls
 }
 
-it('names the tool to use when the database is not SQLite', async () => {
-  serve({ 'GET /admin/backups': overview({ supported: false, database: 'postgres' }) })
+it('works on a database server too, and says how its contents are saved', async () => {
+  serve({ 'GET /admin/backups': overview({ database: 'postgres' }) })
   render(<Backups />)
-  expect(await screen.findByText(/pg_dump/)).toBeTruthy()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(await screen.findByText(/This server uses PostgreSQL/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Back up now' })).toBeTruthy()
+  expect(screen.getByLabelText('Make a backup by itself')).toBeTruthy()
 })
 
 it('sets the schedule and says what a check found', async () => {

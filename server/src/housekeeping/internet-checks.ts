@@ -5,7 +5,7 @@ import { hasTwoFactor } from '../auth/index.js'
 import { User } from '../model/index.js'
 import { say } from '../i18n/index.js'
 import { isInnerAddress } from '../net/guard.js'
-import { backupsSupported, listBackups } from './backup.js'
+import { listBackups } from './backup.js'
 import type { Check } from './doctor.js'
 
 const RECENT_BACKUP_DAYS = 8
@@ -83,16 +83,12 @@ export async function internetChecks(sequelize: Sequelize, env: NodeJS.ProcessEn
       : { group, name: say('Two-step sign-in for admins'), status: 'ok', detail: say('On for every admin with a password') }
   )
 
-  if (!backupsSupported(sequelize)) {
-    checks.push({ group, name: say('Recent backup'), status: 'info', detail: say("Biblionox can't see backups of a {database} database", { database: sequelize.getDialect() }), fix: say("Make sure the database's own backup tool runs on a schedule.") })
-  } else {
-    const [latest] = await listBackups()
-    const days = latest ? Math.floor((Date.now() - new Date(latest.at).getTime()) / 86_400_000) : null
-    checks.push(
-      days !== null && days <= RECENT_BACKUP_DAYS
-        ? { group, name: say('Recent backup'), status: 'ok', detail: days < 1 ? say('{name}, made today', { name: latest.name }) : say('{name}, days old: {days}', { name: latest.name, days }) }
-        : { group, name: say('Recent backup'), status: 'warn', detail: days === null ? say('No backup has been made in the app') : say('The latest is {days} days old', { days }), fix: say('Make one under Admin → Backups, and choose a schedule there. Ignore this if something else backs up the data folder.') }
-    )
-  }
+  const [latest] = await listBackups()
+  const days = latest ? Math.floor((Date.now() - new Date(latest.at).getTime()) / 86_400_000) : null
+  checks.push(
+    days !== null && days <= RECENT_BACKUP_DAYS
+      ? { group, name: say('Recent backup'), status: 'ok', detail: days < 1 ? say('{name}, made today', { name: latest.name }) : say('{name}, days old: {days}', { name: latest.name, days }) }
+      : { group, name: say('Recent backup'), status: 'warn', detail: days === null ? say('No backup has been made in the app') : say('The latest is {days} days old', { days }), fix: say('Make one under Admin → Backups, and choose a schedule there. Ignore this if something else backs up the data folder.') }
+  )
   return checks
 }

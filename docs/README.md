@@ -15,6 +15,7 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 
 ## Using Biblionox
 
+- [The Library page](library.md): selecting many books and filtering
 - [Listening](listening.md): the player, Up Next, playlists and audio tools
 - [Reading extras](reading.md): reader settings, read-aloud, dictionaries and vocabulary
 - [Home](home.md): choosing rows, deals, free books and their sources

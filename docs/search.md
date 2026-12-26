@@ -10,6 +10,15 @@ The search box at the top of every page (press <kbd>/</kbd> to jump to it) looks
 Every word you type must match somewhere. Put a phrase in quotes, such as `"harbor bell"`, to find
 those words together. Case and accents don't matter: `elodie` finds *Élodie*.
 
+A word can be told where to look: `author:`, `title:`, `series:`, `tag:` and `year:` (one year or a
+span, `year:1960-1969`). Use quotes for several words, as in `author:"le guin"`. With any of these,
+only books are listed. They work in the search box of the Library page too, and in smart shelves
+saved from it.
+
+When nothing matches as written, small typing mistakes are forgiven: one wrong, missing, extra or
+swapped letter in a word of four or more, two in a long one. The page says what it searched for
+instead.
+
 A match inside a book opens the reader at that chapter with the matches listed, so you can step
 through them. The command palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) also offers “Search everything”.
 The phone app has the same search under **Search the library** on the home screen.

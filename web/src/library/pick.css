@@ -1,0 +1,12 @@
+/* The book "Pick for me" offers, on its own line under the toolbar. */
+.pick-panel { flex-basis: 100%; order: 10; display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.pick-book { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: center; animation: pick-in var(--motion-slow, 320ms) var(--easing); }
+.pick-book p { margin: 0 0 4px; }
+.pick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-actions > * { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.pick-actions a { padding: 0 16px; border-radius: var(--radius-md); background: var(--accent); color: var(--accent-text); text-decoration: none; }
+@keyframes pick-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pick-book { animation: none; }
+}
+:root.eink .pick-book { animation: none; }

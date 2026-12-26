@@ -48,6 +48,18 @@ export interface PersonDetail {
   id: string
   name: string
   works: WorkSummary[]
+  /** For a series: how far you are through it. */
+  progress?: SeriesProgress
+}
+
+export interface SeriesProgress {
+  read: number
+  /** Books of the series there are to read. */
+  total: number
+  /** The first one not finished, in reading order. */
+  next: string | null
+  /** Whole numbers with no book in the library. */
+  gaps: number[]
 }
 
 /** A filter over the library, as the library list takes it and a smart shelf saves it. */
@@ -58,13 +70,50 @@ export interface WorkRules {
   status?: ReadingStatus
   authorId?: string
   seriesId?: string
+  /** Any of these; likewise tags, publishers and languages. */
+  genres?: string[]
+  tags?: string[]
+  publishers?: string[]
+  languages?: string[]
+  yearFrom?: number
+  yearTo?: number
   /** Only books added in the last this many days. */
   addedWithinDays?: number
   /** Only books you marked as a favourite. */
   favourite?: boolean
   /** Only books you rated at least this. */
   minRating?: number
-  sort?: 'title' | 'added' | 'rating'
+  sort?: 'title' | 'author' | 'added' | 'rating'
+}
+
+export interface LibraryFacet {
+  value: string
+  name: string
+  books: number
+}
+
+export interface LibraryFacets {
+  genres: LibraryFacet[]
+  tags: LibraryFacet[]
+  publishers: LibraryFacet[]
+  languages: LibraryFacet[]
+  years: { min: number; max: number } | null
+}
+
+export type PickReason = { code: 'reading' | 'paused' | 'want' | 'recent' | 'unread' } | { code: 'series'; series: string }
+
+/** A letter (or # for the rest) and the place in the list where it starts. */
+export interface LetterStart {
+  letter: string
+  offset: number
+}
+
+/** How one book of a selection went. */
+export interface SelectionResult {
+  workId: string
+  ok: boolean
+  title?: string
+  error?: string
 }
 
 /** unread, reading and finished follow your progress unless you set a status; the rest you set yourself. */
@@ -407,6 +456,7 @@ export interface BookCandidate {
   description?: string
   language?: string
   provider?: string
+  series?: { name: string; position?: string }[]
 }
 
 export interface BookRequest {
@@ -707,6 +757,8 @@ export interface SearchHit {
 
 export interface SearchResults {
   q: string
+  /** Set when nothing matched as written and this spelling was searched instead. */
+  corrected?: string
   terms: string[]
   totalWorks: number
   works: WorkSummary[]
@@ -989,7 +1041,9 @@ export interface PodcastDirectorySettings {
 }
 
 const query = (params: object) => {
-  const qs = new URLSearchParams(Object.entries(params as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+  // A list is sent as the same name several times.
+  const pairs = Object.entries(params as Record<string, unknown>).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => [k, x] as const))
+  const qs = new URLSearchParams(pairs.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
   return qs.size ? `?${qs}` : ''
 }
 
@@ -1123,7 +1177,7 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/setup', { username, password })
   }
 
-  series(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; series: PersonSummary[] }> {
+  series(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; series: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/series${query(params)}`)
   }
 
@@ -1131,7 +1185,7 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/series/${encodeURIComponent(id)}`)
   }
 
-  authors(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; authors: PersonSummary[] }> {
+  authors(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; authors: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/authors${query(params)}`)
   }
 
@@ -1147,8 +1201,48 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/libraries')
   }
 
-  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
+  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[]; corrected?: string }> {
     return this.request('GET', `/api/v2/works${query(params)}`)
+  }
+
+  /** Every book the filters match, in the order shown (at most 5000 of them). */
+  workIds(params: WorkRules = {}): Promise<{ total: number; ids: string[] }> {
+    return this.request('GET', `/api/v2/work-ids${query(params)}`)
+  }
+
+  /** Sets a reading status or a shelf on up to 500 books, saying how each one went. */
+  selectionMine(input: { workIds: string[]; action: 'status'; status: UserStatus | null } | { workIds: string[]; action: 'shelf-add' | 'shelf-remove'; shelfId: string }): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/mine', input)
+  }
+
+  /** Changes up to 500 books for everyone (admins): tags, genres, series, or taking them out of the library. */
+  selectionBooks(
+    input:
+      | { workIds: string[]; action: 'tags-add' | 'tags-remove' | 'genres-add' | 'genres-remove'; names: string[] }
+      | { workIds: string[]; action: 'series'; name: string; start: number }
+      | { workIds: string[]; action: 'remove' }
+  ): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/books', input)
+  }
+
+  /** Looks the details of many books up again, in the background (admins). */
+  matchWorks(workIds: string[]): Promise<{ jobIds: string[]; workIds: string[] }> {
+    return this.request('POST', '/api/v2/metadata/match', { workIds })
+  }
+
+  /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
+  libraryFacets(): Promise<LibraryFacets> {
+    return this.request('GET', '/api/v2/library/facets')
+  }
+
+  /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */
+  pickWork(rules: WorkRules = {}, skip: string[] = []): Promise<{ work: WorkSummary | null; reason?: PickReason }> {
+    return this.request('GET', `/api/v2/library/pick${query({ ...rules, skip: skip.join(',') })}`)
+  }
+
+  /** Where each letter starts in the filtered list, when it is in order of title or author. */
+  libraryLetters(rules: WorkRules = {}): Promise<{ letters: LetterStart[] }> {
+    return this.request('GET', `/api/v2/library/letters${query(rules)}`)
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */

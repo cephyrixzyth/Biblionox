@@ -35,6 +35,8 @@ export interface ReaderPrefs extends LookPrefs {
   translateTo: string | null
   /** Comics closed within a few pages of the end count as finished. */
   comicNearEnd: boolean
+  /** How large the covers in the library grid are. */
+  coverSize: 's' | 'm' | 'l'
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -46,7 +48,8 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   translateTo: null,
   page: {},
   pageBooks: {},
-  comicNearEnd: true
+  comicNearEnd: true,
+  coverSize: 'm'
 }
 
 const KEY = 'biblionox.reader'

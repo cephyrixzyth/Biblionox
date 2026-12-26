@@ -1,5 +1,6 @@
 import { ApiError, type Annotation, type AnnotationInput, type BiblionoxClient } from '@biblionox/api-client'
-import { flushMarks, isWaiting, listMarks, patchMark, pendingMarks, putMark, removeMark } from '../src/marks'
+import { within } from '../src/downloads'
+import { flushMarks, isWaiting, keptMarks, listMarks, patchMark, pendingMarks, putMark, removeMark } from '../src/marks'
 
 /** A server that can be cut off: it keeps what it was sent, replacing by key the way the real one does. */
 function fakeServer() {
@@ -107,5 +108,14 @@ describe('marks made in the phone reader', () => {
     await flushMarks(client)
     expect(pendingMarks()).toBe(0)
     expect(state.rows.filter((r) => r.workId === 'w5')).toHaveLength(1)
+  })
+
+  it('opens with the marks it has when the server never answers', async () => {
+    const { client } = fakeServer()
+    await putMark(client, highlight('w9', 'Kept'))
+    await listMarks(client, 'w9')
+    ;(client.annotations as jest.Mock).mockReturnValue(new Promise(() => undefined))
+    await expect(within(20, listMarks(client, 'w9'))).rejects.toThrow('No answer in time')
+    expect(keptMarks('w9').map((m) => m.text)).toEqual(['Kept'])
   })
 })

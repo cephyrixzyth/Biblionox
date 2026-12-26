@@ -6,6 +6,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { stageFile, stagePages, workDirFor, type ChapterJobState } from './download.js'
 import { checkFollow } from './follow.js'
 import { rmSync } from 'node:fs'
+import { say, type Text } from '../i18n/index.js'
 
 export const COMIC_CHECK_JOB = 'comics.check'
 export const COMIC_DOWNLOAD_JOB = 'comics.download'
@@ -43,13 +44,13 @@ export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
           let found = 0
           let queued = 0
           const errors: string[] = []
-          const news: string[] = []
+          const news: Text[] = []
           for (const f of follows) {
             if (ctx.signal.aborted) break
             try {
               const r = await checkFollow(need(host), f.get('id') as string)
               found += r.found
-              if (r.found) news.push(`${f.get('title')}: ${r.found} new`)
+              if (r.found) news.push(say('{title}: {count} new', { title: f.get('title') as string, count: r.found }))
               queued += (await queueChapters(queue, r.ready)).length
             } catch (err) {
               errors.push(`${f.get('title')}: ${(err as Error).message}`)
@@ -57,7 +58,7 @@ export function defineComicJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
             }
           }
           Object.assign(ctx.state, { checked: follows.length, found, queued, errors })
-          if (scheduled && news.length) await notify(host, { event: 'comics.new-chapters', title: 'New chapters', body: news.slice(0, 10).join('\n'), link: '#/following' })
+          if (scheduled && news.length) await notify(host, { event: 'comics.new-chapters', title: say('New chapters'), body: news.slice(0, 10), link: '#/following' })
         }
       }
     ]

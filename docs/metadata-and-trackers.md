@@ -24,14 +24,20 @@ answer it gets. What a book page shows is chosen in this order:
 
 ### Details from the files themselves
 
-A library scan opens each EPUB (Kobo's `.kepub.epub` included) and each CBZ and takes what the
-file says about itself: title, authors, series and number, description, publisher, date,
-language, ISBN and subjects from an EPUB; and from a comic's `ComicInfo.xml` the title, series
-and number, writers, artists and other credits, summary, publisher, date, genres, tags and
-right-to-left reading. A `metadata.opf` or `metadata.json` next to a book still wins, and the file
-fills only what it leaves out. Folder and file names are used for whatever is still missing, and
-for formats that are not read (PDF, MOBI, AZW3, CBR, CB7, audio files). The inbox reads files the
-same way before you review them.
+A library scan opens each file and takes what it says about itself:
+
+| File | What is read |
+| --- | --- |
+| EPUB, `.kepub.epub` | Title, authors, series and number, description, publisher, date, language, ISBN, subjects |
+| MOBI, AZW3 | Title, authors, description, publisher, date, language, ISBN, ASIN, subjects |
+| PDF | Title, author, publisher and ISBN, only when the title and author look like someone filled them in on purpose |
+| CBZ, CBR, CB7, CBT | From `ComicInfo.xml`: title, series and number, writers, artists and other credits, summary, publisher, date, genres, tags, right-to-left reading |
+| Audiobooks | From the tags: title, authors, narrators, series and number, description, publisher, date, language, ISBN |
+
+An audiobook in several tracks goes by its album tag, and only when the first and last track agree.
+A `metadata.opf` or `metadata.json` next to a book still wins, and the file fills only what it leaves
+out. Folder and file names are used for whatever is still missing. The inbox reads files the same way
+before you review them.
 
 Books that were added before this, from their names alone, are brought in line on the next scan.
 A file is read once, and again only when it changes on disk, so retagging a book in another
@@ -44,6 +50,18 @@ the inbox, downloaded or imported keep the title, authors and series they were a
 
 To keep a library on folder and file names only, turn off **Take titles, authors and series from
 inside the files** for it under **Admin**, **Libraries**.
+
+### Covers
+
+A picture next to the book comes first, then the cover inside the file (EPUB, MOBI, AZW3, audiobook)
+or the first page of a comic, then the one from a matched source. A PDF with none of these shows its
+first page.
+
+An admin can pick another one with **Change cover** on the book's page. **Find other covers** shows
+every cover the book's files and the metadata sources offer; choose one, upload a picture or give its
+address.
+
+### Metadata sources
 
 Sources only answer for the kinds of book they know:
 

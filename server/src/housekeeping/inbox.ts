@@ -9,6 +9,7 @@ import { matchBook } from '../library/match.js'
 import { recordProvider } from '../library/metadata.js'
 import { hiddenName } from '../library/library-types.js'
 import { byName, byPath, discOf } from '../library/natural.js'
+import { peopleIn } from '../library/names.js'
 import { pathHash } from '../library/paths.js'
 import { File, InboxItem, Library, LIBRARY_FORMATS, Setting, type Format, type LibraryType } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -16,7 +17,7 @@ import { parseOpf } from '../importers/opf.js'
 import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
 import { formatOfFile, mimeOf } from '../library/media-types.js'
-import { hasFileDetails, overlayDetails, type FileDetails } from '../library/file-details.js'
+import { groupHasDetails, overlayDetails, type FileDetails } from '../library/file-details.js'
 import { offload } from '../jobs/offload.js'
 
 
@@ -231,7 +232,7 @@ export async function scanInbox(root: string, options: { skip?: Set<string> } = 
     if (await InboxItem.findOne({ where: { pathHash: hash } })) continue
     if (await File.findOne({ where: { pathHash: pathHash(g.files[0]) } })) continue
     // What the file says about itself beats a guess from its name.
-    const inside = g.files.length === 1 && hasFileDetails(g.files[0]) ? await offload<FileDetails | null>('library/file-details', 'readFileDetails', [g.files[0]]).catch(() => null) : null
+    const inside = groupHasDetails(g.files) ? await offload<FileDetails | null>('library/file-details', 'readFileDetails', [g.files]).catch(() => null) : null
     const detected = overlayDetails(detectGroup(g, path.resolve(root)), inside)
     const item = await InboxItem.create({
       path: g.path,
@@ -353,7 +354,7 @@ async function acceptClaimed(sequelize: Sequelize, item: InboxItem, library: Lib
         isbn: input.isbn ?? c?.isbn,
         publisher: input.publisher ?? c?.publisher,
         releaseDate: c?.publishedDate?.slice(0, 10),
-        contributors: input.narrator ? [{ name: input.narrator, role: 'narrator' }] : [],
+        contributors: peopleIn(input.narrator ?? '').map((name) => ({ name, role: 'narrator' as const })),
         holdings: [{ kind: 'local', libraryId: input.libraryId, folder, files: d.files.map((f) => ({ path: f.path, size: f.size, mime: f.mime, trackIndex: f.trackIndex })) }]
       }
     ]

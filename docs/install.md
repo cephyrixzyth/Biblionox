@@ -137,7 +137,7 @@ Under **Admin**, **Accounts**, add an account for each person:
 
 ## Checking the setup
 
-Admins can open **Manage, Doctor** to check everything the server needs around it in one go: the database and its schema, each library folder (can it be read and written, how much space is free), the inbox, cover and cache folders, ffmpeg, ffprobe and OCRmyPDF, comic archive support, every download client and indexer (each is tested), and background jobs that failed or have run for a long time. Each problem comes with a line on what to do about it. Read-only library folders are flagged as worth a look rather than a problem, since reading works without write access.
+Admins can open **Manage, Doctor** to check everything the server needs around it in one go: the database and its schema, each library folder (can it be read and written, how much space is free), the inbox, cover and cache folders, ffmpeg, ffprobe and OCRmyPDF, comic archive support, every download client and indexer (each is tested), and background jobs that failed or have run for a long time. It also looks at what matters once the server can be reached from the internet: whether `PUBLIC_URL` is an https address, whether proxies are trusted too widely (`TRUST_PROXY` and reverse proxy sign-in), admins without two-step sign-in, and whether there is a backup from the last week or so. Each problem comes with a line on what to do about it. Read-only library folders are flagged as worth a look rather than a problem, since reading works without write access.
 
 ## Unraid
 

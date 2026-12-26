@@ -11,9 +11,10 @@ import { uploadedCoversDir } from '../library/covers.js'
 import { ClientConnection, IndexerConnection, Job, Library } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { inboxFolder } from './inbox.js'
+import { internetChecks } from './internet-checks.js'
 
 export type DoctorStatus = 'ok' | 'warn' | 'fail' | 'info'
-export type DoctorGroup = 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs'
+export type DoctorGroup = 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs' | 'internet'
 
 export interface DoctorCheck {
   group: DoctorGroup
@@ -246,6 +247,6 @@ async function jobChecks(): Promise<DoctorCheck[]> {
 
 /** Everything the server needs from its surroundings, checked in one go for the Doctor page. */
 export async function runDoctor(sequelize: Sequelize, host?: PluginHost): Promise<DoctorCheck[]> {
-  const parts = await Promise.all([serverChecks(), databaseChecks(sequelize), folderChecks(), toolChecks(), connectionChecks(host), jobChecks()])
+  const parts = await Promise.all([serverChecks(), databaseChecks(sequelize), folderChecks(), toolChecks(), connectionChecks(host), jobChecks(), internetChecks(sequelize)])
   return parts.flat()
 }

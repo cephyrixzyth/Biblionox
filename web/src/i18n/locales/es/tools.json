@@ -204,6 +204,7 @@
   "doctor.group.tools": "Herramientas",
   "doctor.group.connections": "Clientes de descarga e indexadores",
   "doctor.group.jobs": "Tareas en segundo plano",
+  "doctor.group.internet": "Acceso desde internet",
   "doctor.status.ok": "Bien",
   "doctor.status.warn": "Conviene revisar",
   "doctor.status.fail": "Problema",

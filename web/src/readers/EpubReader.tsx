@@ -17,6 +17,8 @@ import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/tim
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
+import { lookCss, lookFor, MARGIN_LAYOUT, PAGE_COLOURS, DEFAULT_LOOK, type PageLook } from './pageLook'
+import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
 import { href } from '../router'
@@ -47,7 +49,7 @@ export function loadSettings(): EpubSettings {
 /** CSS injected into each book page, so text follows the app theme and the reader's settings. */
 const GENERIC = ['serif', 'sans-serif', 'monospace']
 
-export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }, fontFaces = ''): string {
+export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }, fontFaces = '', look: PageLook = DEFAULT_LOOK): string {
   // A font's name comes from an uploaded file; nothing in it may end the quoted name early.
   const family = GENERIC.includes(s.font) ? s.font : `"${s.font.replace(/["\\\n\r\f]/g, '')}", serif`
   const font = s.font === 'publisher' ? '' : `font-family: ${family} !important;`
@@ -59,11 +61,19 @@ export function bookCss(s: EpubSettings, colors: { bg: string; text: string; acc
     p, li, blockquote, dd { line-height: ${s.lineHeight} !important; ${font} }
     a:any-link { color: ${colors.accent} !important; }
     img, svg { max-width: 100%; }
+    ${lookCss(look)}
   `
 }
 
-function themeColors() {
+/** E-paper is always black on white, whatever page theme was chosen. */
+function pageLook(workId: string): PageLook {
+  const look = lookFor(readerPrefs(), workId)
+  return readerPrefs().eink ? { ...look, theme: 'app' } : look
+}
+
+function themeColors(look: PageLook) {
   if (readerPrefs().eink) return { bg: '#ffffff', text: '#000000', accent: '#000000' }
+  if (look.theme !== 'app') return PAGE_COLOURS[look.theme]
   const cs = getComputedStyle(document.documentElement)
   const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
@@ -99,6 +109,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const searchRun = useRef(0)
   annotationsRef.current = annotations
   const prefs = useReaderPrefs()
+  // As text, so the book is only laid out again when something about its pages changed.
+  const look = JSON.stringify(lookFor(prefs, work.id))
+  const theme = prefs.eink ? 'app' : lookFor(prefs, work.id).theme
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const fontsRef = useRef<LoadedFont[]>([])
   fontsRef.current = fonts
@@ -193,7 +206,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         const d = (e as CustomEvent<FootnoteRender>).detail
         d.view.renderer.setAttribute('flow', 'scrolled')
         d.view.renderer.setAttribute('margin', '0px')
-        d.view.renderer.setStyles(bookCss(loadSettings(), themeColors()))
+        const look = pageLook(work.id)
+        d.view.renderer.setStyles(bookCss(loadSettings(), themeColors(look), '', look))
       })
       view.addEventListener('link', (e) => {
         noteHref = (e as CustomEvent<{ href: string }>).detail.href
@@ -209,6 +223,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
+        // Hyphenation goes by the page's language, which not every book states.
+        if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
         controller.current?.attach(doc, index)
         doc.addEventListener('selectionchange', () => {
@@ -322,15 +338,19 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
     if (viewRef.current?.renderer) applySettings(viewRef.current, settings)
-  }, [settings, fonts, prefs.eink])
+  }, [settings, fonts, prefs.eink, look])
 
   function applySettings(view: View, s: EpubSettings) {
     // E-ink pages turn without motion and never scroll: partial refreshes smear moving text.
     view.renderer.setAttribute('flow', readerPrefs().eink ? 'paginated' : s.flow)
     if (readerPrefs().eink) view.renderer.removeAttribute('animated')
-    view.renderer.setAttribute('gap', '6%')
-    view.renderer.setAttribute('max-inline-size', '720px')
-    view.renderer.setStyles(bookCss(s, themeColors(), fontFaceCss(fontsRef.current)) + READALONG_CSS + READALOUD_CSS)
+    const page = pageLook(work.id)
+    const layout = MARGIN_LAYOUT[page.margins]
+    view.renderer.setAttribute('gap', layout.gap)
+    view.renderer.setAttribute('margin', layout.margin)
+    view.renderer.setAttribute('max-inline-size', layout.inline)
+    view.renderer.setAttribute('max-column-count', String(page.columns))
+    view.renderer.setStyles(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
   }
 
   function startReadAloud() {
@@ -478,7 +498,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       )}
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
-        <div className="reader-stage">
+        {/* The margins around the book take the page colour too. */}
+        <div className="reader-stage" style={theme === 'app' ? undefined : { background: PAGE_COLOURS[theme].bg }}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}
@@ -550,7 +571,12 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                 </ul>
               </>
             )}
-            {panel === 'settings' && <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />}
+            {panel === 'settings' && (
+              <>
+                <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />
+                <PageLookSettings workId={work.id} />
+              </>
+            )}
             {panel === 'guide' && <GuidePanel source={{ fileId: file.id, place: guidePlace }} placeKey={String(loc?.section?.current ?? '')} />}
             {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
           </aside>

@@ -50,6 +50,12 @@ From a word's look-up panel, **Save to vocabulary** keeps the word, its definiti
 
 Footnote links open the note in a pop-up instead of jumping to the end of the book. Press **Go to the note** to jump there anyway.
 
+## Page looks
+
+In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns.
+
+These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
 ## Fonts
 
 Upload your own fonts (TTF, OTF, WOFF or WOFF2, up to 5 MB each and 20 each person) under **Preferences**, then pick them in the reader's settings. They are only shown to you.

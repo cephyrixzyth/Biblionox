@@ -1,4 +1,4 @@
-import type { Notifier, Release } from '@biblionox/sdk'
+import type { Release } from '@biblionox/sdk'
 import { publish, type Publish } from '../notify/index.js'
 import { Op } from 'sequelize'
 import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, type AcquireFormat } from '../model/index.js'
@@ -134,8 +134,8 @@ export async function autoSearch(host: PluginHost, wantedId: string): Promise<{ 
 }
 
 /** Tells the people an event is for (admins unless the message names users). Best effort: never throws. */
-export async function notify(host: PluginHost | undefined, message: Parameters<Notifier['notify']>[0] & Partial<Pick<Publish, 'event' | 'userIds' | 'link' | 'workId'>>) {
-  await publish({ event: message.event ?? 'server.message', title: message.title, body: message.body, level: message.level, link: message.link, userIds: message.userIds, workId: message.workId }, host)
+export async function notify(host: PluginHost | undefined, message: Omit<Publish, 'event'> & Partial<Pick<Publish, 'event'>>) {
+  await publish({ ...message, event: message.event ?? 'server.message' }, host)
 }
 
 /**

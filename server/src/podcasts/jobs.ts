@@ -5,6 +5,7 @@ import { Job, Podcast, PodcastEpisode } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { downloadEpisode } from './download.js'
 import { applyRetention, refreshPodcast } from './shows.js'
+import { say } from '../i18n/index.js'
 
 export const PODCAST_REFRESH_JOB = 'podcasts.refresh'
 export const PODCAST_DOWNLOAD_JOB = 'podcasts.download'
@@ -55,7 +56,7 @@ export function definePodcastJobs(queue: JobQueue, sequelize: Sequelize, host?: 
             removed += await applyRetention(id)
           }
           Object.assign(ctx.state, { checked: shows.length, found, queued, removed, errors })
-          if (scheduled && news.length) await notify(host, { title: 'New podcast episodes', body: news.slice(0, 10).join('\n') })
+          if (scheduled && news.length) await notify(host, { title: say('New podcast episodes'), body: news.slice(0, 10).join('\n') })
         }
       }
     ]

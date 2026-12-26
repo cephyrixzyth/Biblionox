@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -9,8 +10,12 @@ import { editBook, effectiveBook } from '../src/library/book-metadata.js'
 import { readFileDetails } from '../src/library/file-details.js'
 import { scanLibrary } from '../src/library/scan.js'
 import { peekZip } from '../src/library/zip-read.js'
-import { Contributor, Edition, File, InboxItem, Library, Series, Work, WorkContributor, WorkSeries } from '../src/model/index.js'
+import { Contributor, Edition, EditionContributor, File, InboxItem, Library, MetadataValue, Series, Work, WorkContributor, WorkSeries } from '../src/model/index.js'
+import { peopleIn } from '../src/library/names.js'
+import { tool } from '../src/acquisition/media.js'
 import { freshDatabase } from './helpers.js'
+import { rar4 } from './helpers/archives.js'
+import { makeMobi } from './helpers/mobi.js'
 
 const sequelize = await freshDatabase()
 const dir = mkdtempSync(path.join(tmpdir(), 'file-details-'))
@@ -50,10 +55,10 @@ async function bookOf(file: string) {
 const touch = (file: string) => utimesSync(file, new Date(), new Date(Date.now() + 5000))
 
 describe('details inside files', () => {
-  it('reads an EPUB without loading the rest of it, and drops placeholder values', () => {
+  it('reads an EPUB without loading the rest of it, and drops placeholder values', async () => {
     const file = path.join(dir, 'reader.epub')
     writeFileSync(file, epub(TIDE))
-    expect(readFileDetails(file)).toEqual({
+    expect(await readFileDetails(file)).toEqual({
       title: 'The Tide Ledger',
       authors: ['Mara Quill'],
       series: 'Saltmarsh',
@@ -66,24 +71,24 @@ describe('details inside files', () => {
       subjects: ['Sea stories', 'Mystery']
     })
     writeFileSync(file, epub('<dc:title>Unknown</dc:title><dc:creator>Unknown Author</dc:creator><dc:language>und</dc:language><dc:date>0101-01-01T00:00:00+00:00</dc:date>'))
-    expect(readFileDetails(file)).toBeNull()
+    expect(await readFileDetails(file)).toBeNull()
     // EPUB 3 series, and a file that isn't a zip at all.
     writeFileSync(file, epub('<dc:title>Low Water</dc:title><meta property="belongs-to-collection" id="c1">Saltmarsh</meta><meta refines="#c1" property="group-position">3</meta>'))
-    expect(readFileDetails(file)).toEqual({ title: 'Low Water', series: 'Saltmarsh', position: '3' })
+    expect(await readFileDetails(file)).toEqual({ title: 'Low Water', series: 'Saltmarsh', position: '3' })
     // Fields far longer than the library can store are cut, so the book can still be added.
     writeFileSync(file, epub(`<dc:title>${'Long '.repeat(300)}</dc:title><dc:creator>${'N'.repeat(400)}</dc:creator><dc:publisher>${'P'.repeat(400)}</dc:publisher><dc:description>${'d'.repeat(90_000)}</dc:description>${Array.from({ length: 300 }, (_, i) => `<dc:subject>Tag ${i}</dc:subject>`).join('')}`))
-    const long = readFileDetails(file)!
+    const long = (await readFileDetails(file))!
     expect(long.title!.length).toBeLessThanOrEqual(500)
     expect(long.authors![0]).toHaveLength(255)
     expect(long.publisher).toHaveLength(255)
     expect(long.description).toHaveLength(20_000)
     expect(long.subjects).toHaveLength(100)
     writeFileSync(file, 'not a zip')
-    expect(readFileDetails(file)).toBeNull()
+    expect(await readFileDetails(file)).toBeNull()
     expect(peekZip(path.join(dir, 'missing.epub'), () => 1)).toBeNull()
   })
 
-  it('reads ComicInfo.xml from a CBZ, preferring the one at the top', () => {
+  it('reads ComicInfo.xml from a CBZ, preferring the one at the top', async () => {
     const file = path.join(dir, 'reader.cbz')
     writeFileSync(
       file,
@@ -91,7 +96,7 @@ describe('details inside files', () => {
         'extras/ComicInfo.xml': strToU8(buildComicInfo({ Title: 'Wrong one' }))
       })
     )
-    expect(readFileDetails(file)).toEqual({
+    expect(await readFileDetails(file)).toEqual({
       title: 'Lantern Road #7',
       authors: ['Ines Vale', 'Tom Arden'],
       series: 'Lantern Road',
@@ -108,7 +113,68 @@ describe('details inside files', () => {
       rightToLeft: true
     })
     writeFileSync(file, cbz(null))
-    expect(readFileDetails(file)).toBeNull()
+    expect(await readFileDetails(file)).toBeNull()
+  })
+})
+
+describe('details inside other kinds of file', () => {
+  it('reads Kindle files', async () => {
+    const file = path.join(dir, 'reader.azw3')
+    writeFileSync(file, makeMobi({ name: 'Short name', extra: [[503, 'The Tide Ledger'], [100, 'Quill, Mara'], [100, 'Tom Arden'], [101, 'Saltmarsh Press'], [103, 'A ledger of tides.'], [104, '9781402894626'], [105, 'Sea stories; Mystery'], [106, '2019-05-01'], [113, 'B00TIDE123'], [524, 'en']] }))
+    expect(await readFileDetails(file)).toEqual({
+      title: 'The Tide Ledger',
+      authors: ['Mara Quill', 'Tom Arden'],
+      publisher: 'Saltmarsh Press',
+      description: 'A ledger of tides.',
+      isbn: '9781402894626',
+      asin: 'B00TIDE123',
+      subjects: ['Sea stories', 'Mystery'],
+      publishedDate: '2019-05-01',
+      language: 'en'
+    })
+    writeFileSync(file, makeMobi({ name: 'Only a Name', extra: [] }))
+    expect(await readFileDetails(file)).toEqual({ title: 'Only a Name' })
+    // Cut short in the middle of its header.
+    writeFileSync(file, makeMobi({ name: 'Broken', extra: [[503, 'x'.repeat(400)]] }).subarray(0, 300))
+    expect(await readFileDetails(file)).toBeNull()
+  })
+
+  it('reads a PDF only when its title and author were set on purpose', async () => {
+    const { PDFDocument } = await import('@cantoo/pdf-lib')
+    const file = path.join(dir, 'reader.pdf')
+    const write = async (title: string, author?: string) => {
+      const doc = await PDFDocument.create()
+      doc.addPage([300, 400])
+      doc.setTitle(title)
+      if (author) doc.setAuthor(author)
+      writeFileSync(file, await doc.save())
+    }
+    await write('The Tide Ledger', 'Mara Quill; Tom Arden')
+    expect(await readFileDetails(file)).toEqual({ title: 'The Tide Ledger', authors: ['Mara Quill', 'Tom Arden'] })
+    for (const [title, author] of [['The Tide Ledger', undefined], ['Microsoft Word - ledger final.doc', 'Mara Quill'], ['tide_ledger_v2', 'Mara Quill'], ['Untitled', 'Mara Quill']] as const) {
+      await write(title, author)
+      expect(await readFileDetails(file), title).toBeNull()
+    }
+    writeFileSync(file, 'not a pdf')
+    expect(await readFileDetails(file)).toBeNull()
+  })
+
+  it('reads ComicInfo.xml from a CBR', async () => {
+    const file = path.join(dir, 'reader.cbr')
+    writeFileSync(file, rar4({ 'page1.png': new Uint8Array(64), 'ComicInfo.xml': strToU8(buildComicInfo({ Series: 'Lantern Road', Number: '7', Writer: 'Ines Vale' })) }))
+    expect(await readFileDetails(file)).toEqual({ title: 'Lantern Road #7', authors: ['Ines Vale'], series: 'Lantern Road', position: '7' })
+    writeFileSync(file, 'not an archive')
+    await expect(readFileDetails(file).catch(() => null)).resolves.toBeNull()
+  })
+
+  it('tells one person written surname first from a list of people', () => {
+    expect(peopleIn('King, Stephen')).toEqual(['Stephen King'])
+    expect(peopleIn('Le Guin, Ursula K.')).toEqual(['Ursula K. Le Guin'])
+    expect(peopleIn('Tolkien, J.R.R.')).toEqual(['J.R.R. Tolkien'])
+    expect(peopleIn('Ines Vale, Tom Arden')).toEqual(['Ines Vale', 'Tom Arden'])
+    expect(peopleIn('Ines Vale & Tom Arden; Kit Rowe')).toEqual(['Ines Vale', 'Tom Arden', 'Kit Rowe'])
+    expect(peopleIn('Martin Luther King, Jr.')).toEqual(['Martin Luther King Jr.'])
+    expect(peopleIn('')).toEqual([])
   })
 })
 
@@ -244,5 +310,44 @@ describe('scans and the details inside files', () => {
     writeFileSync(path.join(inbox, 'x9f3.epub'), epub(TIDE))
     const { ids } = await scanInbox(inbox)
     expect((await InboxItem.findByPk(ids[0]))!.get('detected')).toMatchObject({ title: 'The Tide Ledger', authors: ['Mara Quill'], series: 'Saltmarsh', position: '2', isbn: '9781402894626' })
+  })
+
+  it('names audiobooks from their tags, one file or many', async () => {
+    const ff = tool('ffmpeg')
+    if (!ff) return
+    const heard = path.join(dir, 'heard')
+    const track = (file: string, tags: Record<string, string>) => {
+      mkdirSync(path.dirname(file), { recursive: true })
+      const r = spawnSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=22050:cl=mono', '-t', '0.3', ...Object.entries(tags).flatMap(([k, v]) => ['-metadata', `${k}=${v}`]), file])
+      expect(r.status).toBe(0)
+    }
+    const book = { album: 'The Tide Ledger (Unabridged)', album_artist: 'Mara Quill', artist: 'Mara Quill, Jon Pell', composer: 'Jon Pell, Ada Finch', genre: 'Audiobook', series: 'Saltmarsh', 'series-part': '2', date: '2019', language: 'eng' }
+    const many = path.join(heard, 'tide ledger rip')
+    track(path.join(many, '01.mp3'), { ...book, title: 'Chapter 1' })
+    track(path.join(many, '02.mp3'), { ...book, title: 'Chapter 2' })
+    // Ogg files keep their tags with the sound.
+    const one = path.join(heard, 'x', 'kestrel.opus')
+    track(one, { title: 'Kestrel Two', artist: 'Moor, Hana', grouping: 'Kestrel #2' })
+    // Different recordings in one folder are not a book the tags can name.
+    const mixed = path.join(heard, 'Assorted Talks')
+    track(path.join(mixed, 'a.mp3'), { album: 'First Talk', artist: 'One Person' })
+    track(path.join(mixed, 'b.mp3'), { album: 'Second Talk', artist: 'Another Person' })
+    const lib = await Library.create({ name: 'Heard', type: 'audiobooks', folders: [heard], settings: { joinBooks: false } })
+    expect(await scanLibrary(sequelize, lib.get('id') as string)).toMatchObject({ added: 3, problems: [] })
+    const ledger = await bookOf(path.join(many, '01.mp3'))
+    expect(ledger).toMatchObject({ title: 'The Tide Ledger', language: 'en', people: ['Mara Quill (author)'], series: ['Saltmarsh #2'] })
+    expect((await effectiveBook(ledger.id, [])).narrators).toEqual(['Jon Pell', 'Ada Finch'])
+    expect(await bookOf(one)).toMatchObject({ title: 'Kestrel Two', people: ['Hana Moor (author)'], series: ['Kestrel #2'] })
+    expect((await bookOf(path.join(mixed, 'a.mp3'))).title).toBe('Assorted Talks')
+    expect(await scanLibrary(sequelize, lib.get('id') as string)).toMatchObject({ added: 0, updated: 0 })
+
+    // One added before tags were read gets its name and narrators on the next scan.
+    await File.update({ detailsMtime: null, details: null }, { where: { path: path.join(many, '01.mp3') } })
+    await Work.update({ title: 'tide ledger rip' }, { where: { id: ledger.id } })
+    await EditionContributor.destroy({ where: { editionId: ledger.edition.get('id') as string } })
+    await MetadataValue.destroy({ where: { entityId: ledger.id } })
+    expect(await scanLibrary(sequelize, lib.get('id') as string)).toMatchObject({ added: 0, updated: 1 })
+    expect((await bookOf(path.join(many, '01.mp3'))).title).toBe('The Tide Ledger')
+    expect((await effectiveBook(ledger.id, [])).narrators).toEqual(['Jon Pell', 'Ada Finch'])
   })
 })

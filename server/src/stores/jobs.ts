@@ -7,6 +7,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { callStore, dropStaleLinks, storeImportEnabled, acknowledgement, StoreError } from './accounts.js'
 import { recordFailure, stageFetch, stageFile, stageLicence, stageUnlock, type DownloadState } from './pipeline.js'
 import { syncAccount } from './sync.js'
+import { say } from '../i18n/index.js'
 
 export const STORE_SYNC_JOB = 'stores.sync'
 export const STORE_DOWNLOAD_JOB = 'stores.download'
@@ -65,7 +66,7 @@ export function defineStoreJobs(queue: JobQueue, sequelize: Sequelize, host: Plu
               const failed = (await checkAccount(need(host), account)).filter((c) => c.ok === false)
               if (failed.length) {
                 errors.push(`${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`)
-                await notify(host, { event: 'store.attention', link: '#/stores', title: 'Store import needs attention', body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
+                await notify(host, { event: 'store.attention', link: '#/stores', title: say('Store import needs attention'), body: `${account.get('name')}: ${failed.map((c) => c.detail).join('; ')}`, level: 'warning' })
                 continue
               }
             }

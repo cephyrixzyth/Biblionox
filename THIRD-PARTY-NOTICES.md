@@ -23,6 +23,7 @@ packages below, under their own licences.
 | libarchive-wasm (reading CBR, CB7 and CBT comics; a WebAssembly build of libarchive with zlib, bzip2 and xz) | MIT; libarchive BSD-2-Clause, zlib Zlib, bzip2 bzip2-1.0.6, xz 0BSD |
 | nodemailer | MIT-0 |
 | qrcode | MIT |
+| @simplewebauthn/server, @simplewebauthn/browser (passkeys) | MIT |
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
 | IBM Plex Sans, IBM Plex Mono and Literata (fonts in `web/src/fonts`) | OFL-1.1 |

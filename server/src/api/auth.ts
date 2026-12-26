@@ -3,6 +3,7 @@ import { accessFor } from '../auth/access.js'
 import { getAuthConfig } from '../auth/config.js'
 import { authenticate, checkPassword, hasTwoFactor, issueToken, readTicket, signTicket, type SessionContext } from '../auth/index.js'
 import { finishCallback, startSignOn, takeHandoff } from '../auth/oidc.js'
+import { finishSigningIn, passkeySite, passkeysHere, startSigningIn } from '../auth/passkeys.js'
 import { proxyUser } from '../auth/proxy.js'
 import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { checkSecondFactor } from '../auth/second-factor.js'
@@ -49,7 +50,8 @@ export function authRouter(): Router {
       res.json({
         password: cfg.passwordLogin,
         sso: cfg.oidc.enabled ? { label: cfg.oidc.buttonLabel } : null,
-        proxy: cfg.proxy.enabled && !!(await proxyUser(req))
+        proxy: cfg.proxy.enabled && !!(await proxyUser(req)),
+        passkey: await passkeysHere(passkeySite(publicUrl(req)))
       })
     })
   )
@@ -88,9 +90,9 @@ export function authRouter(): Router {
     wrap(async (req, res) => {
       const { ticket, code } = (req.body ?? {}) as { ticket?: string; code?: string }
       const claims = ticket ? await readTicket(ticket, 'two-factor') : null
-      if (!claims) return void res.status(401).json({ error: 'That took too long. Sign in again.' })
+      if (!claims) return void res.status(401).json({ error: 'That took too long. Sign in again.', code: 'expired' })
       const user = await User.findByPk(claims.sub as string)
-      if (!user || user.get('disabled')) return void res.status(401).json({ error: 'Sign in again' })
+      if (!user || user.get('disabled')) return void res.status(401).json({ error: 'Sign in again', code: 'expired' })
       const account = `${user.get('username')}#code`
       const wait = retryAfter(req, account)
       if (wait) return tooMany(res, wait)
@@ -102,6 +104,24 @@ export function authRouter(): Router {
       clearFailures(account)
       clearFailures(user.get('username') as string)
       await signedIn(res, user, { method: 'two-factor', req, client: claims.client as string | undefined })
+    })
+  )
+
+  // A passkey: a challenge for the device to sign, then its answer.
+  r.post(
+    '/auth/passkey/start',
+    wrap(async (req, res) => {
+      res.json(await startSigningIn(passkeySite(publicUrl(req))))
+    })
+  )
+  r.post(
+    '/auth/passkey/finish',
+    wrap(async (req, res) => {
+      const { response, client } = (req.body ?? {}) as { response?: unknown; client?: unknown }
+      const user = await finishSigningIn(passkeySite(publicUrl(req)), response)
+      if (!user) return void res.status(401).json({ error: "That passkey didn't work here" })
+      if (!(await getAuthConfig()).passwordLogin && user.get('role') !== 'admin') return void res.status(403).json({ error: 'Sign in with single sign-on' })
+      await signedIn(res, user, { method: 'passkey', req, client: typeof client === 'string' ? client.slice(0, 200) : undefined })
     })
   )
 

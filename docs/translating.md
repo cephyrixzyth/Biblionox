@@ -40,6 +40,11 @@ right side, and list it under `TABLES` in `server/src/i18n/index.ts`. `npm test 
 checks that nothing is missing. Text from plugins and error messages from other programs stay as they
 are.
 
+Error messages are in `server/src/i18n/es-errors.ts`, in the same form. Add the new file to `TABLES` in
+`server/src/i18n/errors.ts`. An error without a translation is shown in English; the ones only a program
+using the API could cause are left out. The apps ask for their own language with `Accept-Language`, and
+other programs can do the same.
+
 ## Phone apps
 
 The phone apps follow the phone's language. Their words are in `mobile/src/i18n/en.json`; add `<language>.json` next to it, then import it and add it to `CATALOGUES` in `mobile/src/i18n/index.ts`.

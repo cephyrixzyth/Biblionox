@@ -31,7 +31,7 @@ function server() {
   const state = {
     enabled: true,
     share: false,
-    comments: [{ id: 'c1', userId: 'u2', username: 'grace', mine: false, text: 'What an ending.', at: '2026-03-05T01:00:00.000Z', editedAt: null, canRemove: false }] as SocialComment[],
+    comments: [{ id: 'c1', userId: 'u2', username: 'grace', mine: false, text: 'What an ending.', at: '2026-03-05T01:00:00.000Z', editedAt: null, replyTo: null, canRemove: false }] as SocialComment[],
     audioGuide: { configured: true, available: false, reason: 'estimate' } as BookGuideInfo,
     guide: { configured: true, available: true, state: 'none' } as BookGuideInfo,
     marks: [
@@ -106,12 +106,15 @@ function server() {
     if (path === '/api/v2/social/feed/finished%3A1/like') return json({ likes: 2, liked: true, likedBy: ['joan'], comments: state.comments.length })
     if (path === '/api/v2/social/feed/finished%3A1/comments') {
       if (method === 'GET') return json({ comments: state.comments })
-      const made = { id: 'c2', userId: 'u1', username: 'ada', mine: true, text: String(body.text), at: '2026-03-06T00:00:00.000Z', editedAt: null, canRemove: true }
+      const made = { id: 'c2', userId: 'u1', username: 'ada', mine: true, text: String(body.text), at: '2026-03-06T00:00:00.000Z', editedAt: null, replyTo: body.replyTo === 'c1' ? { id: 'c1', username: 'grace', mine: false } : null, canRemove: true }
       state.comments.push(made)
       return json(made, 201)
     }
     if (path === '/api/v2/social/comments/c2') {
-      if (method === 'DELETE') return new Response(null, { status: 204 })
+      if (method === 'DELETE') {
+        state.comments = state.comments.filter((c) => c.id !== 'c2')
+        return new Response(null, { status: 204 })
+      }
       return json({ ...state.comments[1], text: body.text, editedAt: '2026-03-06T01:00:00.000Z' })
     }
     if (path === '/api/v2/holdings/h9/guide') return json(search.includes('estimate=1') ? { configured: true, available: true, state: 'none', exact: false } : state.audioGuide)
@@ -174,9 +177,11 @@ describe('community', () => {
     await fireEvent.press(screen.getByTestId('comments-finished:1'))
     expect(await screen.findByText('What an ending.')).toBeTruthy()
     expect(screen.queryByTestId('comment-edit-c1')).toBeNull()
-    await fireEvent.changeText(screen.getByTestId('comment-text'), 'Agred.')
+    await fireEvent.press(screen.getByTestId('comment-reply-c1'))
+    await fireEvent.changeText(screen.getByLabelText('Your answer to grace'), 'Agred.')
     await fireEvent.press(screen.getByTestId('comment-send'))
     await fireEvent.press(await screen.findByTestId('comment-edit-c2'))
+    expect(screen.getByText(/You answered grace/)).toBeTruthy()
     await fireEvent.changeText(screen.getByTestId('comment-edit'), 'Agreed.')
     await fireEvent.press(screen.getByTestId('comment-save'))
     expect(await screen.findByText('Agreed.')).toBeTruthy()

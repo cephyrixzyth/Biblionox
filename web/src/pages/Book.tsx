@@ -21,6 +21,7 @@ import { NarrationPanel } from '../readers/NarrationPanel'
 import { PodcastFeed } from './PodcastFeed'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
+import { SimilarBooks } from '../components/SimilarBooks'
 import { JournalPanel } from '../journal/JournalPanel'
 import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
@@ -186,8 +187,8 @@ export function Book({ id }: { id: string }) {
   const [arranging, setArranging] = useState(false)
   const presets = useMemo(
     () => [
-      { name: p('preset.simple'), layout: { hidden: ['elsewhere', 'readalong', 'social', 'narration', 'details', 'access', 'history'] } },
-      { name: p('preset.sideBySide'), layout: { order: ['copies', 'journal', 'about', 'social', 'readalong', 'narration', 'elsewhere', 'details', 'access', 'history'], width: { copies: 3 as const, journal: 3 as const, about: 3 as const, social: 3 as const, readalong: 3 as const, narration: 3 as const } } }
+      { name: p('preset.simple'), layout: { hidden: ['elsewhere', 'readalong', 'similar', 'social', 'narration', 'details', 'access', 'history'] } },
+      { name: p('preset.sideBySide'), layout: { order: ['copies', 'journal', 'about', 'social', 'readalong', 'narration', 'similar', 'elsewhere', 'details', 'access', 'history'], width: { copies: 3 as const, journal: 3 as const, about: 3 as const, social: 3 as const, readalong: 3 as const, narration: 3 as const } } }
     ],
     []
   )
@@ -247,6 +248,7 @@ export function Book({ id }: { id: string }) {
     { id: 'elsewhere', title: p('book.elsewhere'), content: <HeldElsewhere workId={work.id} onAdded={reload} /> },
     { id: 'readalong', title: p('book.readalong'), content: <ReadAlongPanel work={work} /> },
     { id: 'journal', title: t('journal.title'), content: <JournalPanel work={work} /> },
+    { id: 'similar', title: t('work.similar'), content: <SimilarBooks key={work.id} workId={work.id} /> },
     { id: 'social', title: p('book.social'), content: <BookSocial workId={work.id} /> },
     { id: 'narration', title: p('book.narration'), content: <NarrationPanel work={work} onMade={reload} /> },
     { id: 'details', title: p('book.details'), content: user.role === 'admin' ? <BookDetailsPanel workId={work.id} onChange={reload} /> : null },

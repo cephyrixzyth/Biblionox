@@ -253,6 +253,11 @@ export interface WorkSummary {
   mine?: MyTake
 }
 
+/** A book like another one, and what the two share. */
+export interface SimilarWork extends WorkSummary {
+  shares: { author: string | null; tags: string[] }
+}
+
 export interface WorkDetail extends WorkSummary {
   description: string | null
   editions: EditionInfo[]
@@ -713,6 +718,8 @@ export interface SocialComment {
   at: string
   /** When its writer last changed it. */
   editedAt: string | null
+  /** The comment this one answers, and who wrote it. */
+  replyTo: { id: string; username: string; mine: boolean } | null
   canRemove: boolean
 }
 
@@ -1113,6 +1120,11 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(id)}`)
   }
 
+  /** Books like this one, best first. */
+  similarWorks(id: string): Promise<{ works: SimilarWork[] }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(id)}/similar`)
+  }
+
   continueList(): Promise<{ works: WorkSummary[] }> {
     return this.request('GET', '/api/v2/continue')
   }
@@ -1227,8 +1239,9 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`)
   }
 
-  addActivityComment(itemId: string, text: string): Promise<SocialComment> {
-    return this.request('POST', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`, { text })
+  /** Adds a comment; `replyTo` is the id of the comment it answers. */
+  addActivityComment(itemId: string, text: string, replyTo?: string): Promise<SocialComment> {
+    return this.request('POST', `/api/v2/social/feed/${encodeURIComponent(itemId)}/comments`, { text, ...(replyTo ? { replyTo } : {}) })
   }
 
   editActivityComment(id: string, text: string): Promise<SocialComment> {

@@ -58,6 +58,7 @@ import * as m0140 from './migrations/0140-kosync-shared-entry.js'
 import * as m0145 from './migrations/0145-file-details.js'
 import * as m0150 from './migrations/0150-walkthrough.js'
 import * as m0155 from './migrations/0155-comment-edits.js'
+import * as m0156 from './migrations/0156-comment-replies.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -118,7 +119,8 @@ const MIGRATIONS = [
   { name: '0140-kosync-shared-entry', ...m0140 },
   { name: '0145-file-details', ...m0145 },
   { name: '0150-walkthrough', ...m0150 },
-  { name: '0155-comment-edits', ...m0155 }
+  { name: '0155-comment-edits', ...m0155 },
+  { name: '0156-comment-replies', ...m0156 }
 ]
 
 /**

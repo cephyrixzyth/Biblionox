@@ -464,6 +464,7 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .social-detail { display: grid; gap: 8px; border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 10px; }
 .social-detail h3 { margin: 0; }
 .social-notes { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.social-note.reply { margin-inline-start: 20px; padding-inline-start: 12px; border-inline-start: 2px solid var(--border); }
 .social-note.locked { color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .social-reactions { display: grid; gap: 8px; }
 .social-reactions .actions { align-items: center; }
@@ -473,6 +474,7 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .social-person { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .social-form { display: grid; gap: 8px; max-width: 65ch; }
 .social-form fieldset { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.similar-books { margin-top: 24px; }
 .book-social { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); padding-top: 12px; margin-top: 16px; display: grid; gap: 10px; }
 .achievements { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 .achievement { background: var(--surface); border-radius: var(--radius-md); padding: 12px; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; color: var(--muted); }

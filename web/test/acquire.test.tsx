@@ -182,3 +182,20 @@ describe('other listings of a follow', () => {
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ key: 'harbor tales box set' })
   })
 })
+
+describe('linking a request by hand', () => {
+  it('lets an admin search the library and pick the book', async () => {
+    signIn('admin')
+    const row = { id: 'r1', title: 'That blue one', author: null, format: 'ebook', status: 'pending', note: null, reply: null, username: 'reader', createdAt: '2026-01-01T00:00:00Z' }
+    serve((_method, path) => {
+      if (path.startsWith('/requests?')) return { requests: [row], quota: { limit: 10, days: 7, used: 0, left: 10 } }
+      if (path.startsWith('/works?')) return { works: [{ id: 'k9', title: 'Blue Water', contributors: [{ name: 'Mira Vale', role: 'author' }], formats: ['ebook'] }] }
+      if (path === '/requests/r1/link') return { ...row, status: 'available' }
+    })
+    render(<RequestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Link to a book' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Blue Water' }))
+    await waitFor(() => expect(calls.find((c) => c.path === '/requests/r1/link')?.body).toEqual({ workId: 'k9' }))
+  })
+})

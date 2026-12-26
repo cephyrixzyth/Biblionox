@@ -2,6 +2,7 @@ import { Op, type Sequelize } from 'sequelize'
 import type { JobQueue } from '../jobs/queue.js'
 import { Download, Follow, Job, WantedItem, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { closeArrivedRequests, watchArrivals } from './arrivals.js'
 import { autoSearch } from './engine.js'
 import { feedSync } from './feed.js'
 import { refreshFollow } from './follow.js'
@@ -15,11 +16,13 @@ export const FEED_JOB = 'acquire.feed'
 export const FOLLOWS_JOB = 'acquire.follows'
 export const MONITOR_JOB = 'acquire.monitor'
 export const IMPORT_JOB = 'acquire.import'
+export const REQUESTS_JOB = 'acquire.requests'
 
 const MINUTE = 60_000
 export const FEED_EVERY = 15 * MINUTE
 export const SEARCH_MISSING_EVERY = 6 * 60 * MINUTE
 export const FOLLOWS_EVERY = 24 * 60 * MINUTE
+export const REQUESTS_EVERY = 30 * MINUTE
 
 const need = (host: PluginHost | undefined) => {
   if (!host) throw new Error('Plugins are not available')
@@ -53,7 +56,9 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
     queue.every(SEARCH_MISSING_JOB, SEARCH_MISSING_EVERY)
     queue.every(FEED_JOB, FEED_EVERY)
     queue.every(FOLLOWS_JOB, FOLLOWS_EVERY)
+    queue.every(REQUESTS_JOB, REQUESTS_EVERY)
   }
+  watchArrivals(host)
 
   queue.define<{ wantedId: string; manual?: boolean }, { grabbed?: string | null; reason?: string }>(SEARCH_JOB, {
     maxAttempts: 2,
@@ -164,6 +169,19 @@ export function defineAcquisitionJobs(queue: JobQueue, sequelize: Sequelize, hos
     ]
   })
 
+  // Catches what adding a copy didn't: a title corrected later, or a server stopped in between.
+  queue.define<Record<string, never>, { closed?: number }>(REQUESTS_JOB, {
+    maxAttempts: 1,
+    stages: [
+      {
+        name: 'requests',
+        async run(ctx) {
+          ctx.state.closed = await closeArrivedRequests(host)
+        }
+      }
+    ]
+  })
+
   queue.define<{ downloadId: string; seeding?: boolean }, { imported?: boolean }>(IMPORT_JOB, {
     // Importing twice would file the book twice; a failure waits for a person (or the next grab).
     maxAttempts: 1,
@@ -185,6 +203,7 @@ export async function scheduleAcquisition(queue: JobQueue) {
   await queue.schedule(FEED_JOB, 2 * MINUTE)
   await queue.schedule(SEARCH_MISSING_JOB, 5 * MINUTE)
   await queue.schedule(FOLLOWS_JOB, 3 * MINUTE)
+  await queue.schedule(REQUESTS_JOB, 4 * MINUTE)
 }
 
 /**

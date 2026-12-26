@@ -23,6 +23,7 @@ import {
 } from '../model/index.js'
 import type { MetadataCandidate } from '@biblionox/sdk'
 import type { PluginHost } from '../plugins/host.js'
+import { claimRequest } from './arrivals.js'
 import { mapPath } from './connections.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
 import { archivePageCount, needsConversion } from '../comics/archive.js'
@@ -396,10 +397,9 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
   }
   work.set('status', 'available')
   await work.save()
-  const requests = wanted ? await BookRequest.findAll({ where: { wantedId: wanted.get('id'), status: { [Op.ne]: 'declined' } } }) : []
-  for (const r of requests) {
-    r.set('status', 'available')
-    await r.save()
+  const requests: BookRequest[] = []
+  for (const r of wanted ? await BookRequest.findAll({ where: { wantedId: wanted.get('id'), status: { [Op.ne]: 'declined' } } }) : []) {
+    if (await claimRequest(r, work.get('id') as string)) requests.push(r)
   }
   const fromPack: string[] = []
   for (const m of extras) {

@@ -1,0 +1,4 @@
+.next-book { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; }
+.next-book p { flex: 1 1 220px; margin: 0; }
+.next-book button { min-height: 40px; min-width: 40px; }
+.next-book-count { font-variant-numeric: tabular-nums; color: var(--muted); }

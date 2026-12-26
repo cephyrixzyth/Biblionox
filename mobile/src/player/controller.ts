@@ -1,5 +1,6 @@
 import {
   DEFAULT_LISTENING,
+  NEXT_BOOK_COUNTDOWN,
   boostDb,
   chapterAt,
   extendSleep,
@@ -10,6 +11,7 @@ import {
   smartRewindSeconds,
   type BiblionoxClient,
   type ListeningSettings,
+  type NextInSeries,
   type NextUp,
   type Pause,
   type SleepTimer
@@ -44,10 +46,12 @@ export interface PlayerSnapshot {
   settings: ListeningSettings
   /** Skip silence's pause map: null while unknown, false while the server finds the pauses. */
   pausesReady: boolean | null
+  /** The next book of a series, offered when one ends; with a countdown, the time it starts itself. */
+  offer: { next: NextInSeries; at: number | null } | null
 }
 
 const startSettings = { ...DEFAULT_LISTENING, ...kv.get<Partial<ListeningSettings>>(DEFAULTS_KEY, {}), speed: kv.get(SPEED_KEY, 1) }
-let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: startSettings.speed, sleep: null, settings: startSettings, pausesReady: null }
+let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: startSettings.speed, sleep: null, settings: startSettings, pausesReady: null, offer: null }
 const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
 let saver: ProgressSaver | null = null
@@ -67,6 +71,7 @@ let pauses: Pause[] | null = null
 let pauseRetry: ReturnType<typeof setTimeout> | null = null
 /** Set while a finished book hands over to the next one, so the end is handled once. */
 let ending = false
+let offerTimer: ReturnType<typeof setTimeout> | null = null
 const known = new Map<string, AudioBook>()
 
 function set(patch: Partial<PlayerSnapshot>) {
@@ -150,6 +155,7 @@ export function playBook(c: BiblionoxClient, book: AudioBook, from?: number): Pr
 
 async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   attach(c)
+  dismissOffer()
   await saver?.flush()
   const playlistId = await ensurePlaylist(c, book)
   const start = from ?? localPosition(book.holdingId)?.positionSec ?? 0
@@ -299,15 +305,39 @@ export async function togglePlay() {
     if (back) await seekBook(state.position - back)
   }
   pausedAt = null
+  dismissOffer()
   await TrackPlayer.play()
 }
 
 /** Starts the next book in Up next; the one playing now leaves the list if it was on it. */
-export async function playNext(finished?: string) {
-  if (!client) return
+export async function playNext(finished?: string): Promise<boolean> {
+  if (!client) return false
   const c = client
   const { next } = await c.advanceQueue(finished)
   if (next) await playWorkCopy(next)
+  return !!next
+}
+
+export function dismissOffer() {
+  if (offerTimer) clearTimeout(offerTimer)
+  offerTimer = null
+  if (state.offer) set({ offer: null })
+}
+
+export async function playOffer() {
+  const next = state.offer?.next
+  dismissOffer()
+  if (next) await playWorkCopy(next)
+}
+
+async function offerNextInSeries(c: BiblionoxClient, done: AudioBook) {
+  const { next } = await c.nextInSeries(done.workId)
+  // Something else may have been started while the server was asked.
+  if (!next || state.book?.holdingId !== done.holdingId || state.playing) return
+  // Someone who asked to stop at a chapter's end is not to be carried into another book.
+  const auto = state.settings.autoNextInSeries && state.sleep?.kind !== 'chapter'
+  set({ offer: { next, at: auto ? Date.now() + NEXT_BOOK_COUNTDOWN * 1000 : null } })
+  if (auto) offerTimer = setTimeout(() => void playOffer().catch(() => undefined), NEXT_BOOK_COUNTDOWN * 1000)
 }
 
 /** Loads a book and plays its audiobook copy from where it was left. */
@@ -331,11 +361,22 @@ export async function bookEnded() {
   saver?.update({ fraction: 1, positionSec: book.timeline.duration, finished: true })
   await saver?.flush()
   // Up next holds books; an episode ending stops here.
-  if (book.episode || !state.settings.autoAdvance) return
+  if (book.episode || !client) return
+  const c = client
   try {
-    await playNext(book.workId)
+    if (state.settings.autoAdvance) {
+      if (await playNext(book.workId)) return
+    } else if ((await c.queue()).items.some((i) => i.workId !== book.workId)) {
+      // Up next comes first, even when it doesn't start by itself.
+      return
+    }
   } catch {
-    // Up next can't be reached; stop here.
+    // Up next can't be reached; the series may still have something.
+  }
+  try {
+    await offerNextInSeries(c, book)
+  } catch {
+    // Offline, or an older server: stop here.
   }
 }
 

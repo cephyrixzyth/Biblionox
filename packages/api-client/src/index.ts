@@ -258,6 +258,24 @@ export interface WorkDetail extends WorkSummary {
   editions: EditionInfo[]
 }
 
+export interface TimeEstimate {
+  holdingId: string
+  workId: string
+  format: string
+  fraction: number
+  finished: boolean
+  /** The whole book at this person's pace (an audiobook at their playback speed). */
+  secondsForBook: number
+  secondsLeft: number
+  /** Null when their recent reading doesn't say when they might finish. */
+  finishInDays: number | null
+  basis: 'book' | 'average' | 'audio'
+}
+
+export interface TimeToReadBook extends TimeEstimate {
+  work: WorkSummary
+}
+
 export interface ProgressUpdate {
   holdingId: string
   fraction: number
@@ -303,10 +321,23 @@ export interface Annotation {
   text: string | null
   note: string | null
   color: string | null
+  /** Short tags the person put on it; sent with lists. */
+  topics?: string[]
   /** Sent when the annotations of one work are listed. */
   data?: AnnotationData | null
   createdAt: string
   updatedAt: string
+}
+
+export interface DailyHighlight extends Omit<Annotation, 'workId' | 'locator' | 'data'> {
+  workId: string | null
+  locator: string | null
+  chapter: string | null
+  source: string
+  bookTitle: string | null
+  bookAuthor: string | null
+  workTitle: string | null
+  workAuthor: string | null
 }
 
 export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> &
@@ -1159,6 +1190,16 @@ export class BiblionoxClient {
   }
 
   /** Your status, rating, review, favourite and read-throughs for a book, with other people's reviews. */
+  /** How long is left in each copy of a book, by holding id. Copies with too little to go on are absent. */
+  timeLeft(workId: string): Promise<{ holdings: Record<string, TimeEstimate> }> {
+    return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}/time-left`)
+  }
+
+  /** Books part way through, with what is left of each. */
+  timeToRead(): Promise<{ books: TimeToReadBook[] }> {
+    return this.request('GET', '/api/v2/journal/time-to-read')
+  }
+
   journal(workId: string): Promise<WorkJournal> {
     return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}`)
   }
@@ -1316,6 +1357,26 @@ export class BiblionoxClient {
 
   deleteGoal(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/journal/goals/${encodeURIComponent(id)}`)
+  }
+
+  /** Every topic on your highlights, with how many carry it. */
+  topics(): Promise<{ topics: { name: string; count: number }[] }> {
+    return this.request('GET', '/api/v2/annotations/topics')
+  }
+
+  /** Replaces the topics on one highlight. */
+  setTopics(annotationId: string, topics: string[]): Promise<{ topics: string[] }> {
+    return this.request('PUT', `/api/v2/annotations/${encodeURIComponent(annotationId)}/topics`, { topics })
+  }
+
+  /** One of your highlights, the same all day; null when there is none to show. */
+  dailyHighlight(tz?: string): Promise<{ highlight: DailyHighlight | null }> {
+    return this.request('GET', `/api/v2/annotations/daily${query({ tz })}`)
+  }
+
+  /** Never shows this highlight as the day's again. */
+  async skipDailyHighlight(id: string): Promise<void> {
+    await this.request('POST', `/api/v2/annotations/${encodeURIComponent(id)}/skip-daily`)
   }
 
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {

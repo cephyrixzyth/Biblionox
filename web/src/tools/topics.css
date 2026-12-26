@@ -1,0 +1,10 @@
+.topic-editor { display: grid; gap: 6px; margin: 6px 0; }
+.topic-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.topic-chips li { display: inline-flex; align-items: center; gap: 2px; padding-left: 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); overflow-wrap: anywhere; }
+.topic-chips button { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--muted); border-radius: 999px; }
+.topic-editor form { display: flex; flex-wrap: wrap; gap: 8px; }
+.topic-editor input { min-height: 40px; min-width: 0; flex: 1 1 12ch; max-width: 24ch; }
+.topic-editor form button { min-height: 40px; }
+.topic-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.topic-filter button { min-height: 40px; }
+main .topic-filter button[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }

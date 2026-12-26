@@ -32,8 +32,16 @@ Indexers and download clients are plugins, so a plugin in the local
    profile's preferred words add the rest. A release is passed over when it is
    on the blocklist, the wrong kind, an unwanted format or language, the wrong
    size, has too few seeders, misses a required word or has a forbidden one, or
-   its name does not match the book. **Pick a release** on the Wanted page shows
-   every result with its score and reasons.
+   its name does not match the book.
+
+   A release is also passed over when it looks like a box set or omnibus, a
+   summary, study guide or sample, another number of the series, another book
+   whose title fits better, only the series name, or an author with a similar
+   name. A book whose own title says "Collection" or "Omnibus" is not held
+   against it.
+
+   **Pick a release** on the Wanted page shows every result with its score and
+   reasons, and you can still download one that was passed over.
 
    **Custom formats** are named patterns (regular expressions, case ignored)
    matched against the release name. Each match adds its score, which can be

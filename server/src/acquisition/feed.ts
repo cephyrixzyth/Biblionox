@@ -4,7 +4,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { clientFor, recentReleases, type FoundRelease } from './connections.js'
 import { ACTIVE_DOWNLOAD, grab } from './engine.js'
 import { decide, matchScore, waitMinutes, type Decision } from './release.js'
-import { bookOf, loadWork, profileRules } from './wanted.js'
+import { bookOf, bookWithSiblings, loadWork, profileRules } from './wanted.js'
 
 /**
  * The regular feed check: reads each indexer's newest releases and grabs any that fit a wanted
@@ -36,13 +36,14 @@ export async function feedSync(host: PluginHost) {
     if (await Download.count({ where: { wantedId: w.get('id'), status: { [Op.in]: [...ACTIVE_DOWNLOAD] } } })) continue
     const work = await loadWork(w.get('workId') as string)
     if (!work) continue
-    const book = bookOf(work)
+    let book = bookOf(work)
     const { rules } = await profileRules(w.get('profileId') as string | null, kind)
     // A quick title check first; full scoring only for names that could be the book.
     const decisions: (Decision & { release: FoundRelease })[] = []
     for (const r of pool) {
       if (matchScore(r.title, book) < 0.8) continue
       checked++
+      if (!book.siblings) book = await bookWithSiblings(work)
       const d = decide(r, book, kind, rules, blocked) as Decision & { release: FoundRelease }
       if (!d.rejections.length && d.score >= (rules.minScore ?? 0)) decisions.push(d)
     }

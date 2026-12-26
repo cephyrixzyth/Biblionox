@@ -81,7 +81,7 @@ function processMetrics(): Metric[] {
 }
 
 /** GET /metrics, for an admin's API key: counts for a monitoring tool. No titles and no names of people. */
-export function metricsRouter(dialect: string): Router {
+export function metricsRouter(dialect: () => string): Router {
   const r = express.Router()
   let kept: { at: number; metrics: Promise<Metric[]> } | null = null
   r.get(
@@ -90,7 +90,7 @@ export function metricsRouter(dialect: string): Router {
     adminOnly,
     wrap(async (_req, res) => {
       if (!kept || Date.now() - kept.at > KEEP_MS) {
-        const metrics = collect(dialect)
+        const metrics = collect(dialect())
         const mine = (kept = { at: Date.now(), metrics })
         metrics.catch(() => {
           if (kept === mine) kept = null

@@ -91,7 +91,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   })
 
   app.use(publicFeedsRouter())
-  app.use(metricsRouter(sequelize.getDialect()))
+  app.use(metricsRouter(() => sequelize.getDialect()))
   app.use('/api/v2', translateErrors)
   app.use('/api/v2', activityLog)
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())

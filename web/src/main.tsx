@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { loadLocale, preferredLocale } from './i18n'
+import './fonts/fonts.css'
 import './styles.css'
 
 // A scanned shelf label opens /copy/<id>; show that copy on the Physical page.

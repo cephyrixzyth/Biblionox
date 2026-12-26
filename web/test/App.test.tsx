@@ -165,9 +165,8 @@ describe('signed in', () => {
 
   it('switches theme and remembers it', () => {
     render(<App client={fakeClient()} />)
-    // The theme is in the person's menu in the top bar.
-    fireEvent.click(screen.getByRole('button', { name: 'Your profile' }))
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'black' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Theme: / }))
+    fireEvent.click(screen.getByRole('radio', { name: 'True black' }))
     expect(document.documentElement.dataset.theme).toBe('black')
     expect(localStorage.getItem('theme')).toBe('black')
   })

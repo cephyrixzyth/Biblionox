@@ -1193,6 +1193,7 @@
   "notify.event.store.added": "A store purchase was added",
   "notify.event.store.attention": "Store import needs attention",
   "notify.event.job.failed": "A background job failed",
+  "notify.event.reading.reminder": "Your reminder to read",
   "notify.event.narration.ready": "An audiobook you asked to be read aloud is ready",
   "notify.event.social.recommendation": "Someone recommended you a book",
   "notify.event.social.together": "Someone invited you to read together",

@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { href } from '../router'
 import { Breakdown, Records } from './Breakdown'
 import { duration, localZone, monthName, shortDate, starsText } from './format'
+import { Habits } from './Habits'
 import { dailyMinutes, MoreGoals } from './MoreGoals'
 import { monthOf, monthTitle } from './months'
 import { Stars } from './Stars'
@@ -212,6 +213,7 @@ export function StatsPage() {
       {insights && insights.totals.seconds > 0 && <Breakdown data={insights} />}
 
       {goals && <Goals key={goals.map((g) => `${g.id}:${g.target}`).join()} goals={goals} onChange={loadGoals} />}
+      <Habits onChange={() => void client.readingStats({ days, tz }).then(setStats, () => undefined)} />
 
       {year && (
         <section aria-labelledby="h-calendar">

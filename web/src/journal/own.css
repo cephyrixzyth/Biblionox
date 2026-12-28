@@ -1,0 +1,24 @@
+.own-details { margin: 12px 0; }
+.own-details > summary, .own-group > summary { min-height: 40px; display: list-item; align-content: center; cursor: pointer; }
+.own-body { display: grid; gap: 12px; padding: 8px 0; }
+.own-body p { margin: 0; }
+.own-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.own-grid label, .own-question { display: grid; gap: 4px; min-width: 0; }
+.own-body :is(input, select, button) { min-height: 40px; }
+.own-grid :is(input, select), .own-question textarea { width: 100%; box-sizing: border-box; }
+.own-field { display: flex; gap: 4px; align-items: end; }
+.own-field label { flex: 1; }
+.own-field button { min-width: 40px; }
+.own-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.own-row label { display: grid; gap: 4px; }
+.citation { margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.own-qr { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 0; }
+.own-qr img { width: 180px; height: 180px; background: #fff; }
+.own-days { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.own-days label, .own-habits > label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-inline-end: 16px; }
+.own-spending { margin: 16px 0; }
+.own-spending > summary { min-height: 40px; align-content: center; cursor: pointer; }
+.own-spending table { margin: 8px 0 16px; border-collapse: collapse; }
+.own-spending caption { text-align: start; font-weight: 600; padding-bottom: 4px; }
+.own-spending :is(th, td) { padding: 6px 16px 6px 0; text-align: start; font-variant-numeric: tabular-nums; }
+.stars-number input { width: 5.5em; min-height: 40px; }

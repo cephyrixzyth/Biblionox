@@ -1193,6 +1193,7 @@
   "notify.event.store.added": "Se añadió una compra de tienda",
   "notify.event.store.attention": "La importación de tiendas necesita atención",
   "notify.event.job.failed": "Falló una tarea en segundo plano",
+  "notify.event.reading.reminder": "Tu recordatorio para leer",
   "notify.event.narration.ready": "Un audiolibro que pediste leer en voz alta está listo",
   "notify.event.social.recommendation": "Alguien te recomendó un libro",
   "notify.event.social.together": "Alguien te invitó a leer juntos",

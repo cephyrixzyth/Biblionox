@@ -1,5 +1,6 @@
 import type { BiblionoxClient, MarkStyleName } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
+import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { stopLayouts, syncLayouts } from '../panels/store'
 import { cleanFilter, TURN_SECONDS, type PageFilter } from '../readers/comfort'
 import type { LookPrefs } from '../readers/pageLook'
@@ -51,6 +52,8 @@ export interface ReaderPrefs extends LookPrefs {
   breakEvery: number
   /** Colour, brightness and contrast of PDF and comic pages. */
   pageFilter: PageFilter
+  /** How ratings are shown and given. They are kept in stars. */
+  ratingScale: RatingScale
   /** The colour and style the next highlight in an ebook gets. */
   mark: { color: string; style: MarkStyleName }
   /** The time of day in the reader's bar. */
@@ -76,6 +79,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   turnSeconds: 30,
   breakEvery: 0,
   pageFilter: cleanFilter(null),
+  ratingScale: 'stars',
   mark: { color: '#f5c542', style: 'highlight' },
   clock: false,
   keepAwake: false
@@ -101,6 +105,7 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     pageBooks: { ...(s.pageBooks ?? {}) },
     turnSeconds: Math.min(TURN_SECONDS.max, Math.max(TURN_SECONDS.min, Number(s.turnSeconds) || DEFAULT_PREFS.turnSeconds)),
     pageFilter: cleanFilter(s.pageFilter),
+    ratingScale: RATING_SCALES.includes(s.ratingScale as RatingScale) ? s.ratingScale! : 'stars',
     mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) }
   }
 }

@@ -1,7 +1,9 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { canSeeWork, holdingAllowed, requestAccess } from '../auth/access.js'
+import { canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { detailLists, detailsOf, saveDetails } from '../journal/details.js'
+import { habitsOf, saveHabits } from '../journal/habits.js'
 import { impressionsOf, saveImpression } from '../journal/impressions.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
@@ -85,6 +87,45 @@ export function journalRouter(): Router {
   )
 
   // How long is left in each copy of a book, at this person's pace.
+  // What this person notes about a book for themselves, and every value they have used.
+  r.get(
+    '/journal/works/:workId/details',
+    wrap(async (req, res) => {
+      const id = await work(req)
+      if (!id) return void res.status(404).json({ error: 'Not found' })
+      res.json(await detailsOf(me(req), id))
+    })
+  )
+  r.put(
+    '/journal/works/:workId/details',
+    wrap(async (req, res) => {
+      const id = await work(req)
+      if (!id) return void res.status(404).json({ error: 'Not found' })
+      res.json(await saveDetails(me(req), id, req.body))
+    })
+  )
+  r.get(
+    '/journal/details',
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      res.json(await detailLists(me(req), async (ids) => new Set(access.unrestricted ? ids : await filterVisibleWorkIds(access, ids))))
+    })
+  )
+
+  // Reminders to read, and the days that don't break a streak.
+  r.get(
+    '/journal/habits',
+    wrap(async (req, res) => {
+      res.json(await habitsOf(me(req)))
+    })
+  )
+  r.put(
+    '/journal/habits',
+    wrap(async (req, res) => {
+      res.json(await saveHabits(me(req), req.body))
+    })
+  )
+
   r.get(
     '/journal/works/:workId/time-left',
     wrap(async (req, res) => {

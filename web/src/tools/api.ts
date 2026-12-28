@@ -44,6 +44,13 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
+/** Fetches something that is text, such as a drawing. */
+export async function apiText(path: string): Promise<string> {
+  const res = await fetch(`/api/v2${path}`, { headers: headers() })
+  if (!res.ok) await fail(res)
+  return res.text()
+}
+
 /** Sends a file as the request body. */
 export async function upload<T>(path: string, file: Blob): Promise<T> {
   const res = await fetch(`/api/v2${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/octet-stream' }), body: file })

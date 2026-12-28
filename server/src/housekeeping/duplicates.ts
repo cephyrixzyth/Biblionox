@@ -464,7 +464,8 @@ export const WORK_TABLES = [
   'work_genres',
   'work_tags',
   'work_user_states',
-  'book_impressions'
+  'book_impressions',
+  'book_details'
 ] as const
 
 /** Rows that may only be there once per book: the merged book's own row wins. */
@@ -475,6 +476,7 @@ const ONE_PER_BOOK: Record<string, string[]> = {
   wanted_items: ['format'],
   work_user_states: ['userId'],
   book_impressions: ['userId'],
+  book_details: ['userId'],
   listening_settings: ['userId'],
   work_contributors: ['contributorId', 'role'],
   work_series: ['seriesId'],

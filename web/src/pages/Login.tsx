@@ -48,6 +48,7 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState<'ask' | 'sent' | null>(null)
 
   useEffect(() => {
     const handoff = takeSignOnParams()
@@ -89,6 +90,20 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
       } else onSignedIn(result.token, result.user)
     } catch (err) {
       setError(setup ? (err as Error).message : failed(err, t('login.failed')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function askReset(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await client.forgotPassword(username)
+      setForgot('sent')
+    } catch (err) {
+      setError(failed(err, (err as Error).message))
     } finally {
       setBusy(false)
     }
@@ -191,6 +206,44 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
     )
   }
 
+  if (forgot) {
+    return (
+      <main className="login" id="main">
+        <form onSubmit={askReset} aria-labelledby="login-title">
+          <p className="wordmark">{t('app.name')}</p>
+          <h1 id="login-title">{t('login.forgotTitle')}</h1>
+          {!methods.reset ? (
+            <p>{t('login.forgotAdmin')}</p>
+          ) : forgot === 'sent' ? (
+            <p role="status">{t('login.forgotSent')}</p>
+          ) : (
+            <>
+              <p>{t('login.forgotHelp')}</p>
+              <label>
+                {t('login.forgotAccount')}
+                <input autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} required maxLength={255} />
+              </label>
+              {alert}
+              <button className="primary" disabled={busy}>
+                {t('login.forgotSend')}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setForgot(null)
+              setError(null)
+            }}
+          >
+            {t('login.forgotBack')}
+          </button>
+        </form>
+      </main>
+    )
+  }
+
   return (
     <main className="login" id="main">
       <Scene />
@@ -249,6 +302,18 @@ export function Login({ client, onSignedIn }: { client: BiblionoxClient; onSigne
         <button className={methods.sso || methods.proxy ? undefined : 'primary'} disabled={busy}>
           {setup ? t('setup.submit') : t('login.submit')}
         </button>
+        {!setup && !demo && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setForgot('ask')
+              setError(null)
+            }}
+          >
+            {t('login.forgot')}
+          </button>
+        )}
       </form>
     </main>
   )

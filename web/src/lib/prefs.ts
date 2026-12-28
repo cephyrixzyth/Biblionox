@@ -1,6 +1,7 @@
 import type { BiblionoxClient } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { stopLayouts, syncLayouts } from '../panels/store'
+import type { LookPrefs } from '../readers/pageLook'
 
 /** Things a person does in the readers that can have keys. */
 export const READER_ACTIONS = ['next', 'prev', 'contents', 'search', 'highlight', 'define', 'translate', 'readAloud', 'ruler', 'rulerUp', 'rulerDown', 'fullscreen', 'settings', 'back'] as const
@@ -23,7 +24,7 @@ export const DEFAULT_KEYS: Record<ReaderAction, string[]> = {
   back: ['Escape']
 }
 
-export interface ReaderPrefs {
+export interface ReaderPrefs extends LookPrefs {
   keys: Record<ReaderAction, string[]>
   /** Black on white, no motion, paged; for e-paper screens. */
   eink: boolean
@@ -33,6 +34,10 @@ export interface ReaderPrefs {
   readAloud: { engine: 'device' | 'server'; voice: string | null; rate: number }
   /** Language to translate into; null is the interface language. */
   translateTo: string | null
+  /** Comics closed within a few pages of the end count as finished. */
+  comicNearEnd: boolean
+  /** How large the covers in the library grid are. */
+  coverSize: 's' | 'm' | 'l'
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -41,7 +46,11 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   einkRefreshEvery: 0,
   ruler: { on: false, lines: 2, dim: 0.45 },
   readAloud: { engine: 'device', voice: null, rate: 1 },
-  translateTo: null
+  translateTo: null,
+  page: {},
+  pageBooks: {},
+  comicNearEnd: true,
+  coverSize: 'm'
 }
 
 const KEY = 'biblionox.reader'
@@ -57,7 +66,9 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     ...s,
     keys: { ...DEFAULT_KEYS, ...(s.keys ?? {}) },
     ruler: { ...DEFAULT_PREFS.ruler, ...(s.ruler ?? {}) },
-    readAloud: { ...DEFAULT_PREFS.readAloud, ...(s.readAloud ?? {}) }
+    readAloud: { ...DEFAULT_PREFS.readAloud, ...(s.readAloud ?? {}) },
+    page: { ...(s.page ?? {}) },
+    pageBooks: { ...(s.pageBooks ?? {}) }
   }
 }
 

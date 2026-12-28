@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { storedUser } from '../session'
 import { api } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
+import { LinkRequest } from './LinkRequest'
 import { a, FORMATS, when, type AcquireKey, type Format } from './strings'
 
 interface Candidate {
@@ -113,6 +114,7 @@ export function RequestsPage() {
   const action = useAction()
   const [declining, setDeclining] = useState<string | null>(null)
   const [reply, setReply] = useState('')
+  const [linking, setLinking] = useState<string | null>(null)
   return (
     <RequireSignIn>
       <Section title={a('requests.ask')}>
@@ -153,6 +155,11 @@ export function RequestsPage() {
                     </button>
                   )}
                   {isAdmin && ['pending', 'approved', 'failed'].includes(r.status) && <button onClick={() => setDeclining(r.id)}>{a('requests.decline')}</button>}
+                  {isAdmin && r.status !== 'available' && (
+                    <button aria-expanded={linking === r.id} onClick={() => setLinking(linking === r.id ? null : r.id)}>
+                      {a('requests.link')}
+                    </button>
+                  )}
                   {r.status === 'pending' && !all && (
                     <button disabled={action.busy} onClick={() => action.run(async () => void (await api(`/requests/${r.id}`, 'DELETE'), reload()))}>
                       {a('requests.withdraw')}
@@ -160,6 +167,16 @@ export function RequestsPage() {
                   )}
                 </div>
               </div>
+              {linking === r.id && (
+                <LinkRequest
+                  requestId={r.id}
+                  title={r.title}
+                  onDone={() => {
+                    setLinking(null)
+                    reload()
+                  }}
+                />
+              )}
               {declining === r.id && (
                 <form
                   className="tools-row"

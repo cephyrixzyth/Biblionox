@@ -1,14 +1,17 @@
 import {
   DEFAULT_LISTENING,
+  NEXT_BOOK_COUNTDOWN,
   boostDb,
   chapterAt,
   extendSleep,
   locate,
   pauseSkip,
   sleepDue,
+  sleepFade,
   smartRewindSeconds,
   type BiblionoxClient,
   type ListeningSettings,
+  type NextInSeries,
   type NextUp,
   type Pause,
   type SleepTimer
@@ -43,10 +46,12 @@ export interface PlayerSnapshot {
   settings: ListeningSettings
   /** Skip silence's pause map: null while unknown, false while the server finds the pauses. */
   pausesReady: boolean | null
+  /** The next book of a series, offered when one ends; with a countdown, the time it starts itself. */
+  offer: { next: NextInSeries; at: number | null } | null
 }
 
 const startSettings = { ...DEFAULT_LISTENING, ...kv.get<Partial<ListeningSettings>>(DEFAULTS_KEY, {}), speed: kv.get(SPEED_KEY, 1) }
-let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: startSettings.speed, sleep: null, settings: startSettings, pausesReady: null }
+let state: PlayerSnapshot = { book: null, position: 0, playing: false, buffering: false, speed: startSettings.speed, sleep: null, settings: startSettings, pausesReady: null, offer: null }
 const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
 let saver: ProgressSaver | null = null
@@ -57,11 +62,16 @@ let starting: { holdingId: string; until: number } | null = null
 let switching = 0
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
 let stopShake: (() => void) | null = null
+/** The share of the normal volume in use: below 1 while a sleep timer eases the sound down. */
+let loudness = 1
+/** The timer someone touched the player during: it still stops, without fading again. */
+let held: Sleep = null
 let pausedAt: number | null = null
 let pauses: Pause[] | null = null
 let pauseRetry: ReturnType<typeof setTimeout> | null = null
 /** Set while a finished book hands over to the next one, so the end is handled once. */
 let ending = false
+let offerTimer: ReturnType<typeof setTimeout> | null = null
 const known = new Map<string, AudioBook>()
 
 function set(patch: Partial<PlayerSnapshot>) {
@@ -145,6 +155,7 @@ export function playBook(c: BiblionoxClient, book: AudioBook, from?: number): Pr
 
 async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   attach(c)
+  dismissOffer()
   await saver?.flush()
   const playlistId = await ensurePlaylist(c, book)
   const start = from ?? localPosition(book.holdingId)?.positionSec ?? 0
@@ -272,7 +283,21 @@ export async function saveSettings(patch: SettingsPatch, scope: 'book' | 'defaul
   if (book && 'skipSilence' in patch && client) void loadPauses(client, book)
 }
 
+function setLoudness(share: number) {
+  if (share === loudness) return
+  loudness = share
+  void TrackPlayer.setVolume(Math.round(share * 100))
+}
+
+/** Someone is using the player: a sleep timer's fading sound comes back to normal at once. */
+export function wake() {
+  if (loudness === 1) return
+  held = state.sleep
+  setLoudness(1)
+}
+
 export async function togglePlay() {
+  wake()
   if (state.playing) return TrackPlayer.pause()
   // Back a little after a pause, so you pick up the thread.
   if (state.settings.smartRewind && pausedAt) {
@@ -280,15 +305,39 @@ export async function togglePlay() {
     if (back) await seekBook(state.position - back)
   }
   pausedAt = null
+  dismissOffer()
   await TrackPlayer.play()
 }
 
 /** Starts the next book in Up next; the one playing now leaves the list if it was on it. */
-export async function playNext(finished?: string) {
-  if (!client) return
+export async function playNext(finished?: string): Promise<boolean> {
+  if (!client) return false
   const c = client
   const { next } = await c.advanceQueue(finished)
   if (next) await playWorkCopy(next)
+  return !!next
+}
+
+export function dismissOffer() {
+  if (offerTimer) clearTimeout(offerTimer)
+  offerTimer = null
+  if (state.offer) set({ offer: null })
+}
+
+export async function playOffer() {
+  const next = state.offer?.next
+  dismissOffer()
+  if (next) await playWorkCopy(next)
+}
+
+async function offerNextInSeries(c: BiblionoxClient, done: AudioBook) {
+  const { next } = await c.nextInSeries(done.workId)
+  // Something else may have been started while the server was asked.
+  if (!next || state.book?.holdingId !== done.holdingId || state.playing) return
+  // Someone who asked to stop at a chapter's end is not to be carried into another book.
+  const auto = state.settings.autoNextInSeries && state.sleep?.kind !== 'chapter'
+  set({ offer: { next, at: auto ? Date.now() + NEXT_BOOK_COUNTDOWN * 1000 : null } })
+  if (auto) offerTimer = setTimeout(() => void playOffer().catch(() => undefined), NEXT_BOOK_COUNTDOWN * 1000)
 }
 
 /** Loads a book and plays its audiobook copy from where it was left. */
@@ -312,11 +361,22 @@ export async function bookEnded() {
   saver?.update({ fraction: 1, positionSec: book.timeline.duration, finished: true })
   await saver?.flush()
   // Up next holds books; an episode ending stops here.
-  if (book.episode || !state.settings.autoAdvance) return
+  if (book.episode || !client) return
+  const c = client
   try {
-    await playNext(book.workId)
+    if (state.settings.autoAdvance) {
+      if (await playNext(book.workId)) return
+    } else if ((await c.queue()).items.some((i) => i.workId !== book.workId)) {
+      // Up next comes first, even when it doesn't start by itself.
+      return
+    }
   } catch {
-    // Up next can't be reached; stop here.
+    // Up next can't be reached; the series may still have something.
+  }
+  try {
+    await offerNextInSeries(c, book)
+  } catch {
+    // Offline, or an older server: stop here.
   }
 }
 
@@ -346,7 +406,7 @@ export async function seekBook(seconds: number) {
   record(target)
 }
 
-export const skip = (delta: number) => seekBook(state.position + delta)
+export const skip = (delta: number) => (wake(), seekBook(state.position + delta))
 
 /** Sets the speed and keeps it for this book. */
 export async function setSpeed(speed: number) {
@@ -374,6 +434,8 @@ function setSleepTimer(sleep: Sleep) {
     stopShake?.()
     stopShake = null
   }
+  // Stopped, switched off or given more time: the normal volume comes back.
+  setLoudness(1)
   set({ sleep })
 }
 
@@ -411,6 +473,7 @@ function onProgress(offset: number, length = 0) {
   set({ position })
   record(position)
   if (state.sleep?.kind === 'chapter' && sleepDue(state.sleep, book.timeline, position)) return sleepNow()
+  if (state.sleep && state.playing && held !== state.sleep) setLoudness(sleepFade(state.sleep, book.timeline, position, state.speed))
   if (state.settings.skipSilence && pauses && state.playing) {
     const to = pauseSkip(pauses, position)
     if (to !== null) return void seekBook(to)
@@ -461,6 +524,8 @@ export function attach(c: BiblionoxClient) {
     set({ playing: s === 'playing', buffering: s === 'buffering' })
     if (s === 'paused' || s === 'stopped') {
       pausedAt = Date.now()
+      // Paused from the lock screen or a headset while the sound was fading.
+      wake()
       void saver?.flush()
     }
     if (s === 'stopped' && reason === 'end') void bookEnded()

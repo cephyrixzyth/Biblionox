@@ -7,6 +7,7 @@ import { t, type StringKey } from '../i18n'
 import { AnnotationStore } from '../lib/annotations'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
+import { useTimeLeft } from '../lib/timeLeft'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
@@ -34,6 +35,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   const box = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [page, setPage] = useState(1)
+  const timeLeft = useTimeLeft(work.id, holding.id, doc ? page / doc.numPages : undefined)
   const [zoom, setZoom] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState(find?.words ?? '')
@@ -373,7 +375,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} status={doc ? t('reader.page', { page: String(page), total: String(doc.numPages) }) : null}>
+      <ReaderChrome workId={work.id} title={work.title} status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('reader.zoomOut')}>
           −
         </button>
@@ -439,7 +441,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       )}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       <div className="reader-body">
-        <button className="page-turn prev" onClick={() => go(-1)} aria-label={t('reader.prev')} />
+        <button className="page-turn prev" disabled={!doc} onClick={() => go(-1)} aria-label={t('reader.prev')} />
         <div className="reader-stage">
           <div className="reader-host pdf" ref={box}>
             <div
@@ -501,7 +503,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
           </div>
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
         </div>
-        <button className="page-turn next" onClick={() => go(1)} aria-label={t('reader.next')} />
+        <button className="page-turn next" disabled={!doc} onClick={() => go(1)} aria-label={t('reader.next')} />
         {panel === 'search' && hits && (
           <aside className="reader-panel">
             {hits.length === 0 && <p className="muted">{t('reader.noResults')}</p>}

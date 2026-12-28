@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Keyboard, ScrollView, View } from 'react-native'
 import { t } from '../src/i18n'
+import { ScanMany } from '../src/ScanMany'
 import { useSession } from '../src/session'
 import { radius, space } from '../src/theme'
 import { Body, Button, Field, Heading, Notice } from '../src/ui'
@@ -20,6 +21,8 @@ export default function Scan() {
   const [message, setMessage] = useState<{ text: string; kind: 'info' | 'error' } | null>(null)
   const [manual, setManual] = useState({ title: '', author: '' })
   const lastScan = useRef<{ value: string; at: number } | null>(null)
+  const [many, setMany] = useState(false)
+  const [read, setRead] = useState<{ value: string; at: number } | null>(null)
 
   const look = async (raw: string) => {
     const value = raw.trim()
@@ -43,8 +46,10 @@ export default function Scan() {
   const onScan = (r: BarcodeScanningResult) => {
     // The camera reports the same code many times a second; act on it once.
     const now = Date.now()
-    if (lastScan.current && lastScan.current.value === r.data && now - lastScan.current.at < 4000) return
+    // Scanning many in a row, the same barcode twice running counts once however long it is held up.
+    if (lastScan.current && lastScan.current.value === r.data && (many || now - lastScan.current.at < 4000)) return
     lastScan.current = { value: r.data, at: now }
+    if (many) return setRead({ value: r.data, at: now })
     setCode(r.data)
     void look(r.data)
   }
@@ -70,6 +75,18 @@ export default function Scan() {
   return (
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Body muted>{t('scan.intro')}</Body>
+      <Button
+        testID="scan-many"
+        kind="secondary"
+        label={t(many ? 'scan.one' : 'scan.many')}
+        onPress={() => {
+          setMany(!many)
+          setLookup(null)
+          setMessage(null)
+          setRead(null)
+          lastScan.current = null
+        }}
+      />
       {permission?.granted ? (
         <View style={{ height: 240, borderRadius: radius.lg, overflow: 'hidden' }}>
           <CameraView testID="camera" style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: [...BARCODES] }} onBarcodeScanned={lookup ? undefined : onScan} />
@@ -80,9 +97,14 @@ export default function Scan() {
           <Button kind="secondary" label={t('scan.allow')} onPress={() => void requestPermission()} testID="allow-camera" />
         </View>
       )}
-      <Field testID="isbn" label={t('scan.typeCode')} value={code} onChangeText={setCode} keyboardType="numbers-and-punctuation" autoCapitalize="none" onSubmitEditing={() => void look(code)} />
-      <Button testID="look-up" label={t('scan.look')} onPress={() => void look(code)} busy={busy} disabled={!code.trim()} />
-      <Notice message={message?.text ?? null} kind={message?.kind} testID="scan-message" />
+      {many ? <ScanMany code={read} onUndone={() => (lastScan.current = null)} /> : null}
+      {many ? null : (
+        <>
+          <Field testID="isbn" label={t('scan.typeCode')} value={code} onChangeText={setCode} keyboardType="numbers-and-punctuation" autoCapitalize="none" onSubmitEditing={() => void look(code)} />
+          <Button testID="look-up" label={t('scan.look')} onPress={() => void look(code)} busy={busy} disabled={!code.trim()} />
+          <Notice message={message?.text ?? null} kind={message?.kind} testID="scan-message" />
+        </>
+      )}
 
       {copy ? (
         <View style={{ gap: space[2] }}>

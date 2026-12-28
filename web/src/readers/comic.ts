@@ -85,3 +85,30 @@ export function fractionOf(spread: number, total: number): number {
   if (total <= 1) return 1
   return Math.min(1, spread / (total - 1))
 }
+
+/** Whether closing here counts the book as read: in its last tenth, with only a few pages left (end matter, adverts). */
+export function nearEnd(lastShown: number, total: number): boolean {
+  return total > 0 && lastShown + 1 >= total * 0.9 && total - lastShown - 1 <= 5
+}
+
+export type ComicFit = 'screen' | 'width' | 'height' | 'original'
+
+export interface Size {
+  width: number
+  height: number
+}
+
+export const MIN_ZOOM = 0.5
+export const MAX_ZOOM = 5
+export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
+
+/** How big to draw each page of a spread in a box of this size; the pages sit side by side. */
+export function pageSizes(natural: Size[], fit: ComicFit, box: Size, zoom: number): Size[] {
+  const slot = box.width / Math.max(1, natural.length)
+  return natural.map((page) => {
+    const across = slot / page.width
+    const down = box.height / page.height
+    const scale = (fit === 'width' ? across : fit === 'height' ? down : fit === 'original' ? 1 : Math.min(1, across, down)) * zoom
+    return { width: Math.round(page.width * scale), height: Math.round(page.height * scale) }
+  })
+}

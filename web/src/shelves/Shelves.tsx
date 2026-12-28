@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
+import { MoreFilters } from '../library/MoreFilters'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
@@ -84,6 +85,7 @@ export function RuleFields({ rules, onChange, libraries, withSearch = true, with
           ))}
         </select>
       </label>
+      <MoreFilters rules={rules} set={set} />
       {withSort && <SortField value={rules.sort} onChange={(sort) => set({ sort })} />}
     </>
   )
@@ -96,6 +98,7 @@ export function SortField({ value, onChange }: { value: WorkRules['sort']; onCha
       {t('shelves.sort')}
       <select value={value ?? 'title'} onChange={(e) => onChange(e.target.value as WorkRules['sort'])}>
         <option value="title">{t('shelves.sort.title')}</option>
+        <option value="author">{t('shelves.sort.author')}</option>
         <option value="added">{t('shelves.sort.added')}</option>
         <option value="rating">{t('shelves.sort.rating')}</option>
       </select>

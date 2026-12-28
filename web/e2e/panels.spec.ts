@@ -69,7 +69,7 @@ test('a book’s page can be arranged by button and by dragging, and stays that 
 
   await page.getByRole('button', { name: 'Arrange page' }).click()
   await page.getByRole('button', { name: 'Back to the default' }).click()
-  expect(await panelIds(page)).toEqual(before)
+  await expect.poll(() => panelIds(page)).toEqual(before)
   await page.waitForResponse((r) => r.url().endsWith('/me/preferences') && r.request().method() === 'PUT')
 })
 
@@ -136,6 +136,39 @@ test('the full player shows chapters and lists as panels', async ({ page }) => {
   await audit(page)
   await page.goto('/#/library')
   await expect(page.getByRole('link', { name: 'Full player' })).toBeVisible()
+})
+
+test.describe('without the offline copy', () => {
+  // In WebKit it would answer in place of the series given below.
+  test.use({ serviceWorkers: 'block' })
+
+  test('the full player brings a fading sound back when touched, and offers the next book', async ({ page, request }) => {
+    const { token } = await (await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })).json()
+    const headers = { authorization: `Bearer ${token}` }
+    const { works } = await (await request.get('/api/v2/works?q=Echo%20Two', { headers })).json()
+    const work = await (await request.get(`/api/v2/works/${works[0].id}`, { headers })).json()
+    const holdingId = work.editions.flatMap((e: { holdings: { id: string }[] }) => e.holdings)[0].id
+    await page.route('**/api/v2/listening/next-in-series/*', (route) => route.fulfill({ json: { next: { workId: work.id, holdingId, seriesName: 'Echoes', position: '2', work: works[0] } } }))
+
+    await signIn(page)
+    await openBook(page, 'Echo One')
+    await page.getByRole('button', { name: /^(Listen|Resume at \d+%)$/ }).first().click()
+    await page.getByRole('link', { name: 'Full player' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Echo One' })).toBeVisible()
+    const volume = () => page.locator('audio[src]').evaluateAll((all) => Math.min(...all.filter((a) => !(a as HTMLAudioElement).paused).map((a) => (a as HTMLAudioElement).volume)))
+    await page.getByRole('region', { name: 'Sleep timer' }).getByRole('button', { name: 'At the end of this chapter' }).click()
+    await expect.poll(volume, { timeout: 20_000 }).toBeLessThan(0.9)
+    await page.getByRole('heading', { level: 1, name: 'Echo One' }).click()
+    await expect.poll(volume).toBe(1)
+    await page.getByRole('region', { name: 'Sleep timer' }).getByRole('button', { name: 'Turn off the sleep timer' }).click()
+
+    await page.getByRole('button', { name: 'Forward 30 seconds' }).click()
+    const offer = page.getByRole('region', { name: /Echoes/ })
+    await expect(offer).toContainText('Echo Two', { timeout: 15_000 })
+    await offer.getByRole('button', { name: 'Play now' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Echo Two' })).toBeVisible()
+    await expect(offer).toHaveCount(0)
+  })
 })
 
 test('text size, spacing, labels and an accent of your own', async ({ page }) => {

@@ -1,4 +1,4 @@
-import express, { type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeHolding, filterVisibleWorkIds, holdingAllowed, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
@@ -13,10 +13,12 @@ import {
   loanJson,
   lookupCode,
   refreshShelfNames,
-  shelveCopy
+  shelveCopy,
+  undoPhysicalCopy
 } from '../physical/catalogue.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
+import { copyFields, copyFieldsOf } from '../physical/details.js'
 import { boughtInPrint, copyPages, logPage, pageFromPhoto, printWishlist, setWantPrint, tesseractPath } from '../physical/progress.js'
 import { latestEvents } from '../library/progress.js'
 import type { V2Services } from './v2.js'
@@ -60,11 +62,16 @@ async function copiesWhere(where: Record<string, unknown>, access?: Access) {
         room: h.get('room') as string | null,
         shelf: h.get('shelf') as string | null,
         condition: h.get('condition'),
+        ...copyFieldsOf(h),
         loan: loan ? loanJson(loan) : null
       }
     })
     .sort((a, b) => a.sortTitle.localeCompare(b.sortTitle))
 }
+
+/** A guest sees which copies there are, not what was paid for them or the owner's notes. */
+const forViewer = <T extends object | null>(req: Request, copy: T): T =>
+  copy && req.user!.get('role') === 'guest' ? { ...copy, boughtOn: null, price: null, currency: null, note: null } : copy
 
 /** Physical books: scanning, rooms and shelves, loans and labels. */
 export function physicalRouter(services: V2Services): Router {
@@ -82,7 +89,7 @@ export function physicalRouter(services: V2Services): Router {
   }))
 
   r.get('/physical/csv', ...read, wrap(async (req, res) => {
-    const copies = await copiesWhere({}, await requestAccess(req))
+    const copies = (await copiesWhere({}, await requestAccess(req))).map((copy) => forViewer(req, copy))
     const ids = [...new Set(copies.map((copy) => copy.workId))]
     const authors = new Map<string, string[]>()
     if (ids.length) {
@@ -106,7 +113,7 @@ export function physicalRouter(services: V2Services): Router {
       const code = String(req.body?.code ?? '')
       if (!code.trim()) throw new Error('Scan or type a code')
       const result = await lookupCode(services.plugins, code, providerOrder())
-      if (result.code.kind === 'copy') return void res.json({ ...result, copy: await copyDetails(result.code.value) })
+      if (result.code.kind === 'copy') return void res.json({ ...result, copy: forViewer(req, await copyDetails(result.code.value)) })
       res.json(result)
     })
   )
@@ -129,7 +136,7 @@ export function physicalRouter(services: V2Services): Router {
         const shelves = await Shelf.findAll({ where: { roomId: req.query.roomId }, attributes: ['id'] })
         where.shelfId = { [Op.in]: shelves.map((s) => s.get('id') as string) }
       }
-      res.json({ copies: await copiesWhere(where, await requestAccess(req)) })
+      res.json({ copies: (await copiesWhere(where, await requestAccess(req))).map((copy) => forViewer(req, copy)) })
     })
   )
   r.get(
@@ -138,7 +145,7 @@ export function physicalRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const copy = (await canSeeHolding(await requestAccess(req), String(req.params.id))) ? await copyDetails(String(req.params.id)) : null
       if (!copy) return void res.status(404).json({ error: 'Not found' })
-      res.json(copy)
+      res.json(forViewer(req, copy))
     })
   )
   r.patch(
@@ -146,8 +153,11 @@ export function physicalRouter(services: V2Services): Router {
     ...write,
     wrap(async (req, res) => {
       const id = String(req.params.id)
+      // Checked before anything changes, so a mistake in one field saves nothing.
+      const fields = copyFields(req.body ?? {})
       if ('shelfId' in (req.body ?? {})) await shelveCopy(id, req.body.shelfId ?? null)
       if ('condition' in (req.body ?? {})) await Holding.update({ condition: req.body.condition || null }, { where: { id, kind: 'physical' } })
+      if (Object.keys(fields).length) await Holding.update(fields as Record<string, unknown>, { where: { id, kind: 'physical' } })
       res.json(await copyDetails(id))
     })
   )
@@ -155,7 +165,10 @@ export function physicalRouter(services: V2Services): Router {
     '/physical/copies/:id',
     ...write,
     wrap(async (req, res) => {
-      const n = await Holding.destroy({ where: { id: String(req.params.id), kind: 'physical' } })
+      const id = String(req.params.id)
+      if (!(await canSeeHolding(await requestAccess(req), id))) return void res.status(404).end()
+      // ?undo=true also takes away a book the same scan created.
+      const n = req.query.undo === 'true' ? await undoPhysicalCopy(Work.sequelize!, id) : await Holding.destroy({ where: { id, kind: 'physical' } })
       res.status(n ? 204 : 404).end()
     })
   )

@@ -135,6 +135,8 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   setLook()
   view.addEventListener('relocate', (e) => {
     const d = (e as CustomEvent<RelocateDetail>).detail
+    // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
+    if (!Number.isFinite(d.fraction)) return
     send({ type: 'relocate', fraction: d.fraction, locator: d.cfi, label: d.tocItem?.label ?? null, page: null, pages: null, section: sectionPlace(view, d) })
   })
   view.addEventListener('draw-annotation', (e) => {

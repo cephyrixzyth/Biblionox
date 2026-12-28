@@ -1,0 +1,6 @@
+/* A series page: how far you are, and greyed places for the numbers that are missing. */
+.series-progress { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+.series-progress a { min-height: 40px; display: inline-flex; align-items: center; }
+.series-gap { display: grid; gap: 8px; align-content: start; }
+.series-hole { aspect-ratio: 2 / 3; display: grid; place-items: center; border: 2px dashed var(--border); border-radius: var(--radius-md); color: var(--muted); font-size: 28px; }
+.series-gap button { min-height: 40px; }

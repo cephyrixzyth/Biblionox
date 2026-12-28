@@ -1,0 +1,16 @@
+/* Selecting books on the Library page. */
+.selection-bar { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 12px; margin: 0 0 20px; }
+.selection-head, .selection-actions, .selection-more, .selection-actions form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.selection-actions { align-items: stretch; }
+.selection-actions fieldset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
+.selection-actions input[type=number] { width: 6em; }
+.selection-bar button, .selection-bar input, .selection-bar select, .selection-bar summary { min-height: 40px; }
+.selection-failed ul, .selection-bar details ul { max-height: 12em; overflow: auto; }
+
+.pick-target { position: relative; display: grid; gap: 3px; width: 100%; padding: 4px; text-align: left; background: none; border: 2px solid transparent; border-radius: var(--radius-md); color: var(--text); font: inherit; cursor: pointer; user-select: none; }
+.pick-target[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pick-order { position: absolute; z-index: 1; top: 8px; left: 8px; min-width: 24px; height: 24px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 13px; }
+.work-row .pick-target { grid-template-columns: 44px minmax(0, 1fr) auto 56px; gap: 14px; align-items: center; padding: 8px 10px; }
+@media (max-width: 640px) {
+  .work-row .pick-target { grid-template-columns: 44px minmax(0, 1fr) 48px; }
+}

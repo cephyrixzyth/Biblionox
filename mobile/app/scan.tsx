@@ -72,21 +72,26 @@ export default function Scan() {
   const copy = lookup?.copy
   const place = copy ? [copy.room, copy.shelf].filter(Boolean).join(', ') : ''
 
+  // Below the typed ISBN: above it, it pushed the look up button under the keyboard on a phone.
+  const howMany = (
+    <Button
+      testID="scan-many"
+      kind="secondary"
+      label={t(many ? 'scan.one' : 'scan.many')}
+      onPress={() => {
+        setMany(!many)
+        setLookup(null)
+        setMessage(null)
+        setRead(null)
+        lastScan.current = null
+      }}
+    />
+  )
+
   return (
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Body muted>{t('scan.intro')}</Body>
-      <Button
-        testID="scan-many"
-        kind="secondary"
-        label={t(many ? 'scan.one' : 'scan.many')}
-        onPress={() => {
-          setMany(!many)
-          setLookup(null)
-          setMessage(null)
-          setRead(null)
-          lastScan.current = null
-        }}
-      />
+      {many ? howMany : null}
       {permission?.granted ? (
         <View style={{ height: 240, borderRadius: radius.lg, overflow: 'hidden' }}>
           <CameraView testID="camera" style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: [...BARCODES] }} onBarcodeScanned={lookup ? undefined : onScan} />
@@ -103,6 +108,7 @@ export default function Scan() {
           <Field testID="isbn" label={t('scan.typeCode')} value={code} onChangeText={setCode} keyboardType="numbers-and-punctuation" autoCapitalize="none" onSubmitEditing={() => void look(code)} />
           <Button testID="look-up" label={t('scan.look')} onPress={() => void look(code)} busy={busy} disabled={!code.trim()} />
           <Notice message={message?.text ?? null} kind={message?.kind} testID="scan-message" />
+          {howMany}
         </>
       )}
 

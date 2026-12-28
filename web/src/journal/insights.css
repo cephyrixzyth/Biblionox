@@ -1,0 +1,12 @@
+.breakdown select { min-height: 40px; }
+.breakdown .months { margin-top: 12px; }
+.breakdown .month-name { overflow-wrap: anywhere; }
+.stat-tiles .record-when { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.month-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.month-calendar { width: 100%; max-width: 760px; table-layout: fixed; border-collapse: collapse; }
+.month-calendar caption { text-align: start; font-weight: 600; padding: 16px 0 8px; }
+.month-calendar th { font-weight: 500; color: var(--muted); padding: 4px; }
+.month-calendar td { height: 64px; padding: 4px; vertical-align: top; border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
+.month-calendar td a { display: block; margin-top: 4px; }
+.month-calendar td .cover { width: 100%; }
+.month-day { font-size: 0.8rem; color: var(--muted); }

@@ -91,4 +91,12 @@ test('reading is logged by hand, counted towards a goal, and planned to a date',
 
   await page.goto('/#/stats')
   await expect(goals.getByRole('progressbar', { name: /^2[5-9] of 60 minutes this week$/ })).toBeVisible()
+
+  await page.locator('.breakdown').getByRole('combobox').selectOption('format')
+  await expect(page.locator('.breakdown').getByRole('listitem', { name: /^Ebook: / })).toBeVisible()
+  await page.locator('section', { has: page.getByRole('heading', { name: 'Year in review' }) }).getByRole('link').first().click()
+  await expect(page.getByRole('table', { name: /finished/ })).toBeVisible()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save as a picture' }).click()
+  expect((await saved).suggestedFilename()).toMatch(/^\d{4}-\d{2}\.png$/)
 })

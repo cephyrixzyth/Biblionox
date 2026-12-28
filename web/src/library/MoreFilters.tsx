@@ -2,17 +2,9 @@ import type { LibraryFacet, LibraryFacets, WorkRules } from '@biblionox/api-clie
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApp } from '../context'
-import { currentLocale, t, type StringKey } from '../i18n'
+import { t, type StringKey } from '../i18n'
+import { languageName } from '../lib/languageName'
 import './filters.css'
-
-/** "en" as "English", in the interface's language; what the browser doesn't know stays as written. */
-function languageName(code: string) {
-  try {
-    return new Intl.DisplayNames([currentLocale() === 'qps' ? 'en' : currentLocale()], { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
 
 /** One filter that takes several values: a list to pick from, and what is picked as buttons that take it off. */
 function MultiPick({ label, any, chosen, options, onChange, name }: { label: string; any: string; chosen: string[]; options: LibraryFacet[]; onChange: (v: string[] | undefined) => void; name: (value: string) => string }) {

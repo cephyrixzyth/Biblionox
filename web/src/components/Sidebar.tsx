@@ -178,6 +178,7 @@ export function navId(route: Route): string {
     case 'podcast':
       return 'podcasts'
     case 'year':
+    case 'month':
       return 'stats'
     default:
       return route.name

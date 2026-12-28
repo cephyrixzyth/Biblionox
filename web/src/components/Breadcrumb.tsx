@@ -1,4 +1,5 @@
 import type { LibrarySummary } from '@biblionox/api-client'
+import { monthTitle } from '../journal/months'
 import { ChevronRight } from 'lucide-react'
 import { t } from '../i18n'
 import { useCrumbTitle } from '../lib/crumb'
@@ -26,7 +27,7 @@ export function trail(route: Route, libraries: LibrarySummary[], title: string |
   return [
     ...(group ? [{ label: t(group.label) }] : []),
     { label: t(item.label), href: inside ? linkFor(id) : undefined },
-    ...(inside && route.name === 'year' ? [{ label: String(route.year) }] : inside && title ? [{ label: title }] : [])
+    ...(inside && route.name === 'year' ? [{ label: String(route.year) }] : inside && route.name === 'month' ? [{ label: monthTitle(route.month) }] : inside && title ? [{ label: title }] : [])
   ]
 }
 

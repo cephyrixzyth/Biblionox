@@ -194,6 +194,34 @@ export interface ReadingStats {
   finishedByYear: { year: number; count: number }[]
 }
 
+/** Time and finished books for one name, such as a genre. */
+export interface ReadingSlice {
+  name: string
+  seconds: number
+  finished: number
+}
+
+/** Where reading time went between two days, and records of all time. */
+export interface ReadingInsights {
+  from: string
+  to: string
+  timeZone: string
+  totals: { seconds: number; activeDays: number; finished: number }
+  /** The month before a whole month, otherwise as many days again. */
+  before: { seconds: number; activeDays: number; finished: number }
+  groups: Record<'genre' | 'author' | 'language' | 'decade' | 'format', ReadingSlice[]>
+  /** Seconds in each hour of the day, from midnight. */
+  hours: number[]
+  /** Seconds on each day of the week, from Monday. */
+  weekdays: number[]
+  finished: { workId: string; title: string; authors: string[]; date: string }[]
+  records: {
+    bestDay: { date: string; seconds: number } | null
+    longestSitting: { seconds: number; date: string; workId: string | null; title: string } | null
+    bestMonth: { month: string; finished: number } | null
+  }
+}
+
 export interface YearInReview {
   year: number
   timeZone: string
@@ -1625,6 +1653,10 @@ export class BiblionoxClient {
 
   readingStats(params: { days?: number; tz?: string } = {}): Promise<ReadingStats> {
     return this.request('GET', `/api/v2/journal/stats${query(params)}`)
+  }
+
+  readingInsights(range: { from: string; to: string; tz?: string }): Promise<ReadingInsights> {
+    return this.request('GET', `/api/v2/journal/insights${query(range)}`)
   }
 
   yearInReview(year: number, tz?: string): Promise<YearInReview> {

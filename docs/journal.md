@@ -65,6 +65,17 @@ longest with. Days follow your own time zone.
 Time counts while you read or listen: each saved position adds the time since the one before,
 and a break longer than ten minutes starts a new sitting rather than counting the gap.
 
+**Where the time went** splits the same days by genre, author, language, decade or kind of book, or
+by the time of day and the day of the week. A book with two genres counts for both, and a book's decade
+is when it first came out. **Personal records** are your best day, your longest sitting and the month
+you finished the most books.
+
+### A month at a time
+
+Open the current month at the bottom of the Stats page, then step back through earlier ones. Each shows
+how it compares with the month before, the covers of finished books on a calendar, and where the time
+went. **Save as a picture** makes an image of the month and its covers to share.
+
 ### Goals
 
 Set a number of books to finish this year and a number of minutes a day. Home shows how far you
@@ -95,7 +106,7 @@ Didn't finish), by minimum rating and by favourites, and can sort by your rating
 
 The journal is under `/api/v2/journal`: `works/:workId` (GET and PATCH),
 `works/:workId/reads` (POST), `reads/:id` (PATCH and DELETE), `works/:workId/impressions` (GET and PUT), `sessions`, `stats`,
-`year/:year` and `goals`. `stats`, `year` and `goals` take a `tz` time zone name. Sending
+`year/:year`, `insights?from=&to=` and `goals`. `stats`, `year`, `insights` and `goals` take a `tz` time zone name. Sending
 `X-Incognito: 1` (or `"incognito": true`) with a progress save stores nothing.
 
 Challenges are under `/api/v2/challenges`: GET and POST `{ name, prompts }`, `books` (GET),

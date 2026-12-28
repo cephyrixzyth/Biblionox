@@ -6,6 +6,7 @@ import { impressionsOf, saveImpression } from '../journal/impressions.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { finishPlan, logSession } from '../journal/log.js'
+import { insights, isDay } from '../journal/insights.js'
 import { cleanZone, dayKey, defaultPeriod, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
 import { Edition, GOAL_METRICS, GOAL_PERIODS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
 import { latestEvents } from '../library/progress.js'
@@ -223,6 +224,16 @@ export function journalRouter(): Router {
     wrap(async (req, res) => {
       const days = Math.min(3660, Math.max(1, Number(req.query.days ?? 30) || 30))
       res.json(await readingStats(me(req), { days, tz: cleanZone(req.query.tz) }))
+    })
+  )
+
+  r.get(
+    '/journal/insights',
+    wrap(async (req, res) => {
+      const { from, to } = req.query
+      if (!isDay(from) || !isDay(to)) throw bad('from and to must be days, as YYYY-MM-DD')
+      if (from > to || Date.parse(to) - Date.parse(from) > 3660 * 86_400_000) throw bad('from must come before to, by ten years at most')
+      res.json(await insights(me(req), { from, to, tz: cleanZone(req.query.tz) }))
     })
   )
 

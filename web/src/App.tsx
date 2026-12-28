@@ -36,6 +36,7 @@ import { Shelf, ShelvesPage } from './shelves/Shelves'
 import { Playlist, PlaylistsPage } from './playlists/Playlists'
 import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
 import { ChallengesPage } from './journal/ChallengesPage'
+import { MonthPage } from './journal/MonthPage'
 import { StatsPage, YearPage } from './journal/StatsPage'
 import { AchievementsPage } from './social/Achievements'
 import { CommunityPage } from './social/Community'
@@ -417,6 +418,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
       return <YearPage year={route.year} />
+    case 'month':
+      return <MonthPage key={route.month} month={route.month} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
     case 'session':

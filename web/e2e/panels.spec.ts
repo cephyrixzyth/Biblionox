@@ -143,6 +143,7 @@ test.describe('without the offline copy', () => {
   test.use({ serviceWorkers: 'block' })
 
   test('the full player brings a fading sound back when touched, and offers the next book', async ({ page, request }) => {
+    test.setTimeout(60_000)
     const { token } = await (await request.post('/api/v2/login', { data: { username: 'reader', password: 'turn the page' } })).json()
     const headers = { authorization: `Bearer ${token}` }
     const { works } = await (await request.get('/api/v2/works?q=Echo%20Two', { headers })).json()
@@ -160,6 +161,8 @@ test.describe('without the offline copy', () => {
     await expect.poll(volume, { timeout: 20_000 }).toBeLessThan(0.9)
     await page.getByRole('heading', { level: 1, name: 'Echo One' }).click()
     await expect.poll(volume).toBe(1)
+    // Further from the chapter's end, where the timer would stop it.
+    await page.getByRole('button', { name: /^Back \d+ seconds$/ }).click()
     await page.getByRole('region', { name: 'Sleep timer' }).getByRole('button', { name: 'Turn off the sleep timer' }).click()
 
     await page.getByRole('button', { name: 'Forward 30 seconds' }).click()

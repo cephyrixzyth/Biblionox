@@ -3,6 +3,7 @@
 .comfort-menu.from-left { left: 0; }
 .comfort-menu.from-right { right: 0; }
 .comfort-menu label { display: grid; gap: 4px; }
+.comfort-menu label.check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .comfort-menu p { margin: 0; }
 .comfort-menu :is(button, select, input[type='range']) { min-height: 40px; }
 .comfort-break { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: max-content; max-width: min(92vw, 520px); padding: 12px 16px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }

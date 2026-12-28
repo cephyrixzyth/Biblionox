@@ -44,8 +44,12 @@ test('reads one word at a time, into the next chapter, and turns to where it got
   for (let i = 0; i < 90; i++) await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
   await expect(status).toContainText('Part Two')
-  await expect(word).toHaveText('nets')
   await page.keyboard.press('Space')
+  // Stopped, so the words hold still: the hundredth from the start ends a sentence with the part's number.
+  for (let i = 0; i < 90; i++) await page.keyboard.press('ArrowLeft')
+  await expect(word).toHaveText('Part')
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight')
+  await expect(word).toHaveText('2.')
   await page.keyboard.press('Escape')
   await expect(speed).toBeHidden()
   await expect(status).toContainText('Part Two')

@@ -12,6 +12,7 @@ import { DiscoverySources } from './DiscoverySources'
 import { OutsideApps } from './OutsideApps'
 import { Backups } from './Backups'
 import { Invites } from './Invites'
+import { ShareSettings } from './ShareSettings'
 import { UploadSettings } from './UploadSettings'
 
 interface AdminLibrary {
@@ -50,6 +51,7 @@ export function AdminPage() {
       <OutsideApps />
       <ServerSettings />
       <UploadSettings />
+      <ShareSettings />
       <Backups />
       <DiscoverySources />
       <SearchIndex />

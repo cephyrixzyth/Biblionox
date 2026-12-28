@@ -9,6 +9,7 @@ import { MoreFilters } from '../library/MoreFilters'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
+import { ShareLinks } from '../share/ShareLinks'
 
 const PAGE = 60
 const FORMATS = ['ebook', 'audiobook', 'comic', 'physical'] as const
@@ -277,6 +278,7 @@ export function Shelf({ id }: { id: string }) {
             {t(shelf.kind === 'smart' ? 'shelves.edit' : 'shelves.rename')}
           </button>
         )}
+        <ShareLinks shelfId={id} />
         <button className="danger" onClick={remove}>
           {t('shelves.remove')}
         </button>

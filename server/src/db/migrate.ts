@@ -76,6 +76,7 @@ import * as m0184 from './migrations/0184-narration-chapters.js'
 import * as m0185 from './migrations/0185-pronunciations.js'
 import * as m0186 from './migrations/0186-copy-details.js'
 import * as m0190 from './migrations/0190-page-layouts.js'
+import * as m0200 from './migrations/0200-share-links.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -154,7 +155,8 @@ const MIGRATIONS = [
   { name: '0184-narration-chapters', ...m0184 },
   { name: '0185-pronunciations', ...m0185 },
   { name: '0186-copy-details', ...m0186 },
-  { name: '0190-page-layouts', ...m0190 }
+  { name: '0190-page-layouts', ...m0190 },
+  { name: '0200-share-links', ...m0200 }
 ]
 
 /**

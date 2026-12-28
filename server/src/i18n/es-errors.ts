@@ -585,6 +585,14 @@ export const esErrors: Record<string, string> = {
   'No free name was found for this folder': 'No se encontró un nombre libre para esta carpeta',
   'That file is in the inbox already': 'Ese archivo ya está en la carpeta de entrada',
 
+  // Share links
+  'Share links are turned off on this server': 'Los enlaces para compartir están desactivados en este servidor',
+  'Share one book or one shelf': 'Comparte un libro o una estantería',
+  'A link can last from 1 to {1} days': 'Un enlace puede durar de 1 a {1} días',
+  'Only a link to one book can offer its files': 'Solo un enlace a un libro puede ofrecer sus archivos',
+  'Share links on this server cannot offer files': 'Los enlaces de este servidor no pueden ofrecer archivos',
+  'This link has stopped working': 'Este enlace ha dejado de funcionar',
+
   // Paper books
   'This copy has been lent, so it is not a fresh scan to undo': 'Este ejemplar se ha prestado, así que ya no se puede deshacer como un escaneo reciente',
   'Give the date bought as year-month-day': 'Indica la fecha de compra como año-mes-día',

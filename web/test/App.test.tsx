@@ -155,7 +155,7 @@ describe('signed in', () => {
   it('shows the licence and source link from the server', async () => {
     render(<App client={fakeClient()} />)
     expect(await screen.findByText('Source code')).toHaveProperty('href', 'https://example.com/src')
-    expect(screen.getByRole('status').textContent).toContain('AGPL-3.0-only')
+    expect(screen.getByText(/AGPL-3.0-only/)).toBeTruthy()
   })
 
   it('says when the server is unreachable', async () => {
@@ -199,10 +199,12 @@ describe('signed in', () => {
     }
     render(<App client={client} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Customise Home' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Recently added' }))
+    // Nothing was added recently, so that row takes no room and the move goes past the one seen above.
     fireEvent.click(screen.getByRole('button', { name: 'Move Ebook and audiobook deals up' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(saved).toEqual([{ order: ['continue', 'deals-digital', 'recent', 'libraries'], hidden: ['recent'] }]))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Recently added' }))
+    await waitFor(() => expect(saved.at(-1)).toEqual({ order: ['deals-digital', 'continue', 'recent', 'libraries'], hidden: ['recent'] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(saved.at(-1)).toEqual({ order: ['deals-digital', 'continue', 'recent', 'libraries'], hidden: [] }))
   })
 
   it('opens the library and marks it in the navigation', async () => {

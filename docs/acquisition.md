@@ -14,7 +14,7 @@ Only use it for material you have the right to download.
 | Indexer | Searches for releases. Built in: Torznab (torrents), Newznab (Usenet), Soulseek through slskd. Prowlarr's indexers can be copied in with one button. |
 | Download client | Fetches a release. Built in: qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, slskd and Real-Debrid. |
 | Quality profile | Formats in order of preference, sizes, seeders, languages, required and forbidden words, custom formats, a delay per protocol, the lowest score to grab automatically. One default per kind (ebook, audiobook, comic); without one, built-in defaults apply. |
-| Follow | An author or a series. New books are looked up through the metadata providers once a day (or on **Check now**). |
+| Follow | An author, a series or a [magazine](#magazines). New books are looked up through the metadata providers once a day (or on **Check now**). |
 | Wanted | One format of one book. **Upcoming** books turn into wanted ones on their release day. |
 | Request | A reader asks for a book. Admins approve or decline; roles on the auto-approve list skip that step. Each person has a quota (default 10 every 7 days; admins have none). |
 
@@ -29,6 +29,33 @@ in a language its quality profiles don't accept and second listings of a book
 are kept in an **Other** list under the follow, each with the reason. **Want
 anyway** puts one on the wanted list. A book already in the library or already
 wanted is never set aside, and one you stopped wanting stays stopped.
+
+## Magazines
+
+Follow a magazine by its name on the **Wanted** page to get its new issues. It needs a
+[periodicals library](./periodicals) with a folder; the first one is used.
+
+No catalogue lists a magazine's issues ahead of time, so once a day (or on **Check now**) your
+indexers are asked what is out under that name. Each issue found that you don't have is added to
+the wanted list, and from there it is searched for, downloaded and retried like a book.
+
+- An issue is told by the date in the release's name: a day, a month, two months together or a
+  season, in English, German, French, Spanish, Italian or Dutch. When no release of a magazine has a
+  date, its issue number is used.
+- Say whether it comes out **more than once a month**. If so, releases that name only a month are
+  passed over, since they don't say which issue they are.
+- Specials, annuals and packs of several issues are left out.
+- The name must match. "Moon Review UK" is not taken for "Moon Review"; it is listed under
+  **Other** instead, where **Follow this too** follows it.
+- Only issues dated from the day you follow are fetched, unless you pick an earlier date or empty
+  the box. At most 24 are added at each check, newest first.
+- Files go to `Publication/2026-03-01.pdf` in the periodicals library, with the issue number when
+  the release gives one. An issue you delete later is not fetched again.
+- The ebook quality profile applies, so its formats must include PDF, as the built-in one does.
+
+Torznab and Newznab sources have a **Magazine categories** setting (7010 unless you change it).
+When nothing is found there, the ebook categories are tried. Other indexer plugins get
+`magazine: true` with the search.
 
 ## What happens automatically
 

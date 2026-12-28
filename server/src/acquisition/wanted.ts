@@ -3,6 +3,7 @@ import { addWork } from '../library/catalog.js'
 import {
   Contributor,
   Edition,
+  Follow,
   Holding,
   QualityProfile,
   Series,
@@ -12,6 +13,7 @@ import {
   WorkSeries,
   type AcquireFormat
 } from '../model/index.js'
+import { PeriodicalIssue } from '../model/periodicals.js'
 import { DEFAULT_RULES, normalise, type ProfileRules, type WantedBook } from './release.js'
 
 export const today = () => new Date().toISOString().slice(0, 10)
@@ -19,6 +21,7 @@ export const today = () => new Date().toISOString().slice(0, 10)
 const workInclude = [
   { model: WorkContributor, as: 'credits', include: [{ model: Contributor, as: 'contributor' }] },
   { model: WorkSeries, as: 'seriesLinks', include: [{ model: Series, as: 'series' }] },
+  { model: PeriodicalIssue, as: 'periodicalIssue' },
   { model: Edition, as: 'editions', include: [{ model: Holding, as: 'holdings' }] }
 ]
 
@@ -32,25 +35,33 @@ export function bookOf(work: Work): WantedBook {
   const authors = credits.filter((c) => ['author', 'writer'].includes(c.get('role') as string)).map((c) => (c.get('contributor') as Contributor).get('name') as string)
   const link = ((work.get('seriesLinks') as WorkSeries[]) ?? [])[0]
   const dates = ((work.get('editions') as Edition[]) ?? []).map((e) => e.get('releaseDate') as string | null).filter(Boolean) as string[]
+  const issue = work.get('periodicalIssue') as PeriodicalIssue | null | undefined
   return {
     title: work.get('title') as string,
     authors,
     series: link ? ((link.get('series') as Series).get('name') as string) : undefined,
     position: link ? ((link.get('position') as string) ?? undefined) : undefined,
-    year: dates.length ? Number(dates.sort()[0].slice(0, 4)) : undefined
+    year: dates.length ? Number(dates.sort()[0].slice(0, 4)) : undefined,
+    ...(issue && link ? { issue: { publication: (link.get('series') as Series).get('name') as string, date: issue.get('issueDate') as string, label: (issue.get('issueLabel') as string | null) ?? null } } : {})
   }
 }
 
 /** bookOf, with the other titles of its series and authors, for telling releases apart. */
 export async function bookWithSiblings(work: Work): Promise<WantedBook> {
   const workId = work.get('id') as string
+  const plain = bookOf(work)
+  if (plain.issue) {
+    const seriesId = (work.get('periodicalIssue') as PeriodicalIssue).get('seriesId')
+    const follow = await Follow.findOne({ where: { kind: 'magazine', seriesId }, attributes: ['weekly'] })
+    return { ...plain, issue: { ...plain.issue, weekly: !!follow?.get('weekly') } }
+  }
   const seriesIds = ((work.get('seriesLinks') as WorkSeries[]) ?? []).map((l) => (l.get('series') as Series).get('id') as string)
   const authorIds = ((work.get('credits') as WorkContributor[]) ?? []).filter((c) => ['author', 'writer'].includes(c.get('role') as string)).map((c) => (c.get('contributor') as Contributor).get('id') as string)
   const ids = new Set<string>()
   if (seriesIds.length) for (const l of await WorkSeries.findAll({ where: { seriesId: seriesIds }, attributes: ['workId'], limit: 300 })) ids.add(l.get('workId') as string)
   if (authorIds.length) for (const c of await WorkContributor.findAll({ where: { contributorId: authorIds }, attributes: ['workId'], limit: 300 })) ids.add(c.get('workId') as string)
   ids.delete(workId)
-  const book = bookOf(work)
+  const book = plain
   const others = ids.size ? await Work.findAll({ where: { id: [...ids] }, attributes: ['title'] }) : []
   // The same title again is this book in another record, not a different one.
   return { ...book, siblings: [...new Set(others.map((w) => w.get('title') as string))].filter((t) => normalise(t) !== normalise(book.title)) }
@@ -173,6 +184,7 @@ export async function wantedJson(w: WantedItem) {
     lastSearchedAt: w.get('lastSearchedAt') ?? null,
     searchCount: w.get('searchCount'),
     nextSearchAt: w.get('nextSearchAt') ?? null,
+    magazine: !!book?.issue,
     title: book?.title ?? '(removed)',
     authors: book?.authors ?? [],
     series: book?.series ?? null,

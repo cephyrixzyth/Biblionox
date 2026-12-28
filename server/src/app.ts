@@ -22,6 +22,7 @@ import { backupsRouter } from './api/backups.js'
 import { uploadsRouter } from './api/uploads.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { journalRouter } from './api/journal.js'
+import { challengesRouter } from './api/challenges.js'
 import { socialRouter } from './api/social.js'
 import { physicalRouter } from './api/physical.js'
 import { pdfOcrRouter } from './api/pdf-ocr.js'
@@ -103,7 +104,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
-  app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), pronunciationsRouter(), audioRouter(options))
+  app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), challengesRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), pronunciationsRouter(), audioRouter(options))
   // The API described as OpenAPI, read from the route table (built once, on first request).
   let spec: ReturnType<typeof openApi> | null = null
   app.get('/api/v2/openapi.json', (req, res) => {

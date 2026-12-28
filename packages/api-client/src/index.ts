@@ -1,4 +1,4 @@
-import type { ListeningSettings, Pause, SettingsResponse } from './listening.js'
+import type { EpisodeSkips, ListeningSettings, Pause, SettingsResponse } from './listening.js'
 import type { DiscoverySettings, DiscoveryShelfData, DiscoverySource, DiscoveryShelfId, HomeData, HomeLayout } from './discovery.js'
 export interface About {
   name: string
@@ -1865,6 +1865,15 @@ export class BiblionoxClient {
 
   followPodcast(id: string): Promise<unknown> {
     return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
+  }
+
+  /** Seconds this person skips at the start and end of a show's episodes. */
+  podcastSkips(id: string): Promise<EpisodeSkips> {
+    return this.request('GET', `/api/v2/podcasts/${encodeURIComponent(id)}/skips`)
+  }
+
+  savePodcastSkips(id: string, skips: EpisodeSkips): Promise<EpisodeSkips> {
+    return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/skips`, skips)
   }
 
   unsubscribePodcast(id: string): Promise<void> {

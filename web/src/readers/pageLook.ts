@@ -1,3 +1,5 @@
+import { WORD_STARTS_CSS } from './wordStarts'
+
 /**
  * How the pages of an ebook look: one setting for every book, and whatever differs for a single
  * book on top of it. Kept with the reader preferences, so it follows a person between devices.
@@ -14,9 +16,11 @@ export interface PageLook {
   hyphenate: boolean
   /** The most columns side by side; a narrow screen shows one either way. */
   columns: 1 | 2
+  /** The first letters of each word stand out. */
+  starts: boolean
 }
 
-export const DEFAULT_LOOK: PageLook = { theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2 }
+export const DEFAULT_LOOK: PageLook = { theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false }
 
 /** Colours of the book page itself, so they stay the same whatever the app's theme is. */
 export const PAGE_COLOURS: Record<Exclude<PageTheme, 'app'>, { bg: string; text: string; accent: string; scheme: 'light' | 'dark' }> = {
@@ -45,6 +49,7 @@ export function cleanLook(input: unknown): Partial<PageLook> {
   if ((PAGE_MARGINS as readonly unknown[]).includes(raw.margins)) out.margins = raw.margins as PageMargins
   if (typeof raw.justify === 'boolean') out.justify = raw.justify
   if (typeof raw.hyphenate === 'boolean') out.hyphenate = raw.hyphenate
+  if (typeof raw.starts === 'boolean') out.starts = raw.starts
   if (raw.columns === 1 || raw.columns === 2) out.columns = raw.columns
   return out
 }
@@ -71,6 +76,7 @@ export function lookCss(look: PageLook): string {
   const text = 'p, li, blockquote, dd'
   if (look.justify) rules.push(`${text} { text-align: justify !important; }`)
   if (look.hyphenate) rules.push(`${text} { -webkit-hyphens: auto !important; hyphens: auto !important; }`)
+  if (look.starts) rules.push(WORD_STARTS_CSS)
   if (look.theme !== 'app') {
     // A book that colours its own text would vanish on a page of another colour.
     rules.push(`html { color-scheme: ${PAGE_COLOURS[look.theme].scheme}; }`)

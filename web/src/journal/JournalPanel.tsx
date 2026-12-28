@@ -5,6 +5,7 @@ import { t, type StringKey } from '../i18n'
 import { isIncognito, setIncognito } from '../lib/incognito'
 import { api } from '../tools/api'
 import { duration, shortDate } from './format'
+import { Impressions } from './Impressions'
 import { Stars } from './Stars'
 
 export const USER_STATUSES: UserStatus[] = ['want', 'reading', 'paused', 'finished', 'dnf']
@@ -219,6 +220,8 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
           {error}
         </p>
       )}
+
+      <Impressions key={work.id} workId={work.id} audio={work.editions.some((e) => e.format === 'audiobook')} />
 
       <h3>{journal.timesRead > 1 ? t('journal.readTimes', { n: String(journal.timesRead) }) : t('journal.reads')}</h3>
       {journal.reads.length === 0 && <p className="muted">{t('journal.noReads')}</p>}

@@ -29,6 +29,13 @@ once, but each person has their own list of shows and their own place in every e
 Requester and guest accounts can follow shows that are already on the server and listen to them;
 only members and admins can add new feeds, download episodes or change a show's settings.
 
+## Skipping the opening and ending
+
+On the page of a show you follow, **Skip the opening and ending** takes a number of seconds for each, up to
+ten minutes. It is for you only, and works on the web and in the phone app. The opening is skipped when an
+episode starts from its beginning; rewind to hear it. The episode stops and counts as played where the
+ending begins; press play to hear it out. An episode too short to skip in is left alone.
+
 ## New episodes and downloads
 
 Each feed is checked every hour by default (15 minutes to a week, per show). Biblionox asks the
@@ -90,6 +97,7 @@ All under `/api/v2/podcasts`, for any signed-in account unless noted.
 | `PATCH /podcasts/:id` | Members: `autoDownload`, `keepEpisodes`, `keepDays`, `removePlayed`, `checkEveryMinutes`, `libraryId` |
 | `POST /podcasts/:id/refresh` | Check the feed now |
 | `PUT`/`DELETE /podcasts/:id/subscription` | Follow or unfollow |
+| `GET`/`PUT /podcasts/:id/skips` `{ start, end }` | Seconds you skip at each end of its episodes |
 | `DELETE /podcasts/:id` | Admins: remove the show for everyone; `?files=1` deletes its downloads too |
 | `GET /podcasts/search?q=` | Search the directory |
 | `GET`/`POST /podcasts/opml` | Export your subscriptions; import a list (members; body is the OPML text or `{ opml }`) |

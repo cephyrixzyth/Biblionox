@@ -296,6 +296,18 @@ describe('podcasts API', () => {
     expect((await request(app).delete(`/api/v2/podcasts/episodes/${ep.id}/progress`).set(member.auth)).status).toBe(204)
   })
 
+  it('keeps how much of the start and end each follower skips', async () => {
+    const url = `/api/v2/podcasts/${harborId}/skips`
+    expect((await request(app).get(url).set(member.auth)).body).toEqual({ start: 0, end: 0 })
+    expect((await request(app).put(url).set(member.auth).send({ start: 45, end: 20 })).body).toEqual({ start: 45, end: 20 })
+    expect((await request(app).get(url).set(member.auth)).body).toEqual({ start: 45, end: 20 })
+    // Someone who doesn't follow the show has nothing to skip, and nowhere to keep it.
+    expect((await request(app).get(url).set(guest.auth)).body).toEqual({ start: 0, end: 0 })
+    expect((await request(app).put(url).set(guest.auth).send({ start: 5, end: 0 })).status).toBe(400)
+    expect((await request(app).put(url).set(member.auth).send({ start: -1, end: 0 })).status).toBe(400)
+    expect((await request(app).put(url).set(member.auth).send({ start: 0, end: 601 })).status).toBe(400)
+  })
+
   it('checks feeds for new episodes and downloads them when auto-download is on', async () => {
     const patched = await request(app).patch(`/api/v2/podcasts/${harborId}`).set(member.auth).send({ autoDownload: true, keepEpisodes: 2 })
     expect(patched.status).toBe(200)

@@ -8,7 +8,7 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 }
 
-const PAGES = ['', 'library', 'stats', 'community', 'achievements', 'preferences', 'admin', 'account', 'notifications', 'podcasts', 'physical', 'trackers', 'appearance', 'player']
+const PAGES = ['', 'library', 'stats', 'community', 'achievements', 'challenges', 'preferences', 'admin', 'account', 'notifications', 'podcasts', 'physical', 'trackers', 'appearance', 'player']
 // Even something hidden must not make the frame itself scroll, or focusing it would push the top bar away.
 const down = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

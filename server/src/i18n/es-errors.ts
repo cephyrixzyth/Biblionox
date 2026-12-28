@@ -590,5 +590,12 @@ export const esErrors: Record<string, string> = {
   'Give the date bought as year-month-day': 'Indica la fecha de compra como año-mes-día',
   'That is not a price': 'Eso no es un precio',
   'Give the currency as three letters, such as USD or EUR': 'Indica la moneda con tres letras, como USD o EUR',
-  'Keep the note under 1000 characters': 'La nota debe tener menos de 1000 caracteres'
+  'Keep the note under 1000 characters': 'La nota debe tener menos de 1000 caracteres',
+
+  // Challenges and podcasts
+  'Give the challenge a name': 'Ponle un nombre al reto',
+  'Write at least one prompt': 'Escribe al menos una propuesta',
+  'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
+  'Remove an old challenge first': 'Quita antes un reto antiguo',
+  'Follow this show first': 'Primero sigue este programa'
 }

@@ -74,9 +74,21 @@ Footnote links open the note in a pop-up instead of jumping to the end of the bo
 
 ## Page looks
 
-In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns.
+In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns. **Stronger word starts** makes the first letters of each word stand out and the rest lighter, which some people find easier to follow. Copying, highlights and saved places are not changed. The setting shows only in browsers that can do it.
 
 These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
+## One word at a time
+
+In an ebook, **One word at a time** shows the book word by word in one spot, starting from the page you are on. Press **Start** or the space bar, and set the speed from 100 to 900 words a minute. Long words and the ends of sentences stay a little longer. The left and right arrow keys go back or on ten words. It carries on into the next chapter, and **Back to the page** (or `Esc`) opens the page you got to.
+
+## Pictures in a book
+
+Open the contents of an EPUB and choose **Pictures in this book** to see its maps, plates and drawings together. Choose one to see it larger, and **Go to its page** to turn there. Small ornaments are left out.
+
+## Background sounds
+
+Every reader on the web has **Background sounds**: rain, waves, fire, wind or a deep hum, with its own volume. They are made in the browser, so nothing is downloaded and they play offline. They stop when you close the book.
 
 ## Fonts
 

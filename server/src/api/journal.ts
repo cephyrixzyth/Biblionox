@@ -2,6 +2,7 @@ import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeWork, holdingAllowed, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { impressionsOf, saveImpression } from '../journal/impressions.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
@@ -60,6 +61,22 @@ export function journalRouter(): Router {
       if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
       const row = await setState(me(req), String(req.params.workId), cleanStatePatch(req.body))
       res.json(stateJson(row))
+    })
+  )
+
+  // What a book was like: stars for its parts, moods, pace and content notes.
+  r.get(
+    '/journal/works/:workId/impressions',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      res.json(await impressionsOf(me(req), String(req.params.workId)))
+    })
+  )
+  r.put(
+    '/journal/works/:workId/impressions',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      res.json(await saveImpression(me(req), String(req.params.workId), req.body))
     })
   )
 

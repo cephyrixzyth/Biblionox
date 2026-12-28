@@ -13,6 +13,7 @@ const PAGES = [
   '#/shelves',
   '#/podcasts',
   '#/stats',
+  '#/challenges',
   '#/community',
   '#/achievements',
   `#/year/${new Date().getFullYear()}`,

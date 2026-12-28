@@ -4,6 +4,7 @@ import { useApp } from '../context'
 import { available, currentLocale, saveLocale, t, type StringKey } from '../i18n'
 import { forgetFonts } from '../lib/fonts'
 import { comboOf, DEFAULT_KEYS, keyLabel, READER_ACTIONS, setReaderPrefs, useReaderPrefs, type ReaderAction } from '../lib/prefs'
+import { rt } from '../lib/readingText'
 import { readingFeatures } from '../readers/LookupPanel'
 import { deviceVoices } from '../readers/readaloud'
 
@@ -102,6 +103,10 @@ export function PreferencesPage() {
             ))}
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={prefs.blurCovers} onChange={(e) => setReaderPrefs({ blurCovers: e.target.checked })} /> {rt('blur.label')}
+        </label>
+        <p className="muted small">{rt('blur.help')}</p>
       </section>
 
       <section aria-labelledby="prefs-ruler">

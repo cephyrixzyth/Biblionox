@@ -1,0 +1,4 @@
+.one-time-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 12px 0; padding: 12px; border-radius: var(--radius-md); background: var(--surface); border-left: 4px solid var(--accent); }
+.one-time-link label { display: grid; gap: 4px; flex: 1 1 20rem; min-width: 0; }
+.one-time-link input, .one-time-link button, .invite-list button { min-height: 40px; }
+.invite-list { margin-top: 16px; }

@@ -53,5 +53,11 @@ export function memberOnly(req: Request, res: Response, next: NextFunction) {
   next()
 }
 
+/** Guests can look and listen, but not save things of their own or use the server's voices. */
+export function notGuest(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
+  next()
+}
+
 /** The address this server is reached at, for links printed on labels. */
 export const publicUrl = (req: Request) => process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`

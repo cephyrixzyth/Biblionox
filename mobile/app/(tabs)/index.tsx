@@ -47,6 +47,8 @@ export default function Home() {
               {data?.works.length ? data.works.map((w) => <BookRow key={w.id} work={w} testID={`continue-${w.id}`} />) : !loading && !error ? <Body muted>{t('home.nothing')}</Body> : null}
             </Fragment>
           )
+        // On the web this is a chooser over the books Continue already lists here.
+        if (id === 'time-to-read') return null
         const row = rows.get(id)
         if (!row?.works.length) return null
         return (

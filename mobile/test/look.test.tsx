@@ -7,9 +7,10 @@ import { kv } from '../src/storage'
 const book = (id: string, title: string): WorkSummary =>
   ({ id, title, subtitle: null, sortTitle: null, language: 'en', contributors: [{ id: 'c', name: 'Ada Example', role: 'author' }], series: [], formats: ['ebook'], addedAt: '2026-01-01T00:00:00Z', progress: {} }) as WorkSummary
 const home = {
-  layout: { order: ['recent', 'continue', 'deals-digital', 'want', 'favourites'], hidden: ['want'] },
+  layout: { order: ['recent', 'time-to-read', 'continue', 'deals-digital', 'want', 'favourites'], hidden: ['want'] },
   rows: [
     { id: 'recent', works: [book('w2', 'New Arrival')] },
+    { id: 'time-to-read', works: [book('w1', 'Half Read')] },
     { id: 'want', works: [book('w3', 'Hidden Row Book')] },
     { id: 'favourites', works: [] }
   ]

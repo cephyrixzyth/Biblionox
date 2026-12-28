@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | { name: 'home' }
-  | { name: 'library'; id?: string }
+  | { name: 'library'; id?: string; query?: string }
   | { name: 'work'; id: string }
-  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; find?: string; at?: string; mark?: string; markId?: string }
+  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; end?: boolean; on?: boolean; find?: string; at?: string; mark?: string; markId?: string }
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
@@ -12,6 +12,8 @@ export type Route =
   | { name: 'podcast'; id: string }
   | { name: 'year'; year: number }
   | { name: 'connect'; ticket: string }
+  | { name: 'link'; kind: 'reset' | 'invite'; code: string }
+  | { name: 'session'; id: string }
   | { name: 'page'; page: string }
 
 /** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
@@ -24,14 +26,21 @@ function decode(part: string) {
 }
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode)
+  let path = hash.replace(/^#\/?/, '')
+  // The Library page keeps its filters after a "?"; they are not part of the path.
+  let query: string | undefined
+  if (/^library(?=[/?]|$)/.test(path) && path.includes('?')) {
+    query = path.slice(path.indexOf('?') + 1)
+    path = path.slice(0, path.indexOf('?'))
+  }
+  const parts = path.split('/').filter(Boolean).map(decode)
   switch (parts[0]) {
     case undefined:
     case '':
     case 'home':
       return { name: 'home' }
     case 'library':
-      return { name: 'library', id: parts[1] }
+      return { name: 'library', id: parts[1], ...(query ? { query } : {}) }
     case 'work':
       return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
     case 'playlists':
@@ -42,6 +51,13 @@ export function parseRoute(hash: string): Route {
       if (parts[3] === 'find' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], find: parts[4], ...(parts[5] ? { at: parts[5] } : {}) }
       // read/<work>/<holding>/mark/<place>[/<mark>]: opens at a highlight, note or drawing.
       if (parts[3] === 'mark' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], mark: parts[4], ...(parts[5] ? { markId: parts[5] } : {}) }
+      // read/<work>/<holding>[/list/<id>][/on|/end]: from a reading list; "on" from the issue before,
+      // "end" turning back from the one after.
+      if (parts[3] === 'list' || parts[3] === 'on' || parts[3] === 'end') {
+        const list = parts[3] === 'list' ? parts[4] : undefined
+        const how = parts[list ? 5 : 3]
+        return { name: 'read', workId: parts[1], holdingId: parts[2], ...(list ? { list } : {}), ...(how === 'on' ? { on: true } : how === 'end' ? { end: true } : {}) }
+      }
       return { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) }
     case 'search':
       return { name: 'search', q: parts.slice(1).join('/') }
@@ -54,6 +70,13 @@ export function parseRoute(hash: string): Route {
     case 'connect':
       // An AI assistant sent the person here to ask for access; the rest is its signed request.
       return parts[1] ? { name: 'connect', ticket: parts[1] } : { name: 'home' }
+    case 'account':
+      // A notification about a new sign-in opens the page at that session.
+      return parts[1] === 'session' && parts[2] ? { name: 'session', id: parts[2] } : { name: 'page', page: 'account' }
+    case 'reset':
+    case 'invite':
+      // One-time links, for people who can't sign in yet.
+      return parts[1] ? { name: 'link', kind: parts[0], code: parts[1] } : { name: 'home' }
     case 'series':
     case 'authors':
       return parts[1] ? { name: 'person', kind: parts[0], id: parts[1] } : { name: 'page', page: parts[0] }
@@ -67,6 +90,8 @@ export const href = {
   library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
   work: (id: string) => `#/work/${encodeURIComponent(id)}`,
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
+  issue: (workId: string, holdingId: string, { list, on, end }: { list?: string; on?: boolean; end?: boolean } = {}) =>
+    `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : on ? '/on' : ''}`,
   find: (workId: string, holdingId: string, words: string, section?: string | null) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}/find/${encodeURIComponent(words)}${section ? `/${encodeURIComponent(section)}` : ''}`,
   mark: (workId: string, holdingId: string, locator: string, markId?: string) =>
@@ -85,6 +110,16 @@ export const NAVIGATE_EVENT = 'biblionox:navigate'
 export function navigate(to: string) {
   window.dispatchEvent(new Event(NAVIGATE_EVENT))
   window.location.hash = to.replace(/^#/, '')
+}
+
+/** Sent after the address is changed in place, with no new page. */
+export const REPLACE_EVENT = 'biblionox:replaced'
+
+/** Writes the address of what is on screen now, without adding to the history or changing the page. */
+export function replaceAddress(to: string) {
+  if (window.location.hash === to) return
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${to}`)
+  window.dispatchEvent(new Event(REPLACE_EVENT))
 }
 
 export function useRoute(): Route {

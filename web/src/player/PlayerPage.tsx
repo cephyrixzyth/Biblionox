@@ -8,7 +8,7 @@ import { p as text } from '../panels/text'
 import { GuidePanel } from '../readers/GuidePanel'
 import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
-import { BookmarksPanel, QueuePanel, SettingsPanel, SleepPanel, TranscriptPanel, Transport, usePlayer } from './Player'
+import { BookmarksPanel, NextOffer, QueuePanel, SettingsPanel, SleepPanel, TranscriptPanel, Transport, usePlayer } from './Player'
 import { chapterAt, formatTime } from './timeline'
 
 function Chapters() {
@@ -77,7 +77,8 @@ export function PlayerPage() {
     def('settings', t('player.settings'), <SettingsPanel />)
   ]
   return (
-    <>
+    // Touching anything here, in a panel's own window too, ends a sleep timer's fade as it does in the bar.
+    <div onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
       <section className="now-playing" aria-label={t('player.title')}>
         {s.work && <Cover work={s.work} size="md" />}
         <div>
@@ -92,6 +93,7 @@ export function PlayerPage() {
           <div className="now-transport">
             <Transport />
           </div>
+          <NextOffer />
           <div className="actions">
             <a className="button" href={s.link}>
               {text(s.work ? 'player.book' : 'player.show')}
@@ -103,6 +105,6 @@ export function PlayerPage() {
         </div>
       </section>
       <Board screen="player" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
-    </>
+    </div>
   )
 }

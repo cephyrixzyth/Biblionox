@@ -1,6 +1,6 @@
 import type { Sequelize } from 'sequelize'
 import type { JobQueue, StageContext } from '../jobs/queue.js'
-import { buildSilenceMap, mergeToM4b, probeHolding, splitByChapter, suggestChapters, writeChaptersToFile, type ChapterMark } from './tools.js'
+import { buildSilenceMap, mergeToM4b, probeHolding, restoreKept, splitByChapter, suggestChapters, writeChaptersToFile, type ChapterMark } from './tools.js'
 
 export const AUDIO_JOBS = {
   probe: 'audio.probe',
@@ -8,10 +8,11 @@ export const AUDIO_JOBS = {
   split: 'audio.split',
   detectChapters: 'audio.detect-chapters',
   writeChapters: 'audio.write-chapters',
-  silences: 'audio.silences'
+  silences: 'audio.silences',
+  restore: 'audio.restore'
 } as const
 
-type Payload = { holdingId: string; keepOriginals?: boolean; bitrate?: string; noiseDb?: number; minSec?: number; minChapterSec?: number }
+type Payload = { holdingId: string; set?: string; keepOriginals?: boolean; bitrate?: string; noiseDb?: number; minSec?: number; minChapterSec?: number }
 type State = { result?: unknown; chapters?: ChapterMark[] }
 
 /** Audio tools run as jobs, since an audiobook can take minutes to read, join or cut. */
@@ -32,6 +33,9 @@ export function defineAudioJobs(queue: JobQueue, sequelize: Sequelize) {
   })
   one(AUDIO_JOBS.writeChapters, async (ctx) => {
     ctx.state.result = await writeChaptersToFile(sequelize, ctx.payload.holdingId, ctx.payload.keepOriginals !== false, ctx.signal)
+  })
+  one(AUDIO_JOBS.restore, async (ctx) => {
+    ctx.state.result = await restoreKept(sequelize, ctx.payload.holdingId, ctx.payload.set ?? '')
   })
   one(AUDIO_JOBS.silences, async (ctx) => {
     const silences = await buildSilenceMap(ctx.payload.holdingId, { signal: ctx.signal, onProgress: ctx.progress })

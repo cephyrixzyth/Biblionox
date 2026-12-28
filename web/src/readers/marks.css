@@ -1,0 +1,17 @@
+.mark-look { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 8px 0; }
+.mark-styles { display: inline-flex; gap: 4px; }
+.mark-style { min-width: 40px; min-height: 40px; padding: 0 8px; }
+.mark-style[aria-pressed='true'] { outline: 2px solid currentColor; outline-offset: -4px; }
+.mark-style [data-style='highlight'] { background: #f5c542; color: #1f1f1f; padding: 0 3px; }
+.mark-style [data-style='underline'] { text-decoration: underline 2px; }
+.mark-style [data-style='squiggly'] { text-decoration: underline wavy 1.5px; }
+.mark-style [data-style='strikethrough'] { text-decoration: line-through 2px; }
+
+.page-jump { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
+.page-jump p { flex-basis: 100%; margin: 0; }
+.reader-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The wrapper only listens; the page inside is laid out as if it were not there. */
+.magnified { display: contents; }
+.magnified .spread, .magnified .spread img { cursor: crosshair; touch-action: none; }
+.magnifier { position: fixed; z-index: 30; width: 200px; height: 200px; border: 2px solid var(--border, currentColor); border-radius: 50%; background-color: #fff; background-repeat: no-repeat; box-shadow: 0 2px 12px rgb(0 0 0 / 40%); pointer-events: none; filter: var(--page-filter, none); }

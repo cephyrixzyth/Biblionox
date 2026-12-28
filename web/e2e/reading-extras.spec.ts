@@ -195,3 +195,56 @@ test('turns pages by itself, on colours a person chose', async ({ page }) => {
   await expect(status).not.toHaveText(before!, { timeout: 12_000 })
   await menu.getByRole('button', { name: 'Stop turning' }).click()
 })
+
+test('marks a passage in a chosen style, goes to a printed page and shows the time', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'The Drift Net')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('Part')
+
+  await page.getByRole('button', { name: 'Contents' }).click()
+  await page.getByLabel('Go to printed page').fill('10')
+  await page.locator('.page-jump').getByRole('button').click()
+  await expect(status).toContainText('Part Two')
+  await expect(status).toContainText('page 9')
+
+  await page.getByRole('button', { name: 'Highlights' }).click()
+  await page.locator('.reader-panel').getByRole('button', { name: 'Underline' }).click()
+  // The book's frame is behind a closed boundary, so the words are selected from inside it.
+  for (const frame of page.frames().slice(1)) await frame.evaluate(() => document.querySelector('h1') && getSelection()!.selectAllChildren(document.querySelector('h1')!))
+  await page.getByRole('button', { name: 'Highlight selection', exact: true }).click()
+  const saved = page.locator('.note')
+  await expect(saved).toHaveCount(1)
+  await expect(saved.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true')
+  await saved.getByRole('button', { name: 'Wavy line' }).click()
+  await saved.getByRole('button', { name: 'Green' }).click()
+  await expect(saved.getByRole('button', { name: 'Green' })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', { name: 'Comfort' }).click()
+  await page.getByLabel('Show the time').check()
+  await expect(page.locator('.reader-clock')).toBeVisible()
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/marks.png` : test.info().outputPath('marks.png') })
+
+  // Kept on the server, style and all.
+  await page.reload()
+  await page.getByRole('button', { name: 'Highlights' }).click()
+  await expect(saved.getByRole('button', { name: 'Wavy line' })).toHaveAttribute('aria-pressed', 'true')
+  await saved.getByRole('button', { name: 'Delete' }).click()
+  await expect(saved).toHaveCount(0)
+})
+
+test('a lens shows the part of a comic page under the pointer', async ({ page }) => {
+  await signIn(page)
+  await openBook(page, 'Tides')
+  await read(page)
+  await page.getByRole('button', { name: 'Magnifier' }).click()
+  await page.locator('.spread img').first().hover()
+  const lens = page.locator('.magnifier')
+  await expect(lens).toBeVisible()
+  await expect(lens).toHaveCSS('background-image', /^url\(/)
+  // Drawn, not refused by the page's own rules: those refusals fail the test at its end.
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/lens.png` : test.info().outputPath('lens.png') })
+  await page.getByRole('button', { name: 'Magnifier' }).click()
+  await expect(lens).toHaveCount(0)
+})

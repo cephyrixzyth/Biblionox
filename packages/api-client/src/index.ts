@@ -399,8 +399,12 @@ export interface InkStroke {
   pressure?: number[]
 }
 
+export type MarkStyleName = 'highlight' | 'underline' | 'squiggly' | 'strikethrough'
+
 /** Where a mark sits on a PDF page, in PDF points from the top-left corner of the page as shown. */
 export interface AnnotationData {
+  /** How a highlight is drawn; left out for a plain one. */
+  style?: MarkStyleName
   /** The page size the positions were measured on. */
   size?: [number, number]
   /** A highlight's boxes: x, y, width, height. */

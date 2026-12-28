@@ -18,7 +18,8 @@ import { api, download } from '../tools/api'
 import { pdfOcrPath } from './PdfOcrPanel'
 import { GuidePanel } from './GuidePanel'
 import { readingFeatures } from './LookupPanel'
-import { ColorPicker, MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
+import { ColorPicker } from './ColorPicker'
+import { MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
 import { MARKER_WIDTHS, MARK_COLORS, PEN_WIDTHS, hitRects, inkKey, marksOnPage, mergeRects, pageFromLocator, strokesOf, type MarkTool, type Rect } from './pdf-marks'
 
 GlobalWorkerOptions.workerSrc = workerUrl

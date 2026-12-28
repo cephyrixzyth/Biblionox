@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { cft } from '../lib/comfortText'
+import { mk } from '../lib/marksText'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { breakDue, cleanFilter, filterCss, padTurn, PAGE_TINTS, turnDue, TURN_SECONDS, type PageTint } from './comfort'
+import { useKeepAwake } from './keepAwake'
 import './comfort.css'
 
 export type Turn = (to: 'next' | 'prev') => void
@@ -96,13 +98,14 @@ function useBreak(every: number) {
 
 /** Turning pages without hands, break reminders and, for pages that are pictures, their colour. */
 export function ComfortMenu({ onTurn, place, pictures = false }: { onTurn: Turn; place: unknown; pictures?: boolean }) {
-  const { turnSeconds, breakEvery, pageFilter } = useReaderPrefs()
+  const { turnSeconds, breakEvery, pageFilter, clock, keepAwake } = useReaderPrefs()
   const filter = cleanFilter(pageFilter)
   const [open, setOpen] = useState<false | 'left' | 'right'>(false)
   const [turning, setTurning] = useState(false)
   useAutoTurn(turning, turnSeconds, place, () => onTurn('next'))
   useController(onTurn)
   const rest = useBreak(breakEvery)
+  useKeepAwake(keepAwake)
 
   return (
     <div
@@ -137,6 +140,14 @@ export function ComfortMenu({ onTurn, place, pictures = false }: { onTurn: Turn;
               ))}
             </select>
           </label>
+          <label className="check">
+            <input type="checkbox" checked={clock} onChange={(e) => setReaderPrefs({ clock: e.target.checked })} /> {mk('clock')}
+          </label>
+          {'wakeLock' in navigator && (
+            <label className="check">
+              <input type="checkbox" checked={keepAwake} onChange={(e) => setReaderPrefs({ keepAwake: e.target.checked })} /> {mk('awake')}
+            </label>
+          )}
           {pictures && (
             <>
               <label>

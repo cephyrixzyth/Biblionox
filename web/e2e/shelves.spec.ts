@@ -46,7 +46,7 @@ test('library filters save as a smart shelf that follows them', async ({ page })
   await page.getByRole('button', { name: 'Change' }).click()
   await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption({ label: 'Comic' })
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.card-title')).toHaveText(['Tides', 'Waves'])
+  await expect(page.locator('.card-title')).toHaveText(['Gulls', 'Tides', 'Waves'])
   await page.getByRole('button', { name: 'Remove shelf' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove shelf' }).click()
   // Another test may have a shelf of its own at this moment.

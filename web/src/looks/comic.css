@@ -36,10 +36,11 @@
   & .home-row h2 { padding: 3px 14px; border: 3px solid var(--line); background: var(--caption); color: var(--caption-ink); font-family: var(--display); font-weight: 400; font-size: 19px; letter-spacing: 0.02em; text-transform: uppercase; transform: rotate(-1deg); }
 
   /* A page of panels: now and then one runs wide. */
-  & .grid:has(> .card) { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); grid-auto-flow: dense; }
+  & .grid:has(> .card) { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(calc(156px * var(--cover-scale, 1)), 1fr)); grid-auto-flow: dense; }
   & .shelf { gap: 14px; grid-auto-columns: 168px; padding-bottom: 14px; }
   & :is(.grid, .shelf) > .card { display: flex; flex-direction: column; border: 3px solid var(--line); background: var(--surface); }
-  & :is(.grid, .shelf) > .card > a { flex: 1; display: flex; flex-direction: column; gap: 0; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) { flex: 1; display: flex; flex-direction: column; gap: 0; }
+  & :is(.grid, .shelf) > .card > .pick-target { padding: 0; }
   & :is(.grid, .shelf) > .card .card-art { flex: 1; margin: 0; border-radius: 0; border-bottom: 3px solid var(--line); overflow: hidden; }
   & :is(.grid, .shelf) .cover { height: 100%; min-height: 100%; border-radius: 0; box-shadow: none !important; transition: transform var(--motion-normal) var(--easing); }
   & .card a:hover .card-art { transform: none; }
@@ -47,10 +48,10 @@
   & .cover:not(.cover-shown) { background: radial-gradient(hsl(var(--hue) 70% 22%) 30%, transparent 34%) 0 0 / 8px 8px, hsl(var(--hue) 62% 30%); }
   & .cover-text { background: none; }
   & :is(.grid, .shelf) .cover-title { align-self: flex-start; padding: 3px 7px; border: 2px solid #14110f; background: #fff; color: #14110f; font-family: var(--font-ui); font-size: 13px; font-weight: 700; }
-  & :is(.grid, .shelf) > .card > a > :not(.card-art), & :is(.grid, .shelf) > .card > :not(a) { margin-inline: 9px; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) > :not(.card-art, .pick-order), & :is(.grid, .shelf) > .card > :not(a, .pick-target) { margin-inline: 9px; }
   & :is(.grid, .shelf) .card-title { flex: none; margin: 0 !important; padding: 5px 9px; background: var(--caption); color: var(--caption-ink); font-weight: 700; border-bottom: 2px solid var(--line); }
   & :is(.grid, .shelf) .card-by { padding-top: 5px; font-weight: 600; }
-  & :is(.grid, .shelf) > .card > a > :last-child { padding-bottom: 7px; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) > :last-child { padding-bottom: 7px; }
   & .card-done { top: 10px; left: 6px; border: 2px solid #14110f; border-radius: 0; background: #d7281f; color: #fff; text-transform: uppercase; font-weight: 700; transform: rotate(-9deg); box-shadow: 2px 2px 0 #14110f; }
   & .badge { border: 2px solid #14110f; background: #fff; color: #14110f; backdrop-filter: none; }
 
@@ -74,7 +75,7 @@
     & h1 { font-size: 36px; }
     & main > :is(h1, .page-head):first-child { min-height: 104px; padding: 14px 16px; border-width: 3px; }
     & .rail { border-right: 0; border-top: 4px solid var(--line); }
-    & .grid:has(> .card) { gap: 9px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    & .grid:has(> .card) { gap: 9px; grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--cover-scale, 1)), 1fr)); }
     & .shelf { grid-auto-columns: 140px; }
   }
 }

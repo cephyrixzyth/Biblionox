@@ -95,3 +95,20 @@ test('a spine opens its book from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'The Lantern' })).toBeVisible()
 })
+
+test('books can be picked by their spines, and the cover size counts in a look with its own grid', async ({ page }) => {
+  await signIn(page, 'gallery', 'dark')
+  await page.goto('/#/library')
+  await page.getByRole('button', { name: 'Covers', exact: true }).click()
+  const columns = () => page.locator('.grid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  await page.locator('.grid').evaluate((el) => (el.className = 'grid covers-l'))
+  const large = await columns()
+  await page.locator('.grid').evaluate((el) => (el.className = 'grid covers-s'))
+  expect(await columns()).toBeGreaterThan(large)
+
+  await page.getByRole('button', { name: 'Spines', exact: true }).click()
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.locator('.spine-row .pick-target', { hasText: 'The Lantern' }).click()
+  await expect(page.getByText('1 selected')).toBeVisible()
+  await audit(page, 'picking by spines (gallery, dark)')
+})

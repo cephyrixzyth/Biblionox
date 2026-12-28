@@ -20,6 +20,7 @@ import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { SimilarBooks } from '../components/SimilarBooks'
 import { JournalPanel } from '../journal/JournalPanel'
+import { BookTimeLeft } from '../journal/BookTimeLeft'
 import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
@@ -98,6 +99,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
 
   return (
     <div className="actions">
+      {!p?.finished && percent > 0 && <BookTimeLeft workId={work.id} holdingId={holding.id} />}
       {edition.format === 'audiobook' ? (
         <button className="primary" onClick={() => player.start(work, holding.id, holding.files!, p && !p.finished ? (p.positionSec ?? 0) : 0)}>
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.listen')}

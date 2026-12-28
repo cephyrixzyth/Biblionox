@@ -1,0 +1,8 @@
+.add-drop { padding: 20px; border: 2px dashed color-mix(in srgb, var(--muted) 50%, transparent); border-radius: var(--radius-lg); background: var(--surface); }
+.add-drop.over { border-color: var(--accent); }
+.add-books button, .add-books-link { min-height: 40px; }
+.add-books-link { display: inline-flex; align-items: center; }
+.add-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+.add-list li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.add-name { overflow-wrap: anywhere; font-weight: 600; }
+.add-list progress { flex: 1 1 100%; width: 100%; accent-color: var(--accent); }

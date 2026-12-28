@@ -83,6 +83,41 @@ describe('library tools pages', () => {
     expect(calls.find((c) => c.path === '/physical/copies' && c.method === 'POST')?.body).toMatchObject({ isbn: '9780306406157', shelfId: 's1', candidate: { title: 'The Lantern Orchard' } })
   })
 
+  it('adds one book after another to a shelf and undoes the last', async () => {
+    let copies = 0
+    serve((method, path, body) => {
+      if (path === '/physical/rooms') return { rooms: [{ id: 'r1', name: 'Study', shelves: [{ id: 's1', name: 'Top' }] }], counts: {} }
+      if (path.startsWith('/physical/loans')) return { loans: [] }
+      if (path === '/physical/lookup') {
+        const code = (body as { code: string }).code
+        const owned = code === '222' ? [{ workId: 'w2', title: 'Salt Roads', format: 'physical', physicalCopies: 1 }] : []
+        return { code: { kind: 'isbn', value: code }, existing: owned, candidates: [{ title: 'The Lantern Orchard', provider: 'p' }] }
+      }
+      if (method === 'POST' && path === '/physical/copies') return { holdingId: `h${++copies}` }
+      if (method === 'DELETE') return {}
+    })
+    render(<PhysicalPage />)
+    await screen.findByText('Top', { exact: false })
+    fireEvent.click(screen.getByLabelText('Scan many in a row'))
+    fireEvent.change(screen.getByLabelText('Put them on'), { target: { value: 's1' } })
+    const scan = (code: string) => {
+      fireEvent.change(screen.getByLabelText('Scan or type a barcode'), { target: { value: code } })
+      fireEvent.click(screen.getByRole('button', { name: 'Look up' }))
+    }
+    scan('111')
+    scan('111')
+    expect(await screen.findByRole('status')).toBeTruthy()
+    await screen.findAllByText('Added "The Lantern Orchard".')
+    scan('222')
+    await screen.findAllByText('You have "Salt Roads" already.')
+    expect(calls.filter((c) => c.path === '/physical/copies')).toHaveLength(1)
+    expect(calls.find((c) => c.path === '/physical/copies')?.body).toMatchObject({ isbn: '111', shelfId: 's1' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the last one' }))
+    await waitFor(() => expect(screen.queryByText('Added "The Lantern Orchard".')).toBeNull())
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/physical/copies/h1?undo=true')).toBe(true)
+  })
+
   it('opens a copy from a scanned label link', () => {
     expect(copyFromLocation({ pathname: '/', hash: '#/physical/copy/0b9e4f9c-1111-4222-8333-944455556666' })).toBe('0b9e4f9c-1111-4222-8333-944455556666')
     expect(copyFromLocation({ pathname: '/copy/0b9e4f9c-1111-4222-8333-944455556666', hash: '' })).toBe('0b9e4f9c-1111-4222-8333-944455556666')

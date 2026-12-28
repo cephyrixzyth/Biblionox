@@ -698,7 +698,7 @@ export function bookManagerRouter(format: AcquireFormat, services: V2Services): 
       const wantedId = ['imported', 'failed', 'removed'].includes(d.get('status') as string) ? null : await failDownload(d, 'Removed by hand', { blocklist })
       d.set('status', 'removed')
       await d.save()
-      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId })
+      if (wantedId && blocklist && services.queue) await services.queue.enqueue(SEARCH_JOB, { wantedId, manual: true })
       res.json({})
     })
   )
@@ -744,7 +744,7 @@ export function bookManagerRouter(format: AcquireFormat, services: V2Services): 
       if (name === 'MissingBookSearch' || works.length) {
         const rows = (await wantedOf(req, ['wanted'])).filter((w) => name === 'MissingBookSearch' || works.includes(w.get('workId') as string))
         if (!services.queue) throw new Error('Job queue is not running')
-        for (const w of rows) await services.queue.enqueue(SEARCH_JOB, { wantedId: w.get('id') })
+        for (const w of rows) await services.queue.enqueue(SEARCH_JOB, { wantedId: w.get('id'), manual: name !== 'MissingBookSearch' })
         searches = rows.length
       }
       const now = new Date().toISOString()

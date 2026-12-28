@@ -1,8 +1,12 @@
 import { useState } from 'react'
+import { storedUser } from '../session'
 import { api } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
 import { a, FORMATS, sizeText, when, type AcquireKey, type Format } from './strings'
 import './acquire.css'
+import { FollowOthers, type OtherListing } from './FollowOthers'
+import { ReadingList } from './ReadingList'
+import { Fallback, type Order } from './Fallback'
 
 export interface Wanted {
   id: string
@@ -15,6 +19,8 @@ export interface Wanted {
   authors: string[]
   series: string | null
   position: string | null
+  fallback?: Order | null
+  after?: Order | null
 }
 
 interface Follow {
@@ -24,6 +30,7 @@ interface Follow {
   formats: Format[]
   since: string | null
   lastCheckedAt: string | null
+  others?: OtherListing[]
 }
 
 interface ReleaseRow {
@@ -216,6 +223,7 @@ export function WantedPage() {
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
+                  {w.status !== 'grabbed' && <Fallback item={w} onChange={list.reload} />}
                 </div>
                 <div className="tools-actions">
                   {w.status === 'wanted' && (
@@ -253,6 +261,7 @@ export function WantedPage() {
           </ul>
         </>
       )}
+      {['admin', 'user'].includes(storedUser()?.role ?? '') && <ReadingList onAdded={list.reload} />}
       <Section title={a('wanted.follows')}>
         <FollowForm
           onAdded={() => {
@@ -288,6 +297,15 @@ export function WantedPage() {
                   {a('wanted.unfollow')}
                 </button>
               </div>
+              <FollowOthers
+                followId={f.id}
+                name={f.name}
+                others={f.others ?? []}
+                onWanted={() => {
+                  follows.reload()
+                  list.reload()
+                }}
+              />
             </li>
           ))}
         </ul>

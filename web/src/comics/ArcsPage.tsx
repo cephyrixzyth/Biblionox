@@ -118,7 +118,7 @@ function ArcEditor({ id, onRemoved }: { id: string; onRemoved: () => void }) {
       <ol className="comics-arc">
         {order.map((w, i) => (
           <li key={w.workId}>
-            {w.holdingId ? <a href={href.read(w.workId, w.holdingId)}>{w.title}</a> : <a href={href.work(w.workId)}>{w.title}</a>}
+            {w.holdingId ? <a href={href.issue(w.workId, w.holdingId, { list: id })}>{w.title}</a> : <a href={href.work(w.workId)}>{w.title}</a>}
             {!w.holdingId && <span className="tools-muted">{c('arcs.notHere')}</span>}
             {member && (
               <>

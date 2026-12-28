@@ -19,20 +19,30 @@ const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code']
  * Reads a barcode three ways: the camera (the browser's own detector, or a bundled decoder where
  * there is none), a USB or Bluetooth scanner (they type the code and press Enter), or typing.
  */
-export function Scanner({ onCode, busy }: { onCode: (code: string) => void; busy?: boolean }) {
+export function Scanner({ onCode, busy, continuous, forget }: { onCode: (code: string) => void; busy?: boolean; continuous?: boolean; forget?: number }) {
   const [text, setText] = useState('')
   const [camera, setCamera] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const last = useRef<{ code: string; at: number } | null>(null)
 
+  // Changed after an undo, so the undone book can be scanned again.
+  useEffect(() => {
+    last.current = null
+  }, [forget])
+  // The camera loop is set up once a session, so it reaches the newest handler through a ref.
+  const handler = useRef(onCode)
+  handler.current = onCode
+
   const found = (code: string) => {
-    // Cameras see the same code many times a second; take it once.
+    // Cameras see the same code many times a second; take it once. Scanning many in a row, the
+    // same barcode twice running counts once however long it is held up.
     const now = Date.now()
-    if (last.current && last.current.code === code && now - last.current.at < 3000) return
+    if (last.current && last.current.code === code && (continuous || now - last.current.at < 3000)) return
     last.current = { code, at: now }
-    setCamera(false)
-    onCode(code)
+    if (continuous) navigator.vibrate?.(80)
+    else setCamera(false)
+    handler.current(code)
   }
 
   useEffect(() => {
@@ -53,7 +63,10 @@ export function Scanner({ onCode, busy }: { onCode: (code: string) => void; busy
             if (cancelled) return
             try {
               const codes = await detector.detect(el)
-              if (codes[0]?.rawValue) return found(codes[0].rawValue)
+              if (codes[0]?.rawValue) {
+                found(codes[0].rawValue)
+                if (!continuous) return
+              }
             } catch {
               // A frame that can't be read is normal; try the next one.
             }
@@ -82,7 +95,7 @@ export function Scanner({ onCode, busy }: { onCode: (code: string) => void; busy
       cancelled = true
       stop()
     }
-    // found and onCode are stable enough for one camera session.
+    // found reaches the newest handler itself.
   }, [camera])
 
   return (
@@ -90,7 +103,12 @@ export function Scanner({ onCode, busy }: { onCode: (code: string) => void; busy
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (text.trim()) onCode(text.trim())
+          // A USB scanner types into the same box, so a repeat counts once here too.
+          const code = text.trim()
+          if (code && !(continuous && last.current?.code === code)) {
+            last.current = { code, at: Date.now() }
+            onCode(code)
+          }
           setText('')
         }}
       >

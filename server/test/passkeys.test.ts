@@ -1,11 +1,11 @@
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import request from 'supertest'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { saveAuthConfig } from '../src/auth/config.js'
 import { hashPassword } from '../src/auth/index.js'
 import { passkeySite } from '../src/auth/passkeys.js'
-import { AuthSession, Passkey, User } from '../src/model/index.js'
+import { AuthSession, Notification, Passkey, User } from '../src/model/index.js'
 import { freshDatabase } from './helpers.js'
 
 const SITE = 'https://books.example.com'
@@ -148,6 +148,15 @@ describe('signing in with a passkey', () => {
     expect(await AuthSession.count({ where: { method: 'passkey' } })).toBe(1)
     expect((await Passkey.findOne())!.get('lastUsedAt')).toBeTruthy()
     await ada.update({ totpEnabledAt: null, totpSecret: null })
+  })
+
+  it('tells people about a passkey sign-in from somewhere new', async () => {
+    const { device } = await added()
+    await Notification.destroy({ where: {} })
+    const response = device.answer(await challenge())
+    await request(app).post('/api/v2/auth/passkey/finish').set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0').send({ response }).expect(200)
+    // It is sent after the answer.
+    await vi.waitFor(async () => expect(await Notification.count({ where: { event: 'account.sign-in', userId: ada.get('id') } })).toBe(1), { timeout: 5000 })
   })
 
   it('refuses a replay, a copied key, another site, an unchecked person and a stranger', async () => {

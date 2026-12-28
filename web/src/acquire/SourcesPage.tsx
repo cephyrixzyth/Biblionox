@@ -454,6 +454,8 @@ function Profiles() {
 
 interface Settings {
   mp3ToM4b: boolean
+  stallHours?: number
+  triesPerWeek?: number
   m4bBitrate: string
   quota: { limit: number; days: number }
   autoApprove: string[]
@@ -489,6 +491,14 @@ function SettingsForm() {
               <option key={b}>{b}</option>
             ))}
           </select>
+        </label>
+        <label>
+          {a('sources.stallHours')}
+          <input type="number" min={0} max={720} value={s.stallHours ?? 6} onChange={(e) => set({ stallHours: Number(e.target.value) })} />
+        </label>
+        <label>
+          {a('sources.triesPerWeek')}
+          <input type="number" min={0} max={100} value={s.triesPerWeek ?? 3} onChange={(e) => set({ triesPerWeek: Number(e.target.value) })} />
         </label>
         <label>
           {a('sources.quotaLimit')}

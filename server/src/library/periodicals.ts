@@ -63,6 +63,18 @@ export async function addPeriodicalIssue(sequelize: Sequelize, input: WorkInput,
   })
 }
 
+/** Whether a file's place still names the issue a copy was added as: same publication, same date. */
+export async function sameIssue(root: string, file: string, holdingId: string): Promise<boolean> {
+  try {
+    const now = readPeriodical(root, file)
+    const holding = await Holding.findByPk(holdingId, { attributes: ['id'], include: [{ model: Edition, as: 'edition', attributes: ['workId'] }] })
+    const row = holding && (await PeriodicalIssue.findByPk((holding.get('edition') as Edition).get('workId') as string, { include: [{ model: Series, as: 'series', attributes: ['name'] }] }))
+    return !!row && row.get('issueDate') === now.issueDate && (row.get('series') as Series).get('name') === now.publication
+  } catch {
+    return false
+  }
+}
+
 export async function findPeriodicalCover(workId: string, libraryId: string): Promise<string | null> {
   if (!(await PeriodicalIssue.findByPk(workId, { attributes: ['workId'] }))) return null
   const files = await File.findAll({

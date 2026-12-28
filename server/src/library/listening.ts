@@ -20,6 +20,8 @@ export interface ListeningSettings {
   skipForward?: number
   /** Play the next book in Up Next when one finishes. */
   autoAdvance?: boolean
+  /** Go on to the next book of a series by itself, after a short countdown. */
+  autoNextInSeries?: boolean
 }
 
 /** What applies when nothing is saved. */
@@ -31,14 +33,15 @@ export const DEFAULT_SETTINGS: Required<ListeningSettings> = {
   shakeToExtend: true,
   skipBack: 30,
   skipForward: 30,
-  autoAdvance: true
+  autoAdvance: true,
+  autoNextInSeries: false
 }
 
 /** Only speed, loudness and silence skipping make sense per book. */
 export const PER_BOOK_KEYS = ['speed', 'volumeBoost', 'skipSilence'] as const
 
 const NUMBERS: Record<string, [number, number]> = { speed: [0.5, 3.5], volumeBoost: [1, 3], skipBack: [5, 120], skipForward: [5, 120] }
-const FLAGS = ['skipSilence', 'smartRewind', 'shakeToExtend', 'autoAdvance']
+const FLAGS = ['skipSilence', 'smartRewind', 'shakeToExtend', 'autoAdvance', 'autoNextInSeries']
 
 /**
  * Checks a settings patch. A key set to null removes it, so a book goes back to the defaults.
@@ -97,6 +100,12 @@ const AUDIO = /^audio\//
  * work, else the first audiobook copy with files. Null when the work has nothing to play.
  */
 export async function audioHoldingOf(workId: string, holdingId?: string | null): Promise<string | null> {
+  const playable = await audioHoldingsOf(workId)
+  return holdingId && playable.includes(holdingId) ? holdingId : (playable[0] ?? null)
+}
+
+/** Every audiobook copy of a work that has something to play. */
+export async function audioHoldingsOf(workId: string): Promise<string[]> {
   const editions = await Edition.findAll({
     where: { workId, format: 'audiobook' },
     include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files', attributes: ['id', 'mime', 'path'] }] }]
@@ -104,11 +113,7 @@ export async function audioHoldingOf(workId: string, holdingId?: string | null):
   const playable = editions
     .flatMap((e) => (e.get('holdings') as Holding[]) ?? [])
     .filter((h) => ((h.get('files') as File[]) ?? []).some((f) => AUDIO.test((f.get('mime') as string) ?? '') || /\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav)$/i.test(f.get('path') as string)))
-  if (holdingId) {
-    const asked = playable.find((h) => h.get('id') === holdingId)
-    if (asked) return holdingId
-  }
-  return (playable[0]?.get('id') as string | undefined) ?? null
+  return playable.map((h) => h.get('id') as string)
 }
 
 export async function queueOf(userId: string) {

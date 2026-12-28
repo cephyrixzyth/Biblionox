@@ -1,3 +1,4 @@
+import { applyPronunciations, speakable, type PronunciationRule } from '@biblionox/api-client'
 import * as Speech from 'expo-speech'
 import { kv } from '../storage'
 
@@ -37,13 +38,16 @@ export interface PhoneSpeaker {
 }
 
 /** Speaks what the page asks for. `said` runs once per sentence, unless it was hushed first. */
-export function phoneSpeaker(settings: () => SpeechSettings, said: (id: number, error?: string) => void): PhoneSpeaker {
+export function phoneSpeaker(settings: () => SpeechSettings, said: (id: number, error?: string) => void, rules: () => PronunciationRule[] = () => []): PhoneSpeaker {
   // Callbacks of a sentence that was hushed can still arrive; only the current one counts.
   let run = 0
   return {
     say(id, text, lang) {
       const mine = ++run
-      const parts = speechParts(text)
+      const words = speakable(applyPronunciations(text, rules()), lang)
+      // All markers or ornaments: on to the next sentence.
+      if (!words) return said(id)
+      const parts = speechParts(words)
       const next = (i: number) => {
         if (mine !== run) return
         if (i >= parts.length) return said(id)

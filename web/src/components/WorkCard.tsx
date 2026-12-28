@@ -102,13 +102,34 @@ export function bestProgress(work: WorkSummary) {
   return all.sort((a, b) => b.at.localeCompare(a.at))[0]
 }
 
+/** While books are being selected: whether this one is, its place in the order chosen, and how to change that. */
+export interface PickState {
+  order: number
+  toggle: (range: boolean) => void
+}
+
+/** A link to the book, or, while selecting, a button that picks it. */
+function Target({ work, pick, children }: { work: WorkSummary; pick?: PickState; children: ReactNode }) {
+  if (!pick) return <a href={href.work(work.id)}>{children}</a>
+  return (
+    <button type="button" className="pick-target" aria-pressed={pick.order > 0} onClick={(e) => pick.toggle(e.shiftKey)}>
+      {pick.order > 0 && (
+        <span className="pick-order" aria-hidden="true">
+          {pick.order}
+        </span>
+      )}
+      {children}
+    </button>
+  )
+}
+
 /** A book in a grid. Anything passed as children goes under it, such as a button to take it off a shelf. */
-export function WorkCard({ work, children }: { work: WorkSummary; children?: ReactNode }) {
+export function WorkCard({ work, children, pick }: { work: WorkSummary; children?: ReactNode; pick?: PickState }) {
   const p = bestProgress(work)
   const position = work.series[0]?.position
   return (
     <li className="card">
-      <a href={href.work(work.id)}>
+      <Target work={work} pick={pick}>
         <span className="card-art">
           <Cover work={work} />
           <FormatBadges formats={work.formats} />
@@ -122,7 +143,7 @@ export function WorkCard({ work, children }: { work: WorkSummary; children?: Rea
         <span className="card-title">{work.title}</span>
         {work.contributors.length > 0 && <span className="card-by">{work.contributors.map((c) => c.name).join(', ')}</span>}
         {position && work.series[0] && <span className="card-series">{t('work.seriesPosition', { name: work.series[0].name, n: position })}</span>}
-      </a>
+      </Target>
       {(work.mine?.rating != null || work.mine?.favourite) && (
         <span className="card-mine">
           <Stars value={work.mine.rating} />
@@ -140,11 +161,11 @@ export function WorkCard({ work, children }: { work: WorkSummary; children?: Rea
 }
 
 /** A book as a row, for the list view. */
-export function WorkRow({ work }: { work: WorkSummary }) {
+export function WorkRow({ work, pick }: { work: WorkSummary; pick?: PickState }) {
   const p = bestProgress(work)
   return (
     <li className="work-row">
-      <a href={href.work(work.id)}>
+      <Target work={work} pick={pick}>
         <Cover work={work} size="sm" />
         <span className="row-main">
           <span className="card-title">{work.title}</span>
@@ -153,7 +174,7 @@ export function WorkRow({ work }: { work: WorkSummary }) {
         </span>
         <FormatChips formats={work.formats} />
         <span className="row-progress muted">{p ? (p.finished ? t('work.finished') : `${Math.round(p.fraction * 100)}%`) : ''}</span>
-      </a>
+      </Target>
     </li>
   )
 }

@@ -15,6 +15,9 @@ device's light or dark setting; your choice is remembered in the browser you mak
 | Listening room | Navy with sky blue | | |
 | Claret | Wine red with pink | | |
 
+The same button also changes the whole [look](looks.md) of the app, such as a library or a set of old
+books. Any look works with any theme.
+
 E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
 
 ## The menu

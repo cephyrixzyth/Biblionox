@@ -2,10 +2,12 @@ import { color, type Theme } from '@biblionox/ui'
 import { Palette } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { t, type StringKey } from '../i18n'
+import { LookPicker } from '../looks/LookPicker'
+import type { Look } from '../looks/looks'
 import { THEMES } from '../theme'
 
-/** The colour themes, behind a button in the top bar. Each shows as a few book spines in its own colours. */
-export function ThemeMenu({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme) => void }) {
+/** The looks and the colour themes, behind a button in the top bar. Each theme shows as a few book spines in its own colours. */
+export function ThemeMenu({ theme, onTheme, look, onLook }: { theme: Theme; onTheme: (t: Theme) => void; look: Look; onLook: (l: Look) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -13,7 +15,7 @@ export function ThemeMenu({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme
 
   useEffect(() => {
     if (!open) return
-    box.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
+    box.current?.querySelector<HTMLInputElement>('.look-list input:checked')?.focus()
     const away = (e: Event) => box.current && !box.current.contains(e.target as Node) && setOpen(false)
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' && e.key !== 'Enter') return
@@ -38,21 +40,26 @@ export function ThemeMenu({ theme, onTheme }: { theme: Theme; onTheme: (t: Theme
         <span className="tool-label">{name}</span>
       </button>
       {open && (
-        <div id="theme-list" className="menu-pop theme-list" role="radiogroup" aria-label={t('theme.label')}>
-          {THEMES.map((id) => {
-            const c = color[id]
-            return (
-              <label key={id}>
-                <input type="radio" className="sr" name="theme" value={id} checked={id === theme} onChange={() => onTheme(id)} />
-                <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
-                  {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
-                    <i key={i} style={{ background: fill }} />
-                  ))}
-                </span>
-                {t(`theme.${id}` as StringKey)}
-              </label>
-            )
-          })}
+        <div id="theme-list" className="menu-pop look-menu">
+          <h2>{t('look.label')}</h2>
+          <LookPicker look={look} onLook={onLook} />
+          <h2>{t('look.colours')}</h2>
+          <div className="theme-list" role="radiogroup" aria-label={t('theme.label')}>
+            {THEMES.map((id) => {
+              const c = color[id]
+              return (
+                <label key={id}>
+                  <input type="radio" className="sr" name="theme" value={id} checked={id === theme} onChange={() => onTheme(id)} />
+                  <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
+                    {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
+                      <i key={i} style={{ background: fill }} />
+                    ))}
+                  </span>
+                  {t(`theme.${id}` as StringKey)}
+                </label>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>

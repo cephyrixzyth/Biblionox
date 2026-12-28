@@ -84,6 +84,7 @@
   "readaloud.failed": "La voz del teléfono se ha detenido. Pulsa reproducir para intentarlo de nuevo.",
   "readaloud.stop": "Dejar de leer en voz alta",
   "reader.rtl": "De derecha a izquierda",
+  "reader.panels": "Viñeta a viñeta",
   "downloads.title": "En este dispositivo",
   "downloads.empty": "Los libros que guardes en este dispositivo aparecen aquí. Puedes leerlos y escucharlos sin conexión.",
   "downloads.size": "{size} ocupados",

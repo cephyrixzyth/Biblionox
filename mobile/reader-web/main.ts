@@ -10,7 +10,8 @@ import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import type { Annotation, InkStroke } from '@biblionox/api-client'
 import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { pageNames } from '../../web/src/readers/comic'
+import { pageNames, type Box } from '../../web/src/readers/comic'
+import { panelsOf, panelView } from '../../web/src/readers/comic-panels'
 import { MarkSurface } from '../../web/src/readers/pdf-mark-surface'
 import { hitRects, mergeRects, type Rect } from '../../web/src/readers/pdf-marks'
 import { READALOUD_CSS, ReadAloud, type Speaker } from '../../web/src/readers/readaloud'
@@ -30,7 +31,7 @@ const root = document.getElementById('root')!
 const send = (msg: FromReader) => window.ReactNativeWebView?.postMessage(JSON.stringify(msg))
 
 let chunks: string[] = []
-let look: ReaderLook = { bg: '#fff', text: '#000', accent: '#36c', fontSize: 100, flow: 'paginated', rtl: false }
+let look: ReaderLook = { bg: '#fff', text: '#000', accent: '#36c', fontSize: 100, flow: 'paginated', rtl: false, panels: false }
 let current: { turn(dir: 'next' | 'prev'): void; goto(target: string): void; setLook(): void; highlights?(locators: string[]): void; highlightSelection?(): void; marks?(marks: Annotation[]): void; markTool?(msg: Extract<ToReader, { type: 'markTool' }>): void; markStep?(dir: 'undo' | 'redo'): void; aloud?(action: 'toggle' | 'next' | 'prev' | 'stop'): void } | null =
   null
 
@@ -206,13 +207,19 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
 
 // Page-based books: PDFs and comics share one pager.
 
-/** busy: something else has the touch (a drawing tool, selected words), so taps and swipes don't turn the page. */
-function pager(count: number, start: number, show: (page: number) => void, onChange: (page: number) => void, busy: () => boolean = () => false) {
+/**
+ * busy: something else has the touch (a drawing tool, selected words), so taps and swipes don't turn the page.
+ * within: moves inside the page (to its next panel) and says so, or false when it is the page's turn.
+ */
+function pager(count: number, start: number, show: (page: number, from?: 'next' | 'prev') => void, onChange: (page: number) => void, busy: () => boolean = () => false, within: (dir: 'next' | 'prev') => boolean = () => false) {
   let page = Math.min(Math.max(1, start), count)
-  const go = (p: number) => {
+  const go = (p: number, from?: 'next' | 'prev') => {
     page = Math.min(Math.max(1, p), count)
-    show(page)
+    show(page, from)
     onChange(page)
+  }
+  const turn = (dir: 'next' | 'prev') => {
+    if (!within(dir)) go(page + (dir === 'next' ? 1 : -1), dir)
   }
   // Whether the touch began on selected words: by the time it ends, the tap has cleared them.
   let held = false
@@ -220,8 +227,7 @@ function pager(count: number, start: number, show: (page: number) => void, onCha
     if (held || busy()) return
     const zone = tapZone(ev.clientX, window.innerWidth)
     if (zone === 'middle') return send({ type: 'tap', zone })
-    const forward = (zone === 'right') !== look.rtl
-    go(page + (forward ? 1 : -1))
+    turn((zone === 'right') !== look.rtl ? 'next' : 'prev')
   })
   let x0 = 0
   root.addEventListener(
@@ -237,14 +243,13 @@ function pager(count: number, start: number, show: (page: number) => void, onCha
     (e) => {
       const dx = e.changedTouches[0].clientX - x0
       if (Math.abs(dx) < 60 || held || busy()) return
-      const forward = (dx < 0) !== look.rtl
-      go(page + (forward ? 1 : -1))
+      turn(dx < 0 !== look.rtl ? 'next' : 'prev')
     },
     { passive: true }
   )
   go(page)
   return {
-    turn: (dir: 'next' | 'prev') => go(page + (dir === 'next' ? 1 : -1)),
+    turn,
     goto: (target: string) => go(pageFromLocator(target) ?? Number(target)),
     rerender: () => show(page)
   }
@@ -442,21 +447,81 @@ function openComic(data: Uint8Array, locator: string | null, fraction: number) {
   const img = document.createElement('img')
   img.className = 'page'
   img.alt = ''
-  root.append(img)
+  const sheet = document.createElement('div')
+  const light = document.createElement('div')
+  light.className = 'panel-light'
+  sheet.append(img)
+  root.append(sheet)
   // Load the next page early so turning feels instant.
   const ahead = new Image()
+
+  // Reading by panel: the panels of the open page, and the one on screen. None shows the page whole.
+  let open = 0
+  let panels: Box[] = []
+  let at = 0
+  const known = new Map<string, Promise<Box[]>>()
+  const panelsFor = (n: number) => {
+    const key = `${n} ${look.rtl}`
+    const asked = known.get(key) ?? panelsOf(urls[n - 1], look.rtl)
+    known.set(key, asked)
+    return asked
+  }
+  const draw = () => {
+    const panel = look.panels ? panels[at] : undefined
+    sheet.className = panel ? 'panel-page' : ''
+    // Without a box of its own, the wrapper leaves the page to be fitted as if it weren't there.
+    sheet.style.cssText = panel ? '' : 'display: contents'
+    if (!panel) return light.remove()
+    const v = panelView(panel, { width: img.naturalWidth, height: img.naturalHeight }, { width: window.innerWidth, height: window.innerHeight })
+    Object.assign(sheet.style, { width: `${v.width}px`, height: `${v.height}px`, transform: `translate(${v.x}px, ${v.y}px)` })
+    Object.assign(light.style, { left: `${panel.x * 100}%`, top: `${panel.y * 100}%`, width: `${panel.width * 100}%`, height: `${panel.height * 100}%` })
+    sheet.append(light)
+  }
+  const openPage = async (n: number, from?: 'next' | 'prev') => {
+    open = n
+    panels = []
+    img.src = urls[n - 1]
+    draw()
+    if (n < urls.length) ahead.src = urls[n]
+    if (!look.panels) return
+    const right = look.rtl
+    const boxes = await panelsFor(n)
+    await img.decode().catch(() => undefined)
+    // Turned on, or read the other way, while the page was looked at.
+    if (open !== n || look.rtl !== right || !look.panels) return
+    panels = boxes
+    at = from === 'prev' ? Math.max(0, boxes.length - 1) : 0
+    draw()
+    if (n < urls.length) void panelsFor(n + 1)
+  }
+  let shownAs = `${look.panels} ${look.rtl}`
   applyPageColors()
   const p = pager(
     urls.length,
     startPage(urls.length, locator, fraction),
-    (n) => {
-      img.src = urls[n - 1]
-      if (n < urls.length) ahead.src = urls[n]
-    },
-    (n) => reportPage(n, urls.length)
+    (n, from) => void openPage(n, from),
+    (n) => reportPage(n, urls.length),
+    undefined,
+    (dir) => {
+      const to = at + (dir === 'next' ? 1 : -1)
+      if (!look.panels || !panels[to]) return false
+      at = to
+      draw()
+      return true
+    }
   )
+  window.addEventListener('resize', draw)
   send({ type: 'opened', toc: [], pages: urls.length })
-  current = { turn: p.turn, goto: p.goto, setLook: applyPageColors }
+  current = {
+    turn: p.turn,
+    goto: p.goto,
+    setLook() {
+      applyPageColors()
+      const now = `${look.panels} ${look.rtl}`
+      if (now !== shownAs) p.rerender()
+      shownAs = now
+    }
+  }
 }
 
 window.reader = {

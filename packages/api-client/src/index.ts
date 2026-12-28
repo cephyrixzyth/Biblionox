@@ -642,6 +642,8 @@ export interface ComicView {
   layout?: 'single' | 'double' | 'shifted' | 'webtoon'
   rtl?: boolean
   crop?: boolean
+  /** One panel at a time, enlarged. */
+  panels?: boolean
   /** How much of the reader's width a long strip takes, in percent. */
   width?: number
   fit?: 'screen' | 'width' | 'height' | 'original'

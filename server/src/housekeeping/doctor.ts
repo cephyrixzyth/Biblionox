@@ -12,9 +12,10 @@ import { ClientConnection, IndexerConnection, Job, Library } from '../model/inde
 import type { PluginHost } from '../plugins/host.js'
 import { inboxFolder } from './inbox.js'
 import { inLanguage, jobName, say, type Text } from '../i18n/index.js'
+import { internetChecks } from './internet-checks.js'
 
 export type DoctorStatus = 'ok' | 'warn' | 'fail' | 'info'
-export type DoctorGroup = 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs'
+export type DoctorGroup = 'server' | 'database' | 'folders' | 'tools' | 'connections' | 'jobs' | 'internet'
 
 export interface DoctorCheck {
   group: DoctorGroup
@@ -25,7 +26,7 @@ export interface DoctorCheck {
   fix?: string
 }
 /** A check before it is put into the reader's language. */
-type Check = Omit<DoctorCheck, 'name' | 'detail' | 'fix'> & { name: Text; detail: Text; fix?: Text }
+export type Check = Omit<DoctorCheck, 'name' | 'detail' | 'fix'> & { name: Text; detail: Text; fix?: Text }
 
 /** Below this much free space (or 5% of the disk) a folder is flagged. */
 const LOW_SPACE = 2 * 1024 ** 3
@@ -251,6 +252,8 @@ async function jobChecks(): Promise<Check[]> {
 
 /** Everything the server needs from its surroundings, checked in one go for the Doctor page, in the reader's language. */
 export async function runDoctor(sequelize: Sequelize, host?: PluginHost, locale?: string): Promise<DoctorCheck[]> {
-  const parts = await Promise.all([serverChecks(), databaseChecks(sequelize), folderChecks(), toolChecks(), connectionChecks(host), jobChecks()])
+  // First, on its own: looking for the tools holds everything up, which would count as a slow database.
+  const database = await databaseChecks(sequelize)
+  const parts = await Promise.all([serverChecks(), database, folderChecks(), toolChecks(), connectionChecks(host), jobChecks(), internetChecks(sequelize)])
   return parts.flat().map(({ fix, ...c }) => ({ ...c, name: inLanguage(c.name, locale), detail: inLanguage(c.detail, locale), ...(fix ? { fix: inLanguage(fix, locale) } : {}) }))
 }

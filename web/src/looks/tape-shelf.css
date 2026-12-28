@@ -31,7 +31,7 @@
   & h1 { font-family: var(--font-mono); font-size: 29px; }
   & .home-row h2 { padding: 2px 16px 3px; background: #f3ead8; color: #221c15; font-family: var(--hand); font-size: 17px; border-radius: 2px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transform: rotate(-0.6deg); }
 
-  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 28px 24px; }
+  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(216px * var(--cover-scale, 1))), 1fr)); gap: 28px 24px; }
   & .shelf { grid-auto-columns: 226px; gap: 20px; }
   /* The cassette: shell, label with the cover, and two reels in the window. */
   & :is(.grid, .shelf) .card-art { border-radius: 9px; }
@@ -62,7 +62,7 @@
 }
 @media (max-width: 720px) {
   :root[data-look='tape-shelf']:not(.eink) {
-    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--cover-scale, 1)), 1fr)); gap: 20px 14px; }
     & .shelf { grid-auto-columns: 180px; }
     & .rail { border-right: 0; }
     & .tabbar .navlink { border-left-width: 1px; border-bottom: 3px solid #d9774a; transform: none !important; }

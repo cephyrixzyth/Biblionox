@@ -1,16 +1,20 @@
 import type { WorkDetail } from '@biblionox/api-client'
 import { useState } from 'react'
+import { t } from '../i18n'
 import { pickFile } from '../readers/ReaderPage'
 import { href, navigate } from '../router'
+import { ShareHighlight } from '../share/ShareHighlight'
 import { api, download, upload } from './api'
 import { s } from './strings'
+import { TopicEditor } from './TopicEditor'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
 
-interface Annotation {
+export interface Annotation {
   id: string
   workId: string | null
   holdingId: string | null
   workTitle: string | null
+  workAuthor: string | null
   bookTitle: string | null
   bookAuthor: string | null
   kind: string
@@ -20,13 +24,14 @@ interface Annotation {
   locator: string | null
   source: string
   createdAt: string
+  topics?: string[]
 }
 
 /** Places a reader can open at: a PDF or comic page, or a spot in an EPUB. */
-const canOpen = (a: Annotation) => !!a.workId && /^(page:\d+$|epubcfi\()/.test(a.locator ?? '')
+export const canOpen = (a: Annotation) => !!a.workId && /^(page:\d+$|epubcfi\()/.test(a.locator ?? '')
 
 /** Opens the book at the mark. A mark brought in from a device has no copy of its own, so the first one that can be read here is used. */
-async function openMark(a: Annotation) {
+export async function openMark(a: Annotation) {
   let holdingId = a.holdingId
   if (!holdingId) {
     const work = await api<WorkDetail>(`/works/${a.workId}`)
@@ -45,6 +50,8 @@ export function AnnotationsPage() {
   const params = new URLSearchParams({ ...(q ? { q } : {}), ...(source ? { source } : {}) })
   const { data, error, reload } = useLoad(() => api<{ annotations: Annotation[] }>(`/annotations?${params}`), [q, source])
   const action = useAction()
+  const topics = useLoad(() => api<{ topics: { name: string }[] }>('/annotations/topics'))
+  const topicNames = topics.data?.topics?.map((x) => x.name) ?? []
   const [importSource, setImportSource] = useState<'kindle' | 'kobo' | 'koreader'>('kindle')
   const selectionQuery = selected.length ? `?ids=${selected.join(',')}` : ''
 
@@ -73,6 +80,9 @@ export function AnnotationsPage() {
           </select>
         </label>
       </div>
+      <p>
+        <a href={href.page('topics')}>{t('topics.browse')}</a>
+      </p>
       {error && <p role="alert">{error}</p>}
       {data && !data.annotations.length && <p>{s('annotations.empty')}</p>}
       {[...books.entries()].map(([title, items]) => (
@@ -93,12 +103,26 @@ export function AnnotationsPage() {
                 {a.text && <blockquote>{a.text}</blockquote>}
                 {a.note && <p>{s('annotations.note', { note: a.note })}</p>}
                 {a.kind === 'drawing' && <p>{s('annotations.drawing')}</p>}
+                {(a.kind === 'highlight' || a.kind === 'note') && (
+                  <TopicEditor
+                    topics={a.topics ?? []}
+                    all={topicNames}
+                    onSave={async (next) => {
+                      const saved = (await api<{ topics: string[] }>(`/annotations/${a.id}/topics`, 'PUT', { topics: next })).topics
+                      topics.reload()
+                      return saved
+                    }}
+                  />
+                )}
                 <p className="tools-muted">
                   {[a.chapter, a.locator, a.source, new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
                   {canOpen(a) && (
                     <button className="tools-link" onClick={() => action.run(() => openMark(a))}>
                       {s('annotations.open')}
                     </button>
+                  )}{' '}
+                  {a.text && (
+                    <ShareHighlight className="tools-link" quote={{ text: a.text, title: a.workTitle ?? a.bookTitle ?? '', author: a.workAuthor ?? a.bookAuthor, workId: a.workId }} />
                   )}{' '}
                   <button className="tools-link" onClick={() => action.run(async () => (await api(`/annotations/${a.id}`, 'DELETE'), reload()))}>
                     {s('annotations.delete')}

@@ -3,6 +3,8 @@ import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class InboxItem extends Model<any, any> {}
+/** A book file on its way in from someone's browser (see housekeeping/uploads.ts). */
+export class Upload extends Model<any, any> {}
 export class FileBatch extends Model<any, any> {}
 export class FileOperation extends Model<any, any> {}
 export class Room extends Model<any, any> {}
@@ -15,6 +17,20 @@ export class ActivityEvent extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function initHousekeepingModels(sequelize: Sequelize) {
+  Upload.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      name: { type: DataTypes.STRING(255), allowNull: false },
+      folder: DataTypes.STRING(255),
+      size: { type: DataTypes.BIGINT, allowNull: false },
+      modified: { type: DataTypes.BIGINT, allowNull: false },
+      createdAt: DataTypes.DATE(3),
+      updatedAt: DataTypes.DATE(3),
+      doneAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'uploads' }
+  )
   InboxItem.init(
     {
       id: uuidKey,

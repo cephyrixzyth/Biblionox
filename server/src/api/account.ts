@@ -6,6 +6,7 @@ import { decrypt, encrypt } from '../acquisition/secrets.js'
 import { checkPassword, hashPassword, hasTwoFactor, newApiKey, requireUser, signOutEverywhere } from '../auth/index.js'
 import { finishAdding, passkeySite, startAdding } from '../auth/passkeys.js'
 import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
+import { cleanEmail, endResetLinks, mailedResets } from '../auth/links.js'
 import { checkSecondFactor } from '../auth/second-factor.js'
 import { hashRecoveryCode, newRecoveryCodes, newTotpSecret, otpauthUrl, verifyTotp } from '../auth/totp.js'
 import { APP_NAME } from '../meta.js'
@@ -81,6 +82,8 @@ export function accountRouter(): Router {
       res.json({
         ...(await sessionUserJson(user)),
         hasPassword: !!user.get('passwordHash'),
+        email: user.get('email') ?? null,
+        mailedResets: mailedResets(),
         recoveryCodesLeft: hasTwoFactor(user) ? ((user.get('recoveryCodes') as string[]) ?? []).length : 0,
         kidsPin: !!user.get('kidsPinHash'),
         identities: identities.map((i) => ({ id: i.get('id'), provider: i.get('provider'), email: i.get('email'), createdAt: i.get('createdAt'), lastLoginAt: i.get('lastLoginAt') }))
@@ -98,7 +101,22 @@ export function accountRouter(): Router {
       await user.update({ passwordHash: await hashPassword(newPassword) })
       // Everyone else who knew the old password is signed out.
       await signOutEverywhere(user.get('id') as string, req.authSession?.get('id') as string | undefined)
+      await endResetLinks(user.get('id') as string)
       res.json({ ok: true })
+    })
+  )
+
+  // Where to send a link when the password is forgotten. Asks for the password, as whoever can
+  // read that mailbox can take the account.
+  r.put(
+    '/account/email',
+    handle(async (req, res) => {
+      const user = req.user!
+      const email = cleanEmail((req.body ?? {}).email)
+      await confirm(req, user)
+      await user.update({ email })
+      await endResetLinks(user.get('id') as string)
+      res.json({ email })
     })
   )
 

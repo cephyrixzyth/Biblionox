@@ -8,6 +8,9 @@ import { artifactIsCurrent, pdfOcrDirectory, pdfOcrRecord } from '../ocr/store.j
 import type { JobQueue } from '../jobs/queue.js'
 import { FULL_TEXT_SETTING, fullTextEnabled, indexSoon, SEARCH_INDEX_JOB } from '../search/indexer.js'
 import { queryTerms, snippet } from '../search/text.js'
+import { parseQuery } from '../search/fields.js'
+import { correctQuery } from '../search/forgive.js'
+import { fieldSql } from '../search/where.js'
 import { loadForList, worksJson } from './library.js'
 import { UUID } from '../ids.js'
 
@@ -19,7 +22,7 @@ const esc = (v: string) => Work.sequelize!.escape(v)
 const lowerLike = (column: string, term: string) => `LOWER(${column}) LIKE ${esc(`%${term}%`)}`
 
 /** Books (not wanted-only ones) whose title, subtitle, author, series or ISBN has every word. */
-async function findWorks(terms: string[], limit: number, access: Access) {
+async function findWorks(terms: string[], limit: number, access: Access, fields: string[] = []) {
   const id = `${q('Work')}.${q('id')}`
   const isbn = terms.length === 1 && /^[0-9x-]{10,17}$/i.test(terms[0]) ? terms[0].replace(/-/g, '') : null
   const perTerm = terms.map((t) =>
@@ -33,6 +36,7 @@ async function findWorks(terms: string[], limit: number, access: Access) {
     [Op.and]: [
       { [Op.or]: [{ status: null }, { status: { [Op.notIn]: ['wanted', 'upcoming'] } }] },
       visibleWorks(access),
+      ...fields.map((sql) => Work.sequelize!.literal(sql)),
       isbn ? { [Op.or]: [{ [Op.and]: perTerm }, Work.sequelize!.literal(`${id} IN (SELECT e.${q('workId')} FROM ${q('editions')} e WHERE e.${q('isbn')} = ${esc(isbn)})`)] } : { [Op.and]: perTerm }
     ]
   }
@@ -122,15 +126,26 @@ export function searchRouter(options: { queue?: JobQueue; pdfOcr?: { directory: 
     '/search',
     wrap(async (req, res) => {
       const raw = typeof req.query.q === 'string' ? req.query.q.slice(0, 200) : ''
-      const terms = queryTerms(raw)
       const userId = req.user!.get('id') as string
       const access = await requestAccess(req)
       const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 12) || 12))
       const include = typeof req.query.include === 'string' ? new Set(req.query.include.split(',')) : null
       const want = (k: string) => !include || include.has(k)
-      if (!terms.length) return void res.json({ q: raw, terms, works: [], totalWorks: 0, authors: [], series: [], highlights: [], shelves: [], inside: [], fullText: await fullTextEnabled() })
+      /** One pass over everything for a search as written. */
+      const run = async (text: string) => {
+        const parsed = parseQuery(text)
+        const terms = queryTerms(parsed.rest)
+        const fields = fieldSql(parsed)
+        // Field words are about books, so only books are listed then.
+        const books = fields.length > 0
+        const nothing = { terms, works: { total: 0, ids: [] as string[] }, authors: [], series: [], highlights: [] as Annotation[], shelves: [] as ReadingShelf[], inside: [] }
+        if (!terms.length && !books) return nothing
+        if (books) {
+          const shown = [...terms, ...parsed.fields.map((f) => f.value), ...parsed.years.map((y) => String(y.from))]
+          return { ...nothing, terms: shown, works: want('works') ? await findWorks(terms, limit, access, fields) : nothing.works }
+        }
 
-      const [works, authors, series, highlights, shelves, inside] = await Promise.all([
+        const [works, authors, series, highlights, shelves, inside] = await Promise.all([
         want('works') ? findWorks(terms, limit, access) : { total: 0, ids: [] },
         want('authors') ? findPeople('authors', terms, 8, access) : [],
         want('series') ? findPeople('series', terms, 8, access) : [],
@@ -146,12 +161,29 @@ export function searchRouter(options: { queue?: JobQueue; pdfOcr?: { directory: 
             })
           : [],
         want('shelves') ? ReadingShelf.findAll({ where: { userId, [Op.and]: terms.map((t) => Work.sequelize!.literal(lowerLike(q('name'), t))) }, order: [['name', 'ASC']], limit: 8 }) : [],
-        want('inside') && (await fullTextEnabled()) ? findInside(terms, access, { perBook: 3, limit: 10, ocrDirectory: options.pdfOcr?.directory }) : []
-      ])
+          want('inside') && (await fullTextEnabled()) ? findInside(terms, access, { perBook: 3, limit: 10, ocrDirectory: options.pdfOcr?.directory }) : []
+        ])
+        return { terms, works, authors, series, highlights, shelves, inside }
+      }
+      const empty = (r: Awaited<ReturnType<typeof run>>) => !r.works.total && !r.authors.length && !r.series.length && !r.highlights.length && !r.shelves.length && !r.inside.length
+
+      let found = await run(raw)
+      let corrected: string | null = null
+      // Only when the search as written finds nothing at all.
+      if (empty(found) && found.terms.length) {
+        const better = await correctQuery(raw, access)
+        const again = better ? await run(better) : null
+        if (again && !empty(again)) {
+          found = again
+          corrected = better
+        }
+      }
+      const { terms, works, authors, series, highlights, shelves, inside } = found
       const insideWorks = await loadForList([...new Set(inside.map((h) => h.workId))])
       const titles = new Map(insideWorks.map((w) => [w.get('id') as string, w.get('title') as string]))
       res.json({
         q: raw,
+        ...(corrected ? { corrected } : {}),
         terms,
         totalWorks: works.total,
         works: await worksJson(await loadForList(works.ids), userId),

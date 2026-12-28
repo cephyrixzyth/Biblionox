@@ -6,6 +6,7 @@ import {
   locatorSeconds,
   pauseSkip,
   sleepDue,
+  sleepFade,
   sleepRemaining,
   smartRewindSeconds,
   type Annotation,
@@ -13,6 +14,7 @@ import {
   type FileInfo,
   type PodcastEpisode,
   type ListeningSettings,
+  type NextInSeries,
   type Pause,
   type QueueItem,
   type SleepTimer,
@@ -29,6 +31,7 @@ import { progressSaver } from '../lib/progress'
 import { GuidePanel } from '../readers/GuidePanel'
 import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
+import { NextBookCard } from './NextBookCard'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
 interface Session {
@@ -71,12 +74,17 @@ interface PlayerApi {
   saveSettings: (patch: SettingsPatch, scope: 'book' | 'default') => Promise<void>
   sleep: SleepTimer
   setSleep: (choice: 'off' | 'chapter' | number) => void
+  /** Someone is using the player: a sleep timer's fading sound comes back to normal at once. */
+  wake: () => void
   queue: QueueItem[]
   refreshQueue: () => Promise<void>
   /** Starts the next book in Up Next now. */
   playNext: () => Promise<void>
   /** Whether skip silence has its pause map: null while unknown, false while the server finds pauses. */
   pausesReady: boolean | null
+  /** The next book of a series, offered when an audiobook ends. */
+  offer: NextInSeries | null
+  dismissOffer: () => void
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -123,6 +131,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [pauses, setPauses] = useState<Pause[] | null>(null)
   const [pausesReady, setPausesReady] = useState<boolean | null>(null)
+  const [offer, setOffer] = useState<NextInSeries | null>(null)
+  /** Counts what has been started or closed, so a late answer about an earlier book is dropped. */
+  const turn = useRef(0)
   const rate = settings.speed
   const pendingOffset = useRef(0)
   const pausedAt = useRef<number | null>(null)
@@ -176,6 +187,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const begin = useCallback(
     (s: Session, at: number) => {
+      turn.current++
+      setOffer(null)
       setSession(s)
       setPosition(at)
       setMediaDuration(0)
@@ -231,11 +244,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // The book's settings (speed and the rest), when a book starts.
   const workId = session?.work?.id
+  const changes = useRef(0)
   useEffect(() => {
     if (!workId) return
     let live = true
+    const asked = changes.current
     client.listeningSettings(workId).then(
-      (r) => live && setSettings(r.effective),
+      // Something changed while this was on its way: the answer to that is newer.
+      (r) => live && changes.current === asked && setSettings(r.effective),
       () => undefined
     )
     return () => {
@@ -262,6 +278,42 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     graph.current.gain.gain.value = settings.volumeBoost
     void graph.current.ctx.resume().catch(() => undefined)
   }, [settings.volumeBoost, session])
+
+  // A sleep timer eases the sound down over its last seconds. Where the volume can't be set (some
+  // phones' browsers) it plays on as it is and stops all the same.
+  const fading = useRef(false)
+  /** The timer someone touched the player during: it still stops, without fading again. */
+  const held = useRef<SleepTimer>(null)
+  const boost = settings.volumeBoost
+  const setLoudness = useCallback(
+    (share: number) => {
+      fading.current = share < 1
+      const el = audio.current
+      if (!el) return
+      // Audio wired into Web Audio for boost is turned down there, which also works where the element's volume can't be set.
+      if (el === local.current && graph.current) graph.current.gain.gain.value = boost * share
+      else el.volume = share
+    },
+    [boost]
+  )
+  const wake = useCallback(() => {
+    if (!fading.current) return
+    held.current = sleep
+    setLoudness(1)
+  }, [sleep, setLoudness])
+  useEffect(() => {
+    if (!sleep || !session) return
+    const id = setInterval(() => {
+      const el = audio.current
+      if (!el || el.paused || switching.current || held.current === sleep) return
+      setLoudness(sleepFade(sleep, session.timeline, session.timeline.tracks[track].start + el.currentTime, rate))
+    }, 250)
+    // Stopped, switched off or given more time: the normal volume comes back.
+    return () => {
+      clearInterval(id)
+      setLoudness(1)
+    }
+  }, [sleep, session, track, rate, setLoudness])
 
   // Skip silence uses the server's map of the book's pauses; it asks for one if there isn't one yet.
   const holdingId = session?.holdingId ?? undefined
@@ -333,6 +385,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const saveSettings = useCallback(
     async (patch: SettingsPatch, scope: 'book' | 'default') => {
       // Show the change at once; the server's answer settles it.
+      changes.current++
       setSettings((s) => ({ ...s, ...(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as Partial<ListeningSettings>) }))
       if (typeof patch.speed === 'number') localStorage.setItem(RATE_KEY, String(patch.speed))
       try {
@@ -378,6 +431,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (back) seek(position - back)
       }
       pausedAt.current = null
+      setOffer(null)
       void el.play().catch(() => setPlaying(false))
     },
     skip: (d) => seek(position + d),
@@ -386,16 +440,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.current?.pause()
       void saver?.flush()
       setSleepState(null)
+      turn.current++
+      setOffer(null)
       setSession(null)
     },
     settings,
     saveSettings,
     sleep,
     setSleep,
+    wake,
     queue,
     refreshQueue,
     playNext,
-    pausesReady
+    pausesReady,
+    offer,
+    dismissOffer: () => setOffer(null)
   }
 
   // Lock-screen and headset controls. The handlers are set once per book and reach the newest
@@ -408,10 +467,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mediaTitle === undefined || !('mediaSession' in navigator)) return
     navigator.mediaSession.metadata = new MediaMetadata({ title: mediaTitle, artist: mediaArtist, ...(mediaArt ? { artwork: [{ src: mediaArt }] } : {}) })
-    navigator.mediaSession.setActionHandler('play', () => controls.current.api.toggle())
-    navigator.mediaSession.setActionHandler('pause', () => audio.current?.pause())
-    navigator.mediaSession.setActionHandler('seekbackward', () => controls.current.api.skip(-controls.current.back))
-    navigator.mediaSession.setActionHandler('seekforward', () => controls.current.api.skip(controls.current.forward))
+    navigator.mediaSession.setActionHandler('play', () => (controls.current.api.wake(), controls.current.api.toggle()))
+    navigator.mediaSession.setActionHandler('pause', () => (controls.current.api.wake(), audio.current?.pause()))
+    navigator.mediaSession.setActionHandler('seekbackward', () => (controls.current.api.wake(), controls.current.api.skip(-controls.current.back)))
+    navigator.mediaSession.setActionHandler('seekforward', () => (controls.current.api.wake(), controls.current.api.skip(controls.current.forward)))
   }, [mediaTitle, mediaArtist, mediaArt])
   const hasNext = queue.length > 0
   useEffect(() => {
@@ -458,13 +517,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     saver?.update({ fraction: 1, positionSec: duration, finished: true })
     await saver?.flush()
     // Up next holds books; an episode ending stops here.
-    if (!settings.autoAdvance || !session.work) return
+    if (!session.work) return
+    const ended = turn.current
+    const done = session.work.id
     try {
-      const { next } = await client.advanceQueue(session.work.id)
-      await refreshQueue()
-      if (next) await playWork(next.workId, next.holdingId)
+      if (settings.autoAdvance) {
+        const { next } = await client.advanceQueue(done)
+        await refreshQueue()
+        if (next) return await playWork(next.workId, next.holdingId)
+      } else if ((await client.queue()).items.some((i) => i.workId !== done)) {
+        // Up Next comes first, even when it doesn't start by itself.
+        return
+      }
     } catch {
-      // Up Next isn't available; stop here.
+      // Up Next isn't available; the series may still have something.
+    }
+    try {
+      const { next } = await client.nextInSeries(done)
+      if (next && turn.current === ended) setOffer(next)
+    } catch {
+      // An older server, or offline; stop here.
     }
   }
 
@@ -536,7 +608,7 @@ export function MiniPlayer() {
   const toggle = (which: Panel) => setPanel((cur) => (cur === which ? null : which))
   const sleepLeft = p.sleep ? formatTime(sleepRemaining(p.sleep, timeline, p.position, p.rate)) : null
   return (
-    <section className="miniplayer" aria-label={t('player.title')}>
+    <section className="miniplayer" aria-label={t('player.title')} onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
       <a className="mp-title" href={p.session.link}>
         <strong>{p.session.title}</strong>
         <span>{timeline.chapters[ch]?.title ?? p.session.subtitle}</span>
@@ -622,6 +694,16 @@ export function MiniPlayer() {
       <button onClick={p.close} aria-label={t('player.close')}>
         ✕
       </button>
+      {p.offer && (
+        <NextBookCard
+          key={p.offer.workId}
+          next={p.offer}
+          // Someone who asked to stop at a chapter's end is not to be carried into another book.
+          countdown={p.settings.autoNextInSeries && p.sleep?.kind !== 'chapter'}
+          onPlay={() => void p.playWork(p.offer!.workId, p.offer!.holdingId)}
+          onDismiss={p.dismissOffer}
+        />
+      )}
       {panel && (
         <div className="mp-panel" role="region" aria-label={panel === 'guide' ? t('guide.title') : t(`player.${panel === 'queue' ? 'upNext' : panel}`)}>
           {panel === 'queue' && <QueuePanel />}
@@ -895,6 +977,10 @@ function SettingsPanel() {
         <label>
           <input type="checkbox" checked={s.autoAdvance} onChange={(e) => void p.saveSettings({ autoAdvance: e.target.checked }, 'default')} />
           {t('player.autoAdvance')}
+        </label>
+        <label>
+          <input type="checkbox" checked={s.autoNextInSeries} onChange={(e) => void p.saveSettings({ autoNextInSeries: e.target.checked }, 'default')} />
+          {t('player.autoNextInSeries')}
         </label>
         <label>
           {t('player.skipBackSetting')}

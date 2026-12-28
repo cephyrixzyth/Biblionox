@@ -25,7 +25,7 @@
   & .home-row h2 { font-family: var(--font-reading); font-size: 27px; font-weight: 400; letter-spacing: -0.02em; }
 
   /* Hung works. */
-  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 72px 56px; padding-top: 34px; }
+  & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(200px * var(--cover-scale, 1))), 1fr)); gap: 72px 56px; padding-top: 34px; }
   & .shelf { grid-auto-columns: 214px; gap: 52px; padding: 34px 24px 36px; scroll-padding-inline: 24px; background: linear-gradient(var(--wall), var(--wall)); }
   & .home-row:first-of-type .shelf { grid-auto-columns: 270px; }
   & :is(.grid, .shelf) > .card { position: relative; isolation: isolate; }
@@ -40,11 +40,11 @@
   & .badge { width: 18px; height: 18px; background: none; color: #35312c; backdrop-filter: none; }
   & .bar.on-cover { inset: auto 0 0; height: 3px; border-radius: 0; background: none; }
   /* The placard. */
-  & :is(.grid, .shelf) > .card > a { gap: 0; justify-items: start; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) { gap: 0; justify-items: start; }
   & :is(.grid, .shelf) .card-art { width: 100%; }
-  & :is(.grid, .shelf) > .card > a > :not(.card-art) { width: min(100%, 190px); padding: 0 10px; background: var(--surface); }
-  & :is(.grid, .shelf) > .card > a > .card-title { padding-top: 8px; font-family: var(--font-reading); font-style: italic; font-weight: 400; }
-  & :is(.grid, .shelf) > .card > a > :last-child { padding-bottom: 8px; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) > :not(.card-art, .pick-order) { width: min(100%, 190px); padding: 0 10px; background: var(--surface); }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) > .card-title { padding-top: 8px; font-family: var(--font-reading); font-style: italic; font-weight: 400; }
+  & :is(.grid, .shelf) > .card > :is(a, .pick-target) > :last-child { padding-bottom: 8px; }
 
   & .library-tiles { gap: 0; }
   & .library-tiles a { border: 0; border-top: 1px solid var(--text); background: none; padding: 18px 0; font-weight: 400; }
@@ -58,7 +58,7 @@
   :root[data-look='gallery']:not(.eink) {
     & .shell:not(.reading) main { padding: 18px 18px 48px; }
     & main > :is(h1, .page-head):first-child { margin-bottom: 28px; }
-    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 40px 22px; }
+    & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--cover-scale, 1)), 1fr)); gap: 40px 22px; }
     & .shelf, & .home-row:first-of-type .shelf { grid-auto-columns: 172px; gap: 30px; }
     & .book { grid-template-columns: minmax(0, 1fr); gap: 32px; }
     & .book-cover .cover-lg { width: 232px; height: 330px; border-width: 18px; }

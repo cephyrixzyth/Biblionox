@@ -17,6 +17,8 @@ import { ComicSpread } from './ComicSpread'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { usePageFilter } from './ComfortMenu'
+import { Magnifier } from './Magnifier'
+import { mk } from '../lib/marksText'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import './comic-reader.css'
@@ -107,6 +109,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const [cropUrls, setCropUrls] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [magnify, setMagnify] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const [neighbours, setNeighbours] = useState<ComicNeighbours | null>(null)
   // At either end of the book, the first page turn says what is there; the second opens it.
@@ -418,6 +421,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         >
           {t('reader.settings')}
         </button>
+        {paged && (
+          <button onClick={() => setMagnify(!magnify)} aria-pressed={magnify}>
+            {mk('magnifier')}
+          </button>
+        )}
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {empty && !error && <p className="error">{t('reader.noPages')}</p>}
@@ -442,17 +450,19 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         ) : (
           <>
             <button className="page-turn prev" onClick={left} aria-label={rtl ? t('reader.next') : t('reader.prev')} />
-            <ComicSpread
-              box={spreadBox}
-              pages={ordered.map((i) => ({ index: i, src: (crop && cropUrls[i]) || pages[i] }))}
-              total={pages.length}
-              fit={fit}
-              zoom={zoom}
-              onZoom={setZoom}
-              rotate={rotate}
-              onImage={onImg}
-              onError={() => whole.current?.()}
-            />
+            <Magnifier on={magnify}>
+              <ComicSpread
+                box={spreadBox}
+                pages={ordered.map((i) => ({ index: i, src: (crop && cropUrls[i]) || pages[i] }))}
+                total={pages.length}
+                fit={fit}
+                zoom={zoom}
+                onZoom={setZoom}
+                rotate={rotate}
+                onImage={onImg}
+                onError={() => whole.current?.()}
+              />
+            </Magnifier>
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
         )}

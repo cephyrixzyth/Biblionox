@@ -1,4 +1,4 @@
-import type { BiblionoxClient } from '@biblionox/api-client'
+import type { BiblionoxClient, MarkStyleName } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { stopLayouts, syncLayouts } from '../panels/store'
 import { cleanFilter, TURN_SECONDS, type PageFilter } from '../readers/comfort'
@@ -51,6 +51,12 @@ export interface ReaderPrefs extends LookPrefs {
   breakEvery: number
   /** Colour, brightness and contrast of PDF and comic pages. */
   pageFilter: PageFilter
+  /** The colour and style the next highlight in an ebook gets. */
+  mark: { color: string; style: MarkStyleName }
+  /** The time of day in the reader's bar. */
+  clock: boolean
+  /** The screen stays on while a book is open. */
+  keepAwake: boolean
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -69,7 +75,10 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   soundVolume: 0.4,
   turnSeconds: 30,
   breakEvery: 0,
-  pageFilter: cleanFilter(null)
+  pageFilter: cleanFilter(null),
+  mark: { color: '#f5c542', style: 'highlight' },
+  clock: false,
+  keepAwake: false
 }
 
 const KEY = 'biblionox.reader'
@@ -91,7 +100,8 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     page: { ...(s.page ?? {}) },
     pageBooks: { ...(s.pageBooks ?? {}) },
     turnSeconds: Math.min(TURN_SECONDS.max, Math.max(TURN_SECONDS.min, Number(s.turnSeconds) || DEFAULT_PREFS.turnSeconds)),
-    pageFilter: cleanFilter(s.pageFilter)
+    pageFilter: cleanFilter(s.pageFilter),
+    mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) }
   }
 }
 

@@ -22,6 +22,7 @@ Comics and manga open in the comic reader. A large comic (over 25 MB) opens stra
 - **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
 - At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
 - The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Magnifier** puts a lens over the page under your pointer or finger. It isn't available in long strip or on a turned page.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
 - **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
 - Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
@@ -88,6 +89,20 @@ Ebooks, PDFs and comics on the web share a few settings for long sittings:
 - **Break reminders.** A short note after the number of minutes you choose. Nothing is stopped.
 - **Picture settings** for PDFs and comics: brightness, contrast, and a sepia, black and white or night page.
 - **Game controllers and page turners** that act as one turn pages with their direction buttons and shoulder buttons.
+
+The same menu can show the time in the reader's bar, and keep the screen from switching off while a book
+is open. The second needs a browser that supports it, on a secure (https) address.
+
+## Mark passages in an ebook
+
+Select some words and press **Highlight selection** or `h`. **Highlights** lists your marks and sets how
+the next one looks: one of six colors, as a highlighter, an underline, a wavy line or crossed-out text.
+You can change a mark's color and style there later.
+
+## Printed page numbers
+
+When an ebook carries the page numbers of the printed book, the reader's bar shows the printed page, and
+**Contents** has **Go to printed page**.
 
 ## One word at a time
 

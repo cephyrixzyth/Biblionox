@@ -1,10 +1,10 @@
 import type { Annotation } from '@biblionox/api-client'
 import { useEffect, useRef, useState } from 'react'
-import { t, type StringKey } from '../i18n'
+import { t } from '../i18n'
 import { MarkSurface, type SurfaceEvents, type SurfaceState } from './pdf-mark-surface'
 import { MARK_COLORS } from './pdf-marks'
+import { ColorPicker } from './ColorPicker'
 
-export const COLOR_NAMES: StringKey[] = ['reader.color.yellow', 'reader.color.green', 'reader.color.blue', 'reader.color.pink', 'reader.color.red', 'reader.color.black']
 
 interface LayerProps extends Omit<SurfaceState, 'label'> {
   onStrokes: SurfaceEvents['onStrokes']
@@ -34,16 +34,6 @@ export function PdfMarkLayer({ onStrokes, onStylus, onPoint, scroller, ...state 
     surface.current?.update({ ...state, label })
   }, [state.size.w, state.size.h, state.scale, state.tool, state.color, state.width, state.fingerDraws, state.marks, state.strokes, label])
   return <div className="pdf-mark-host" ref={host} />
-}
-
-export function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
-  return (
-    <span className="mark-colors" role="group" aria-label={t('reader.color')}>
-      {MARK_COLORS.map((c, i) => (
-        <button key={c} type="button" className="mark-color" style={{ background: c }} aria-label={t(COLOR_NAMES[i])} aria-pressed={value === c} onClick={() => onChange(c)} />
-      ))}
-    </span>
-  )
 }
 
 interface EditorProps {

@@ -27,7 +27,9 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   // public/first-paint.js set this before the app loaded.
   root.style.background = ''
   root.dataset.theme = theme
-  root.style.colorScheme = LIGHT.includes(theme) ? 'light' : 'dark'
+  // The looks pick lighter or darker materials to go with the theme.
+  root.dataset.tone = LIGHT.includes(theme) ? 'light' : 'dark'
+  root.style.colorScheme = root.dataset.tone
 }
 
 /** The saved choice, or else whatever the system's light/dark setting asks for. */

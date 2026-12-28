@@ -15,6 +15,9 @@ device's light or dark setting; your choice is remembered in the browser you mak
 | Listening room | Navy with sky blue | | |
 | Claret | Wine red with pink | | |
 
+The same button also changes the whole [look](looks.md) of the app, such as a library or a set of old
+books. Any look works with any theme.
+
 E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
 
 ## Look and spacing
@@ -27,7 +30,7 @@ choices stay in the browser you make them in, so each screen can have its own.
 | Accent colour | A colour of your own for links and buttons. If it would be hard to read in your theme, the nearest shade that can be read is used |
 | Text size | Small, normal, large or larger, for everything but the page of a book, which has its own size |
 | Spacing | Compact, normal or roomy |
-| Labels | Titles under covers and words on the top bar's buttons: shown, shown when pointed at, or hidden. Screen readers always get them |
+| Labels | Titles under covers and words on the top bar's buttons: shown, shown when pointed at, or hidden. Lists, book spines and the card catalogue keep their names. Screen readers always get them |
 | Movement | Turns off gliding and fading, whatever your device's setting |
 | Menu | Icons and names, icons only, or hidden |
 

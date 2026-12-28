@@ -195,3 +195,49 @@ test('text size, spacing, labels and an accent of your own', async ({ page }) =>
   await page.getByRole('button', { name: 'Back to the usual look' }).click()
   expect(Math.abs((await height()) - normal)).toBeLessThan(1)
 })
+
+test('hidden labels leave names where there is nothing else to go by, and spacing leaves the cover size alone', async ({ page }) => {
+  await signIn(page)
+  const set = (values: object) => page.evaluate((v) => localStorage.setItem('biblionox.appearance', JSON.stringify({ ...JSON.parse(localStorage.getItem('biblionox.appearance') ?? '{}'), ...v })), values)
+  const name = (within: string) => page.locator(`${within} .card-title`).first().evaluate((el) => ({ longest: Math.max((el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight), opacity: getComputedStyle(el).opacity }))
+  const cards = () => page.locator('.grid > .card').first().evaluate((el) => (el as HTMLElement).offsetWidth)
+  const view = (v: string) => page.getByRole('button', { name: v, exact: true }).click()
+
+  for (const labels of ['hidden', 'hover']) {
+    await set({ labels })
+    await page.goto('/#/library')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-labels', labels)
+    await view('Covers')
+    await page.mouse.move(0, 0)
+    if (labels === 'hidden') expect((await name('.grid')).longest).toBeLessThanOrEqual(2)
+    else await expect.poll(async () => (await name('.grid')).opacity).toBe('0')
+    for (const [v, within] of [['Spines', '.spine-row'], ['List', '.work-row']]) {
+      await view(v!)
+      await page.mouse.move(0, 0)
+      await expect.poll(async () => (await name(within!)).opacity, `${v}, ${labels}`).toBe('1')
+      expect((await name(within!)).longest, `${v}, ${labels}`).toBeGreaterThan(30)
+    }
+    // The library look's shelves are spines too.
+    await page.goto('/#/')
+    await page.evaluate(() => (document.documentElement.dataset.look = 'library'))
+    await expect.poll(async () => (await name('.home-row .shelf')).opacity).toBe('1')
+    expect((await name('.home-row .shelf')).longest, `library look, ${labels}`).toBeGreaterThan(30)
+  }
+
+  await set({ labels: 'shown' })
+  for (const [width, density] of [[1300, 'compact'], [1300, 'roomy'], [1300, 'normal'], [400, 'normal'], [400, 'compact']] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await set({ density })
+    await page.goto('/#/library')
+    await page.reload()
+    await view('Covers')
+    const sizes: number[] = []
+    for (const size of ['Small', 'Medium', 'Large']) {
+      await page.getByRole('button', { name: new RegExp(size, 'i') }).first().click()
+      sizes.push(await cards())
+    }
+    expect(sizes[0], `${width} ${density}: ${sizes}`).toBeLessThan(sizes[1]!)
+    expect(sizes[2], `${width} ${density}: ${sizes}`).toBeGreaterThan(sizes[1]!)
+  }
+})

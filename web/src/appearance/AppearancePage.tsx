@@ -2,6 +2,8 @@ import { color, readableAccent, type Theme } from '@biblionox/ui'
 import type { MenuLook } from '../components/Sidebar'
 import { ThemeChoices } from '../components/ThemeMenu'
 import { t, type StringKey } from '../i18n'
+import { LookPicker } from '../looks/LookPicker'
+import type { Look } from '../looks/looks'
 import { CHOICES, setAppearance, useAppearance, USUAL, type Appearance } from './store'
 import { a } from './text'
 
@@ -21,8 +23,17 @@ function Choice<K extends keyof typeof CHOICES>({ of, value }: { of: K; value: A
   )
 }
 
+interface Props {
+  theme: Theme
+  onTheme: (t: Theme) => void
+  look: Look
+  onLook: (l: Look) => void
+  menu: MenuLook
+  onMenu: (m: MenuLook) => void
+}
+
 /** Everything about how the app looks on this screen, in one place. */
-export function AppearancePage({ theme, onTheme, look, onLook }: { theme: Theme; onTheme: (t: Theme) => void; look: MenuLook; onLook: (l: MenuLook) => void }) {
+export function AppearancePage({ theme, onTheme, look, onLook, menu, onMenu }: Props) {
   const now = useAppearance()
   const adjusted = now.accent && readableAccent(now.accent, theme).changed
   return (
@@ -30,6 +41,10 @@ export function AppearancePage({ theme, onTheme, look, onLook }: { theme: Theme;
       <h1>{t('nav.appearance')}</h1>
       <div className="prefs look-page">
         <p className="muted">{a('intro')}</p>
+        <section>
+          <h2>{t('look.label')}</h2>
+          <LookPicker name="look-whole" look={look} onLook={onLook} />
+        </section>
         <section aria-labelledby="look-theme">
           <h2 id="look-theme">{t('theme.label')}</h2>
           <div className="theme-list theme-grid" role="radiogroup" aria-labelledby="look-theme">
@@ -59,7 +74,7 @@ export function AppearancePage({ theme, onTheme, look, onLook }: { theme: Theme;
           <div className="look-options">
             {(['full', 'icons', 'hidden'] as const).map((v) => (
               <label key={v}>
-                <input type="radio" name="look-menu" checked={look === v} onChange={() => onLook(v)} /> {a(`menu.${v}`)}
+                <input type="radio" name="look-menu" checked={menu === v} onChange={() => onMenu(v)} /> {a(`menu.${v}`)}
               </label>
             ))}
           </div>

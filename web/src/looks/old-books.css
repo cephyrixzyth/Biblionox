@@ -1,0 +1,97 @@
+/* Old books: a printed page with ruled borders, bindings in tooled leather, and a contents list for a menu. */
+:root[data-look='old-books'][data-tone='dark']:not(.eink) { --worn: rgb(0 0 0 / 0.45) !important; --fibre: linear-gradient(transparent, transparent) !important; }
+:root[data-look='old-books']:not(.eink) {
+  --font-ui: 'Palatino Linotype', Palatino, 'Iowan Old Style', 'Book Antiqua', Georgia, serif !important;
+  --radius-md: 1px !important;
+  --radius-lg: 2px !important;
+  --rule: color-mix(in srgb, var(--muted) 55%, transparent);
+  --gilt: #e3c27c;
+  --worn: rgb(110 70 25 / 0.2);
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .5' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .36 0 0 0 0 .2 0 0 0 .2 -.04'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-variant-numeric: oldstyle-nums;
+
+  & body { font-size: 17px; }
+  & .appbar { border-bottom: 3px double var(--rule); }
+  & .wordmark { font-variant-caps: small-caps; font-size: 23px; letter-spacing: 0.02em; }
+  & .appbar-search input { border-width: 0 0 1px; background: transparent; font-style: italic; }
+
+  /* The page: worn at the edges, inside a double rule. */
+  & .shell:not(.reading) main { padding: 40px 48px 64px; background: var(--fibre), var(--bg); box-shadow: inset 0 0 0 11px var(--bg), inset 0 0 0 12px var(--rule), inset 0 0 0 15px var(--bg), inset 0 0 0 17px var(--rule), inset 0 0 90px 12px var(--worn); }
+
+  /* A title page. */
+  & main > :is(h1, .page-head):first-child { flex-direction: column; justify-content: center; gap: 10px; min-height: 0; margin-bottom: 34px; padding: 14px 0 46px; border: 0; border-radius: 0; background: none; text-align: center; overflow: visible; }
+  & main > :is(h1, .page-head):first-child::after { content: '❦' / ''; inset: auto 0 0; width: auto; height: 34px; z-index: 0; mask: none; opacity: 1; color: var(--accent); font-size: 25px; line-height: 34px; background: linear-gradient(var(--rule), var(--rule)) 0 50% / calc(50% - 34px) 1px no-repeat, linear-gradient(var(--rule), var(--rule)) 100% 50% / calc(50% - 34px) 1px no-repeat; }
+  & h1 { font-family: var(--font-ui); font-size: 46px; font-weight: 400; letter-spacing: 0.02em; font-variant-caps: small-caps; }
+  & .page-head h1 { justify-content: center; }
+  & .page-sub { font-style: italic; font-size: 18px; }
+  & h2 { font-weight: 400; font-size: 23px; font-style: italic; }
+  & .home-row > .row-head { flex-wrap: nowrap; }
+  & .home-row h2 { flex: 1; display: flex; align-items: center; gap: 18px; }
+  & .home-row h2::after { content: ''; flex: 1; height: 3px; border-block: 1px solid var(--rule); }
+
+  /* The menu reads as a table of contents. */
+  & .rail { background: color-mix(in srgb, var(--surface) 55%, var(--bg)); border-right: 3px double var(--rule); }
+  & .rail ul { grid-template-columns: minmax(0, 1fr); }
+  & .brand { justify-content: center; border-bottom: 3px double var(--rule); }
+  & .rail .navlink { border-radius: 0; font-size: 16px; font-weight: 400; }
+  & .rail .navlink[aria-current='page'] { background: none; border-color: transparent; color: var(--accent); font-style: italic; }
+  & .rail-heading button { justify-content: center; font-size: 15px; font-weight: 400; font-variant-caps: small-caps; letter-spacing: 0.08em; }
+  & .shell:not(.menu-icons) .rail-full {
+    counter-reset: entry;
+    & .brand-mark, & .navicon { display: none; }
+    & .navlink { counter-increment: entry; align-items: baseline; }
+    & .navlink::before { content: '. . . . . . . . . . . . . . . . . . . . . . . .' / ''; order: 2; flex: 1; min-width: 12px; overflow: hidden; white-space: nowrap; height: 1.4em; color: var(--muted); direction: rtl; }
+    & .navlink::after { content: counter(entry, lower-roman) / ''; order: 3; color: var(--muted); font-size: 14px; }
+    & .rail-sub { border: 0; }
+  }
+
+  & button, & .button { font-variant-caps: small-caps; letter-spacing: 0.03em; font-size: 16px; }
+  & .primary { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--accent-text); padding: 8px 18px; }
+  & .pills { justify-content: center; }
+  & .pills a { border: 0; background: none; font-size: 17px; font-style: italic; color: var(--text); }
+  & .pills a[aria-current='page'] { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  & .library-tiles a { background: none; border: 1px solid var(--rule); outline: 1px solid var(--rule); outline-offset: 3px; font-weight: 400; font-size: 19px; margin: 4px; }
+
+  /* Bindings: leather over the boards, a gilt frame, raised bands at the spine, the pages showing at the fore-edge. */
+  & .cover:not(.cover-sm) { border-radius: 2px 3px 3px 2px; background: linear-gradient(90deg, rgb(0 0 0 / 0.5), transparent 9%, rgb(255 255 255 / 0.1) 11%, transparent 14%), repeating-linear-gradient(35deg, rgb(255 255 255 / 0.03) 0 1px, transparent 1px 4px), hsl(var(--hue) 40% 21%); box-shadow: 2px 1px 0 #d9c9a3, 4px 2px 0 #b9a57a, 5px 3px 0 #e6d9b8, 6px 4px 0 hsl(var(--hue) 40% 15%), 9px 10px 18px rgb(0 0 0 / 0.4); color: var(--gilt); }
+  & .card a:hover .cover:not(.cover-sm) { box-shadow: 2px 1px 0 #d9c9a3, 4px 2px 0 #b9a57a, 5px 3px 0 #e6d9b8, 6px 4px 0 hsl(var(--hue) 40% 15%), 12px 16px 26px rgb(0 0 0 / 0.5); }
+  & .cover:not(.cover-sm)::after { inset: 5% 7% 5% 13%; border-radius: 0; box-shadow: none; border: 3px double var(--gilt); opacity: 0.85; }
+  & .cover:not(.cover-sm) .cover-text { inset: 9% 11% 9% 17%; padding: 6px 4px; justify-content: space-between; align-items: center; text-align: center; background: none; }
+  & .cover:not(.cover-sm) .cover-title { font-family: var(--font-ui); font-weight: 400; font-variant-caps: small-caps; }
+  & .cover:not(.cover-sm) .cover-by { max-width: 100%; text-transform: none; font-style: italic; letter-spacing: 0; opacity: 1; }
+  /* Printed covers are plates pasted to the board. */
+  & .cover:not(.cover-sm) img { inset: 6.5% 9% 6.5% 15%; width: 76%; height: 87%; filter: sepia(0.42) saturate(0.85); transition: opacity 320ms, filter var(--motion-normal); }
+  & .card a:hover .cover img { filter: none; }
+  & .badge { background: #2b1d10; color: var(--gilt); }
+  & .card-done { border-radius: 0; }
+  & .grid { gap: 40px 32px; }
+  & .shelf { gap: 26px; padding: 6px 12px 24px 4px; }
+  & .card-art { margin-bottom: 14px; }
+  & .card-title { font-size: 17px; font-weight: 400; }
+  & .card-by, & .card-series { font-size: 15px; font-style: italic; }
+
+  /* The list is an index: title, dots, then how far along. */
+  & .work-row { border: 0 !important; }
+  & .work-row a { grid-template-columns: 34px minmax(0, 1fr) auto 64px; padding: 6px 4px; }
+  & .work-row .cover-sm { width: 30px; }
+  & .work-row .card-title { display: flex; font-size: 18px; white-space: nowrap; }
+  & .work-row .card-title::after { content: ' . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .' / ''; flex: 1; margin-left: 8px; overflow: hidden; color: var(--muted); }
+  & .work-row .chip { border: 0; background: none; font-style: italic; font-size: 14px; }
+
+  & .book h1 { font-size: 44px; }
+  & .description { font-size: 18px; text-align: justify; hyphens: auto; }
+  & .description::first-letter { float: left; padding: 6px 10px 0 0; font-size: 66px; line-height: 50px; color: var(--accent); }
+  & .edition { border-top: 3px double var(--rule); }
+  & .edition h2 { font-size: 21px; }
+}
+@media (max-width: 720px) {
+  :root[data-look='old-books']:not(.eink) {
+    & .shell:not(.reading) main { padding: 26px 24px 40px; box-shadow: inset 0 0 0 6px var(--bg), inset 0 0 0 7px var(--rule), inset 0 0 0 10px var(--bg), inset 0 0 0 11px var(--rule); }
+    & h1 { font-size: 34px; }
+    & .rail { border-right: 0; border-top: 3px double var(--rule); }
+    & .tabbar .navlink { font-size: 13px; }
+    & .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 26px 20px; }
+    & .home-row h2 { font-size: 20px; }
+    & .description { text-align: start; }
+  }
+}

@@ -17,14 +17,17 @@ browser, the iOS and Android apps, a Kobo or KOReader e-reader, or any OPDS read
   unless you use the inbox.
 - iOS and Android apps with offline downloads, CarPlay, Android Auto and casting.
 - Kobo, KOReader, OPDS and send-to-e-reader, with your place kept in step everywhere.
-- Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, a
-  Home each person arranges, and search across everything, including the text inside your books.
+- A web app you can make your own: colour themes, whole looks such as a card catalogue or a tape
+  shelf, and a Home, book pages and player built from panels you move and resize.
+- Podcasts, magazines, shelves (manual and smart), a reading journal with stats and goals, and
+  search across everything, including the text inside your books.
 - For the people sharing a server: activity with likes and comments, following,
   recommendations, reading a book together and achievements. Nothing leaves the server.
 - Metadata for books, audiobooks, comics and manga; duplicate and health checks; scanned-PDF OCR;
   physical books with barcode scanning, loans and shelf locations.
-- Accounts with single sign-on, two-step codes and kids mode; notifications by push, webhook,
-  ntfy or Apprise; plugins for anything else.
+- Backups by hand or on a schedule, on every supported database.
+- Accounts with single sign-on, passkeys, two-step codes, invitation links and kids mode;
+  notifications by push, webhook, ntfy or Apprise; plugins for anything else.
 - Comic reader apps, book manager tools and AI assistants (over MCP) can use the library, with
   the same accounts, API keys and limits.
 - Optional, with an AI service set up: recaps and a book guide for ebooks, PDFs and

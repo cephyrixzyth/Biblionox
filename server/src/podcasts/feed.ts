@@ -48,11 +48,14 @@ const FEED_TIMEOUT_MS = 30_000
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-/** The key one feed is stored under: the address without a trailing slash or a fragment. */
-export function feedKey(url: string): string {
+/**
+ * The key one feed is stored under: the address without a trailing slash or a fragment. A private
+ * feed is stored apart for each person, as what it holds is theirs alone.
+ */
+export function feedKey(url: string, ownerId?: string | null): string {
   const u = new URL(url)
   u.hash = ''
-  return sha256(u.toString().replace(/\/$/, ''))
+  return sha256(u.toString().replace(/\/$/, '') + (ownerId ? ` ${ownerId}` : ''))
 }
 
 /** Checks a feed address typed or pasted by someone. Accepts the podcast app link schemes too. */
@@ -267,7 +270,7 @@ export interface FetchedFeed {
 }
 
 /** Fetches a feed, asking only for changes when the last fetch left an ETag or a date. */
-export async function fetchFeed(url: string, cache: { etag?: string | null; lastModified?: string | null } = {}, signal?: AbortSignal): Promise<FetchedFeed> {
+export async function fetchFeed(url: string, cache: { etag?: string | null; lastModified?: string | null } = {}, signal?: AbortSignal, sign?: (url: string) => Record<string, string>): Promise<FetchedFeed> {
   let current = url
   let moved = false
   // Where the feed lives from now on: permanent redirects count until the first temporary one.
@@ -285,7 +288,7 @@ export async function fetchFeed(url: string, cache: { etag?: string | null; last
     // Checked on every hop: a feed address, or a redirect from one, may not lead inside the home network.
     await assertPublicUrl(current)
     try {
-      res = await fetch(current, { headers, redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+      res = await fetch(current, { headers: { ...headers, ...sign?.(current) }, redirect: 'manual', signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
     } catch (err) {
       if (timeout.aborted) throw new Error('The feed took too long to answer', { cause: err })
       throw new Error(`The feed could not be reached (${(err as Error).message})`, { cause: err })
@@ -302,6 +305,7 @@ export async function fetchFeed(url: string, cache: { etag?: string | null; last
       continue
     }
     if (res.status === 304) return { xml: null, url: home, movedPermanently: moved }
+    if (res.status === 401 || res.status === 403) throw new Error(sign ? 'The feed did not accept that name and password' : 'This feed asks for a name and password')
     if (!res.ok) throw new Error(res.status === 404 || res.status === 410 ? `The feed is gone (${res.status})` : `The feed answered ${res.status}`)
     const length = Number(res.headers.get('content-length'))
     if (length > MAX_FEED_BYTES) throw new Error('The feed is larger than 30 MB')

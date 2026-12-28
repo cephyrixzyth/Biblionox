@@ -1,7 +1,7 @@
 import { addPage, useShowing } from '../lib/pages'
 import type { PodcastEpisode, PodcastSearchResult, PodcastShow } from '@biblionox/api-client'
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
-import { confirmRemove } from '../components/ask'
+import { confirmRemove, confirmStep } from '../components/ask'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { formatTime } from '../player/timeline'
@@ -9,6 +9,8 @@ import { usePlayer } from '../player/Player'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 import { localEpisodePosition } from './progress'
+import { sh } from '../lib/showsText'
+import { byFolder, ShowMine, ShowRules } from './ShowMine'
 import { ShowSkips } from './ShowSkips'
 
 const PAGE = 100
@@ -40,7 +42,7 @@ function Artwork({ src, title, size = 120 }: { src: string | null | undefined; t
 }
 
 /** One episode: play or resume, and the download and played controls. */
-function EpisodeRow({ episode, showTitle, onChange }: { episode: PodcastEpisode; showTitle?: boolean; onChange: (e: PodcastEpisode) => void }) {
+function EpisodeRow({ episode, showTitle, onChange, onOlder }: { episode: PodcastEpisode; showTitle?: boolean; onChange: (e: PodcastEpisode) => void; onOlder?: (e: PodcastEpisode) => void }) {
   const { client, user } = useApp()
   const player = usePlayer()
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +101,7 @@ function EpisodeRow({ episode, showTitle, onChange }: { episode: PodcastEpisode;
             {t('podcasts.markPlayed')}
           </button>
         )}
+        {onOlder && !p?.finished && <button onClick={() => onOlder(episode)}>{sh('playedOlder')}</button>}
         {member && !episode.downloaded && episode.status !== 'queued' && episode.status !== 'downloading' && (
           <button onClick={() => act(async () => client.downloadEpisode(episode.id))}>{t('podcasts.download')}</button>
         )}
@@ -120,11 +123,11 @@ function EpisodeRow({ episode, showTitle, onChange }: { episode: PodcastEpisode;
   )
 }
 
-function EpisodeList({ episodes, showTitle, onChange }: { episodes: PodcastEpisode[]; showTitle?: boolean; onChange: (e: PodcastEpisode) => void }) {
+function EpisodeList({ episodes, showTitle, onChange, onOlder }: { episodes: PodcastEpisode[]; showTitle?: boolean; onChange: (e: PodcastEpisode) => void; onOlder?: (e: PodcastEpisode) => void }) {
   return (
     <ul className="episodes">
       {episodes.map((e) => (
-        <EpisodeRow key={e.id} episode={e} showTitle={showTitle} onChange={onChange} />
+        <EpisodeRow key={e.id} episode={e} showTitle={showTitle} onChange={onChange} onOlder={onOlder} />
       ))}
     </ul>
   )
@@ -139,6 +142,7 @@ function AddShow({ onAdded }: { onAdded: () => void }) {
   const [results, setResults] = useState<PodcastSearchResult[] | null>(null)
   const [directoryOff, setDirectoryOff] = useState(false)
   const [feedUrl, setFeedUrl] = useState('')
+  const [only, setOnly] = useState({ username: '', password: '', private: false })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -164,7 +168,7 @@ function AddShow({ onAdded }: { onAdded: () => void }) {
     setMessage(null)
     setBusy(true)
     try {
-      const show = existingId ? (await client.followPodcast(existingId), { id: existingId, title: '' }) : await client.subscribePodcast(url)
+      const show = existingId ? (await client.followPodcast(existingId), { id: existingId, title: '' }) : await client.subscribePodcast(url, url === feedUrl ? { ...(only.private && { private: true }), ...((only.username || only.password) && { login: { username: only.username, password: only.password } }) } : {})
       onAdded()
       navigate(href.podcast(show.id))
     } catch (err) {
@@ -245,6 +249,23 @@ function AddShow({ onAdded }: { onAdded: () => void }) {
               {t('podcasts.subscribe')}
             </button>
           </form>
+          <details className="show-settings">
+            <summary>{sh('login')}</summary>
+            <div className="settings">
+              <label>
+                {sh('login.name')}
+                <input type="text" autoComplete="off" maxLength={200} value={only.username} onChange={(e) => setOnly({ ...only, username: e.target.value })} />
+              </label>
+              <label>
+                {sh('login.password')}
+                <input type="password" autoComplete="off" maxLength={500} value={only.password} onChange={(e) => setOnly({ ...only, password: e.target.value })} />
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={only.private || !!only.username || !!only.password} disabled={!!only.username || !!only.password} onChange={(e) => setOnly({ ...only, private: e.target.checked })} /> {sh('login.private')}
+              </label>
+              <p className="muted">{sh('login.help')}</p>
+            </div>
+          </details>
           <p className="actions">
             <label className="file-button">
               {t('podcasts.importOpml')}
@@ -325,20 +346,23 @@ export function PodcastsPage({ onEnabledChange }: { onEnabledChange?: (enabled: 
         <h2 id="podcasts-shows">{t('podcasts.yourShows')}</h2>
         {shows === null && !error && <p className="muted">{t('common.loading')}</p>}
         {shows?.length === 0 && <p>{t('podcasts.none')}</p>}
-        {!!shows?.length && (
-          <ul className="grid podcast-grid">
-            {shows.map((s) => (
-              <li key={s.id}>
-                <a className="card" href={href.podcast(s.id)}>
-                  <Artwork src={s.imageUrl} title={s.title} size={160} />
-                  <span className="card-title">{s.title}</span>
-                  <span className="card-by">{s.unplayed ? t('podcasts.unplayed', { count: s.unplayed }) : t('podcasts.allPlayed')}</span>
-                  {s.lastError && <span className="error">{t('podcasts.feedProblem')}</span>}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+        {byFolder(shows ?? []).map((group, _i, all) => (
+          <section key={group.folder ?? ''} aria-label={group.folder ?? sh('other')}>
+            {all.length > 1 && <h3>{group.folder ?? sh('other')}</h3>}
+            <ul className="grid podcast-grid">
+              {group.shows.map((s) => (
+                <li key={s.id}>
+                  <a className="card" href={href.podcast(s.id)}>
+                    <Artwork src={s.imageUrl} title={s.title} size={160} />
+                    <span className="card-title">{s.title}</span>
+                    <span className="card-by">{s.unplayed ? t('podcasts.unplayed', { count: s.unplayed }) : t('podcasts.allPlayed')}</span>
+                    {s.lastError && <span className="error">{t('podcasts.feedProblem')}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </section>
       {recent.length > 0 && (
         <section aria-labelledby="podcasts-recent">
@@ -353,7 +377,7 @@ export function PodcastsPage({ onEnabledChange }: { onEnabledChange?: (enabled: 
 
 function ShowSettings({ show, onSaved }: { show: PodcastShow; onSaved: (s: PodcastShow) => void }) {
   const { client } = useApp()
-  const [form, setForm] = useState({ autoDownload: show.autoDownload, keepEpisodes: show.keepEpisodes, keepDays: show.keepDays, removePlayed: show.removePlayed, checkEveryMinutes: show.checkEveryMinutes })
+  const [form, setForm] = useState({ autoDownload: show.autoDownload, keepEpisodes: show.keepEpisodes, keepDays: show.keepDays, removePlayed: show.removePlayed, checkEveryMinutes: show.checkEveryMinutes, rules: show.rules ?? {} })
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -401,6 +425,7 @@ function ShowSettings({ show, onSaved }: { show: PodcastShow; onSaved: (s: Podca
           </select>
         </label>
         <p className="muted">{t('podcasts.keepHelp')}</p>
+        <ShowRules rules={form.rules} onChange={(rules) => setForm({ ...form, rules })} />
         <div className="actions">
           <button className="primary" type="submit">
             {t('common.save')}
@@ -423,16 +448,18 @@ export function PodcastShowPage({ id }: { id: string }) {
   const [show, setShow] = useState<(PodcastShow & { total: number }) | null>(null)
   useCrumb(show?.title)
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([])
-  const [filter, setFilter] = useState<'' | 'downloaded'>('')
+  const [filter, setFilter] = useState<'' | 'downloaded' | 'unplayed'>('')
+  const [season, setSeason] = useState('')
+  const [folders, setFolders] = useState<string[]>([])
   const [missing, setMissing] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const member = isMember(user.role)
 
-  const asked = `${id}/${filter}`
+  const asked = `${id}/${filter}/${season}`
   const stillShowing = useShowing(asked)
   function load(offset = 0) {
-    return client.podcast(id, { limit: PAGE, offset, filter: filter || undefined }).then(
+    return client.podcast(id, { limit: PAGE, offset, filter: filter || undefined, season: season ? Number(season) : undefined }).then(
       (r) => {
         // The filter changed while this was on its way: it belongs to the other list.
         if (!stillShowing(asked)) return
@@ -446,7 +473,13 @@ export function PodcastShowPage({ id }: { id: string }) {
 
   useEffect(() => {
     void load(0)
-  }, [client, id, filter])
+  }, [client, id, filter, season])
+  useEffect(() => {
+    client.podcasts().then(
+      (r) => setFolders([...new Set(r.podcasts.flatMap((s) => s.mine?.folder ?? []))].sort()),
+      () => undefined
+    )
+  }, [client])
 
   if (missing) return <p>{t('podcasts.notFound')}</p>
   if (!show) return error ? <p className="error">{error}</p> : <p className="muted">{t('common.loading')}</p>
@@ -462,6 +495,13 @@ export function PodcastShowPage({ id }: { id: string }) {
     }
   }
 
+  const markPlayed = (through?: string) =>
+    run(async () => {
+      const r = await client.markPodcastPlayed(id, through)
+      await load(0)
+      return sh('marked', { count: r.marked })
+    })
+
   return (
     <>
       <p className="crumbs">
@@ -472,6 +512,7 @@ export function PodcastShowPage({ id }: { id: string }) {
         <div>
           <h1>{show.title}</h1>
           {show.author && <p className="subtitle">{show.author}</p>}
+          {show.private && <p className="muted">{sh('private')}</p>}
           {show.categories.length > 0 && (
             <ul className="chips">
               {show.categories.slice(0, 6).map((c) => (
@@ -506,7 +547,7 @@ export function PodcastShowPage({ id }: { id: string }) {
                 {t('podcasts.website')}
               </a>
             )}
-            {user.role === 'admin' && (
+            {(user.role === 'admin' || show.private) && (
               <button
                 onClick={async () => {
                   if (!(await confirmRemove(t('podcasts.deleteConfirm', { title: show.title }), t('podcasts.delete')))) return
@@ -527,6 +568,16 @@ export function PodcastShowPage({ id }: { id: string }) {
             </p>
           )}
           {show.lastCheckedAt && <p className="muted">{t('podcasts.checked', { when: new Date(show.lastCheckedAt).toLocaleString() })}</p>}
+          {show.subscribed && (
+            <ShowMine
+              show={show}
+              folders={folders}
+              onSaved={(mine) => {
+                setShow({ ...show, mine })
+                void load(0)
+              }}
+            />
+          )}
           {show.subscribed && <ShowSkips showId={show.id} />}
           {member && <ShowSettings show={show} onSaved={(s) => setShow({ ...show, ...s })} />}
           {message && <p role="status">{message}</p>}
@@ -541,14 +592,35 @@ export function PodcastShowPage({ id }: { id: string }) {
         <h2>{t('podcasts.episodes', { count: show.total })}</h2>
         <label>
           <span className="sr">{t('podcasts.filter')}</span>
-          <select value={filter} onChange={(e) => setFilter(e.target.value as '' | 'downloaded')}>
+          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
             <option value="">{t('podcasts.filter.all')}</option>
+            <option value="unplayed">{sh('unplayed')}</option>
             <option value="downloaded">{t('podcasts.filter.downloaded')}</option>
           </select>
         </label>
+        {(show.seasons?.length ?? 0) > 1 && (
+          <label>
+            <span className="sr">{sh('season')}</span>
+            <select value={season} onChange={(e) => setSeason(e.target.value)}>
+              <option value="">{sh('season.all')}</option>
+              {show.seasons!.map((n) => (
+                <option key={n} value={n}>
+                  {sh('season.n', { n })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          onClick={async () => {
+            if (await confirmStep(sh('confirm'), sh('playedAll'))) void markPlayed()
+          }}
+        >
+          {sh('playedAll')}
+        </button>
       </div>
       {episodes.length === 0 && <p className="muted">{t('podcasts.noEpisodes')}</p>}
-      <EpisodeList episodes={episodes} onChange={(e) => setEpisodes((l) => replace(l, e))} />
+      <EpisodeList episodes={episodes} onChange={(e) => setEpisodes((l) => replace(l, e))} onOlder={(e) => void markPlayed(e.id)} />
       {episodes.length < show.total && (
         <button className="more" onClick={() => void load(episodes.length)}>
           {t('podcasts.more')}

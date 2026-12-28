@@ -2,6 +2,7 @@ import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { canSeeWork, holdingAllowed, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { goalCard, seriesWithGaps, weekCard } from '../journal/cards.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
 import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
@@ -102,6 +103,34 @@ export function journalRouter(): Router {
           return [{ ...e, work: found }]
         })
       })
+    })
+  )
+
+  // The Home cards about someone's own reading. Books they may no longer see keep their place in
+  // the counts, without a cover.
+  const booksFor = async (req: Request, workIds: string[]) => worksJson(await loadForList([...new Set(workIds)]), me(req), await requestAccess(req))
+
+  r.get(
+    '/journal/cards/goal',
+    wrap(async (req, res) => {
+      const goal = await goalCard(me(req), cleanZone(req.query.tz))
+      res.json({ goal, works: goal ? await booksFor(req, goal.workIds) : [] })
+    })
+  )
+
+  r.get(
+    '/journal/cards/week',
+    wrap(async (req, res) => {
+      const week = await weekCard(me(req), cleanZone(req.query.tz))
+      res.json({ ...week, works: await booksFor(req, week.days.flatMap((d) => d.workIds)) })
+    })
+  )
+
+  r.get(
+    '/journal/cards/series-gaps',
+    wrap(async (req, res) => {
+      const series = await seriesWithGaps(me(req), await requestAccess(req))
+      res.json({ series, works: await booksFor(req, series.flatMap((s) => s.places.flatMap((p) => ('workId' in p ? [p.workId] : [])))) })
     })
   )
 

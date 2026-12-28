@@ -334,6 +334,26 @@ export interface TimeToReadBook extends TimeEstimate {
   work: WorkSummary
 }
 
+/** This year's book goal. `workIds` are the books finished, newest first, at most 60. */
+export interface GoalCard {
+  goal: { year: number; target: number; progress: number; pace: number | null; workIds: string[] } | null
+  works: WorkSummary[]
+}
+
+/** The last seven days, oldest first, and the time in the seven before. */
+export interface WeekCard {
+  seconds: number
+  lastWeek: number
+  days: { date: string; seconds: number; workIds: string[] }[]
+  works: WorkSummary[]
+}
+
+/** Series you read from that have numbers missing. */
+export interface SeriesGapsCard {
+  series: { id: string; name: string; gaps: number[]; places: ({ workId: string } | { missing: number })[] }[]
+  works: WorkSummary[]
+}
+
 export interface ProgressUpdate {
   holdingId: string
   fraction: number
@@ -1466,6 +1486,18 @@ export class BiblionoxClient {
   /** Books part way through, with what is left of each. */
   timeToRead(): Promise<{ books: TimeToReadBook[] }> {
     return this.request('GET', '/api/v2/journal/time-to-read')
+  }
+
+  goalCard(tz?: string): Promise<GoalCard> {
+    return this.request('GET', `/api/v2/journal/cards/goal${query({ tz })}`)
+  }
+
+  weekCard(tz?: string): Promise<WeekCard> {
+    return this.request('GET', `/api/v2/journal/cards/week${query({ tz })}`)
+  }
+
+  seriesGapsCard(): Promise<SeriesGapsCard> {
+    return this.request('GET', '/api/v2/journal/cards/series-gaps')
   }
 
   journal(workId: string): Promise<WorkJournal> {

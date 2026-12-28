@@ -52,7 +52,7 @@ and a break longer than ten minutes starts a new sitting rather than counting th
 ### Goals
 
 Set a number of books to finish this year and a number of minutes a day. Home shows how far you
-are with both, along with your streak.
+are with both, along with your streak, and can show the year's goal as a [wall of covers](./home).
 
 ### Year in review
 

@@ -43,6 +43,7 @@ import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
+import { applyLook, initialLook, LOOKS, saveLook as saveAppLook, type Look } from './looks/looks'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
 import { offerTour, useTourStep } from './tour/state'
@@ -53,6 +54,8 @@ import { TourHost, useTourMenu } from './tour/Tour'
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  // How the app is built up, above its colours. (`look` below is only how wide the menu is.)
+  const [appLook, setAppLook] = useState<Look>(initialLook)
   const [user, setUser] = useState<SessionUser | null>(storedUser)
   const [about, setAbout] = useState<About | null>(null)
   const [online, setOnline] = useState<boolean | null>(null)
@@ -139,6 +142,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     // For public/first-paint.js, the next time the app opens.
     localStorage.setItem('theme.ground', color[theme].bg)
   }, [theme, appearance])
+
+  useEffect(() => {
+    applyLook(appLook)
+    saveAppLook(appLook)
+  }, [appLook])
 
   useEffect(() => {
     const check = () =>
@@ -251,6 +259,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       ...ALL_ITEMS.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : n.id === 'search' ? href.search() : href.page(n.id)) })),
       ...libraries.map((l) => ({ id: `library:${l.id}`, label: l.name, group: 'pages' as const, run: () => navigate(href.library(l.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
+      ...LOOKS.map((l) => ({ id: `look:${l}`, label: t('palette.look', { name: t(`look.${l}` as StringKey) }), group: 'actions' as const, run: () => setAppLook(l) })),
       ...(user && !user.kidsMode ? [{ id: 'tour', label: w('menu.start'), group: 'actions' as const, run: () => offerTour(partsFor(user.role)) }] : []),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
@@ -319,7 +328,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                   <span className="sr">{t('nav.palette')}</span>
                   <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
-                <ThemeMenu theme={theme} onTheme={setTheme} />
+                <ThemeMenu theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} />
                 <NotificationBell />
                 {user.kidsMode ? (
                   <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
@@ -361,7 +370,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
           {!reading && menuOpen && <div className="rail-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
           <main id="main" tabIndex={-1}>
             <ErrorBoundary resetKey={window.location.hash}>
-              {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={look} onLook={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
+              {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} menu={look} onMenu={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
             </ErrorBoundary>
           </main>
           <MiniPlayer away={route.name === 'page' && route.page === 'player'} />

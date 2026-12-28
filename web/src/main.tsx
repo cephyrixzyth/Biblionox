@@ -4,6 +4,7 @@ import { App } from './App'
 import { loadLocale, preferredLocale } from './i18n'
 import './fonts/fonts.css'
 import './styles.css'
+import './looks/index.css'
 
 // A scanned shelf label opens /copy/<id>; show that copy on the Physical page.
 const label = /^\/copy\/([0-9a-f-]{36})\/?$/i.exec(window.location.pathname)

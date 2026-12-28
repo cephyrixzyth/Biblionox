@@ -140,6 +140,16 @@ export interface ReadThrough {
   finishedAt: string | null
   /** manual, progress, or where it was imported from. */
   source: string
+  /** Why it was put down, or anything else about this read. */
+  note?: string | null
+}
+
+/** How much a day gets a book finished by the chosen date. */
+export interface FinishPlan {
+  days: number
+  percentLeft: number
+  percentPerDay: number
+  pagesPerDay: number | null
 }
 
 export interface WorkJournal extends MyTake {
@@ -148,13 +158,16 @@ export interface WorkJournal extends MyTake {
   private: boolean
   /** On this person's wishlist of books to buy in print. */
   wantPrint?: boolean
+  /** The day this person wants it finished by, as YYYY-MM-DD. */
+  finishBy?: string | null
+  finishPlan?: FinishPlan | null
   timesRead: number
   reads: ReadThrough[]
   /** Other people on this server who rated or reviewed it. */
   others: { username: string | null; rating: number | null; review: string | null; reviewSpoilers: boolean; at: string }[]
 }
 
-export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private'>>
+export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private' | 'finishBy'>>
 
 export interface ReadingSessionInfo {
   id: string
@@ -195,7 +208,8 @@ export interface YearInReview {
 
 export interface ReadingGoal {
   id: string
-  metric: 'books' | 'minutes'
+  metric: 'books' | 'minutes' | 'pages' | 'days'
+  period: 'day' | 'week' | 'month' | 'year'
   /** The year a book goal is for; null for a daily minutes goal. */
   year: number | null
   target: number

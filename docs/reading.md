@@ -76,7 +76,18 @@ Footnote links open the note in a pop-up instead of jumping to the end of the bo
 
 In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns. **Stronger word starts** makes the first letters of each word stand out and the rest lighter, which some people find easier to follow. Copying, highlights and saved places are not changed. The setting shows only in browsers that can do it.
 
+Choose **Your own** as the theme to pick the page and text colours yourself. A warning shows when the two are too close to read easily. You can also set the space between letters, words and paragraphs; left alone, each keeps what the book asks for.
+
 These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
+## Reading comfort
+
+Ebooks, PDFs and comics on the web share a few settings for long sittings:
+
+- **Turn pages by itself.** Choose how many seconds a page stays. It waits while a menu, a note or a panel is open.
+- **Break reminders.** A short note after the number of minutes you choose. Nothing is stopped.
+- **Picture settings** for PDFs and comics: brightness, contrast, and a sepia, black and white or night page.
+- **Game controllers and page turners** that act as one turn pages with their direction buttons and shoulder buttons.
 
 ## One word at a time
 

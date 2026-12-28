@@ -170,3 +170,28 @@ test('checks a shelf and finds what is missing', async ({ page }) => {
   await expect(check.getByText('In place (1)')).toBeVisible()
   await expect(check.getByText('Missing', { exact: true })).toBeHidden()
 })
+
+test('turns pages by itself, on colours a person chose', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'The Drift Net')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('%')
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+  await page.getByText('Your own', { exact: true }).click()
+  await page.getByLabel('Page colour').fill('#102030')
+  await page.getByLabel('Text colour').fill('#f0e8d8')
+  await expect(page.locator('.reader-stage')).toHaveCSS('background-color', 'rgb(16, 32, 48)')
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+
+  await page.getByRole('button', { name: 'Comfort' }).click()
+  const menu = page.getByRole('group', { name: 'Comfort' })
+  const box = (await menu.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await menu.getByRole('slider', { name: /Turn pages by itself/ }).fill('5')
+  const before = await status.textContent()
+  await menu.getByRole('button', { name: 'Start turning' }).click()
+  await expect(status).not.toHaveText(before!, { timeout: 12_000 })
+  await menu.getByRole('button', { name: 'Stop turning' }).click()
+})

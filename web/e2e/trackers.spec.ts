@@ -38,7 +38,7 @@ test('an admin edits a book’s details from its page', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit details' }).click()
   await page.getByLabel('Subtitle').fill('Field Notes from the Quay')
   await page.getByLabel(/^Authors \(comma between names/).fill('Bo Second, Cy Third')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('region', { name: 'Book details' }).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved.')).toBeVisible()
   await expect(page.locator('.subtitle')).toHaveText('Field Notes from the Quay')
   await expect(page.getByText('By Bo Second, Cy Third')).toBeVisible()

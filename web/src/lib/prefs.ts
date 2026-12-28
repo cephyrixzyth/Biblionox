@@ -1,6 +1,7 @@
 import type { BiblionoxClient } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { stopLayouts, syncLayouts } from '../panels/store'
+import { cleanFilter, TURN_SECONDS, type PageFilter } from '../readers/comfort'
 import type { LookPrefs } from '../readers/pageLook'
 
 /** Things a person does in the readers that can have keys. */
@@ -44,6 +45,12 @@ export interface ReaderPrefs extends LookPrefs {
   speedWpm: number
   /** Background sounds while reading, 0 to 1. */
   soundVolume: number
+  /** How long a page stays before it turns by itself. */
+  turnSeconds: number
+  /** Minutes of reading before a break is suggested; 0 is never. */
+  breakEvery: number
+  /** Colour, brightness and contrast of PDF and comic pages. */
+  pageFilter: PageFilter
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -59,13 +66,18 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   coverSize: 'm',
   blurCovers: false,
   speedWpm: 300,
-  soundVolume: 0.4
+  soundVolume: 0.4,
+  turnSeconds: 30,
+  breakEvery: 0,
+  pageFilter: cleanFilter(null)
 }
 
 const KEY = 'biblionox.reader'
 let prefs: ReaderPrefs = load()
 const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
+/** What was changed while the saved settings were still being fetched; those changes are newer. */
+let early: Partial<ReaderPrefs> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
@@ -77,7 +89,9 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     ruler: { ...DEFAULT_PREFS.ruler, ...(s.ruler ?? {}) },
     readAloud: { ...DEFAULT_PREFS.readAloud, ...(s.readAloud ?? {}) },
     page: { ...(s.page ?? {}) },
-    pageBooks: { ...(s.pageBooks ?? {}) }
+    pageBooks: { ...(s.pageBooks ?? {}) },
+    turnSeconds: Math.min(TURN_SECONDS.max, Math.max(TURN_SECONDS.min, Number(s.turnSeconds) || DEFAULT_PREFS.turnSeconds)),
+    pageFilter: cleanFilter(s.pageFilter)
   }
 }
 
@@ -93,6 +107,7 @@ export const readerPrefs = () => prefs
 
 export function setReaderPrefs(patch: Partial<ReaderPrefs>) {
   prefs = merge({ ...prefs, ...patch })
+  if (early) Object.assign(early, patch)
   localStorage.setItem(KEY, JSON.stringify(prefs))
   applyEink()
   listeners.forEach((l) => l())
@@ -117,10 +132,13 @@ export function useReaderPrefs(): ReaderPrefs {
 /** After signing in: the server's copy wins, so settings follow the person between devices. */
 export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null; tour: Record<string, number> | null | undefined }> {
   client = c
-  const server = await c.preferences()
+  const changed: Partial<ReaderPrefs> = (early = {})
+  const server = await c.preferences().finally(() => {
+    if (early === changed) early = null
+  })
   syncLayouts(c, server.layouts)
   if (server.reader && Object.keys(server.reader).length) {
-    prefs = merge(server.reader as Partial<ReaderPrefs>)
+    prefs = merge({ ...(server.reader as Partial<ReaderPrefs>), ...changed })
     localStorage.setItem(KEY, JSON.stringify(prefs))
     applyEink()
     listeners.forEach((l) => l())

@@ -70,3 +70,25 @@ test('stats show time read, goals and the year in review', async ({ page }) => {
   await page.getByRole('link', { name: new RegExp(`^${new Date().getFullYear()}:`) }).click()
   await expect(page.getByRole('heading', { level: 1, name: `Your ${new Date().getFullYear()} in books` })).toBeVisible()
 })
+
+test('reading is logged by hand, counted towards a goal, and planned to a date', async ({ page }) => {
+  await page.goto('/#/stats')
+  const goals = page.locator('.more-goals')
+  await goals.getByLabel('Count').selectOption('minutes')
+  await goals.getByLabel('Goal').fill('60')
+  await goals.getByRole('button', { name: 'Add goal' }).click()
+  await expect(goals.getByRole('progressbar', { name: /^\d+ of 60 minutes this week$/ })).toBeVisible()
+
+  await openBook(page, 'Harbor Notes')
+  const journal = page.locator('.journal')
+  await journal.getByRole('button', { name: 'Log reading by hand' }).click()
+  await journal.getByLabel('Minutes').fill('25')
+  await journal.getByRole('button', { name: 'Log it' }).click()
+  await expect(journal.getByText('Logged.')).toBeVisible()
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+  await journal.getByLabel('Finish by').fill(day)
+  await expect(journal.getByText(/% a day finishes it in|pages a day finishes it in/)).toBeVisible()
+
+  await page.goto('/#/stats')
+  await expect(goals.getByRole('progressbar', { name: /^2[5-9] of 60 minutes this week$/ })).toBeVisible()
+})

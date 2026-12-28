@@ -16,6 +16,7 @@ import { ReleaseSlider } from './ReleaseSlider'
 import { ComicSpread } from './ComicSpread'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
+import { usePageFilter } from './ComfortMenu'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import './comic-reader.css'
@@ -345,6 +346,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
 
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
+  const pageFilter = usePageFilter()
   useReaderKeys({
     next: paged ? () => turn(1) : () => scrollStrip(1),
     prev: paged ? () => turn(-1) : () => scrollStrip(-1),
@@ -396,8 +398,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const right = () => turn(rtl ? -1 : 1)
 
   return (
-    <div className="reader comic">
-      <ReaderChrome workId={work.id} title={work.title} status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
+    <div className="reader comic" style={{ '--page-filter': pageFilter ?? 'none' } as CSSProperties}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => (paged ? turn : scrollStrip)(to === 'next' ? 1 : -1)} place={page} pictures status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button
           onClick={() => {
             setShowMarks((s) => !s)

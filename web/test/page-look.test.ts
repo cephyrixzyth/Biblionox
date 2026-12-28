@@ -56,6 +56,17 @@ describe('page look', () => {
     expect(bookCss({ flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }, colours)).not.toContain('justify')
   })
 
+  it('keeps a setting changed while the saved ones are still on their way', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    const client = { preferences: () => new Promise((r) => (answer = r)), savePreferences: vi.fn(async () => ({})) }
+    const syncing = syncPrefs(client as unknown as BiblionoxClient)
+    setReaderPrefs({ blurCovers: true })
+    answer({ locale: null, tour: null, reader: { blurCovers: false, speedWpm: 450 } })
+    await syncing
+    expect(readerPrefs()).toMatchObject({ blurCovers: true, speedWpm: 450 })
+    setReaderPrefs({ blurCovers: false, speedWpm: 300 })
+  })
+
   it('is saved on the server with the other reader settings and comes back from it', async () => {
     vi.useFakeTimers()
     const savePreferences = vi.fn(async () => ({}))

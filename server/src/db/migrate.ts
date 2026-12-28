@@ -61,6 +61,20 @@ import * as m0155 from './migrations/0155-comment-edits.js'
 import * as m0156 from './migrations/0156-comment-replies.js'
 import * as m0157 from './migrations/0157-passkeys.js'
 import * as m0158 from './migrations/0158-library-books-index.js'
+import * as m0170 from './migrations/0170-reading-views.js'
+import * as m0172 from './migrations/0172-highlight-of-the-day.js'
+import * as m0173 from './migrations/0173-annotation-topics.js'
+import * as m0175 from './migrations/0175-work-genres.js'
+import * as m0177 from './migrations/0177-file-fingerprints.js'
+import * as m0178 from './migrations/0178-account-links.js'
+import * as m0179 from './migrations/0179-known-devices.js'
+import * as m0180 from './migrations/0180-uploads.js'
+import * as m0181 from './migrations/0181-follow-others.js'
+import * as m0182 from './migrations/0182-acquire-retries.js'
+import * as m0183 from './migrations/0183-reading-list-lines.js'
+import * as m0184 from './migrations/0184-narration-chapters.js'
+import * as m0185 from './migrations/0185-pronunciations.js'
+import * as m0186 from './migrations/0186-copy-details.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -124,7 +138,21 @@ const MIGRATIONS = [
   { name: '0155-comment-edits', ...m0155 },
   { name: '0156-comment-replies', ...m0156 },
   { name: '0157-passkeys', ...m0157 },
-  { name: '0158-library-books-index', ...m0158 }
+  { name: '0158-library-books-index', ...m0158 },
+  { name: '0170-reading-views', ...m0170 },
+  { name: '0172-highlight-of-the-day', ...m0172 },
+  { name: '0173-annotation-topics', ...m0173 },
+  { name: '0175-work-genres', ...m0175 },
+  { name: '0177-file-fingerprints', ...m0177 },
+  { name: '0178-account-links', ...m0178 },
+  { name: '0179-known-devices', ...m0179 },
+  { name: '0180-uploads', ...m0180 },
+  { name: '0181-follow-others', ...m0181 },
+  { name: '0182-acquire-retries', ...m0182 },
+  { name: '0183-reading-list-lines', ...m0183 },
+  { name: '0184-narration-chapters', ...m0184 },
+  { name: '0185-pronunciations', ...m0185 },
+  { name: '0186-copy-details', ...m0186 }
 ]
 
 /**

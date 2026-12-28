@@ -1,0 +1,5 @@
+/* The row of letters over a list in order. */
+.letter-strip { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; }
+.letter-strip button { min-width: 40px; min-height: 40px; padding: 0; text-align: center; }
+.letter-strip button:disabled { opacity: 0.35; cursor: default; }
+.letter-strip button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

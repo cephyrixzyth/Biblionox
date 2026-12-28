@@ -1,30 +1,24 @@
+import type { BiblionoxClient, ComicNeighbours, FileInfo } from '@biblionox/api-client'
 import { unzip } from 'fflate'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
-import { loadFile } from '../lib/offline'
+import { isSaved, loadFile } from '../lib/offline'
+import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
-import { contentBox, fractionOf, pageNames, spreadOf, spreads, type ComicLayout } from './comic'
+import { useTimeLeft } from '../lib/timeLeft'
+import { href, navigate } from '../router'
+import { clampZoom, contentBox, fractionOf, nearEnd, pageNames, spreadOf, spreads } from './comic'
+import { useComicView } from './comic-view'
+import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
+import { ComicScrubber } from './ComicScrubber'
+import { ReleaseSlider } from './ReleaseSlider'
+import { ComicSpread } from './ComicSpread'
 import { pageFromLocator } from './PdfReader'
-import { toggleFullscreen, useReaderKeys } from './keys'
+import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
-
-interface ComicSettings {
-  layout: ComicLayout
-  rtl: boolean
-  crop: boolean
-}
-
-const SETTINGS_KEY = 'biblionox.comic'
-
-function loadSettings(): ComicSettings {
-  try {
-    return { layout: 'single', rtl: false, crop: false, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }
-  } catch {
-    return { layout: 'single', rtl: false, crop: false }
-  }
-}
+import './comic-reader.css'
 
 function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
   return new Promise((resolve, reject) =>
@@ -33,6 +27,37 @@ function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
 }
 
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp' }
+
+/** The whole file, unpacked in the browser. */
+async function unpacked(client: BiblionoxClient, file: FileInfo): Promise<string[]> {
+  const data = new Uint8Array(await (await loadFile(client, file)).arrayBuffer())
+  const entries = await unzipAsync(data)
+  return pageNames(Object.keys(entries)).map((name) => {
+    const ext = name.split('.').pop()!.toLowerCase()
+    return URL.createObjectURL(new Blob([entries[name] as BlobPart], { type: MIME[ext] ?? 'image/jpeg' }))
+  })
+}
+
+/** Above this a comic is read a page at a time instead of being downloaded first. */
+const STREAM_OVER = 25 * 1024 * 1024
+/** How many pages past the screen are fetched before they are asked for. */
+const AHEAD = 4
+
+/**
+ * The server's page addresses for a large comic, or null when the whole file should be used: it is
+ * small, saved for offline reading, or the server can't take it apart. A converted archive has no
+ * size until it is made, and counts as large.
+ */
+async function streamed(client: BiblionoxClient, file: FileInfo): Promise<string[] | null> {
+  if (file.size !== null && file.size <= STREAM_OVER) return null
+  if (await isSaved([file]).catch(() => false)) return null
+  try {
+    const { count } = await client.comicPages(file.id)
+    return count > 0 ? Array.from({ length: count }, (_, i) => client.comicPageUrl(file.id, i)) : null
+  } catch {
+    return null
+  }
+}
 
 /** Trims plain margins from a page image, returning a new object URL (or the original if nothing to trim). */
 async function cropped(url: string): Promise<string> {
@@ -58,58 +83,119 @@ async function cropped(url: string): Promise<string> {
   return blob ? URL.createObjectURL(blob) : url
 }
 
-export default function ComicReader({ work, holding, file, start }: ReaderProps) {
+export default function ComicReader({ work, holding, file, start, list, end }: ReaderProps) {
   const { client } = useApp()
   const [empty, setEmpty] = useState(false)
   const [pages, setPages] = useState<string[]>([])
   const [wide, setWide] = useState<Set<number>>(new Set())
   const [page, setPage] = useState(0)
-  const [settings, setSettings] = useState(loadSettings)
+  const timeLeft = useTimeLeft(work.id, holding.id, pages.length ? (page + 1) / pages.length : undefined)
+  const { info, settings, change, keepForSeries, reset } = useComicView(holding.id)
+  const layout = settings?.layout ?? 'single'
+  const rtl = settings?.rtl ?? false
+  const crop = settings?.crop ?? false
+  const prefs = useReaderPrefs()
+  const fit = settings?.fit ?? 'screen'
+  const rotate = settings?.rotate ?? {}
+  // Zoom lasts while the book is open; how pages are fitted is remembered.
+  const [zoom, setZoom] = useState(1)
+  const spreadBox = useRef<HTMLDivElement>(null)
+  // The strip's width while its slider is moving.
+  const [widening, setWidening] = useState<number | null>(null)
+  const stripWidth = widening ?? settings?.width ?? 70
   const [cropUrls, setCropUrls] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
+  const [neighbours, setNeighbours] = useState<ComicNeighbours | null>(null)
+  // At either end of the book, the first page turn says what is there; the second opens it.
+  const [offer, setOffer] = useState<'next' | 'previous' | null>(null)
+  // Opened at its last page by turning back: nothing is saved until a page is turned.
+  const heldBack = useRef(!!end)
   const cropping = useRef(new Set<number>())
   const made = useRef<string[]>([])
+  const [showMarks, setShowMarks] = useState(false)
+  const marks = useBookmarks(work.id, holding.id)
+  // Where a jump left from, and where it landed: offered as the way back until a few pages are read on.
+  const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
+  // Set while pages come one at a time from the server; holds what to do if one won't load.
+  const whole = useRef<(() => void) | null>(null)
+  const ahead = useRef(new Set<string>())
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   useSaveOnLeave(saver)
 
   useEffect(() => {
+    let wanted = true
+    client.comicNeighbours(holding.id, list).then(
+      (n) => wanted && setNeighbours(n),
+      () => undefined // Without the server there is no next issue to offer.
+    )
+    return () => {
+      wanted = false
+    }
+  }, [client, holding.id, list])
+
+  useEffect(() => {
     let cancelled = false
     let urls: string[] = []
+    const show = (found: string[]) => {
+      urls = found
+      setPages(found)
+      setEmpty(found.length === 0)
+    }
     ;(async () => {
-      const data = new Uint8Array(await (await loadFile(client, file)).arrayBuffer())
-      const entries = await unzipAsync(data)
-      if (cancelled) return
-      urls = pageNames(Object.keys(entries)).map((name) => {
-        const ext = name.split('.').pop()!.toLowerCase()
-        return URL.createObjectURL(new Blob([entries[name] as BlobPart], { type: MIME[ext] ?? 'image/jpeg' }))
-      })
-      setPages(urls)
-      setEmpty(urls.length === 0)
+      const remote = await streamed(client, file)
+      const found = remote ?? (await unpacked(client, file))
+      if (cancelled) return found.forEach((u) => URL.revokeObjectURL(u))
+      show(found)
+      if (remote)
+        whole.current = () => {
+          whole.current = null
+          // If the whole file can't be had either, the pages that did load stay.
+          unpacked(client, file).then(
+            (all) => (cancelled ? all.forEach((u) => URL.revokeObjectURL(u)) : show(all)),
+            () => undefined
+          )
+        }
       const p = pageFromLocator(start.locator)
-      setPage(Math.min(urls.length - 1, Math.max(0, p ? p - 1 : Math.round(start.fraction * (urls.length - 1)))))
+      setPage(Math.min(found.length - 1, Math.max(0, p ? p - 1 : Math.round(start.fraction * (found.length - 1)))))
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {
       cancelled = true
+      whole.current = null
       void saver.flush()
       urls.forEach((u) => URL.revokeObjectURL(u))
     }
   }, [file.id])
 
-  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)), [settings])
-
-  const groups = useMemo(() => spreads(pages.length, settings.layout, wide), [pages.length, settings.layout, wide])
+  const groups = useMemo(() => spreads(pages.length, layout, wide), [pages.length, layout, wide])
   const current = spreadOf(groups, page)
 
+  // Nothing is shown, or saved, before it is known how this book is read.
+  const ready = !!settings && pages.length > 0
+
   useEffect(() => {
-    if (!pages.length) return
+    if (!ready || heldBack.current) return
     saver.update({ fraction: fractionOf(current, groups.length), locator: `page:${page + 1}`, finished: current === groups.length - 1 })
-  }, [page, current, groups.length, pages.length, saver])
+  }, [page, current, groups.length, ready, saver])
+
+  // Fetch the next pages before they are turned to, and the one just behind.
+  useEffect(() => {
+    if (!whole.current) return
+    const shown = layout === 'webtoon' ? [page] : (groups[current] ?? [])
+    if (!shown.length) return
+    const last = shown[shown.length - 1]
+    for (let i = shown[0] - 1; i <= last + AHEAD; i++) {
+      const url = pages[i]
+      if (!url || shown.includes(i) || ahead.current.has(url)) continue
+      ahead.current.add(url)
+      new Image().src = url
+    }
+  }, [pages, page, current, groups, layout])
 
   // Trim borders of the pages on screen (and the next spread, so turning is instant).
   useEffect(() => {
-    if (!settings.crop || settings.layout === 'webtoon') return
+    if (!crop || layout === 'webtoon') return
     // Each page is trimmed once: ones already being worked on are not started again.
     const wanted = [...(groups[current] ?? []), ...(groups[current + 1] ?? [])].filter((i) => !(i in cropUrls) && !cropping.current.has(i))
     for (const i of wanted) {
@@ -122,7 +208,7 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
           setCropUrls((c) => ({ ...c, [i]: u }))
         })
     }
-  }, [settings.crop, settings.layout, current, groups, pages, cropUrls])
+  }, [crop, layout, current, groups, pages, cropUrls])
 
   // The trimmed pictures are freed with the reader.
   useEffect(() => {
@@ -130,34 +216,154 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
     return () => urls.forEach((u) => URL.revokeObjectURL(u))
   }, [])
 
-  const go = useCallback(
-    (d: number) => {
-      const next = Math.min(groups.length - 1, Math.max(0, current + d))
-      if (groups[next]) setPage(groups[next][0])
+  const openIssue = useCallback(
+    (way: 'next' | 'previous') => {
+      const issue = neighbours?.[way]
+      if (!issue) return
+      void saver.flush()
+      navigate(href.issue(issue.workId, issue.holdingId, { list: neighbours.list?.id, end: way === 'previous', on: way === 'next' }))
     },
-    [groups, current]
+    [neighbours, saver]
   )
 
+  /** Forgets the way back once a few pages have been read where the jump landed. */
+  const readOn = useCallback((to: number) => setBack((b) => (b && Math.abs(to - b.landed) >= 3 ? null : b)), [])
+
+  const go = useCallback(
+    (d: number) => {
+      if (!ready) return
+      const way = d > 0 ? 'next' : 'previous'
+      // Turning the other way puts the offer away without moving.
+      if (offer && offer !== way) return setOffer(null)
+      const to = groups[current + d]
+      if (to) {
+        heldBack.current = false
+        setPage(to[0])
+        readOn(to[0])
+      } else if (offer === way) openIssue(way)
+      else if (neighbours?.[way]) setOffer(way)
+    },
+    [ready, offer, groups, current, neighbours, openIssue]
+  )
+
+  const jumpTo = useCallback(
+    (to: number) => {
+      const target = Math.min(pages.length - 1, Math.max(0, to))
+      if (target === page) return
+      setOffer(null)
+      heldBack.current = false
+      if (Math.abs(target - page) >= 3) setBack({ from: page, landed: target })
+      setPage(target)
+      strip.current?.querySelectorAll('img')[target]?.scrollIntoView()
+    },
+    [page, pages.length]
+  )
+
+  const goBack = () => {
+    if (!back) return
+    jumpTo(back.from)
+    setBack(null)
+  }
+
+  const toggleMark = useCallback(() => {
+    if (ready) marks.toggle(layout === 'webtoon' ? [page] : (groups[current] ?? [page]))
+  }, [ready, marks.toggle, layout, page, groups, current])
+
+  /** Turns the page, after first moving down (or up) a page too tall for the screen. */
+  const turn = useCallback(
+    (d: number) => {
+      const el = spreadBox.current
+      if (el && (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 0)) el.scrollBy({ top: d * el.clientHeight * 0.9 })
+      else go(d)
+    },
+    [go]
+  )
+
+  /** Turns the page on screen (the first of a pair) a quarter further round. */
+  const rotatePage = useCallback(() => {
+    if (!ready || layout === 'webtoon') return
+    const at = String(groups[current]?.[0] ?? page)
+    const { [at]: was = 0, ...others } = rotate
+    const by = (was + 90) % 360
+    change({ rotate: by ? { ...others, [at]: by } : others })
+  }, [ready, layout, groups, current, page, rotate, change])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
+      if (e.key === ']') openIssue('next')
+      else if (e.key === '[') openIssue('previous')
+      else if (e.key === 'Escape' && offer) setOffer(null)
+      else if (e.key === 'b' && !e.repeat) toggleMark()
+      else if (e.key === 'Home') jumpTo(0)
+      else if (e.key === 'End') jumpTo(pages.length - 1)
+      else if (layout === 'webtoon') return
+      else if (e.key === '+' || e.key === '=') setZoom((z) => clampZoom(z * 1.25))
+      else if (e.key === '-') setZoom((z) => clampZoom(z / 1.25))
+      else if (e.key === '0') setZoom(1)
+      else if (e.key === 'r' && !e.repeat) rotatePage()
+      else return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [openIssue, offer, toggleMark, jumpTo, pages.length, layout, rotatePage])
+
+  /** Moves the long strip by most of a screen; at either end it turns to the issues around. */
+  const scrollStrip = useCallback(
+    (d: number) => {
+      const el = strip.current
+      if (!el) return
+      const atEnd = d > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 0
+      const way = d > 0 ? 'next' : 'previous'
+      if (offer && offer !== way) setOffer(null)
+      if (!atEnd) el.scrollBy({ top: d * el.clientHeight * 0.85, behavior: matchMedia?.('(prefers-reduced-motion: reduce)').matches || prefs.eink ? 'auto' : 'smooth' })
+      else if (offer === way) openIssue(way)
+      else if (neighbours?.[way]) setOffer(way)
+    },
+    [offer, neighbours, openIssue, prefs.eink]
+  )
+
+  // Closing the book within a few pages of the end counts it as read.
+  const leaving = useRef<() => void>(() => undefined)
+  leaving.current = () => {
+    const last = layout === 'webtoon' ? page : Math.max(...(groups[current] ?? [0]))
+    // Not for a page only jumped to, or turned back into, and not twice.
+    if (!ready || back || heldBack.current || current === groups.length - 1) return
+    if (!readerPrefs().comicNearEnd || !nearEnd(last, pages.length)) return
+    saver.update({ fraction: fractionOf(current, groups.length), locator: `page:${page + 1}`, finished: true })
+    void saver.flush()
+  }
+  useEffect(() => {
+    const close = () => leaving.current()
+    window.addEventListener('pagehide', close)
+    return () => {
+      window.removeEventListener('pagehide', close)
+      close()
+    }
+  }, [])
+
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
-  const paged = settings.layout !== 'webtoon'
+  const paged = layout !== 'webtoon'
   useReaderKeys({
-    next: paged ? () => go(1) : undefined,
-    prev: paged ? () => go(-1) : undefined,
+    next: paged ? () => turn(1) : () => scrollStrip(1),
+    prev: paged ? () => turn(-1) : () => scrollStrip(-1),
     fullscreen: () => toggleFullscreen(),
     settings: () => setShowSettings((s) => !s)
   })
   useEffect(() => {
-    if (!paged || !settings.rtl) return
+    if (!paged || !rtl) return
     // In right-to-left books the arrow keys follow the page direction.
     const flip = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      // The page bar and note fields keep their own arrows.
+      if (typing(e.target) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      go(e.key === 'ArrowLeft' ? 1 : -1)
+      turn(e.key === 'ArrowLeft' ? 1 : -1)
     }
     window.addEventListener('keydown', flip, true)
     return () => window.removeEventListener('keydown', flip, true)
-  }, [go, paged, settings.rtl])
+  }, [turn, paged, rtl])
 
   function onImg(i: number, img: HTMLImageElement) {
     if (img.naturalWidth > img.naturalHeight * 1.1 && !wide.has(i)) setWide((w) => new Set(w).add(i))
@@ -168,56 +374,114 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
     if (!el) return
     const imgs = [...el.querySelectorAll('img')]
     const top = el.scrollTop + el.clientHeight / 3
-    const idx = imgs.findIndex((im) => im.offsetTop + im.offsetHeight > top)
-    if (idx >= 0 && idx !== page) setPage(idx)
+    // At the very bottom it is the last page, however short.
+    const idx = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2 ? imgs.length - 1 : imgs.findIndex((im) => im.offsetTop + im.offsetHeight > top)
+    if (idx >= 0 && idx !== page) {
+      setPage(idx)
+      readOn(idx)
+    }
   }
 
   // Jump the long strip to the saved page once, when it first renders.
   const scrolled = useRef(false)
   useEffect(() => {
-    if (settings.layout !== 'webtoon' || scrolled.current || !strip.current || !pages.length) return
+    if (layout !== 'webtoon' || scrolled.current || !strip.current || !ready) return
     scrolled.current = true
     strip.current.querySelectorAll('img')[page]?.scrollIntoView()
-  }, [settings.layout, pages.length, page])
+  }, [layout, ready, page])
 
   const shown = groups[current] ?? []
-  const ordered = settings.rtl ? shown.slice().reverse() : shown
-  const left = () => go(settings.rtl ? 1 : -1)
-  const right = () => go(settings.rtl ? -1 : 1)
+  const ordered = rtl ? shown.slice().reverse() : shown
+  const left = () => turn(rtl ? 1 : -1)
+  const right = () => turn(rtl ? -1 : 1)
 
   return (
     <div className="reader comic">
-      <ReaderChrome workId={work.id} title={work.title} status={pages.length ? t('reader.page', { page: String(page + 1), total: String(pages.length) }) : null}>
-        <button onClick={() => setShowSettings((s) => !s)} aria-pressed={showSettings}>
+      <ReaderChrome workId={work.id} title={work.title} status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
+        <button
+          onClick={() => {
+            setShowMarks((s) => !s)
+            setShowSettings(false)
+          }}
+          aria-pressed={showMarks}
+        >
+          {t('reader.bookmarks')}
+        </button>
+        <button
+          onClick={() => {
+            setShowSettings((s) => !s)
+            setShowMarks(false)
+          }}
+          aria-pressed={showSettings}
+        >
           {t('reader.settings')}
         </button>
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {empty && !error && <p className="error">{t('reader.noPages')}</p>}
       <div className="reader-body">
-        {settings.layout === 'webtoon' ? (
-          <div className="strip" ref={strip} onScroll={onScroll}>
+        {!ready ? (
+          !error && !empty && <p className="reader-msg" aria-busy="true">{t('reader.loading')}</p>
+        ) : layout === 'webtoon' ? (
+          <>
+          <button className="page-turn prev" onClick={() => scrollStrip(-1)} aria-label={t('reader.scrollUp')} />
+          <div className="strip" ref={strip} onScroll={onScroll} style={{ '--strip-width': `${stripWidth}%` } as CSSProperties}>
             {pages.map((u, i) => (
-              <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" />
+              <img key={i} src={u} alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })} loading="lazy" onLoad={(e) => (e.currentTarget.dataset.loaded = '')} onError={() => whole.current?.()} />
             ))}
+            {neighbours?.next && (
+              <button className="primary comic-strip-next" onClick={() => openIssue('next')}>
+                {t('reader.upNext', { title: neighbours.next.title })}
+              </button>
+            )}
           </div>
+          <button className="page-turn next" onClick={() => scrollStrip(1)} aria-label={t('reader.scrollDown')} />
+          </>
         ) : (
           <>
-            <button className="page-turn prev" onClick={left} aria-label={settings.rtl ? t('reader.next') : t('reader.prev')} />
-            <div className={`spread n${ordered.length}`}>
-              {ordered.map((i) => (
-                <img
-                  key={i}
-                  src={(settings.crop && cropUrls[i]) || pages[i]}
-                  alt={t('reader.page', { page: String(i + 1), total: String(pages.length) })}
-                  onLoad={(e) => onImg(i, e.currentTarget)}
-                />
-              ))}
-            </div>
-            <button className="page-turn next" onClick={right} aria-label={settings.rtl ? t('reader.prev') : t('reader.next')} />
+            <button className="page-turn prev" onClick={left} aria-label={rtl ? t('reader.next') : t('reader.prev')} />
+            <ComicSpread
+              box={spreadBox}
+              pages={ordered.map((i) => ({ index: i, src: (crop && cropUrls[i]) || pages[i] }))}
+              total={pages.length}
+              fit={fit}
+              zoom={zoom}
+              onZoom={setZoom}
+              rotate={rotate}
+              onImage={onImg}
+              onError={() => whole.current?.()}
+            />
+            <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
         )}
-        {showSettings && (
+        {offer && neighbours?.[offer] && (
+          <div className="comic-offer">
+            <p role="status">
+              <strong>{t(offer === 'next' ? 'reader.upNext' : 'reader.before', { title: neighbours[offer].title })}</strong>
+              <span className="muted">{t('reader.turnAgain')}</span>
+            </p>
+            <button className="primary" onClick={() => openIssue(offer)}>
+              {t('reader.openIssue')}
+            </button>
+            <button onClick={() => setOffer(null)}>{t('reader.furtherStay')}</button>
+          </div>
+        )}
+        {back && back.from !== page && (
+          <button className="comic-jumpback" onClick={goBack}>
+            {t('reader.backTo', { page: String(back.from + 1) })}
+          </button>
+        )}
+        {showMarks && (
+          <BookmarkPanel
+            bookmarks={marks.bookmarks}
+            shown={layout === 'webtoon' ? [page] : (groups[current] ?? [])}
+            error={marks.error}
+            onToggle={toggleMark}
+            onNote={marks.setNote}
+            onOpen={jumpTo}
+          />
+        )}
+        {showSettings && settings && (
           <aside className="reader-panel settings">
             <fieldset>
               <legend>{t('reader.layout')}</legend>
@@ -230,22 +494,108 @@ export default function ComicReader({ work, holding, file, start }: ReaderProps)
                 ] as const
               ).map(([v, label]) => (
                 <label key={v}>
-                  <input type="radio" name="layout" checked={settings.layout === v} onChange={() => setSettings({ ...settings, layout: v })} />
+                  <input type="radio" name="layout" checked={layout === v} onChange={() => change({ layout: v })} />
                   {t(label)}
                 </label>
               ))}
             </fieldset>
+            {(neighbours?.previous || neighbours?.next) && (
+              <div className="comic-view-actions">
+                <button disabled={!neighbours.previous} onClick={() => openIssue('previous')} aria-keyshortcuts="[">
+                  {t('reader.prevIssue')}
+                </button>
+                <button disabled={!neighbours.next} onClick={() => openIssue('next')} aria-keyshortcuts="]">
+                  {t('reader.nextIssue')}
+                </button>
+              </div>
+            )}
+            {layout === 'webtoon' && (
+              <label className="comic-range">
+                {t('reader.stripWidth', { percent: String(stripWidth) })}
+                <ReleaseSlider
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={stripWidth}
+                  onMove={setWidening}
+                  onRelease={(width) => {
+                    setWidening(null)
+                    change({ width })
+                  }}
+                />
+              </label>
+            )}
+            {layout !== 'webtoon' && (
+              <>
+                <fieldset>
+                  <legend>{t('reader.fit')}</legend>
+                  {(
+                    [
+                      ['screen', 'reader.fitScreen'],
+                      ['width', 'reader.fitWidth'],
+                      ['height', 'reader.fitHeight'],
+                      ['original', 'reader.fitOriginal']
+                    ] as const
+                  ).map(([v, label]) => (
+                    <label key={v}>
+                      <input
+                        type="radio"
+                        name="fit"
+                        checked={fit === v}
+                        onChange={() => {
+                          setZoom(1)
+                          change({ fit: v })
+                        }}
+                      />
+                      {t(label)}
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="comic-view-actions">
+                  <button onClick={() => setZoom(clampZoom(zoom / 1.25))} aria-keyshortcuts="-">
+                    {t('reader.zoomOut')}
+                  </button>
+                  <button onClick={() => setZoom(1)} aria-keyshortcuts="0" disabled={zoom === 1}>
+                    {t('reader.zoomReset', { percent: String(Math.round(zoom * 100)) })}
+                  </button>
+                  <button onClick={() => setZoom(clampZoom(zoom * 1.25))} aria-keyshortcuts="+">
+                    {t('reader.zoomIn')}
+                  </button>
+                  <button onClick={rotatePage} aria-keyshortcuts="r">
+                    {t('reader.rotate')}
+                  </button>
+                </div>
+              </>
+            )}
             <label>
-              <input type="checkbox" checked={settings.rtl} onChange={(e) => setSettings({ ...settings, rtl: e.target.checked })} />
+              <input type="checkbox" checked={rtl} onChange={(e) => change({ rtl: e.target.checked })} />
               {t('reader.rtl')}
             </label>
             <label>
-              <input type="checkbox" checked={settings.crop} onChange={(e) => setSettings({ ...settings, crop: e.target.checked })} />
+              <input type="checkbox" checked={crop} onChange={(e) => change({ crop: e.target.checked })} />
               {t('reader.crop')}
             </label>
+            <label>
+              <input type="checkbox" checked={prefs.comicNearEnd} onChange={(e) => setReaderPrefs({ comicNearEnd: e.target.checked })} />
+              {t('reader.nearEnd')}
+            </label>
+            <div className="comic-view-actions">
+              {info?.series && (
+                <button onClick={keepForSeries} aria-describedby="comic-series-hint">
+                  {t('reader.forSeries')}
+                </button>
+              )}
+              <button onClick={reset}>{t('reader.resetView')}</button>
+              {info?.series && (
+                <p id="comic-series-hint" className="muted" role="status">
+                  {t(info.series.view && !info.book ? 'reader.usingSeries' : 'reader.forSeriesHint', { series: info.series.name })}
+                </p>
+              )}
+            </div>
           </aside>
         )}
       </div>
+      {ready && pages.length > 1 && <ComicScrubber page={page} total={pages.length} rtl={rtl} marked={marks.bookmarks.map((b) => b.page)} onJump={jumpTo} />}
     </div>
   )
 }

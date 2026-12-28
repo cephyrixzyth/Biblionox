@@ -20,6 +20,8 @@ import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
+import { AddBooksPage } from './tools/AddBooks'
+import { LinkPage } from './account/LinkPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
@@ -35,7 +37,7 @@ import { CommunityPage } from './social/Community'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
-import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
+import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
@@ -107,11 +109,16 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     const onScroll = (e: Event) => {
       if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
     }
+    const onReplace = () => {
+      here = window.location.hash
+    }
+    window.addEventListener(REPLACE_EVENT, onReplace)
     document.addEventListener('click', onIntent, true)
     window.addEventListener(NAVIGATE_EVENT, onIntent)
     window.addEventListener('hashchange', onHash)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => {
+      window.removeEventListener(REPLACE_EVENT, onReplace)
       clearInterval(settling)
       document.removeEventListener('click', onIntent, true)
       window.removeEventListener(NAVIGATE_EVENT, onIntent)
@@ -243,14 +250,19 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     [user?.role, user?.kidsMode, libraries]
   )
 
+  const signIn = (token: string, u: SessionUser) => {
+    saveSession(client, token, u)
+    setUser(u)
+  }
+
+  // Opened from a mail or a message, by someone who may be signed in here or not.
+  if (route.name === 'link') return <LinkPage key={route.code} client={client} kind={route.kind} code={route.code} onSignedIn={signIn} />
+
   if (!user) {
     return (
       <Login
         client={client}
-        onSignedIn={(token, u) => {
-          saveSession(client, token, u)
-          setUser(u)
-        }}
+        onSignedIn={signIn}
       />
     )
   }
@@ -359,16 +371,19 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'home':
       return <Home />
     case 'library':
-      return <Library libraryId={route.id} />
+      return <Library libraryId={route.id} route={route} />
     case 'work':
       return <Book id={route.id} />
     case 'read':
       return (
         <ReaderPage
-          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}`}
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.end ? 1 : 0}/${route.on ? 1 : 0}`}
           workId={route.workId}
           holdingId={route.holdingId}
           readAlong={route.readAlong}
+          list={route.list}
+          end={route.end}
+          on={route.on}
           find={route.find ? { words: route.find, at: route.at } : undefined}
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
@@ -387,6 +402,13 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <YearPage year={route.year} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
+    case 'session':
+      return (
+        <>
+          <h1>{t('nav.account')}</h1>
+          <AccountPage session={route.id} />
+        </>
+      )
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
@@ -396,7 +418,10 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
+      if (route.page === 'add-books') return <AddBooksPage />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      // Reached from the highlights page, so it has no menu entry and writes its own heading.
+      if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (

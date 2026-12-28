@@ -157,7 +157,7 @@ describe.skipIf(!ffmpeg)('audio tools on real files', () => {
     expect(f[0].chapters.map((c) => c.title)).toEqual(['Opening', 'Middle', 'Ending'])
     expect(existsSync(path.join(folder, '01.mp3'))).toBe(false)
     const [stamp] = readdirSync(path.join(folder, ORIGINALS_DIR))
-    expect(readdirSync(path.join(folder, ORIGINALS_DIR, stamp)).sort()).toEqual(['01.mp3', '02.mp3'])
+    expect(readdirSync(path.join(folder, ORIGINALS_DIR, stamp)).sort()).toEqual(['01.mp3', '02.mp3', 'files.json'])
     // The pause map belongs to the old files.
     expect((await request(app).get(`/api/v2/holdings/${holdingId}/silences`).set(auth)).body.ready).toBe(false)
   })
@@ -185,7 +185,57 @@ describe.skipIf(!ffmpeg)('audio tools on real files', () => {
     expect(existsSync(path.join(folder, 'Some Book.m4b'))).toBe(false)
   })
 
+  it('puts kept files back, and deletes them for good', async () => {
+    const list = async () => (await request(app).get(`/api/v2/holdings/${holdingId}/originals`).set(auth).expect(200)).body.originals as { id: string; size: number; files: string[] }[]
+    await request(app).get(`/api/v2/holdings/${holdingId}/originals`).set(guest).expect(403)
+    const mp3s = (await list()).find((k) => k.files.length === 2)!
+    expect(mp3s.files).toEqual(['01.mp3', '02.mp3'])
+    expect(mp3s.size).toBeGreaterThan(0)
+    await runJob(`/api/v2/holdings/${holdingId}/originals/${mp3s.id}/restore`)
+    const f = await files()
+    expect(f.map((x) => x.name)).toEqual(['01.mp3', '02.mp3'])
+    expect(f[0].chapters.map((c) => c.title)).toEqual(['Opening', 'Middle'])
+    // The files that were in use are kept in turn.
+    const left = await list()
+    expect(left.map((k) => k.id)).not.toContain(mp3s.id)
+    expect(left[0].files).toEqual(['01 - First half.m4a', '02 - Second half.m4a'])
+    for (const k of left) await request(app).delete(`/api/v2/holdings/${holdingId}/originals/${k.id}`).set(auth).expect(204)
+    expect(await list()).toEqual([])
+    expect(existsSync(path.join(folder, ORIGINALS_DIR))).toBe(false)
+    await request(app).delete(`/api/v2/holdings/${holdingId}/originals/..%2F..`).set(auth).expect(400)
+  })
+
+  it('joins discs with files of the same name, keeping the sound, cover and credits', async () => {
+    const dir = path.join(tempDir('discs'), 'Two Discs')
+    const parts = ['CD 1/01.m4a', 'CD 2/01.m4a'].map((n) => path.join(dir, n))
+    const picture = path.join(tempDir('picture'), 'cover.jpg')
+    expect(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=64x64:d=1', '-frames:v', '1', picture]).status).toBe(0)
+    for (const [i, p] of parts.entries()) {
+      spawnSync('mkdir', ['-p', path.dirname(p)])
+      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${440 + i * 100}:duration=3`, '-i', picture, '-map', '0:a', '-map', '1:v', '-c:v', 'copy', '-disposition:v:0', 'attached_pic', '-c:a', 'aac', '-b:a', '64k', p])
+      expect(r.status, String(r.stderr)).toBe(0)
+    }
+    const w = (await addWork(sequelize, {
+      title: 'Two Discs',
+      contributors: [{ name: 'Ann Author', role: 'author' }],
+      editions: [{ format: 'audiobook', contributors: [{ name: 'Nora Narrator', role: 'narrator' }], holdings: [{ kind: 'local', libraryId, folder: dir, files: parts.map((p, i) => ({ path: p, mime: 'audio/mp4', trackIndex: i })) }] }]
+    })) as Work
+    const h = await Holding.findOne({ include: [{ model: Edition, as: 'edition', where: { workId: w.get('id') } }] })
+    const job = await runJob(`/api/v2/holdings/${h!.get('id')}/merge`)
+    expect(job.result.reencoded).toBe(false)
+    const out = path.join(dir, 'Two Discs.m4b')
+    const look = JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-show_chapters', '-of', 'json', out]).stdout.toString())
+    expect(look.format.tags).toMatchObject({ title: 'Two Discs', artist: 'Ann Author', composer: 'Nora Narrator' })
+    expect(look.streams.filter((s: { disposition: { attached_pic: number } }) => s.disposition.attached_pic === 1)).toHaveLength(1)
+    expect(Number(look.format.duration)).toBeCloseTo(6, 0)
+    expect(look.chapters).toHaveLength(2)
+    expect(existsSync(path.join(dir, 'CD 1'))).toBe(false)
+    const [set] = readdirSync(path.join(dir, ORIGINALS_DIR))
+    for (const n of ['CD 1/01.m4a', 'CD 2/01.m4a']) expect(existsSync(path.join(dir, ORIGINALS_DIR, set, n))).toBe(true)
+  })
+
   it('refuses tools that do not fit the copy', async () => {
+    // Two files again, after the originals were put back.
     const merged = await request(app).post(`/api/v2/holdings/${holdingId}/chapters/write`).set(auth).send({})
     expect(merged.status).toBe(202)
     await queue.drain()

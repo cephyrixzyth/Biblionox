@@ -25,6 +25,11 @@ import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
 import { href } from '../router'
+import { hasPictureFiles } from './pictureList'
+import { Pictures } from './Pictures'
+import { SpeedReader } from './SpeedReader'
+import { paintWordStarts } from './wordStarts'
+import { rt } from '../lib/readingText'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
@@ -84,7 +89,7 @@ function themeColors(look: PageLook) {
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
 }
 
-type Panel = null | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
+type Panel = null | 'pictures' | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
 
 export default function EpubReader({ work, edition, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
@@ -128,6 +133,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const [readingAloud, setReadingAloud] = useState(false)
   const ra = useReadAloud(viewRef, work.title, work.id)
   const ruler = useRef<RulerHandle>(null)
+  const [speed, setSpeed] = useState(false)
   const [flash, setFlash] = useState(false)
   const turns = useRef(0)
   const [hasGuide, setHasGuide] = useState(false)
@@ -244,6 +250,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
         controller.current?.attach(doc, index)
+        if (pageLook(work.id).starts) paintWordStarts(doc, true)
         doc.addEventListener('selectionchange', () => {
           const sel = doc.getSelection()
           if (!sel || sel.isCollapsed || !sel.rangeCount) return
@@ -368,6 +375,14 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     view.renderer.setAttribute('max-inline-size', layout.inline)
     view.renderer.setAttribute('max-column-count', String(page.columns))
     view.renderer.setStyles(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
+    for (const { doc } of view.renderer.getContents()) paintWordStarts(doc, page.starts)
+  }
+
+  function startSpeed() {
+    ra.stop()
+    setReadingAloud(false)
+    setPanel(null)
+    setSpeed(true)
   }
 
   function startReadAloud() {
@@ -465,6 +480,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button onClick={startReadAloud} aria-pressed={readingAloud}>
           {t('readaloud.toggle')}
         </button>
+        <button onClick={startSpeed} disabled={!ready} aria-pressed={speed}>
+          {rt('speed.open')}
+        </button>
         <button onClick={() => setReaderPrefs({ ruler: { ...prefs.ruler, on: !prefs.ruler.on } })} aria-pressed={prefs.ruler.on}>
           {t('ruler.toggle')}
         </button>
@@ -520,6 +538,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <div className="reader-stage" style={theme === 'app' ? undefined : { background: PAGE_COLOURS[theme].bg }}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}
           {note && (
             <div className="footnote" role="dialog" aria-label={t('reader.footnote')}>
@@ -542,7 +561,25 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button className="page-turn next" onClick={() => turn('next')} aria-label={t('reader.next')} />
         {panel && (
           <aside className="reader-panel">
-            {panel === 'toc' && <TocList items={toc} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />}
+            {panel === 'toc' && (
+              <>
+                {ready && hasPictureFiles(viewRef.current) && (
+                  <button className="pictures-link" onClick={() => setPanel('pictures')}>
+                    {rt('pics.title')}
+                  </button>
+                )}
+                <TocList items={toc} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />
+              </>
+            )}
+            {panel === 'pictures' && viewRef.current && (
+              <>
+                <button className="pictures-link" onClick={() => setPanel('toc')}>
+                  {rt('pics.back')}
+                </button>
+                <h2>{rt('pics.title')}</h2>
+                <Pictures view={viewRef.current} onGone={() => setPanel(null)} />
+              </>
+            )}
             {panel === 'search' && (
               <>
                 <form

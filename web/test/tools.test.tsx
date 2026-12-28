@@ -97,7 +97,7 @@ describe('library tools pages', () => {
       if (method === 'DELETE') return {}
     })
     render(<PhysicalPage />)
-    await screen.findByText('Top', { exact: false })
+    await screen.findByText(/^Top/)
     fireEvent.click(screen.getByLabelText('Scan many in a row'))
     fireEvent.change(screen.getByLabelText('Put them on'), { target: { value: 's1' } })
     const scan = (code: string) => {

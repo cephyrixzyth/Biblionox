@@ -16,6 +16,10 @@ Under **Your reading** you can:
   quarter stars.
 - **Mark it as a favourite**, and write a review or notes. Tick *Has spoilers* to fold the
   review away for other people.
+- **Say what it was like.** Give stars to the plot, characters, writing, setting and ending (and
+  the narration of an audiobook), pick moods, say whether it was slow or fast, and add content notes
+  such as *war* or *loss*. Below yours is what others on your server said. Their content notes stay
+  folded away until you open them, since they can give the story away. Books kept private are left out.
 - **Keep it private.** Other people on your server see your rating and review on the book's
   page unless you tick *Keep this book private*.
 - **Log past reads.** Each read-through has a start date, an end date and how it went. Opening a
@@ -31,6 +35,12 @@ Under **Your reading** you can:
 The readers and the book page show how long is left, such as “About 3 h 10 min left”. It comes from your own reading sessions in that book. With too few yet, your average pace across other books is used, which needs the book to have been read for [search](./search) or to have a page count. An audiobook goes by its remaining length at your playback speed.
 
 The book page also gives a likely finish date, from how much you have read in the last two weeks. When there is too little to go on, nothing is shown.
+
+## Words and reading ease
+
+Once a book's text has been read for [search](./search), its page says about how many words it has and,
+for English and Spanish, how easy it is to read. Ease is worked out from the length of its sentences and
+words, so it says nothing about how hard the ideas are.
 
 ## More like this
 
@@ -59,6 +69,14 @@ are with both, along with your streak.
 Each year has its own page: books finished month by month, total time, your busiest month,
 longest streak, most-read authors and your average rating.
 
+## Challenges
+
+The **Challenges** page has cards of prompts to tick off, such as *Set at sea* or *An author new to you*.
+Start from a ready-made card, from the alphabet (one title for each letter), or write your own prompts, one
+on each line. Choose a prompt to mark it as done, with one of the books you have finished or without. For a
+one-letter prompt only titles that start with that letter are offered, with or without *The* or *A* in
+front. Challenges are private to you, and removing one leaves your books and journal as they are.
+
 ## Filters and shelves
 
 The library and smart shelves can filter by any status (including Want to read, Paused and
@@ -67,6 +85,10 @@ Didn't finish), by minimum rating and by favourites, and can sort by your rating
 ## For developers
 
 The journal is under `/api/v2/journal`: `works/:workId` (GET and PATCH),
-`works/:workId/reads` (POST), `reads/:id` (PATCH and DELETE), `sessions`, `stats`,
+`works/:workId/reads` (POST), `reads/:id` (PATCH and DELETE), `works/:workId/impressions` (GET and PUT), `sessions`, `stats`,
 `year/:year` and `goals`. `stats`, `year` and `goals` take a `tz` time zone name. Sending
 `X-Incognito: 1` (or `"incognito": true`) with a progress save stores nothing.
+
+Challenges are under `/api/v2/challenges`: GET and POST `{ name, prompts }`, `books` (GET),
+`:id/prompts/:promptId` (PUT `{ done, workId? }`) and `:id` (DELETE).
+`GET /api/v2/works/:id/text-facts` gives `{ words, ease, partial }`.

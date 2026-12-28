@@ -9,6 +9,7 @@ import { usePlayer } from '../player/Player'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 import { localEpisodePosition } from './progress'
+import { ShowSkips } from './ShowSkips'
 
 const PAGE = 100
 const isMember = (role: string) => role === 'admin' || role === 'user'
@@ -526,6 +527,7 @@ export function PodcastShowPage({ id }: { id: string }) {
             </p>
           )}
           {show.lastCheckedAt && <p className="muted">{t('podcasts.checked', { when: new Date(show.lastCheckedAt).toLocaleString() })}</p>}
+          {show.subscribed && <ShowSkips showId={show.id} />}
           {member && <ShowSettings show={show} onSaved={(s) => setShow({ ...show, ...s })} />}
           {message && <p role="status">{message}</p>}
           {error && (

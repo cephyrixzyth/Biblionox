@@ -138,3 +138,20 @@ export function locatorSeconds(locator: string | null | undefined): number | nul
 export const boostDb = (boost: number) => Math.round(20 * Math.log10(Math.max(1, boost)) * 10) / 10
 
 export type { Chapter }
+
+/** Seconds to leave out at the start and end of a podcast's episodes. */
+export interface EpisodeSkips {
+  start: number
+  end: number
+}
+
+/**
+ * What to do at a place in an episode: go past its opening, or stop because only its ending is
+ * left. Nothing when the episode is too short to leave anything in between.
+ */
+export function episodeSkip(skips: EpisodeSkips, position: number, duration: number): { to: number } | { ended: true } | null {
+  if (duration && duration <= skips.start + skips.end + 1) return null
+  if (position < skips.start) return { to: skips.start }
+  if (skips.end && duration && position >= duration - skips.end) return { ended: true }
+  return null
+}

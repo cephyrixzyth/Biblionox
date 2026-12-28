@@ -1,0 +1,9 @@
+.speed { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 20px; background: var(--bg); color: var(--text); }
+.speed:focus { outline: none; }
+.speed-word { width: min(100%, 720px); margin: 0; padding: 18px 0; display: grid; grid-template-columns: 2fr auto 3fr; border-block: 1px solid var(--border); font-family: var(--font-reading); font-size: clamp(26px, 7vw, 48px); line-height: 1.3; white-space: pre; }
+.speed-before { text-align: right; }
+.speed-pivot { color: var(--accent); }
+.speed-after { overflow: hidden; }
+.speed-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.speed-controls button { min-height: 44px; min-width: 44px; }
+.speed-controls label { display: grid; gap: 4px; min-width: 190px; text-align: center; font-variant-numeric: tabular-nums; }

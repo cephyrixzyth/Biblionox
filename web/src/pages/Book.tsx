@@ -23,6 +23,7 @@ import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { SimilarBooks } from '../components/SimilarBooks'
 import { JournalPanel } from '../journal/JournalPanel'
+import { TextFacts } from '../journal/TextFacts'
 import { BookTimeLeft } from '../journal/BookTimeLeft'
 import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
@@ -275,6 +276,7 @@ export function Book({ id }: { id: string }) {
           </p>
         ))}
         <FormatChips formats={work.formats} />
+        <TextFacts workId={work.id} />
         <ShelfPicker workId={work.id} />
         <BookTrackers workId={work.id} />
         <p className="actions">

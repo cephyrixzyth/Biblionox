@@ -12,6 +12,14 @@ you already have a printed copy it says so, and only adds another if you ask. Th
 running counts once. **Undo the last one** takes the last book back, along with anything that scan
 created.
 
+## Checking a shelf
+
+Under **Check a shelf**, choose the shelf and scan every book on it, then press **Compare with the shelf**.
+It lists the books that are missing, those that belong somewhere else (with a button to move each to this
+shelf) and barcodes the library doesn't know. Copies you have lent out are listed apart, not as missing. Two
+copies of one book need two scans, or their own QR labels. What you have scanned is kept until you close the
+browser tab, so you can leave the page and come back.
+
 ## About a copy
 
 A copy's card has **About this copy**: the day it was bought, the price and its currency, whether it

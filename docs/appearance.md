@@ -20,6 +20,9 @@ books. Any look works with any theme.
 
 E-ink mode, in **Settings → Preferences**, replaces the theme with plain black on white.
 
+**Blur covers**, also in **Settings → Preferences**, blurs every cover until you point at it, for reading
+where others can see your screen. Only you see them this way.
+
 ## Look and spacing
 
 **Look and spacing**, in the menu under Settings and at the end of the list of themes, has the rest. These

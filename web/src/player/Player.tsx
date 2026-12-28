@@ -3,6 +3,7 @@ import {
   audioLocator,
   cueAt,
   episodeMarks,
+  episodeSkip,
   locatorSeconds,
   pauseSkip,
   sleepDue,
@@ -11,6 +12,7 @@ import {
   smartRewindSeconds,
   type Annotation,
   type EpisodeChapter,
+  type EpisodeSkips,
   type FileInfo,
   type PodcastEpisode,
   type ListeningSettings,
@@ -135,6 +137,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [offer, setOffer] = useState<NextInSeries | null>(null)
   /** Counts what has been started or closed, so a late answer about an earlier book is dropped. */
   const turn = useRef(0)
+  /** Where what is playing was started from. */
+  const startedAt = useRef(0)
   const rate = settings.speed
   const pendingOffset = useRef(0)
   const pausedAt = useRef<number | null>(null)
@@ -151,7 +155,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!base?.episode || chapters?.id !== base.episode.id) return base
     return { ...base, timeline: { ...base.timeline, chapters: episodeMarks(chapters.list, mediaDuration || base.timeline.duration) } }
   }, [base, chapters, mediaDuration])
+  // The parts of this show's episodes the person skips. The opening is only passed when the episode
+  // starts from its beginning, and the ending once, so going back to hear either still works.
+  const showId = base?.episode?.podcastId
+  const skips = useRef<{ parts: EpisodeSkips; start: boolean; end: boolean } | null>(null)
   const episodeId = base?.episode?.id
+  useEffect(() => {
+    skips.current = null
+    if (!showId || !episodeId) return
+    let live = true
+    client.podcastSkips(showId).then(
+      (parts) => live && (skips.current = { parts, start: startedAt.current < 1, end: true }),
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [client, showId, episodeId])
   useEffect(() => {
     if (!episodeId) return
     let live = true
@@ -189,6 +209,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const begin = useCallback(
     (s: Session, at: number) => {
       turn.current++
+      startedAt.current = at
       setOffer(null)
       setSession(s)
       setPosition(at)
@@ -499,12 +520,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const pos = session.timeline.tracks[track].start + audio.current.currentTime
     setPosition(pos)
     const dur = session.timeline.duration || audio.current.duration || 0
-    if (session.episode) saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos, durationSec: Number.isFinite(dur) ? dur : undefined })
+    const skip = session.episode && skips.current
+    // An episode stopped at its ending has been heard; a place inside the ending keeps it so.
+    const heard = !!skip && !skip.end && dur > 0 && pos >= dur - skip.parts.end
+    if (session.episode) saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos, durationSec: Number.isFinite(dur) ? dur : undefined, finished: heard || undefined })
     else saver?.update({ fraction: dur ? Math.min(1, pos / dur) : 0, positionSec: pos })
     if (sleep?.kind === 'chapter' && sleepDue(sleep, session.timeline, pos)) {
       audio.current.pause()
       setSleepState(null)
       return
+    }
+    if (skip && !audio.current.paused) {
+      const step = episodeSkip({ start: skip.start ? skip.parts.start : 0, end: skip.end ? skip.parts.end : 0 }, pos, dur)
+      skip.start = false
+      if (step && 'to' in step) seek(step.to)
+      else if (step) {
+        skip.end = false
+        audio.current.pause()
+        void onEnded()
+        return
+      }
     }
     if (settings.skipSilence && pauses && !audio.current.paused) {
       const to = pauseSkip(pauses, pos)

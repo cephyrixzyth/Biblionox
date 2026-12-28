@@ -1,4 +1,6 @@
 import { t, type StringKey } from '../i18n'
+import { rt } from '../lib/readingText'
+import { canPaintStarts } from './wordStarts'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_COLOURS, PAGE_MARGINS, PAGE_THEMES, withBookLook, type PageLook } from './pageLook'
 import './pageLook.css'
@@ -59,6 +61,12 @@ export function PageLookSettings({ workId }: { workId: string }) {
         <input type="checkbox" checked={value.hyphenate} onChange={(e) => change({ hyphenate: e.target.checked })} />
         {t('pageLook.hyphenate')}
       </label>
+      {canPaintStarts() && (
+        <label className="page-look-check" title={rt('starts.help')}>
+          <input type="checkbox" checked={value.starts} onChange={(e) => change({ starts: e.target.checked })} />
+          {rt('starts.label')}
+        </label>
+      )}
       <button type="button" onClick={reset}>
         {t(own ? 'pageLook.resetBook' : 'pageLook.reset')}
       </button>

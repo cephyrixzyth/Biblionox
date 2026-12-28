@@ -577,6 +577,30 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     })
   )
 
+  // How much of each episode's start and end this person skips, in seconds.
+  const skipsJson = (sub: PodcastSubscription | null) => ({ start: (sub?.get('skipStart') as number | null) ?? 0, end: (sub?.get('skipEnd') as number | null) ?? 0 })
+  r.get(
+    '/podcasts/:id/skips',
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      res.json(skipsJson(await PodcastSubscription.findOne({ where: { userId: userId(req), podcastId: show.get('id') } })))
+    })
+  )
+  r.put(
+    '/podcasts/:id/skips',
+    express.json(),
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      const sub = await PodcastSubscription.findOne({ where: { userId: userId(req), podcastId: show.get('id') } })
+      if (!sub) throw bad('Follow this show first')
+      const body = (req.body ?? {}) as Record<string, unknown>
+      await sub.update({ skipStart: num(body.start, 'start', 0, 600), skipEnd: num(body.end, 'end', 0, 600) })
+      res.json(skipsJson(sub))
+    })
+  )
+
   // Unsubscribing keeps the show and its downloads for anyone else who follows it.
   r.delete(
     '/podcasts/:id/subscription',

@@ -1,0 +1,9 @@
+.picture-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.picture-grid button { display: block; width: 100%; padding: 4px; }
+.picture-grid .picture-place { display: block; aspect-ratio: 1; }
+.picture-grid img { width: 100%; height: 100%; object-fit: contain; }
+.picture-open { display: grid; gap: 12px; }
+.picture-open figure { margin: 0; display: grid; gap: 8px; }
+.picture-open .picture-place { display: block; min-height: 120px; }
+.picture-open img { width: 100%; height: auto; background: #fff; }
+.picture-open button, .pictures-link { min-height: 40px; }

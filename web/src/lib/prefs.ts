@@ -38,6 +38,12 @@ export interface ReaderPrefs extends LookPrefs {
   comicNearEnd: boolean
   /** How large the covers in the library grid are. */
   coverSize: 's' | 'm' | 'l'
+  /** Covers are blurred until pointed at. */
+  blurCovers: boolean
+  /** How fast one-word-at-a-time reading goes. */
+  speedWpm: number
+  /** Background sounds while reading, 0 to 1. */
+  soundVolume: number
 }
 
 export const DEFAULT_PREFS: ReaderPrefs = {
@@ -50,7 +56,10 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   page: {},
   pageBooks: {},
   comicNearEnd: true,
-  coverSize: 'm'
+  coverSize: 'm',
+  blurCovers: false,
+  speedWpm: 300,
+  soundVolume: 0.4
 }
 
 const KEY = 'biblionox.reader'
@@ -124,9 +133,10 @@ export function stopSync() {
   client = null
 }
 
-/** E-ink mode is app-wide: no animation, pure black on white. */
+/** What applies to the whole app: e-ink mode (no animation, pure black on white) and blurred covers. */
 export function applyEink(root: HTMLElement = document.documentElement) {
   root.classList.toggle('eink', prefs.eink)
+  root.classList.toggle('blur-covers', prefs.blurCovers)
 }
 
 /** "Shift+ArrowRight", "Control+k", " ": how a key press is written in the key settings. */

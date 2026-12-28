@@ -90,6 +90,8 @@ export function initPodcastModels(sequelize: Sequelize) {
       id: uuidKey,
       userId: { type: DataTypes.UUID, allowNull: false },
       podcastId: { type: DataTypes.UUID, allowNull: false },
+      skipStart: DataTypes.INTEGER,
+      skipEnd: DataTypes.INTEGER,
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'podcast_subscriptions', updatedAt: false }

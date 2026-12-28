@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { existsSync } from 'node:fs'
 import { seriesProgress } from '../library/series-progress.js'
 import { letterStarts } from '../library/letters.js'
@@ -12,7 +13,7 @@ import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
-import { wrap } from './util.js'
+import { publicUrl, wrap } from './util.js'
 import {
   Contributor,
   Edition,
@@ -271,6 +272,16 @@ export function libraryRouter(): Router {
       const userId = req.user!.get('id') as string
       const states = await statesFor(userId, [id])
       res.json({ ...(await workJson(work, userId, true, undefined, access)), mine: mineJson(states.get(id)) })
+    })
+  )
+
+  // A code to scan that opens the book in the app, for a card or a gift.
+  authed.get(
+    '/works/:id/qr',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if (!UUID.test(id) || !(await canSeeWork(await requestAccess(req), id))) return void res.status(404).json({ error: 'Not found' })
+      res.type('image/svg+xml').send(await QRCode.toString(`${publicUrl(req).replace(/\/+$/, '')}/#/work/${id}`, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 }))
     })
   )
 

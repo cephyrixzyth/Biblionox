@@ -11,6 +11,7 @@ import { recoverFileMoves } from './housekeeping/rename.js'
 import { defineInboxJobs } from './housekeeping/inbox.js'
 import { defineMetadataJobs } from './jobs/metadata.js'
 import { providerOrder } from './library/providers.js'
+import { defineReadingReminders, scheduleReadingReminders } from './journal/habits.js'
 import { defineLoanJobs, scheduleLoanReminders } from './physical/jobs.js'
 import { JobQueue } from './jobs/queue.js'
 import { defineLibraryJobs, scheduleLibraryScans } from './library/scan.js'
@@ -57,6 +58,7 @@ defineLibraryJobs(queue, sequelize)
 defineAudioJobs(queue, sequelize)
 defineNoctifluxJobs(queue, sequelize)
 defineLoanJobs(queue, plugins)
+defineReadingReminders(queue, plugins)
 defineDeviceJobs(queue)
 const aligner = AlignerClient.fromEnv()
 defineReadAlongJobs(queue, aligner)
@@ -83,6 +85,7 @@ const recovered = await recoverFileMoves().catch((err) => {
 if (recovered) console.log(`Put back ${recovered} file action${recovered === 1 ? '' : 's'} the last run left half done`)
 await queue.start()
 await scheduleLoanReminders(queue)
+await scheduleReadingReminders(queue)
 await scheduleDbStats(queue)
 await scheduleBackups(queue)
 await scheduleLibraryScans(queue)

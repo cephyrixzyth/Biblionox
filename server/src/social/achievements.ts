@@ -1,4 +1,5 @@
 import { Op } from 'sequelize'
+import { habitsOf } from '../journal/habits.js'
 import { cleanZone, goalsWithProgress, streaks } from '../journal/stats.js'
 import { Achievement, Edition, Holding, ProgressEvent, Read, ReadingGroupMember, ReadingSession, Recommendation, SocialProfile, User, WorkUserState } from '../model/index.js'
 
@@ -102,7 +103,7 @@ export async function tally(userId: string, tz: string, now = new Date()): Promi
   return {
     books: finished.length,
     hours: Math.floor(seconds / 3600),
-    streak: streaks(days, today).longest,
+    streak: streaks(days, today, (await habitsOf(userId)).restDays).longest,
     audiobooks: formats.get('audiobook')?.size ?? 0,
     comics: formats.get('comic')?.size ?? 0,
     formats: ['ebook', 'audiobook', 'comic'].filter((f) => formats.get(f)?.size).length,

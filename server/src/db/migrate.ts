@@ -81,6 +81,7 @@ import * as m0211 from './migrations/0211-challenges.js'
 import * as m0212 from './migrations/0212-podcast-skips.js'
 import * as m0213 from './migrations/0213-reading-tracking.js'
 import * as m0214 from './migrations/0214-podcast-shows.js'
+import * as m0215 from './migrations/0215-own-details.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -164,7 +165,8 @@ const MIGRATIONS = [
   { name: '0211-challenges', ...m0211 },
   { name: '0212-podcast-skips', ...m0212 },
   { name: '0213-reading-tracking', ...m0213 },
-  { name: '0214-podcast-shows', ...m0214 }
+  { name: '0214-podcast-shows', ...m0214 },
+  { name: '0215-own-details', ...m0215 }
 ]
 
 /**

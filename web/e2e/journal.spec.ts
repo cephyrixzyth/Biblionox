@@ -27,7 +27,7 @@ async function openBook(page: Page, title: string) {
 
 test('rates, favourites and reviews a book, logs a past read, and filters the library by it', async ({ page }) => {
   await openBook(page, 'Chorus')
-  await page.getByLabel('Status').selectOption({ label: 'Want to read' })
+  await page.getByLabel('Status', { exact: true }).selectOption({ label: 'Want to read' })
   await expect(page.locator('.journal').getByRole('status')).toHaveText('Saved')
   await page.getByRole('slider', { name: 'Your rating' }).fill('4.5')
   await page.getByRole('button', { name: 'Add to favourites' }).click()
@@ -99,4 +99,37 @@ test('reading is logged by hand, counted towards a goal, and planned to a date',
   const saved = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save as a picture' }).click()
   expect((await saved).suggestedFilename()).toMatch(/^\d{4}-\d{2}\.png$/)
+})
+
+test('keeps a person\'s own details about a book, lists them and cites the book', async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Drift Net')
+  await page.locator('.card-title', { hasText: 'The Drift Net' }).click()
+
+  await page.getByText('Your own details').click()
+  await page.getByLabel('Your own status').fill('To lend')
+  await page.getByLabel('Your own status').press('Enter')
+  await page.getByLabel('New field').fill('Bookclub')
+  await page.getByLabel('Its value').fill('March')
+  await page.getByRole('button', { name: 'Add field' }).click()
+  await expect(page.getByLabel('Bookclub', { exact: true })).toHaveValue('March')
+
+  await page.getByText('Cite or share this book').click()
+  await page.getByLabel('Style').selectOption('BibTeX')
+  await expect(page.locator('.citation')).toContainText('title = {The Drift Net}')
+  await page.getByRole('button', { name: 'QR code', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'QR code that opens The Drift Net' })).toBeVisible()
+  if (process.env.SHOT_DIR) await page.locator('.journal').screenshot({ path: `${process.env.SHOT_DIR}/own.png` })
+
+  await page.getByRole('link', { name: 'Your lists' }).click()
+  await page.getByText('To lend').click()
+  await expect(page.getByRole('region', { name: 'Your own status' }).getByRole('link', { name: 'The Drift Net' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Bookclub' })).toBeVisible()
+
+  await page.goto('/#/stats')
+  await page.getByLabel('Remind me to read').check()
+  await expect(page.getByLabel('At', { exact: true })).toHaveValue('20:00')
+  if (process.env.SHOT_DIR) await page.locator('.own-habits').screenshot({ path: `${process.env.SHOT_DIR}/habits.png` })
+  await page.getByLabel('Remind me to read').uncheck()
+  await expect(page.getByLabel('At', { exact: true })).toBeHidden()
 })

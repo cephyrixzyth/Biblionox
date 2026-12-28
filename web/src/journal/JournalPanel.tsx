@@ -9,6 +9,7 @@ import { duration, shortDate } from './format'
 import { FinishBy } from './FinishBy'
 import { Impressions } from './Impressions'
 import { LogReading } from './LogReading'
+import { OwnDetailsPanel } from './OwnDetails'
 import { Stars } from './Stars'
 
 export const USER_STATUSES: UserStatus[] = ['want', 'reading', 'paused', 'finished', 'dnf']
@@ -250,6 +251,8 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
       )}
 
       <Impressions key={work.id} workId={work.id} audio={work.editions.some((e) => e.format === 'audiobook')} />
+
+      <OwnDetailsPanel key={`own-${work.id}`} work={work} />
 
       <h3>{journal.timesRead > 1 ? t('journal.readTimes', { n: String(journal.timesRead) }) : t('journal.reads')}</h3>
       {journal.reads.length === 0 && <p className="muted">{t('journal.noReads')}</p>}

@@ -602,5 +602,6 @@ export const esErrors: Record<string, string> = {
   'This feed asks for a name and password': 'Este canal pide un nombre y una contraseña',
   'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
   'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
-  'The episode could not be reached': 'No se pudo acceder al episodio'
+  'The episode could not be reached': 'No se pudo acceder al episodio',
+  'fields can hold 30 at most': 'Puede haber 30 campos como máximo'
 }

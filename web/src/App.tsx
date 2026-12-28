@@ -37,6 +37,7 @@ import { Playlist, PlaylistsPage } from './playlists/Playlists'
 import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
 import { ChallengesPage } from './journal/ChallengesPage'
 import { MonthPage } from './journal/MonthPage'
+import { OwnListsPage } from './journal/OwnListsPage'
 import { StatsPage, YearPage } from './journal/StatsPage'
 import { AchievementsPage } from './social/Achievements'
 import { CommunityPage } from './social/Community'
@@ -436,6 +437,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'playlists') return <PlaylistsPage />
       if (route.page === 'podcasts') return <PodcastsPage onEnabledChange={onPodcastsChange} />
       if (route.page === 'stats') return <StatsPage />
+      if (route.page === 'own-lists') return <OwnListsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
       if (route.page === 'player') return <PlayerPage />

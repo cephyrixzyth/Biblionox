@@ -2,6 +2,8 @@ import { CopyDetails, type CopyFields } from './CopyDetails'
 import { PrintProgress, PrintWishlist } from './PrintProgress'
 import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
+import { Spending } from './Spending'
+import '../journal/own.css'
 import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
 import { ScanMany } from './ScanMany'
@@ -411,6 +413,7 @@ export function PhysicalPage() {
           <button type="submit">{s('physical.addRoom')}</button>
         </form>
       </Section>
+      <Spending />
     </RequireSignIn>
   )
 }

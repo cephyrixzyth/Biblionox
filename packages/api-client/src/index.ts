@@ -906,6 +906,7 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'reading.reminder'
   | 'narration.ready'
   | 'social.recommendation'
   | 'social.together'

@@ -1,4 +1,5 @@
 import { Op } from 'sequelize'
+import { habitsOf } from './habits.js'
 import { Contributor, Edition, Holding, Read, ReadingGoal, ReadingSession, Work, WorkContributor, WorkUserState, type GoalPeriod } from '../model/index.js'
 
 /** Checks an IANA time zone name, falling back to UTC. */
@@ -23,23 +24,35 @@ const addDays = (key: string, n: number) => {
   return d.toISOString().slice(0, 10)
 }
 
-/** Current and longest runs of consecutive days with any reading, given the active days. */
-export function streaks(activeDays: Set<string>, today: string) {
+/**
+ * Current and longest runs of consecutive days with any reading, given the active days. A rest day
+ * without reading neither breaks a run nor counts towards it. Days run 0 to 6 from Sunday.
+ */
+export function streaks(activeDays: Set<string>, today: string, restDays: number[] = []) {
+  const rests = (day: string) => restDays.includes(new Date(`${day}T12:00:00Z`).getUTCDay())
+  const dayAfter = (day: string) => {
+    let next = addDays(day, 1)
+    for (let i = 0; i < 6 && !activeDays.has(next) && rests(next); i++) next = addDays(next, 1)
+    return next
+  }
   const sorted = [...activeDays].sort()
   let longest = 0
   let run = 0
   let prev: string | null = null
   for (const d of sorted) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1
+    run = prev && dayAfter(prev) === d ? run + 1 : 1
     longest = Math.max(longest, run)
     prev = d
   }
   // Today still counts as part of the streak until it ends without reading.
   let current = 0
   let day = activeDays.has(today) ? today : addDays(today, -1)
-  while (activeDays.has(day)) {
-    current++
-    day = addDays(day, -1)
+  for (let resting = 0; resting < 7; day = addDays(day, -1)) {
+    if (activeDays.has(day)) {
+      current++
+      resting = 0
+    } else if (rests(day)) resting++
+    else break
   }
   return { current, longest }
 }
@@ -143,7 +156,7 @@ export async function readingStats(userId: string, opts: { days: number; tz: str
       activeDays: days.filter((d) => d.readSeconds + d.listenSeconds > 0).length,
       finishedAllTime: finishedReads.length
     },
-    streak: streaks(active, today),
+    streak: streaks(active, today, (await habitsOf(userId)).restDays),
     days,
     topBooks: top.map(([workId, seconds]) => ({ workId, seconds, ...(names.get(workId) ?? { title: '', authors: [] }) })),
     finishedByYear: [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, count]) => ({ year, count }))
@@ -192,7 +205,7 @@ export async function yearInReview(userId: string, year: number, tz: string) {
       return { workId: id, finishedAt: r.get('finishedAt'), rating: rating.get(id) ?? null, favourite: favourite.has(id), ...(names.get(id) ?? { title: '', authors: [] }) }
     }),
     totals: { books: reads.length, readSeconds, listenSeconds, activeDays: active.size },
-    longestStreak: streaks(active, `${year}-12-31`).longest,
+    longestStreak: streaks(active, `${year}-12-31`, (await habitsOf(userId)).restDays).longest,
     busiestMonth: busiest.seconds > 0 ? busiest.month : null,
     months,
     topAuthors: [...authorCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, books]) => ({ name, books })),

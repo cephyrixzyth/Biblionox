@@ -21,6 +21,7 @@ import { compareShelf } from '../physical/stocktake.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
 import { copyFields, copyFieldsOf } from '../physical/details.js'
+import { spending } from '../physical/spending.js'
 import { boughtInPrint, copyPages, logPage, pageFromPhoto, printWishlist, setWantPrint, tesseractPath } from '../physical/progress.js'
 import { latestEvents } from '../library/progress.js'
 import type { V2Services } from './v2.js'
@@ -37,11 +38,11 @@ const roomJson = (r: Room) => ({
     .sort((a, b) => a.position - b.position)
 })
 
-async function copiesWhere(where: Record<string, unknown>, access?: Access) {
+async function copiesWhere(where: Record<string | symbol, unknown>, access?: Access, limit = 5000) {
   let holdings = await Holding.findAll({
     where: { kind: 'physical', ...where },
     include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle'] }] }],
-    limit: 5000
+    limit
   })
   // Copies in libraries, or of books, this person can't see are left out.
   if (access && !access.unrestricted) {
@@ -82,6 +83,11 @@ export function physicalRouter(services: V2Services): Router {
   const read = [express.json({ limit: '1mb' }), requireUser]
   const write = [...read, memberOnly]
   const batch = [...read, adminOnly]
+
+  // What the copies here cost, for members: guests don't see prices.
+  r.get('/physical/spending', ...write, wrap(async (req, res) => {
+    res.json({ totals: spending(await copiesWhere({ price: { [Op.gt]: 0 } }, await requestAccess(req), 100_000)) })
+  }))
 
   r.post('/physical/csv/preview', ...batch, wrap(async (req, res) => {
     res.json({ rows: await previewPhysicalCsv(req.body?.csv) })

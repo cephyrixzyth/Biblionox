@@ -3,6 +3,8 @@ import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class BookImpression extends Model<any, any> {}
+export class BookDetails extends Model<any, any> {}
+export class ReadingHabits extends Model<any, any> {}
 export class Challenge extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -21,6 +23,33 @@ export function initImpressionModels(sequelize: Sequelize) {
       ...stamps
     },
     { sequelize, tableName: 'book_impressions' }
+  )
+  BookDetails.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      workId: { type: DataTypes.UUID, allowNull: false },
+      source: DataTypes.STRING(120),
+      status: DataTypes.STRING(60),
+      heat: DataTypes.INTEGER,
+      tropes: jsonColumn('tropes', []),
+      fields: jsonColumn('fields', {}),
+      thoughts: jsonColumn('thoughts', {}),
+      ...stamps
+    },
+    { sequelize, tableName: 'book_details' }
+  )
+  ReadingHabits.init(
+    {
+      userId: { type: DataTypes.UUID, primaryKey: true, allowNull: false },
+      remindAt: DataTypes.STRING(5),
+      remindDays: jsonColumn('remindDays'),
+      restDays: jsonColumn('restDays'),
+      tz: { type: DataTypes.STRING(64), allowNull: false },
+      remindedOn: DataTypes.STRING(10),
+      ...stamps
+    },
+    { sequelize, tableName: 'reading_habits' }
   )
   Challenge.init(
     {

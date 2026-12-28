@@ -397,7 +397,7 @@
   "admin.uploadsMax": "Biggest file, in MB",
   "admin.backups": "Backups",
   "admin.backupsHelp": "A backup holds the database (books, accounts, progress, highlights and every setting made in the app) and the covers people uploaded. It does not hold your book files, plugins, the server's environment settings or SECRETS_KEY.",
-  "admin.backupsOtherDatabase": "Biblionox can only back up its built-in SQLite database. This server uses {database}, so back it up with that database's own tool ({tool}), and keep the data folder with it. The backup page of the documentation has the steps.",
+  "admin.backupsOtherDatabase": "This server uses {database}. Its contents are saved as one SQLite file inside the backup, which can be put back into any database Biblionox works with.",
   "admin.backupsFolder": "Backups are kept in",
   "admin.backupsSchedule": "Make a backup by itself",
   "admin.backupsSchedule.off": "Never",

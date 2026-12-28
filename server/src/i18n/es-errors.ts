@@ -548,6 +548,7 @@ export const esErrors: Record<string, string> = {
 
   // Backups
   'That link was used or is too old. Download the backup again.': 'Ese enlace ya se usó o es demasiado antiguo. Vuelve a descargar la copia de seguridad.',
+  'The database could not be copied: {1}': 'No se pudo copiar la base de datos: {1}',
   'That backup is not there': 'Esa copia de seguridad no está',
   'There is not enough free space in {1} for a backup': 'No hay espacio libre suficiente en {1} para una copia de seguridad',
   "It holds something that doesn't belong in a backup ({1})": 'Contiene algo que no corresponde a una copia de seguridad ({1})',

@@ -597,5 +597,10 @@ export const esErrors: Record<string, string> = {
   'Write at least one prompt': 'Escribe al menos una propuesta',
   'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
   'Remove an old challenge first': 'Quita antes un reto antiguo',
-  'Follow this show first': 'Primero sigue este programa'
+  'Follow this show first': 'Primero sigue este programa',
+  'That episode is not in this show': 'Ese episodio no es de este programa',
+  'This feed asks for a name and password': 'Este canal pide un nombre y una contraseña',
+  'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
+  'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
+  'The episode could not be reached': 'No se pudo acceder al episodio'
 }

@@ -67,3 +67,33 @@ test('each person can take podcasts out of their menu and put them back', async 
   await page.getByRole('link', { name: 'Home' }).click()
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Podcasts', exact: true })).toBeVisible()
 })
+
+test('a show goes in a folder, is listed from the start, and is marked played', async ({ page }) => {
+  await page.goto('/#/podcasts')
+  await page.locator('.card-title', { hasText: 'Beacon Talk' }).click()
+  await page.getByText('How you keep this show').click()
+  await page.getByLabel('Folder').fill('Sea')
+  await page.getByLabel('List the oldest episode first').check()
+  await page.locator('form', { has: page.getByLabel('Folder') }).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+  const titles = page.locator('.episode strong')
+  const order = await titles.allTextContents()
+
+  await titles.first().waitFor()
+  await page.locator('.episode').nth(1).getByRole('button', { name: 'Mark this and older as played' }).click()
+  await expect(page.getByText('Marked 2 episodes as played.')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Show' }).selectOption({ label: 'Not played yet' })
+  await expect(titles).toHaveText(order.slice(2))
+
+  await page.goto('/#/podcasts')
+  await expect(page.getByRole('region', { name: 'Sea' }).locator('.card-title')).toHaveText(['Beacon Talk'])
+
+  // Put back, so the other tests find the shows as they expect them.
+  await page.locator('.card-title', { hasText: 'Beacon Talk' }).click()
+  for (const title of order.slice(0, 2)) await page.locator('.episode', { hasText: title }).getByRole('button', { name: 'Mark unplayed' }).click()
+  await page.getByText('How you keep this show').click()
+  await page.getByLabel('Folder').fill('')
+  await page.getByLabel('List the oldest episode first').uncheck()
+  await page.locator('form', { has: page.getByLabel('Folder') }).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+})

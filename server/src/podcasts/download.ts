@@ -6,6 +6,7 @@ import { freeName } from '../acquisition/import.js'
 import { safeSegment } from '../housekeeping/template.js'
 import { APP_NAME } from '../meta.js'
 import { Podcast, PodcastEpisode } from '../model/index.js'
+import { signOf } from './login.js'
 import { podcastLibrary } from './shows.js'
 import { guardedFetch } from '../net/guard.js'
 
@@ -99,7 +100,7 @@ export async function downloadEpisode(episodeId: string, signal?: AbortSignal): 
   let timer = setTimeout(() => stall.abort(), STALL_MS)
   const signals = signal ? AbortSignal.any([signal, stall.signal]) : stall.signal
   try {
-    const res = await guardedFetch(url, { headers: { 'User-Agent': `${APP_NAME} podcast fetcher` }, signal: signals })
+    const res = await guardedFetch(url, { headers: { 'User-Agent': `${APP_NAME} podcast fetcher` }, signal: signals }, { headersFor: await signOf(podcast) })
     if (!res.ok || !res.body) throw new Error(`The episode server answered ${res.status}`)
     const length = Number(res.headers.get('content-length'))
     if (length > MAX_EPISODE_BYTES) throw new Error('The episode file is larger than 8 GB')

@@ -1064,6 +1064,21 @@ export class ApiError extends Error {
 
 /** Typed client shared by the web and mobile apps. */
 /** A podcast show. Shows are shared on the server; subscriptions are each person's own. */
+/** Which new episodes of a show to take. */
+export interface EpisodeRules {
+  include?: string[]
+  exclude?: string[]
+  minMinutes?: number
+  maxMinutes?: number
+}
+
+/** A follower's own arrangement of a show. */
+export interface PodcastMine {
+  folder: string | null
+  priority: boolean
+  oldestFirst: boolean
+}
+
 export interface PodcastShow {
   id: string
   title: string
@@ -1084,6 +1099,11 @@ export interface PodcastShow {
   /** Remove a download once every subscriber has finished it. */
   removePlayed: boolean
   checkEveryMinutes: number
+  rules?: EpisodeRules
+  /** Seen only by the person who added it. */
+  private?: boolean
+  mine?: PodcastMine
+  seasons?: number[]
   lastCheckedAt: string | null
   lastEpisodeAt: string | null
   lastError: string | null
@@ -1901,11 +1921,11 @@ export class BiblionoxClient {
   }
 
   /** A show with a page of its episodes, newest first. */
-  podcast(id: string, params: { limit?: number; offset?: number; q?: string; filter?: 'downloaded' } = {}): Promise<PodcastShow & { total: number; episodes: PodcastEpisode[] }> {
+  podcast(id: string, params: { limit?: number; offset?: number; q?: string; filter?: 'downloaded' | 'unplayed'; season?: number; order?: 'oldest' | 'newest' } = {}): Promise<PodcastShow & { total: number; episodes: PodcastEpisode[] }> {
     return this.request('GET', `/api/v2/podcasts/${encodeURIComponent(id)}${query(params)}`)
   }
 
-  subscribePodcast(feedUrl: string, options: { libraryId?: string; autoDownload?: boolean } = {}): Promise<PodcastShow & { created?: boolean }> {
+  subscribePodcast(feedUrl: string, options: { libraryId?: string; autoDownload?: boolean; private?: boolean; login?: { username: string; password: string } } = {}): Promise<PodcastShow & { created?: boolean }> {
     return this.request('POST', '/api/v2/podcasts', { feedUrl, ...options })
   }
 
@@ -1922,11 +1942,20 @@ export class BiblionoxClient {
     return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/skips`, skips)
   }
 
+  savePodcastMine(id: string, mine: Partial<PodcastMine>): Promise<PodcastMine> {
+    return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/mine`, mine)
+  }
+
+  /** Marks every episode as played, or one and all those before it. */
+  markPodcastPlayed(id: string, through?: string): Promise<{ marked: number }> {
+    return this.request('POST', `/api/v2/podcasts/${encodeURIComponent(id)}/played`, { through })
+  }
+
   unsubscribePodcast(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
   }
 
-  updatePodcast(id: string, input: Partial<Pick<PodcastShow, 'autoDownload' | 'keepEpisodes' | 'keepDays' | 'removePlayed' | 'checkEveryMinutes' | 'libraryId'>>): Promise<PodcastShow & { removed: number }> {
+  updatePodcast(id: string, input: Partial<Pick<PodcastShow, 'autoDownload' | 'keepEpisodes' | 'keepDays' | 'removePlayed' | 'checkEveryMinutes' | 'libraryId' | 'rules'>>): Promise<PodcastShow & { removed: number }> {
     return this.request('PATCH', `/api/v2/podcasts/${encodeURIComponent(id)}`, input)
   }
 

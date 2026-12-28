@@ -47,7 +47,8 @@ export function definePodcastJobs(queue: JobQueue, sequelize: Sequelize, host?: 
             try {
               const r = await refreshPodcast(sequelize, id, { force: ctx.payload.force, signal: ctx.signal })
               found += r.found
-              if (r.found) news.push(`${show.get('title')}: ${r.found} new`)
+              // A private show is nobody else's news.
+              if (r.found && !show.get('ownerId')) news.push(`${show.get('title')}: ${r.found} new`)
               queued += (await queueEpisodes(queue, r.toDownload)).length
             } catch (err) {
               errors.push(`${show.get('title')}: ${(err as Error).message}`)

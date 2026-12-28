@@ -13,6 +13,7 @@ export class HealthIgnore extends Model<any, any> {}
 export class LibraryExclusion extends Model<any, any> {}
 export class NameAlias extends Model<any, any> {}
 export class AudioFeed extends Model<any, any> {}
+export class ShareLink extends Model<any, any> {}
 export class ActivityEvent extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -138,6 +139,21 @@ export function initHousekeepingModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE
     },
     { sequelize, tableName: 'audio_feeds', updatedAt: false }
+  )
+
+  ShareLink.init(
+    {
+      id: uuidKey,
+      tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+      userId: { type: DataTypes.UUID, allowNull: false },
+      workId: DataTypes.UUID,
+      shelfId: DataTypes.UUID,
+      downloads: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      expiresAt: DataTypes.DATE(3),
+      lastUsedAt: DataTypes.DATE(3),
+      createdAt: DataTypes.DATE(3)
+    },
+    { sequelize, tableName: 'share_links', updatedAt: false }
   )
 
   ActivityEvent.init(

@@ -26,6 +26,7 @@ import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
 import { AddBooksPage } from './tools/AddBooks'
 import { LinkPage } from './account/LinkPage'
+import { SharedPage } from './share/SharedPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
@@ -273,6 +274,9 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
 
   // Opened from a mail or a message, by someone who may be signed in here or not.
   if (route.name === 'link') return <LinkPage key={route.code} client={client} kind={route.kind} code={route.code} onSignedIn={signIn} />
+
+  // What a share link shows, to anyone, signed in or not.
+  if (route.name === 'shared') return <SharedPage key={route.token} token={route.token} />
 
   if (!user) {
     return (

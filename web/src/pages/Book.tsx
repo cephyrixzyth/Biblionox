@@ -19,6 +19,7 @@ import { ListenLater } from '../playlists/Playlists'
 import { ReadAlongPanel } from '../readalong/ReadAlongPanel'
 import { NarrationPanel } from '../readers/NarrationPanel'
 import { PodcastFeed } from './PodcastFeed'
+import { ShareLinks } from '../share/ShareLinks'
 import { PdfOcrPanel } from '../readers/PdfOcrPanel'
 import { href } from '../router'
 import { SimilarBooks } from '../components/SimilarBooks'
@@ -282,6 +283,7 @@ export function Book({ id }: { id: string }) {
             <LayoutGrid size={16} aria-hidden="true" /> {p('arrange')}
           </button>
         </p>
+        <ShareLinks workId={work.id} />
         <Board screen="book" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
       </div>
     </article>

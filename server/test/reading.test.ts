@@ -153,13 +153,29 @@ afterAll(async () => {
 
 describe('preferences', () => {
   it('keeps each person’s language and merges reader settings', async () => {
-    expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body).toEqual({ locale: null, reader: {}, tour: {} })
+    expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body).toEqual({ locale: null, reader: {}, tour: {}, layouts: {} })
     await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ locale: 'es', reader: { keys: { next: ['j'] } } }).expect(200)
     const res = await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ reader: { eink: true } }).expect(200)
-    expect(res.body).toEqual({ locale: 'es', reader: { keys: { next: ['j'] }, eink: true }, tour: {} })
+    expect(res.body).toEqual({ locale: 'es', reader: { keys: { next: ['j'] }, eink: true }, tour: {}, layouts: {} })
     expect((await request(app).get('/api/v2/me/preferences').set(admin.auth)).body.locale).toBeNull()
     await request(app).put('/api/v2/me/preferences').set(reader.auth).send({ reader: [1] }).expect(400)
     await request(app).put('/api/v2/me/preferences').set(guest.auth).send({ locale: 'es' }).expect(403)
+  })
+})
+
+describe('page layouts', () => {
+  it('keeps each page by itself and refuses what is not a layout', async () => {
+    const put = (body: object, who = reader) => request(app).put('/api/v2/me/preferences').set(who.auth).send(body)
+    const home = { now: { order: ['recent'], hidden: ['free'] }, name: null, saved: [] }
+    await put({ layouts: { home, other: { a: 1 } } }).expect(200)
+    const res = await put({ layouts: { book: { now: null, name: 'Side by side', saved: [] } } }).expect(200)
+    expect(res.body.layouts).toEqual({ home, book: { now: null, name: 'Side by side', saved: [] } })
+    await put({ reader: { eink: false } }).expect(200)
+    expect((await request(app).get('/api/v2/me/preferences').set(reader.auth)).body.layouts.home).toEqual(home)
+    expect((await request(app).get('/api/v2/me/preferences').set(admin.auth)).body.layouts).toEqual({})
+    await put({ layouts: [1] }).expect(400)
+    await put({ layouts: { home: 'x'.repeat(61_000) } }).expect(400)
+    await put({ layouts: { home } }, guest).expect(403)
   })
 })
 

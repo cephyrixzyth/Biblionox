@@ -72,8 +72,7 @@ it('names admins without two-step sign-in, and leaves out those who need none', 
   expect((await check())[name].status).toBe('info')
 })
 
-it('looks for a backup from the last days', async (ctx) => {
-  if (db.getDialect() !== 'sqlite') ctx.skip()
+it('looks for a backup from the last days', async () => {
   expect((await check())['Recent backup'].status).toBe('warn')
   mkdirSync(process.env.BACKUP_DIR!)
   const stamp = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)

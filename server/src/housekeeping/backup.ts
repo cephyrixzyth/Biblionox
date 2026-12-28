@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, open, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { fileURLToPath } from 'node:url'
 import { createGunzip, createGzip } from 'node:zlib'
 import { QueryTypes, type Sequelize } from 'sequelize'
 import { record } from '../activity/log.js'
@@ -16,9 +18,10 @@ import { Setting } from '../model/index.js'
 import { readTar, writeTar, type TarSource } from './tar.js'
 
 /**
- * Backups made by the server itself. Each is one .tar.gz with a clean copy of the SQLite database,
- * which holds everything people did and every setting made in the app, and the covers they uploaded.
- * The other databases have their own tools for this, and a copy made from here would be worse.
+ * Backups made by the server itself. Each is one .tar.gz with a clean copy of the database, which
+ * holds everything people did and every setting made in the app, and the covers they uploaded.
+ * The copy is a SQLite file whatever database the server uses, so that every backup can be checked,
+ * and put back into any of them, without that database's own tools.
  */
 
 export const BACKUP_JOB = 'backup.run'
@@ -129,7 +132,20 @@ const storageOf = (db: Sequelize) => {
   return storage && storage !== ':memory:' ? storage : null
 }
 
-export const backupsSupported = (db: Sequelize) => db.getDialect() === 'sqlite'
+/**
+ * Copies a database server's contents into a new SQLite file. It has a process of its own: the
+ * models can only belong to one database at a time, and the server stays quick meanwhile.
+ */
+async function copyToFile(file: string) {
+  // The second place is for running from the source files, as the tests do.
+  const script = ['../cli/backup-database.js', '../../dist/cli/backup-database.js'].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p))
+  if (!script) throw new Error('The program that copies the database is missing')
+  const child = spawn(process.execPath, [script, file], { stdio: ['ignore', 'ignore', 'pipe'] })
+  let said = ''
+  child.stderr.on('data', (c: Buffer) => (said = (said + c.toString('utf8')).slice(-2000)))
+  const code = await new Promise<number | null>((resolve, reject) => child.on('error', reject).on('close', resolve))
+  if (code !== 0) throw new Error(`The database could not be copied: ${said.trim().split('\n').at(-1) || `the copy stopped (${code ?? 'killed'})`}`)
+}
 
 /** Leftovers of a backup or check the server was stopped in the middle of. */
 async function tidyLeftovers(dir: string) {
@@ -149,11 +165,11 @@ async function newName(dir: string, now: Date) {
 /** Makes a backup and returns its file name. Older ones past the number to keep are deleted once it is whole. */
 export function makeBackup(db: Sequelize, now = new Date()): Promise<{ name: string; size: number; covers: number }> {
   return inTurn('backup', async () => {
-    if (!backupsSupported(db)) throw bad(`Biblionox can only back up a SQLite database. Use the backup tools of ${db.getDialect()}.`)
     const dir = backupDir()
     await mkdir(dir, { recursive: true })
     await tidyLeftovers(dir)
-    const storage = storageOf(db)
+    const builtIn = db.getDialect() === 'sqlite'
+    const storage = builtIn ? storageOf(db) : null
     if (storage) {
       const [{ size }, space] = [await stat(storage), await statfs(dir).catch(() => null)]
       // The copy and the packed file are both there for a moment.
@@ -162,13 +178,15 @@ export function makeBackup(db: Sequelize, now = new Date()): Promise<{ name: str
     const copy = path.join(dir, `.making-${randomBytes(6).toString('hex')}.db`)
     const making = `${copy}.tar.gz`
     try {
-      // A connection of its own: on the shared one, every other query would wait until the copy is done.
-      const own = storage ? createSequelize({ dialect: 'sqlite', storage }) : db
-      try {
-        await own.query('VACUUM INTO :copy', { replacements: { copy } })
-      } finally {
-        if (own !== db) await own.close()
-      }
+      if (builtIn) {
+        // A connection of its own: on the shared one, every other query would wait until the copy is done.
+        const own = storage ? createSequelize({ dialect: 'sqlite', storage }) : db
+        try {
+          await own.query('VACUUM INTO :copy', { replacements: { copy } })
+        } finally {
+          if (own !== db) await own.close()
+        }
+      } else await copyToFile(copy)
       const coversFrom = uploadedCoversDir()
       const covers = (await readdir(coversFrom, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && ENTRY.test(`covers/${f.name}`)).map((f) => f.name)
       const about = { app: 'Biblionox', madeAt: now.toISOString(), covers: covers.length }

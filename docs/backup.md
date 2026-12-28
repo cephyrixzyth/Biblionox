@@ -2,10 +2,9 @@
 
 Keep an off-host copy of the application data, Compose files, environment configuration, and plugins. Preserve the original `SECRETS_KEY` separately in protected storage. A different key can leave the database readable while making stored connector credentials unusable. Keep your media backed up separately and record the paths where each library is mounted inside the container.
 
-## Backups from the app (SQLite)
+## Backups from the app
 
-With the built-in SQLite database, the server makes backups itself while it runs. Open
-**Admin → Backups**:
+The server makes backups itself while it runs, whichever database it uses. Open **Admin → Backups**:
 
 - **Back up now**, or choose every day or every Sunday and the hour. Pick a quiet hour: on a big
   library, saving can wait a moment while the copy is made.
@@ -19,7 +18,8 @@ With the built-in SQLite database, the server makes backups itself while it runs
 Backups are kept in `backups` beside the database (`/data/backups` in Docker). Each is one
 `.tar.gz` file holding:
 
-- `biblionox.db`: books, accounts, progress, highlights, ratings and every setting made in the app
+- `biblionox.db`: books, accounts, progress, highlights, ratings and every setting made in the app.
+  This is a SQLite file, also when the server uses PostgreSQL, MySQL, MariaDB or SQL Server
 - `covers/`: the covers people uploaded
 
 **Not included:** your book files, plugins, searchable PDFs, environment settings and the Compose file,
@@ -28,7 +28,7 @@ connected services and two-step sign-in must be set up again. When you never set
 the key is in the database, and so in the backup. Treat a backup as you would a password: it holds
 everyone's accounts and sessions.
 
-### Restore one
+### Restore one (SQLite)
 
 1. Check the backup in the app if you still can, and have the file at hand.
 2. Stop Biblionox: `docker compose down`.
@@ -43,6 +43,31 @@ everyone's accounts and sessions.
 
 Moving to a new server goes the same way: install it, stop it, and unpack the backup into its data folder.
 
+### Restore one (PostgreSQL, MySQL, MariaDB or SQL Server)
+
+1. Check the backup in the app if you still can, and have the file at hand.
+2. Stop Biblionox: `docker compose stop biblionox`. The database server keeps running.
+3. Make a new, empty database on it, and point `DB_NAME` (or `DATABASE_URL`) at that one. Keep the old
+   database until all is well.
+4. Go to the folder mounted at `/data`. Move `covers` aside, and unpack the backup there:
+   `tar -xzf biblionox-20260101-030000.tar.gz`. Give the files to the user the container runs as, for
+   example `chown -R 1000:1000 biblionox.db covers`.
+5. Copy the backup into the new database, with the same version of Biblionox that made it:
+
+   ```sh
+   docker compose run --rm biblionox node server/dist/cli/copy-database.js /data/biblionox.db
+   ```
+
+6. Start Biblionox with the same `SECRETS_KEY`: `docker compose up -d`. Then delete the unpacked
+   `biblionox.db`.
+7. Sign in and look at a few books, as above.
+
+The same backup can also go into a different kind of database, or into the built-in one.
+
+**SQL Server:** the library can stay in use while a backup is made. For a copy of one exact moment,
+allow snapshots once: `ALTER DATABASE biblionox SET ALLOW_SNAPSHOT_ISOLATION ON`. Without that, a book
+or note being added or deleted during the backup may be missing from it.
+
 ## The whole data folder (SQLite)
 
 1. Record the current Biblionox image digest and render the Compose configuration for your own records. The rendered configuration may contain secrets, so store it with the same protections as your environment file.
@@ -52,9 +77,8 @@ Moving to a new server goes the same way: install it, stop it, and unpack the ba
 
 ## Other databases
 
-The app doesn't back up PostgreSQL, MySQL, MariaDB or SQL Server. Use the tools that come with them:
-`pg_dump`, `mysqldump`, `mariadb-dump` or `BACKUP DATABASE`, and copy the data folder (uploaded
-covers) at the same time.
+You can also use the tools that come with the database server: `pg_dump`, `mysqldump`, `mariadb-dump`
+or `BACKUP DATABASE`. Copy the data folder (uploaded covers) at the same time.
 
 ## PostgreSQL
 

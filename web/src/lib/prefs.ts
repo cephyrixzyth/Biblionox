@@ -1,5 +1,6 @@
 import type { BiblionoxClient } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
+import { stopLayouts, syncLayouts } from '../panels/store'
 import type { LookPrefs } from '../readers/pageLook'
 
 /** Things a person does in the readers that can have keys. */
@@ -108,6 +109,7 @@ export function useReaderPrefs(): ReaderPrefs {
 export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null; tour: Record<string, number> | null | undefined }> {
   client = c
   const server = await c.preferences()
+  syncLayouts(c, server.layouts)
   if (server.reader && Object.keys(server.reader).length) {
     prefs = merge(server.reader as Partial<ReaderPrefs>)
     localStorage.setItem(KEY, JSON.stringify(prefs))
@@ -118,6 +120,7 @@ export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | 
 }
 
 export function stopSync() {
+  stopLayouts()
   client = null
 }
 

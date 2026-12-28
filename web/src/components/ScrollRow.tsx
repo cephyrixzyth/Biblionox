@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { calm } from '../appearance/store'
 import { t } from '../i18n'
 
 /** A row of covers that scrolls sideways, with arrows at the ends when there is more that way. */
@@ -24,8 +25,7 @@ export function ScrollRow({ children }: { children: ReactNode }) {
   const move = (way: 1 | -1) => {
     const el = row.current!
     const side = getComputedStyle(el).direction === 'rtl' ? -1 : 1
-    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    el.scrollBy({ left: way * side * el.clientWidth * 0.85, behavior: calm ? 'auto' : 'smooth' })
+    el.scrollBy({ left: way * side * el.clientWidth * 0.85, behavior: calm() ? 'auto' : 'smooth' })
   }
 
   // The arrows are for the mouse: by keyboard, moving through the books already scrolls the row.

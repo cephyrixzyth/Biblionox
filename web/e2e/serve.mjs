@@ -62,6 +62,7 @@ await addWork(sequelize, {
 })
 await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }] })
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
+await addWork(sequelize, { title: 'Gulls', editions: [{ format: 'comic', holdings: local([files.panels]) }] })
 await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holdings: local([files.cbr]) }] })
 await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', holdings: local([files.echo1], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })

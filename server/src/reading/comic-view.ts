@@ -10,6 +10,8 @@ export interface ComicView {
   layout?: 'single' | 'double' | 'shifted' | 'webtoon'
   rtl?: boolean
   crop?: boolean
+  /** One panel at a time, enlarged. */
+  panels?: boolean
   /** How much of the reader's width a long strip takes, in percent. */
   width?: number
   fit?: 'screen' | 'width' | 'height' | 'original'
@@ -29,7 +31,7 @@ export function cleanView(raw: unknown): ComicView {
     if (!LAYOUTS.includes(v.layout as string)) throw new Error(`layout must be one of ${LAYOUTS.join(', ')}`)
     out.layout = v.layout as ComicView['layout']
   }
-  for (const key of ['rtl', 'crop'] as const) {
+  for (const key of ['rtl', 'crop', 'panels'] as const) {
     if (v[key] === undefined) continue
     if (typeof v[key] !== 'boolean') throw new Error(`${key} must be true or false`)
     out[key] = v[key] as boolean

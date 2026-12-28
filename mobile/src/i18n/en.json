@@ -84,6 +84,7 @@
   "readaloud.failed": "The phone's voice stopped. Press play to try again.",
   "readaloud.stop": "Stop reading aloud",
   "reader.rtl": "Right to left",
+  "reader.panels": "Panel by panel",
   "downloads.title": "On this device",
   "downloads.empty": "Books you save on this device appear here. You can read and listen to them without a connection.",
   "downloads.size": "{size} used",

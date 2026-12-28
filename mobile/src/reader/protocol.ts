@@ -12,6 +12,8 @@ export interface ReaderLook {
   flow: 'paginated' | 'scrolled'
   /** Comics: read right to left. */
   rtl: boolean
+  /** Comics: one panel at a time, enlarged. */
+  panels: boolean
 }
 
 /** The tools the phone offers on a PDF. Words are highlighted by selecting them, as in other books. */

@@ -2,7 +2,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hashPassword } from '../src/auth/index.js'
 import { readDbConfig } from '../src/db/config.js'
-import { copyDatabase } from '../src/db/copy.js'
+import { copyDatabase, dropDangling } from '../src/db/copy.js'
 import { createSequelize } from '../src/db/index.js'
 import { migrateUp } from '../src/db/migrate.js'
 import { addWork } from '../src/library/catalog.js'
@@ -82,4 +82,20 @@ describe('copying a library to another database', () => {
     await source.close()
     await target.close()
   })
+})
+
+it('makes a copy whole again when it was read while the library changed', async () => {
+  const db = createSequelize({ dialect: 'sqlite', storage: path.join(tempDir('dangling'), 'x.db') })
+  await db.query('PRAGMA foreign_keys = OFF')
+  await db.query('CREATE TABLE books (id TEXT PRIMARY KEY)')
+  await db.query('CREATE TABLE copies (id TEXT PRIMARY KEY, bookId TEXT NOT NULL REFERENCES books (id), lentTo TEXT REFERENCES people (id))')
+  await db.query('CREATE TABLE people (id TEXT PRIMARY KEY)')
+  await db.query('CREATE TABLE notes (id TEXT PRIMARY KEY, copyId TEXT NOT NULL REFERENCES copies (id))')
+  await db.query("INSERT INTO books VALUES ('b1')")
+  await db.query("INSERT INTO copies VALUES ('c1', 'b1', 'gone'), ('c2', 'gone', NULL)")
+  await db.query("INSERT INTO notes VALUES ('n1', 'c1'), ('n2', 'c2')")
+  expect(await dropDangling(db)).toBe(3)
+  expect((await db.query('SELECT id, lentTo FROM copies'))[0]).toEqual([{ id: 'c1', lentTo: null }])
+  expect((await db.query('SELECT id FROM notes'))[0]).toEqual([{ id: 'n1' }])
+  await db.close()
 })

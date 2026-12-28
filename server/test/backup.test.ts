@@ -4,14 +4,16 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { gunzipSync, createGzip } from 'node:zlib'
 import request from 'supertest'
-import type { Sequelize } from 'sequelize'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { QueryTypes, type Sequelize } from 'sequelize'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { createSequelize } from '../src/db/index.js'
-import { BACKUP_JOB, backupPath, backupSettings, checkBackup, defineBackupJobs, listBackups, makeBackup, nextBackupAt, saveBackupSettings, scheduleBackups } from '../src/housekeeping/backup.js'
+import { migrator } from '../src/db/migrate.js'
+import { BACKUP_JOB, backupPath, backupSettings, checkBackup, defineBackupJobs, deleteBackup, listBackups, makeBackup, nextBackupAt, saveBackupSettings, scheduleBackups } from '../src/housekeeping/backup.js'
 import { readTar, writeTar } from '../src/housekeeping/tar.js'
 import { JobQueue } from '../src/jobs/queue.js'
-import { ActivityEvent, Job, Setting, User } from '../src/model/index.js'
+import { addWork } from '../src/library/catalog.js'
+import { ActivityEvent, Edition, Job, Library, Setting, User } from '../src/model/index.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let db: Sequelize
@@ -37,7 +39,6 @@ afterAll(async () => {
   process.env = saved
   await db.close()
 })
-const isSqlite = () => db.getDialect() === 'sqlite'
 
 describe('the archive a backup is packed in', () => {
   it('gives back what went in, whatever the pieces it is read in', async () => {
@@ -89,9 +90,58 @@ describe('when a backup is due', () => {
   })
 })
 
-describe('backups', () => {
-  beforeEach((ctx) => {
-    if (!isSqlite()) ctx.skip()
+// On a database server each backup starts a program of its own, which takes a few seconds.
+describe('backups', { timeout: 120_000 }, () => {
+  it('holds every row of every table as it was, whatever the database', async () => {
+    const lib = await Library.create({ name: 'Books', type: 'books', folders: ['/books'], settings: { template: '{author}/{title}', joinBooks: false } })
+    const work = await addWork(db, {
+      title: 'Años de niebla 📚',
+      description: "It's \"quoted\"\nand \\ slashed",
+      contributors: [{ name: 'Ada Rowe', role: 'author' }],
+      series: [{ name: 'Tides', position: '1.5' }],
+      editions: [
+        { format: 'ebook', holdings: [{ kind: 'local', libraryId: lib.get('id') as string, files: [{ path: '/books/brass.epub', size: 5_000_000_000 }] }] },
+        { format: 'audiobook', holdings: [{ kind: 'local', libraryId: lib.get('id') as string, files: [{ path: '/books/brass.m4b', size: 20 }] }] }
+      ]
+    })
+    const [one, two] = await Edition.findAll({ where: { workId: work.get('id') } })
+    await one.update({ linkedEditionId: two.get('id') })
+    const { name } = await makeBackup(db)
+    const file = path.join(dir, 'whole.db')
+    const chunks: Buffer[] = []
+    await readTar((async function* () { yield gunzipSync(readFileSync(backupPath(name))) })(), async (e) => (e.name === 'biblionox.db' ? (c) => void chunks.push(Buffer.from(c)) : null))
+    writeFileSync(file, Buffer.concat(chunks))
+    const kept = createSequelize({ dialect: 'sqlite', storage: file })
+    const all = async <T>(sql: string) => (await kept.query(sql, { type: QueryTypes.SELECT })) as T[]
+    const models = Object.values(db.models)
+    expect(models.length).toBeGreaterThan(50)
+    for (const m of models) {
+      const [{ n }] = await all<{ n: number }>(`SELECT COUNT(*) AS n FROM \`${m.getTableName() as string}\``)
+      expect(n, String(m.getTableName())).toBe(await m.count())
+    }
+    const [w] = await all<Record<string, unknown>>(`SELECT * FROM works WHERE id = '${work.get('id')}'`)
+    expect(w).toMatchObject({ title: work.get('title'), description: work.get('description') })
+    // As the database has it: some keep whole seconds.
+    expect(new Date(w.createdAt as string)).toEqual((await work.reload()).get('createdAt'))
+    expect(JSON.parse((await all<{ settings: string }>('SELECT settings FROM libraries'))[0].settings)).toEqual(lib.get('settings'))
+    expect((await all<{ size: number }>('SELECT size FROM files ORDER BY size DESC'))[0].size).toBe(5_000_000_000)
+    expect((await all<{ l: string }>(`SELECT linkedEditionId AS l FROM editions WHERE id = '${one.get('id')}'`))[0].l).toBe(two.get('id'))
+    expect(await all('PRAGMA foreign_key_check')).toEqual([])
+    expect(await all('SELECT name FROM schema_migrations ORDER BY name')).toEqual((await migrator(db).executed()).map((x) => ({ name: x.name })).sort((a, b) => (a.name < b.name ? -1 : 1)))
+    await kept.close()
+    await deleteBackup(name)
+  })
+
+  it('says why when the database server cannot be copied', async (ctx) => {
+    if (db.getDialect() === 'sqlite') ctx.skip()
+    const before = process.env.DB_NAME
+    process.env.DB_NAME = 'no-such-database'
+    try {
+      await expect(makeBackup(db)).rejects.toThrow(/could not be copied: ./)
+    } finally {
+      process.env.DB_NAME = before
+    }
+    expect(readdirSync(process.env.BACKUP_DIR!).filter((n) => n.startsWith('.'))).toEqual([])
   })
 
   it('packs the database and the uploaded covers, and checks that they open', async () => {
@@ -153,7 +203,7 @@ describe('backups', () => {
     expect(job.get('status')).toBe('done')
     const name = (job.get('state') as { name: string }).name
     const list = await request(app).get('/api/v2/admin/backups').set(admin.auth).expect(200)
-    expect(list.body).toMatchObject({ supported: true, settings: { schedule: 'off', keep: 7 } })
+    expect(list.body).toMatchObject({ database: db.getDialect(), settings: { schedule: 'off', keep: 7 } })
     expect(list.body.backups.map((b: { name: string }) => b.name)).toContain(name)
 
     await request(app).post(`/api/v2/admin/backups/${name}/link`).set(reader.auth).expect(403)

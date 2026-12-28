@@ -14,6 +14,7 @@ export interface StatePatch {
   reviewSpoilers?: boolean
   favourite?: boolean
   private?: boolean
+  finishBy?: string | null
 }
 
 /** Checks a state change from a request, keeping only what is given. */
@@ -39,6 +40,11 @@ export function cleanStatePatch(input: unknown): StatePatch {
       out[key] = raw[key] as boolean
     }
   }
+  if ('finishBy' in raw) {
+    const day = raw.finishBy
+    if (day !== null && (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)))) throw bad('finishBy must be a date, or null')
+    out.finishBy = day as string | null
+  }
   return out
 }
 
@@ -55,6 +61,7 @@ export interface ReadInput {
   outcome: ReadOutcome
   startedAt?: Date | null
   finishedAt?: Date | null
+  note?: string | null
   /** manual, progress, or an importer / tracker id. */
   source?: string
   /** The id the read-through has at its source, so a re-import updates instead of duplicating. */
@@ -72,7 +79,9 @@ export async function upsertRead(input: ReadInput, transaction?: Transaction) {
     startedAt: input.startedAt ?? null,
     finishedAt: input.outcome === 'reading' ? null : (input.finishedAt ?? null),
     source,
-    externalId: input.externalId ?? null
+    externalId: input.externalId ?? null,
+    // Left alone when an importer, which has none, updates a read.
+    ...(input.note !== undefined && { note: input.note })
   }
   if (input.externalId) {
     const existing = await Read.findOne({ where: { userId: input.userId, source, externalId: input.externalId }, transaction })
@@ -82,7 +91,7 @@ export async function upsertRead(input: ReadInput, transaction?: Transaction) {
 }
 
 /** Checks a read-through from a request. */
-export function cleanRead(input: unknown): Pick<ReadInput, 'outcome' | 'startedAt' | 'finishedAt'> {
+export function cleanRead(input: unknown): Pick<ReadInput, 'outcome' | 'startedAt' | 'finishedAt' | 'note'> {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const outcome = (raw.outcome ?? 'finished') as ReadOutcome
   if (!(READ_OUTCOMES as readonly string[]).includes(outcome)) throw bad(`outcome must be one of ${READ_OUTCOMES.join(', ')}`)
@@ -98,7 +107,9 @@ export function cleanRead(input: unknown): Pick<ReadInput, 'outcome' | 'startedA
   const finishedAt = date('finishedAt')
   if (startedAt && finishedAt && finishedAt < startedAt) throw bad('The finish date is before the start date')
   if (outcome === 'reading' && finishedAt) throw bad('A read in progress has no finish date')
-  return { outcome, startedAt, finishedAt }
+  if (raw.note !== undefined && raw.note !== null && typeof raw.note !== 'string') throw bad('note must be text')
+  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 2000) || null : null
+  return { outcome, startedAt, finishedAt, note }
 }
 
 export const stateJson = (s: WorkUserState | null) => ({
@@ -108,7 +119,8 @@ export const stateJson = (s: WorkUserState | null) => ({
   reviewSpoilers: !!s?.get('reviewSpoilers'),
   favourite: !!s?.get('favourite'),
   private: !!s?.get('private'),
-  wantPrint: !!s?.get('wantPrint')
+  wantPrint: !!s?.get('wantPrint'),
+  finishBy: (s?.get('finishBy') as string | null) ?? null
 })
 
 export const readJson = (r: Read) => ({
@@ -116,7 +128,8 @@ export const readJson = (r: Read) => ({
   outcome: r.get('outcome'),
   startedAt: r.get('startedAt'),
   finishedAt: r.get('finishedAt'),
-  source: r.get('source')
+  source: r.get('source'),
+  note: (r.get('note') as string | null) ?? null
 })
 
 /** One person's journal for one work: their state and every read-through, newest first. */

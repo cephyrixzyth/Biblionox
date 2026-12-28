@@ -16,7 +16,9 @@ export type UserStatus = (typeof USER_STATUSES)[number]
 export const READ_OUTCOMES = ['reading', 'finished', 'dnf'] as const
 export type ReadOutcome = (typeof READ_OUTCOMES)[number]
 export const SESSION_KINDS = ['read', 'listen'] as const
-export const GOAL_METRICS = ['books', 'minutes'] as const
+export const GOAL_METRICS = ['books', 'minutes', 'pages', 'days'] as const
+export const GOAL_PERIODS = ['day', 'week', 'month', 'year'] as const
+export type GoalPeriod = (typeof GOAL_PERIODS)[number]
 
 /** Ratings run 0.25 to 5 in quarter stars, which covers whole, half and quarter-star sources. */
 export function isRating(v: unknown): v is number {
@@ -39,6 +41,8 @@ export function initJournalModels(sequelize: Sequelize) {
       private: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       wantPrint: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       wantPrintAt: DataTypes.DATE(3),
+      /** The day this person wants it finished by, as YYYY-MM-DD. */
+      finishBy: { type: DataTypes.STRING(10), allowNull: true },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },
@@ -54,6 +58,7 @@ export function initJournalModels(sequelize: Sequelize) {
       outcome: { type: DataTypes.STRING(12), allowNull: false, validate: { isIn: [READ_OUTCOMES as unknown as string[]] } },
       source: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'manual' },
       externalId: { type: DataTypes.STRING(120), allowNull: true },
+      note: { type: DataTypes.TEXT, allowNull: true },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },
@@ -82,6 +87,8 @@ export function initJournalModels(sequelize: Sequelize) {
       userId,
       metric: { type: DataTypes.STRING(12), allowNull: false, validate: { isIn: [GOAL_METRICS as unknown as string[]] } },
       year: { type: DataTypes.INTEGER, allowNull: true },
+      /** Null is what the metric has always meant: a year for books, a day for minutes. */
+      period: { type: DataTypes.STRING(8), allowNull: true, validate: { isIn: [GOAL_PERIODS as unknown as string[]] } },
       target: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1 } },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)

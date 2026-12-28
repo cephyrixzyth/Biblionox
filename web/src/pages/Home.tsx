@@ -1,4 +1,5 @@
 import type { HomeData, HomeLayout, HomeRowData, LibrarySummary, ReadingGoal, ReadingStats } from '@biblionox/api-client'
+import { dailyMinutes } from '../journal/MoreGoals'
 import { ArrowUpRight, BookOpen, Settings2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Scene } from '../components/Scene'
@@ -61,7 +62,7 @@ export function Home() {
 
   const year = new Date().getFullYear()
   const bookGoal = goals.find((g) => g.metric === 'books' && g.year === year)
-  const minuteGoal = goals.find((g) => g.metric === 'minutes')
+  const minuteGoal = dailyMinutes(goals)
   const todaySeconds = today ? today.totals.readSeconds + today.totals.listenSeconds : 0
   const isAdmin = user.role === 'admin' && !user.kidsMode
   const libraryRows = new Map((data?.rows ?? []).map((r) => [r.id, r]))

@@ -20,7 +20,7 @@ import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/tim
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
-import { lookCss, lookFor, MARGIN_LAYOUT, PAGE_COLOURS, DEFAULT_LOOK, type PageLook } from './pageLook'
+import { lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
 import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
@@ -83,7 +83,7 @@ function pageLook(workId: string): PageLook {
 
 function themeColors(look: PageLook) {
   if (readerPrefs().eink) return { bg: '#ffffff', text: '#000000', accent: '#000000' }
-  if (look.theme !== 'app') return PAGE_COLOURS[look.theme]
+  if (look.theme !== 'app') return pageColours({ ...look, theme: look.theme })
   const cs = getComputedStyle(document.documentElement)
   const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
@@ -122,7 +122,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
-  const theme = prefs.eink ? 'app' : lookFor(prefs, work.id).theme
+  const ownLook = lookFor(prefs, work.id)
+  const stage = prefs.eink || ownLook.theme === 'app' ? undefined : { background: pageColours({ ...ownLook, theme: ownLook.theme }).bg }
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const fontsRef = useRef<LoadedFont[]>([])
   fontsRef.current = fonts
@@ -142,6 +143,12 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const turn = (to: 'next' | 'prev') => {
     const view = viewRef.current
     if (view?.book) void (to === 'next' ? view.goRight() : view.goLeft())
+  }
+
+  // On and back in reading order, whichever side that is.
+  const onward = (to: 'next' | 'prev') => {
+    const view = viewRef.current
+    if (view?.book && !panel && !note && !speed) void view[to]()
   }
 
   const keyListener = useReaderKeys({
@@ -457,7 +464,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} status={loc ? [`${loc.tocItem?.label ?? ''} · ${percent}%`, timeLeft].filter(Boolean).join(' · ') : null}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={onward} place={loc?.cfi} status={loc ? [`${loc.tocItem?.label ?? ''} · ${percent}%`, timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setPanel(panel === 'toc' ? null : 'toc')} aria-pressed={panel === 'toc'}>
           {t('reader.contents')}
         </button>
@@ -535,7 +542,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
         {/* The margins around the book take the page colour too. */}
-        <div className="reader-stage" style={theme === 'app' ? undefined : { background: PAGE_COLOURS[theme].bg }}>
+        <div className="reader-stage" style={stage}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
           {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}

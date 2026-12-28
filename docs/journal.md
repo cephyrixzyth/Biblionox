@@ -22,7 +22,13 @@ Under **Your reading** you can:
   folded away until you open them, since they can give the story away. Books kept private are left out.
 - **Keep it private.** Other people on your server see your rating and review on the book's
   page unless you tick *Keep this book private*.
-- **Log past reads.** Each read-through has a start date, an end date and how it went. Opening a
+- **Set a day to finish by.** The page then says how many pages, or how much of the book, to read each
+  day to make it.
+- **Log reading done elsewhere.** Start the timer when you open a paper book, pause it when you stop for
+  a while, then choose *Stop and log*. Or write down the minutes and pages afterwards. The timer is kept
+  in this browser, so closing the page doesn't lose it. Logged time counts in your stats and goals.
+- **Log past reads.** Each read-through has a start date, an end date, how it went and a note, such as
+  why you stopped. Opening a
   book starts one for you; finishing it closes it. Reading a book again after finishing it
   starts a new one, so the page shows how many times you've read it.
 - **See your reading history**: each sitting with its date, time spent, how far you got and the
@@ -63,6 +69,9 @@ and a break longer than ten minutes starts a new sitting rather than counting th
 
 Set a number of books to finish this year and a number of minutes a day. Home shows how far you
 are with both, along with your streak.
+
+Under **More goals** you can count books, minutes, pages or days with reading, over a day, a week, a
+month or a year, and keep several at once. Weeks start on Monday.
 
 ### Year in review
 

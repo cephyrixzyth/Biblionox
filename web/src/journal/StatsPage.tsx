@@ -4,6 +4,7 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { href } from '../router'
 import { duration, localZone, monthName, shortDate, starsText } from './format'
+import { dailyMinutes, MoreGoals } from './MoreGoals'
 import { Stars } from './Stars'
 
 const RANGES = [7, 30, 90, 365]
@@ -49,7 +50,7 @@ function Goals({ goals, onChange }: { goals: ReadingGoal[]; onChange: () => void
   const { client } = useApp()
   const year = new Date().getFullYear()
   const books = goals.find((g) => g.metric === 'books' && g.year === year)
-  const minutes = goals.find((g) => g.metric === 'minutes')
+  const minutes = dailyMinutes(goals)
   const [bookTarget, setBookTarget] = useState(String(books?.target ?? ''))
   const [minuteTarget, setMinuteTarget] = useState(String(minutes?.target ?? ''))
   const [error, setError] = useState<string | null>(null)
@@ -100,6 +101,7 @@ function Goals({ goals, onChange }: { goals: ReadingGoal[]; onChange: () => void
           {error}
         </p>
       )}
+      <MoreGoals goals={goals} onChange={onChange} />
     </section>
   )
 }

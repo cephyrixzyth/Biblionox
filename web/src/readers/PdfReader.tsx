@@ -10,6 +10,7 @@ import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { useTimeLeft } from '../lib/timeLeft'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { toggleFullscreen, useReaderKeys } from './keys'
+import { usePageFilter } from './ComfortMenu'
 import { ReaderChrome } from './ReaderChrome'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
 import type { ReaderProps } from './ReaderPage'
@@ -329,6 +330,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   }
 
   const prefs = useReaderPrefs()
+  const pageFilter = usePageFilter()
   const ruler = useRef<RulerHandle>(null)
   useReaderKeys({
     next: () => go(1),
@@ -375,7 +377,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), timeLeft].filter(Boolean).join(' · ') : null}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('reader.zoomOut')}>
           −
         </button>
@@ -451,7 +453,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
               onClick={pick}
               onPointerUp={() => tool === 'highlight' && setTimeout(highlightSelection, 0)}
             >
-              <canvas ref={canvas} />
+              <canvas ref={canvas} style={{ filter: pageFilter }} />
               {shown && (
                 <PdfMarkLayer
                   size={shown}

@@ -27,5 +27,9 @@ appId: com.biblionox.app
     when:
       platform: iOS
     commands:
+      # The button says Play until the second track has loaded; pressed then, it would play on to the end.
+      - extendedWaitUntil:
+          visible: Pause
+          timeout: 20000
       - tapOn:
           id: toggle

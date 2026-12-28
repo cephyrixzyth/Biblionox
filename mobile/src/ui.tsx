@@ -1,6 +1,6 @@
 import type { ComponentRef, ReactNode, Ref } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native'
-import { radius, space, typeScale, usePalette } from './theme'
+import { radius, serif, space, typeScale, usePalette } from './theme'
 
 export function Title({ children }: { children: ReactNode }) {
   const p = usePalette()
@@ -91,7 +91,7 @@ export function Notice({ message, kind = 'info', testID }: { message: string | n
   const p = usePalette()
   if (!message) return null
   return (
-    <View testID={testID} accessibilityLiveRegion="polite" style={[s.notice, { borderColor: kind === 'error' ? '#c2410c' : p.accent, backgroundColor: p.surface }]}>
+    <View testID={testID} accessibilityLiveRegion="polite" style={[s.notice, { borderColor: kind === 'error' ? p.danger : p.accent, backgroundColor: p.surface }]}>
       <Text style={{ color: p.text, fontSize: typeScale.sm }}>{message}</Text>
     </View>
   )
@@ -149,7 +149,7 @@ export function Loading() {
 }
 
 export const s = StyleSheet.create({
-  title: { fontSize: typeScale['2xl'], fontWeight: '700' },
+  title: { fontFamily: serif, fontSize: typeScale['2xl'], fontWeight: '700' },
   heading: { fontSize: typeScale.lg, fontWeight: '600', marginTop: space[4] },
   body: { fontSize: typeScale.md, lineHeight: 22 },
   label: { fontSize: typeScale.sm },

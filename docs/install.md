@@ -162,9 +162,13 @@ docker compose up -d
 ```
 
 Database changes are applied when the server starts. With SQLite, copy the `data` folder
-somewhere safe before an update; with another database, use its own backup tools.
+somewhere safe before an update; with another database, make a backup under **Admin → Backups**, or
+use the database's own backup tools.
 
 ## Backups
+
+The easy way is **Admin → Backups**: choose every day or every Sunday, and the server makes them by
+itself. [Backup](backup.md) has the details, and how to put one back.
 
 Everything Biblionox knows lives in the database (by default `data/biblionox.db`). Stop the
 container, or use `sqlite3 data/biblionox.db ".backup backup.db"`, and keep the copy with your

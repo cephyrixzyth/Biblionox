@@ -67,9 +67,9 @@ test('home shows library rows, deals and free books, and can be rearranged', asy
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([])
 
   await page.getByRole('button', { name: 'Customise Home' }).click()
-  await page.getByRole('checkbox', { name: 'Show Printed book deals' }).uncheck()
+  await page.getByRole('checkbox', { name: 'Printed book deals' }).uncheck()
   await page.getByRole('button', { name: 'Move Ebook and audiobook deals up' }).click()
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('region', { name: 'Printed book deals' })).toHaveCount(0)
   const headings = await page.locator('main h2').allTextContents()
   expect(headings.indexOf('Ebook and audiobook deals')).toBeLessThan(headings.indexOf('Recently added'))
@@ -77,7 +77,7 @@ test('home shows library rows, deals and free books, and can be rearranged', asy
   // Put it back for the other tests.
   await page.getByRole('button', { name: 'Customise Home' }).click()
   await page.getByRole('button', { name: 'Back to the default' }).click()
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('region', { name: 'Printed book deals' })).toBeVisible()
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
@@ -90,5 +90,5 @@ test('admins set up home page sources', async ({ page }) => {
   await expect(section.getByText('Deal feeds', { exact: true })).toBeVisible()
   await section.getByLabel('Smallest discount shown as a deal, in percent').fill('40')
   await section.getByRole('button', { name: 'Save' }).first().click()
-  await expect(section.getByText('Saved')).toBeVisible()
+  await expect(section.getByText('Saved.', { exact: true })).toBeVisible()
 })

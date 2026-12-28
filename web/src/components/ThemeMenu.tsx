@@ -1,9 +1,10 @@
 import { color, type Theme } from '@biblionox/ui'
-import { Palette } from 'lucide-react'
+import { Palette, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { t, type StringKey } from '../i18n'
 import { LookPicker } from '../looks/LookPicker'
 import type { Look } from '../looks/looks'
+import { href } from '../router'
 import { THEMES } from '../theme'
 
 /** The looks and the colour themes, behind a button in the top bar. Each theme shows as a few book spines in its own colours. */
@@ -42,26 +43,34 @@ export function ThemeMenu({ theme, onTheme, look, onLook }: { theme: Theme; onTh
       {open && (
         <div id="theme-list" className="menu-pop look-menu">
           <h2>{t('look.label')}</h2>
-          <LookPicker look={look} onLook={onLook} />
+          <LookPicker name="look" look={look} onLook={onLook} />
           <h2>{t('look.colours')}</h2>
           <div className="theme-list" role="radiogroup" aria-label={t('theme.label')}>
-            {THEMES.map((id) => {
-              const c = color[id]
-              return (
-                <label key={id}>
-                  <input type="radio" className="sr" name="theme" value={id} checked={id === theme} onChange={() => onTheme(id)} />
-                  <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
-                    {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
-                      <i key={i} style={{ background: fill }} />
-                    ))}
-                  </span>
-                  {t(`theme.${id}` as StringKey)}
-                </label>
-              )
-            })}
+            <ThemeChoices name="theme" theme={theme} onTheme={onTheme} />
           </div>
+          <a className="menu-item" href={href.page('appearance')} onClick={() => setOpen(false)}>
+            <SlidersHorizontal size={16} aria-hidden="true" /> {t('nav.appearance')}
+          </a>
         </div>
       )}
     </div>
   )
+}
+
+/** Every theme as a choice, drawn as book spines in its colours. */
+export function ThemeChoices({ name, theme, onTheme }: { name: string; theme: Theme; onTheme: (t: Theme) => void }) {
+  return THEMES.map((id) => {
+    const c = color[id]
+    return (
+      <label key={id}>
+        <input type="radio" className="sr" name={name} value={id} checked={id === theme} onChange={() => onTheme(id)} />
+        <span className="spines" aria-hidden="true" style={{ background: c.bg }}>
+          {[c.accent, c.surface, c.muted, c.text, c.accent].map((fill, i) => (
+            <i key={i} style={{ background: fill }} />
+          ))}
+        </span>
+        {t(`theme.${id}` as StringKey)}
+      </label>
+    )
+  })
 }

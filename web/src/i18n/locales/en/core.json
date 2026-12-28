@@ -274,6 +274,8 @@
   "reader.notePrompt": "Note",
   "reader.searchGo": "Search",
   "library.empty": "No books match.",
+  "periodicals.follow": "Follow a magazine",
+  "periodicals.followHelp": "New issues of a followed magazine are fetched as they come out.",
   "periodicals.search": "Search issues",
   "periodicals.publication": "Publication",
   "periodicals.all": "All publications",

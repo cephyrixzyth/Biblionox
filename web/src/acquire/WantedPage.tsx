@@ -21,17 +21,23 @@ export interface Wanted {
   position: string | null
   fallback?: Order | null
   after?: Order | null
+  /** One issue of a followed magazine. */
+  magazine?: boolean
 }
 
 interface Follow {
   id: string
-  kind: 'author' | 'series'
+  kind: FollowKind
+  weekly?: boolean
   name: string
   formats: Format[]
   since: string | null
   lastCheckedAt: string | null
   others?: OtherListing[]
 }
+
+type FollowKind = 'author' | 'series' | 'magazine'
+const KIND_LABEL: Record<FollowKind, AcquireKey> = { author: 'wanted.followAuthor', series: 'wanted.followSeries', magazine: 'wanted.followMagazine' }
 
 interface ReleaseRow {
   key: string
@@ -99,10 +105,12 @@ export function ReleasePicker({ item, onClose }: { item: Wanted; onClose: () => 
 }
 
 function FollowForm({ onAdded }: { onAdded: () => void }) {
-  const [kind, setKind] = useState<'author' | 'series'>('author')
+  const [kind, setKind] = useState<FollowKind>('author')
   const [name, setName] = useState('')
   const [formats, setFormats] = useState<Format[]>(['ebook'])
   const [since, setSince] = useState('')
+  const [weekly, setWeekly] = useState(false)
+  const magazine = kind === 'magazine'
   const action = useAction()
   return (
     <form
@@ -110,7 +118,7 @@ function FollowForm({ onAdded }: { onAdded: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         void action.run(async () => {
-          await api('/acquisition/follows', 'POST', { kind, name, formats, since: since || null })
+          await api('/acquisition/follows', 'POST', { kind, name, formats, ...(magazine ? { weekly } : {}), since: since || null })
           setName('')
           onAdded()
           return a('wanted.followAdded', { name })
@@ -119,26 +127,44 @@ function FollowForm({ onAdded }: { onAdded: () => void }) {
     >
       <label>
         {a('wanted.followKind')}
-        <select value={kind} onChange={(e) => setKind(e.target.value as 'author' | 'series')}>
-          <option value="author">{a('wanted.followAuthor')}</option>
-          <option value="series">{a('wanted.followSeries')}</option>
+        <select value={kind} onChange={(e) => {
+            const next = e.target.value as FollowKind
+            setKind(next)
+            // Old issues pile up fast, so a magazine starts from now unless told otherwise.
+            setSince(next === 'magazine' ? new Date().toLocaleDateString('en-CA') : '')
+          }}>
+          {(Object.keys(KIND_LABEL) as FollowKind[]).map((k) => (
+            <option key={k} value={k}>
+              {a(KIND_LABEL[k])}
+            </option>
+          ))}
         </select>
       </label>
       <label>
         {a('wanted.followName')}
         <input value={name} onChange={(e) => setName(e.target.value)} required />
       </label>
-      <fieldset className="tools-check">
-        <legend className="tools-muted">{a('wanted.followFormats')}</legend>
-        {FORMATS.map((f) => (
-          <label key={f} className="tools-check">
-            <input type="checkbox" checked={formats.includes(f)} onChange={(e) => setFormats((cur) => (e.target.checked ? [...cur, f] : cur.filter((x) => x !== f)))} />
-            {a(`format.${f}` as AcquireKey)}
-          </label>
-        ))}
-      </fieldset>
+      {magazine ? (
+        <label>
+          {a('wanted.followOften')}
+          <select value={weekly ? 'weekly' : 'monthly'} onChange={(e) => setWeekly(e.target.value === 'weekly')}>
+            <option value="monthly">{a('wanted.followMonthly')}</option>
+            <option value="weekly">{a('wanted.followWeekly')}</option>
+          </select>
+        </label>
+      ) : (
+        <fieldset className="tools-check">
+          <legend className="tools-muted">{a('wanted.followFormats')}</legend>
+          {FORMATS.map((f) => (
+            <label key={f} className="tools-check">
+              <input type="checkbox" checked={formats.includes(f)} onChange={(e) => setFormats((cur) => (e.target.checked ? [...cur, f] : cur.filter((x) => x !== f)))} />
+              {a(`format.${f}` as AcquireKey)}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label>
-        {a('wanted.followSince')}
+        {a(magazine ? 'wanted.followSinceIssues' : 'wanted.followSince')}
         <input type="date" value={since} onChange={(e) => setSince(e.target.value)} />
       </label>
       <button className="tools-primary" disabled={action.busy || !name.trim() || !formats.length}>
@@ -223,7 +249,7 @@ export function WantedPage() {
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
-                  {w.status !== 'grabbed' && <Fallback item={w} onChange={list.reload} />}
+                  {w.status !== 'grabbed' && !w.magazine && <Fallback item={w} onChange={list.reload} />}
                 </div>
                 <div className="tools-actions">
                   {w.status === 'wanted' && (
@@ -276,7 +302,7 @@ export function WantedPage() {
                 <strong>{f.name}</strong>
                 <span className="tools-muted">
                   {' '}
-                  · {a(f.kind === 'author' ? 'wanted.followAuthor' : 'wanted.followSeries')} · {f.formats.map((x) => a(`format.${x}` as AcquireKey)).join(', ')}
+                  · {a(KIND_LABEL[f.kind])} · {f.kind === 'magazine' ? a(f.weekly ? 'wanted.followWeekly' : 'wanted.followMonthly') : f.formats.map((x) => a(`format.${x}` as AcquireKey)).join(', ')}
                   {f.lastCheckedAt ? ` · ${a('wanted.checked', { when: when(f.lastCheckedAt) })}` : ''}
                 </span>
               </div>

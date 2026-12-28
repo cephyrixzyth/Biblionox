@@ -1,6 +1,6 @@
 import type { LibrarySummary, WorkRules, WorkSummary } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
+import { LayoutGrid, LibraryBig, List } from 'lucide-react'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
 import { CoverSize } from '../library/CoverSize'
@@ -19,6 +19,13 @@ import { RuleFields, SortField } from '../shelves/Shelves'
 import { Periodicals } from './Periodicals'
 
 const PAGE = 60
+
+/** Books by their covers, by their spines, or as a list. */
+type View = 'grid' | 'spines' | 'list'
+function storedView(): View {
+  const view = localStorage.getItem('biblionox.libraryView')
+  return view === 'list' || view === 'spines' ? view : 'grid'
+}
 
 export function Library({ libraryId, route }: { libraryId?: string; route?: Route }) {
   const { client } = useApp()
@@ -40,7 +47,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
   const [shelfName, setShelfName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('biblionox.libraryView') === 'list' ? 'list' : 'grid'))
+  const [view, setView] = useState<View>(storedView)
   useEffect(() => localStorage.setItem('biblionox.libraryView', view), [view])
   const [reload, setReload] = useState(0)
   const rules: WorkRules = { ...filters, libraryId, q: q || undefined }
@@ -151,6 +158,10 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
             <LayoutGrid size={16} aria-hidden="true" />
             <span className="sr">{t('library.viewGrid')}</span>
           </button>
+          <button type="button" aria-pressed={view === 'spines'} onClick={() => setView('spines')} title={t('library.viewSpines')}>
+            <LibraryBig size={16} aria-hidden="true" />
+            <span className="sr">{t('library.viewSpines')}</span>
+          </button>
           <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} title={t('library.viewList')}>
             <List size={16} aria-hidden="true" />
             <span className="sr">{t('library.viewList')}</span>
@@ -205,8 +216,8 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
           {t('letters.earlier')}
         </button>
       )}
-      {view === 'grid' ? (
-        <ul className={`grid covers-${coverSize}`}>
+      {view !== 'list' ? (
+        <ul className={view === 'spines' ? 'spine-row' : `grid covers-${coverSize}`}>
           {works.map((w) => (
             <WorkCard key={w.id} work={w} pick={selection.pick(w.id)} />
           ))}

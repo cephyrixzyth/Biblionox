@@ -60,6 +60,11 @@ export function clientName(req?: Request, given?: string): string | null {
 
 /** Starts a session and returns its token. Each sign-in gets its own session. */
 export async function issueToken(userId: string, ctx: SessionContext = {}): Promise<string> {
+  return (await startSession(userId, ctx)).token
+}
+
+/** As issueToken, for callers that need the session too. */
+export async function startSession(userId: string, ctx: SessionContext = {}): Promise<{ token: string; session: AuthSession }> {
   const days = (await getAuthConfig()).sessionDays
   const now = new Date()
   const session = await AuthSession.create({
@@ -71,10 +76,11 @@ export async function issueToken(userId: string, ctx: SessionContext = {}): Prom
     lastSeenAt: now,
     expiresAt: new Date(now.getTime() + days * 86_400_000)
   })
-  return new SignJWT({ sub: userId, sid: session.get('id') as string })
+  const token = await new SignJWT({ sub: userId, sid: session.get('id') as string })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .sign(await signingKey())
+  return { token, session }
 }
 
 /** A short-lived signed note, for steps between requests (the second sign-in step, SSO hand-off). */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Op, fn, col, where as sqlWhere } from 'sequelize'
-import { Annotation, type AnnotationKind } from '../model/annotations.js'
+import { Annotation, AnnotationTopic, type AnnotationKind } from '../model/annotations.js'
+import { topicKey } from './topics.js'
 import { Contributor, Work, WorkContributor } from '../model/index.js'
 
 export interface AnnotationInput {
@@ -62,6 +63,8 @@ export async function annotationsChangedSince(userId: string, since: Date) {
 export interface AnnotationFilter {
   ids?: string[]
   workId?: string
+  /** Only highlights with this topic; an empty string means any topic. */
+  topic?: string
   source?: string
   q?: string
   limit?: number
@@ -71,6 +74,11 @@ export interface AnnotationFilter {
 export async function listAnnotations(userId: string, filter: AnnotationFilter = {}) {
   const whereClause: Record<string | symbol, unknown> = { userId, deletedAt: null }
   if (filter.ids) whereClause.id = { [Op.in]: filter.ids }
+  if (filter.topic !== undefined) {
+    const tagged = await AnnotationTopic.findAll({ where: { userId, ...(filter.topic ? { norm: topicKey(filter.topic) } : {}) }, attributes: ['annotationId'] })
+    const ids = [...new Set(tagged.map((t) => t.get('annotationId') as string))]
+    whereClause[Op.and] = [{ id: { [Op.in]: ids } }]
+  }
   if (filter.workId) whereClause.workId = filter.workId
   if (filter.source) whereClause.source = filter.source
   if (filter.q) {

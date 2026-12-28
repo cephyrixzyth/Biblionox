@@ -1,0 +1,3 @@
+.narration-chapters summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; }
+.narration-chapters ul { max-height: 40vh; overflow: auto; }
+.narration-chapters label { display: flex; gap: 10px; align-items: center; min-height: 40px; }

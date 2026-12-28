@@ -166,3 +166,69 @@ describe('downloads and sources', () => {
     await waitFor(() => expect(calls.find((c) => c.path === '/acquisition/indexers' && c.method === 'POST')?.body).toMatchObject({ pluginId: 'builtin.torznab', name: 'Torznab indexer', settings: { url: 'http://indexer.example', apiKey: 'k' } }))
   })
 })
+
+describe('other listings of a follow', () => {
+  it('shows why each was set aside and wants one anyway', async () => {
+    const follow = { id: 'f1', kind: 'author', name: 'Mira Vale', formats: ['ebook'], since: null, lastCheckedAt: null, others: [{ key: 'harbor tales box set', title: 'Harbor Tales Box Set', authors: ['Mira Vale'], reason: 'bundle' }] }
+    serve((method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [] }
+      if (path === '/acquisition/follows') return { follows: [follow] }
+      if (path === '/acquisition/follows/f1/others/want') return { wanted: 1 }
+    })
+    render(<WantedPage />)
+    expect(await screen.findByText('A box set or omnibus')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Want Harbor Tales Box Set anyway' }))
+    expect(await screen.findByText('Harbor Tales Box Set is now wanted.')).toBeTruthy()
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ key: 'harbor tales box set' })
+  })
+})
+
+describe('linking a request by hand', () => {
+  it('lets an admin search the library and pick the book', async () => {
+    signIn('admin')
+    const row = { id: 'r1', title: 'That blue one', author: null, format: 'ebook', status: 'pending', note: null, reply: null, username: 'reader', createdAt: '2026-01-01T00:00:00Z' }
+    serve((_method, path) => {
+      if (path.startsWith('/requests?')) return { requests: [row], quota: { limit: 10, days: 7, used: 0, left: 10 } }
+      if (path.startsWith('/works?')) return { works: [{ id: 'k9', title: 'Blue Water', contributors: [{ name: 'Mira Vale', role: 'author' }], formats: ['ebook'] }] }
+      if (path === '/requests/r1/link') return { ...row, status: 'available' }
+    })
+    render(<RequestsPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Link to a book' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Blue Water' }))
+    await waitFor(() => expect(calls.find((c) => c.path === '/requests/r1/link')?.body).toEqual({ workId: 'k9' }))
+  })
+})
+
+describe('reading lists', () => {
+  it('previews a pasted list and adds what stays picked', async () => {
+    serve((_method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [] }
+      if (path === '/acquisition/follows') return { follows: [] }
+      if (path === '/acquisition/reading-list/preview')
+        return { skipped: 0, rows: [{ key: 'a', line: 'x', status: 'found', title: 'Night Ferry', authors: [] }, { key: 'b', line: 'y', status: 'here', title: 'Glass Tide', authors: [] }] }
+      if (path === '/acquisition/reading-list/add') return { added: 1 }
+    })
+    render(<WantedPage />)
+    fireEvent.change(await screen.findByLabelText('Your list'), { target: { value: 'Night Ferry - Mira Vale' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to wanted (1)' }))
+    expect(await screen.findByText('1 added to the wanted list.')).toBeTruthy()
+    expect(calls.find((c) => c.path === '/acquisition/reading-list/add')?.body).toEqual({ keys: ['a'] })
+  })
+})
+
+describe('a fallback format', () => {
+  it('asks for the other format after some hours', async () => {
+    serve((method, path) => {
+      if (path.startsWith('/acquisition/wanted?')) return { wanted: [salt] }
+      if (path === '/acquisition/follows') return { follows: [] }
+      if (method === 'PATCH') return salt
+    })
+    render(<WantedPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Get the audiobook of Salt and Starlight if no ebook turns up' }))
+    fireEvent.change(screen.getByLabelText('Hours to wait for the ebook'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ fallback: { format: 'audiobook', hours: 12 } }))
+  })
+})

@@ -1,0 +1,6 @@
+.reading-list { display: grid; gap: 8px; }
+.reading-list label { display: grid; gap: 4px; }
+.reading-list textarea { width: 100%; resize: vertical; }
+.reading-list select, .reading-list button, .reading-list input[type='file'] { min-height: 40px; }
+.reading-list button { justify-self: start; }
+.reading-list-row label { display: flex; align-items: center; gap: 8px; min-height: 40px; }

@@ -29,6 +29,8 @@ export interface SessionUser {
 export interface SignInMethods {
   password: boolean
   sso: { label: string } | null
+  /** A link to choose a new password can be sent by mail. */
+  reset?: boolean
   /** A trusted reverse proxy already knows who this is. */
   proxy: boolean
   /** Someone has a passkey for the address this server was asked at. */
@@ -50,6 +52,18 @@ export interface PersonDetail {
   id: string
   name: string
   works: WorkSummary[]
+  /** For a series: how far you are through it. */
+  progress?: SeriesProgress
+}
+
+export interface SeriesProgress {
+  read: number
+  /** Books of the series there are to read. */
+  total: number
+  /** The first one not finished, in reading order. */
+  next: string | null
+  /** Whole numbers with no book in the library. */
+  gaps: number[]
 }
 
 /** A filter over the library, as the library list takes it and a smart shelf saves it. */
@@ -60,13 +74,50 @@ export interface WorkRules {
   status?: ReadingStatus
   authorId?: string
   seriesId?: string
+  /** Any of these; likewise tags, publishers and languages. */
+  genres?: string[]
+  tags?: string[]
+  publishers?: string[]
+  languages?: string[]
+  yearFrom?: number
+  yearTo?: number
   /** Only books added in the last this many days. */
   addedWithinDays?: number
   /** Only books you marked as a favourite. */
   favourite?: boolean
   /** Only books you rated at least this. */
   minRating?: number
-  sort?: 'title' | 'added' | 'rating'
+  sort?: 'title' | 'author' | 'added' | 'rating'
+}
+
+export interface LibraryFacet {
+  value: string
+  name: string
+  books: number
+}
+
+export interface LibraryFacets {
+  genres: LibraryFacet[]
+  tags: LibraryFacet[]
+  publishers: LibraryFacet[]
+  languages: LibraryFacet[]
+  years: { min: number; max: number } | null
+}
+
+export type PickReason = { code: 'reading' | 'paused' | 'want' | 'recent' | 'unread' } | { code: 'series'; series: string }
+
+/** A letter (or # for the rest) and the place in the list where it starts. */
+export interface LetterStart {
+  letter: string
+  offset: number
+}
+
+/** How one book of a selection went. */
+export interface SelectionResult {
+  workId: string
+  ok: boolean
+  title?: string
+  error?: string
 }
 
 /** unread, reading and finished follow your progress unless you set a status; the rest you set yourself. */
@@ -265,6 +316,24 @@ export interface WorkDetail extends WorkSummary {
   editions: EditionInfo[]
 }
 
+export interface TimeEstimate {
+  holdingId: string
+  workId: string
+  format: string
+  fraction: number
+  finished: boolean
+  /** The whole book at this person's pace (an audiobook at their playback speed). */
+  secondsForBook: number
+  secondsLeft: number
+  /** Null when their recent reading doesn't say when they might finish. */
+  finishInDays: number | null
+  basis: 'book' | 'average' | 'audio'
+}
+
+export interface TimeToReadBook extends TimeEstimate {
+  work: WorkSummary
+}
+
 export interface ProgressUpdate {
   holdingId: string
   fraction: number
@@ -310,10 +379,23 @@ export interface Annotation {
   text: string | null
   note: string | null
   color: string | null
+  /** Short tags the person put on it; sent with lists. */
+  topics?: string[]
   /** Sent when the annotations of one work are listed. */
   data?: AnnotationData | null
   createdAt: string
   updatedAt: string
+}
+
+export interface DailyHighlight extends Omit<Annotation, 'workId' | 'locator' | 'data'> {
+  workId: string | null
+  locator: string | null
+  chapter: string | null
+  source: string
+  bookTitle: string | null
+  bookAuthor: string | null
+  workTitle: string | null
+  workAuthor: string | null
 }
 
 export type AnnotationInput = Pick<Annotation, 'workId' | 'locator' | 'kind'> &
@@ -383,6 +465,7 @@ export interface BookCandidate {
   description?: string
   language?: string
   provider?: string
+  series?: { name: string; position?: string }[]
 }
 
 export interface BookRequest {
@@ -435,6 +518,14 @@ export interface PhysicalCopy {
   room: string | null
   shelf: string | null
   condition: string | null
+  /** Year-month-day. */
+  boughtOn: string | null
+  price: number | null
+  /** Three letters, such as USD. */
+  currency: string | null
+  signed: boolean
+  firstEdition: boolean
+  note: string | null
   loan: PhysicalLoan | null
 }
 
@@ -456,10 +547,39 @@ export interface AddCopyInput {
   condition?: string
 }
 
+/** What to do with one code when books are scanned one after another. */
+export type ScanStep =
+  | { kind: 'add'; title: string; input: AddCopyInput }
+  /** There is a printed copy already: another is only added when asked. */
+  | { kind: 'owned'; title: string; input: AddCopyInput }
+  /** A shelf label, so the book is in the catalogue by definition. */
+  | { kind: 'label'; title: string }
+  /** No details found: it has to be typed in. */
+  | { kind: 'unknown'; code: string }
+  | { kind: 'other'; code: string }
+
+export function scanStep(lookup: CodeLookup): ScanStep {
+  if (lookup.code.kind === 'copy') return lookup.copy ? { kind: 'label', title: lookup.copy.title } : { kind: 'other', code: lookup.code.value }
+  if (lookup.code.kind !== 'isbn') return { kind: 'other', code: lookup.code.value }
+  const isbn = lookup.code.value
+  const owned = lookup.existing.find((e) => e.physicalCopies > 0)
+  if (owned) return { kind: 'owned', title: owned.title, input: { isbn } }
+  // Had only as an ebook or audiobook: the printed copy joins that book.
+  if (lookup.existing[0]) return { kind: 'add', title: lookup.existing[0].title, input: { isbn } }
+  const candidate = lookup.candidates[0]
+  return candidate ? { kind: 'add', title: candidate.title, input: { isbn, candidate } } : { kind: 'unknown', code: isbn }
+}
+
 export interface ShelfRoom {
   id: string
   name: string
   shelves: { id: string; name: string }[]
+}
+
+export interface NextInSeries extends NextUp {
+  seriesName: string
+  position: string
+  work: WorkSummary
 }
 
 export interface QueueItem {
@@ -507,9 +627,51 @@ export interface AudioJob {
   chapters: { title: string; start: number }[] | null
 }
 
+/** Files an audio tool replaced, kept beside the book. */
+export interface KeptOriginals {
+  id: string
+  size: number
+  files: string[]
+}
+
 export type AudioTool = 'probe' | 'merge' | 'split' | 'chapters/write' | 'chapters/detect'
 
 /** Settings that follow a person between devices. `reader` is owned by the apps; the server only merges it. */
+/** How a person likes a comic shown. Anything left out comes from the book, then the device. */
+export interface ComicView {
+  layout?: 'single' | 'double' | 'shifted' | 'webtoon'
+  rtl?: boolean
+  crop?: boolean
+  /** How much of the reader's width a long strip takes, in percent. */
+  width?: number
+  fit?: 'screen' | 'width' | 'height' | 'original'
+  /** Degrees each turned page is turned, by page number from 0. Kept for the book only. */
+  rotate?: Record<string, number>
+}
+
+export interface ComicViewInfo {
+  /** This person's choice for this book. */
+  book: ComicView | null
+  /** The book's series, and this person's choice for all of it. */
+  series: { id: string; name: string; view: ComicView | null } | null
+  /** What the book itself calls for: manga reads right to left. */
+  defaults: { rtl: boolean }
+}
+
+export interface ComicNeighbour {
+  workId: string
+  holdingId: string
+  title: string
+  position: string | null
+}
+
+/** The issues either side of one, from a reading list when it was opened from one, else the series. */
+export interface ComicNeighbours {
+  list: { id: string; name: string } | null
+  previous: ComicNeighbour | null
+  next: ComicNeighbour | null
+}
+
 export interface Preferences {
   locale: string | null
   reader: Record<string, unknown>
@@ -612,6 +774,26 @@ export interface VocabularyWord {
   updatedAt: string
 }
 
+export interface Pronunciations {
+  entries: { id: string; term: string; say: string; workId: string | null; seriesId: string | null; about: string | null }[]
+  /** The series of the book asked about. */
+  series: { id: string; name: string }[]
+  /** The rules in force, the closest one for each word. */
+  apply: { term: string; say: string }[]
+}
+
+export interface NarrationChapter {
+  /** Its place in the book. */
+  index: number
+  title: string
+  characters: number
+  /** Ticked to begin with: front matter and reference lists are not. */
+  selected: boolean
+}
+
+/** Roughly how long a synthetic voice takes to say this many characters, in seconds. */
+export const narrationSeconds = (characters: number, speed = 1) => characters / (15 * (speed || 1))
+
 export interface NarrationInfo {
   id: string
   workId: string
@@ -641,6 +823,8 @@ export interface SearchHit {
 
 export interface SearchResults {
   q: string
+  /** Set when nothing matched as written and this spelling was searched instead. */
+  corrected?: string
   terms: string[]
   totalWorks: number
   works: WorkSummary[]
@@ -674,11 +858,13 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'narration.ready'
   | 'social.recommendation'
   | 'social.together'
   | 'social.comment'
   | 'social.like'
   | 'social.follow'
+  | 'account.sign-in'
   | 'server.message'
   | 'test'
 
@@ -929,7 +1115,9 @@ export interface PodcastDirectorySettings {
 }
 
 const query = (params: object) => {
-  const qs = new URLSearchParams(Object.entries(params as Record<string, unknown>).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
+  // A list is sent as the same name several times.
+  const pairs = Object.entries(params as Record<string, unknown>).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => [k, x] as const))
+  const qs = new URLSearchParams(pairs.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
   return qs.size ? `?${qs}` : ''
 }
 
@@ -1035,6 +1223,30 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/login/two-factor', { ticket, code })
   }
 
+  /** Asks for a mailed link to choose a new password. The answer never says whether there is such an account. */
+  forgotPassword(account: string): Promise<{ ok: true }> {
+    return this.request('POST', '/api/v2/auth/forgot', { account })
+  }
+
+  /** Whose password a reset link is for. 410 when it was used or is too old. */
+  checkResetLink(code: string): Promise<{ username: string; expiresAt: string }> {
+    return this.request('POST', '/api/v2/auth/reset/check', { code })
+  }
+
+  resetPassword(code: string, password: string): Promise<{ username: string }> {
+    return this.request('POST', '/api/v2/auth/reset', { code, password })
+  }
+
+  /** What an invitation is for. 410 when it was used, withdrawn or is too old. */
+  checkInvite(code: string): Promise<{ role: string; expiresAt: string }> {
+    return this.request('POST', '/api/v2/auth/invite/check', { code })
+  }
+
+  /** Makes the invited account and signs it in. */
+  acceptInvite(code: string, username: string, password: string): Promise<{ token: string; user: SessionUser }> {
+    return this.request('POST', '/api/v2/auth/invite', { code, username, password })
+  }
+
   signInMethods(): Promise<SignInMethods> {
     return this.request('GET', '/api/v2/auth/methods')
   }
@@ -1082,7 +1294,7 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/setup', { username, password })
   }
 
-  series(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; series: PersonSummary[] }> {
+  series(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; series: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/series${query(params)}`)
   }
 
@@ -1090,7 +1302,7 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/series/${encodeURIComponent(id)}`)
   }
 
-  authors(params: { q?: string; limit?: number; offset?: number } = {}): Promise<{ total: number; authors: PersonSummary[] }> {
+  authors(params: { q?: string; limit?: number; offset?: number; letters?: 1 } = {}): Promise<{ total: number; authors: PersonSummary[]; letters?: LetterStart[] }> {
     return this.request('GET', `/api/v2/authors${query(params)}`)
   }
 
@@ -1106,8 +1318,48 @@ export class BiblionoxClient {
     return this.request('GET', '/api/v2/libraries')
   }
 
-  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[] }> {
+  works(params: WorkRules & { limit?: number; offset?: number } = {}): Promise<{ total: number; works: WorkSummary[]; corrected?: string }> {
     return this.request('GET', `/api/v2/works${query(params)}`)
+  }
+
+  /** Every book the filters match, in the order shown (at most 5000 of them). */
+  workIds(params: WorkRules = {}): Promise<{ total: number; ids: string[] }> {
+    return this.request('GET', `/api/v2/work-ids${query(params)}`)
+  }
+
+  /** Sets a reading status or a shelf on up to 500 books, saying how each one went. */
+  selectionMine(input: { workIds: string[]; action: 'status'; status: UserStatus | null } | { workIds: string[]; action: 'shelf-add' | 'shelf-remove'; shelfId: string }): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/mine', input)
+  }
+
+  /** Changes up to 500 books for everyone (admins): tags, genres, series, or taking them out of the library. */
+  selectionBooks(
+    input:
+      | { workIds: string[]; action: 'tags-add' | 'tags-remove' | 'genres-add' | 'genres-remove'; names: string[] }
+      | { workIds: string[]; action: 'series'; name: string; start: number }
+      | { workIds: string[]; action: 'remove' }
+  ): Promise<{ results: SelectionResult[] }> {
+    return this.request('POST', '/api/v2/selection/books', input)
+  }
+
+  /** Looks the details of many books up again, in the background (admins). */
+  matchWorks(workIds: string[]): Promise<{ jobIds: string[]; workIds: string[] }> {
+    return this.request('POST', '/api/v2/metadata/match', { workIds })
+  }
+
+  /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
+  libraryFacets(): Promise<LibraryFacets> {
+    return this.request('GET', '/api/v2/library/facets')
+  }
+
+  /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */
+  pickWork(rules: WorkRules = {}, skip: string[] = []): Promise<{ work: WorkSummary | null; reason?: PickReason }> {
+    return this.request('GET', `/api/v2/library/pick${query({ ...rules, skip: skip.join(',') })}`)
+  }
+
+  /** Where each letter starts in the filtered list, when it is in order of title or author. */
+  libraryLetters(rules: WorkRules = {}): Promise<{ letters: LetterStart[] }> {
+    return this.request('GET', `/api/v2/library/letters${query(rules)}`)
   }
 
   /** Your shelves; with a book's id, each manual shelf also says whether it holds that book. */
@@ -1202,6 +1454,16 @@ export class BiblionoxClient {
   }
 
   /** Your status, rating, review, favourite and read-throughs for a book, with other people's reviews. */
+  /** How long is left in each copy of a book, by holding id. Copies with too little to go on are absent. */
+  timeLeft(workId: string): Promise<{ holdings: Record<string, TimeEstimate> }> {
+    return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}/time-left`)
+  }
+
+  /** Books part way through, with what is left of each. */
+  timeToRead(): Promise<{ books: TimeToReadBook[] }> {
+    return this.request('GET', '/api/v2/journal/time-to-read')
+  }
+
   journal(workId: string): Promise<WorkJournal> {
     return this.request('GET', `/api/v2/journal/works/${encodeURIComponent(workId)}`)
   }
@@ -1366,6 +1628,26 @@ export class BiblionoxClient {
     return this.request('DELETE', `/api/v2/journal/goals/${encodeURIComponent(id)}`)
   }
 
+  /** Every topic on your highlights, with how many carry it. */
+  topics(): Promise<{ topics: { name: string; count: number }[] }> {
+    return this.request('GET', '/api/v2/annotations/topics')
+  }
+
+  /** Replaces the topics on one highlight. */
+  setTopics(annotationId: string, topics: string[]): Promise<{ topics: string[] }> {
+    return this.request('PUT', `/api/v2/annotations/${encodeURIComponent(annotationId)}/topics`, { topics })
+  }
+
+  /** One of your highlights, the same all day; null when there is none to show. */
+  dailyHighlight(tz?: string): Promise<{ highlight: DailyHighlight | null }> {
+    return this.request('GET', `/api/v2/annotations/daily${query({ tz })}`)
+  }
+
+  /** Never shows this highlight as the day's again. */
+  async skipDailyHighlight(id: string): Promise<void> {
+    await this.request('POST', `/api/v2/annotations/${encodeURIComponent(id)}/skip-daily`)
+  }
+
   annotations(workId: string): Promise<{ annotations: Annotation[] }> {
     return this.request('GET', `/api/v2/annotations?workId=${encodeURIComponent(workId)}&limit=5000`)
   }
@@ -1432,12 +1714,22 @@ export class BiblionoxClient {
     return this.request('POST', '/api/v2/physical/copies', input)
   }
 
+  /** Takes back a copy just scanned, along with a book that scan created. */
+  async undoPhysicalCopy(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/physical/copies/${encodeURIComponent(id)}?undo=true`)
+  }
+
   physicalCopy(id: string): Promise<PhysicalCopy> {
     return this.request('GET', `/api/v2/physical/copies/${encodeURIComponent(id)}`)
   }
 
   rooms(): Promise<{ rooms: ShelfRoom[] }> {
     return this.request('GET', '/api/v2/physical/rooms')
+  }
+
+  /** The next audiobook in this one's series, to offer when it ends. */
+  nextInSeries(workId: string): Promise<{ next: NextInSeries | null }> {
+    return this.request('GET', `/api/v2/listening/next-in-series/${encodeURIComponent(workId)}`)
   }
 
   queue(): Promise<{ items: QueueItem[] }> {
@@ -1525,6 +1817,20 @@ export class BiblionoxClient {
   /** Starts an audio tool on a copy; follow it with audioJob(). */
   runAudioTool(holdingId: string, tool: AudioTool, options: { keepOriginals?: boolean; bitrate?: string; minChapterSec?: number } = {}): Promise<AudioJob> {
     return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/${tool}`, options)
+  }
+
+  /** The files audio tools replaced on a copy, newest first. */
+  audioOriginals(holdingId: string): Promise<{ originals: KeptOriginals[] }> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals`)
+  }
+
+  /** Puts replaced files back as the book's files; follow it with audioJob(). */
+  restoreAudioOriginals(holdingId: string, id: string): Promise<AudioJob> {
+    return this.request('POST', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals/${encodeURIComponent(id)}/restore`, {})
+  }
+
+  deleteAudioOriginals(holdingId: string, id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/originals/${encodeURIComponent(id)}`)
   }
 
   audioJob(id: string): Promise<AudioJob> {
@@ -1645,6 +1951,34 @@ export class BiblionoxClient {
     return this.request('PUT', '/api/v2/podcasts/settings', input)
   }
 
+  comicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  /** Saves settings for this book, or for its whole series. */
+  saveComicView(holdingId: string, scope: 'book' | 'series', view: ComicView): Promise<ComicViewInfo> {
+    return this.request('PUT', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`, { scope, view })
+  }
+
+  /** Forgets the choices for this book and its series. */
+  resetComicView(holdingId: string): Promise<ComicViewInfo> {
+    return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
+  }
+
+  comicNeighbours(holdingId: string, list?: string): Promise<ComicNeighbours> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
+  }
+
+  /** How many pages a comic has, for reading it a page at a time. */
+  comicPages(fileId: string): Promise<{ count: number }> {
+    return this.request('GET', `/api/v2/files/${encodeURIComponent(fileId)}/pages`)
+  }
+
+  /** One page of a comic, counted from 0, as a URL a picture can load. */
+  comicPageUrl(fileId: string, page: number): string {
+    return this.fileUrl({ url: `/api/v2/files/${encodeURIComponent(fileId)}/pages/${page}` })
+  }
+
   preferences(): Promise<Preferences> {
     return this.request('GET', '/api/v2/me/preferences')
   }
@@ -1739,7 +2073,25 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations`)
   }
 
-  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number } = {}): Promise<NarrationInfo> {
+  /** How words are said by synthetic voices: this person's rules, for a book or all of them. */
+  pronunciations(workId?: string): Promise<Pronunciations> {
+    return this.request('GET', `/api/v2/pronunciations${query({ workId })}`)
+  }
+
+  async savePronunciation(input: { term: string; say: string; workId?: string; seriesId?: string }): Promise<void> {
+    await this.request('POST', '/api/v2/pronunciations', input)
+  }
+
+  async deletePronunciation(id: string): Promise<void> {
+    await this.request('DELETE', `/api/v2/pronunciations/${encodeURIComponent(id)}`)
+  }
+
+  /** An ebook's chapters, to choose what a narration reads, with a few words to try a voice on. */
+  narrationChapters(workId: string): Promise<{ chapters: NarrationChapter[]; sample: string }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations/chapters`)
+  }
+
+  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number; chapters?: number[] } = {}): Promise<NarrationInfo> {
     return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/narrations`, input)
   }
 
@@ -1835,3 +2187,4 @@ export * from './timeline.js'
 export * from './listening.js'
 export * from './discovery.js'
 export * from './progress-queue.js'
+export * from './speakable.js'

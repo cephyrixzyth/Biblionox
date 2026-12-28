@@ -20,6 +20,8 @@ import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
 import { AccountPage } from './account/AccountPage'
+import { AddBooksPage } from './tools/AddBooks'
+import { LinkPage } from './account/LinkPage'
 import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
@@ -35,8 +37,9 @@ import { CommunityPage } from './social/Community'
 import { NotificationBell, NotificationsPage } from './notify/Notifications'
 import { SearchPage } from './search/SearchPage'
 import { TOOL_PAGES } from './tools'
-import { href, navigate, NAVIGATE_EVENT, useRoute, type Route } from './router'
+import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
+import { applyLook, initialLook, LOOKS, saveLook as saveAppLook, type Look } from './looks/looks'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
 import { offerTour, useTourStep } from './tour/state'
@@ -47,6 +50,8 @@ import { TourHost, useTourMenu } from './tour/Tour'
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  // How the app is built up, above its colours. (`look` below is only how wide the menu is.)
+  const [appLook, setAppLook] = useState<Look>(initialLook)
   const [user, setUser] = useState<SessionUser | null>(storedUser)
   const [about, setAbout] = useState<About | null>(null)
   const [online, setOnline] = useState<boolean | null>(null)
@@ -107,11 +112,16 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     const onScroll = (e: Event) => {
       if (e.target === main()) places.set(here, (e.target as HTMLElement).scrollTop)
     }
+    const onReplace = () => {
+      here = window.location.hash
+    }
+    window.addEventListener(REPLACE_EVENT, onReplace)
     document.addEventListener('click', onIntent, true)
     window.addEventListener(NAVIGATE_EVENT, onIntent)
     window.addEventListener('hashchange', onHash)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     return () => {
+      window.removeEventListener(REPLACE_EVENT, onReplace)
       clearInterval(settling)
       document.removeEventListener('click', onIntent, true)
       window.removeEventListener(NAVIGATE_EVENT, onIntent)
@@ -126,6 +136,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     // For public/first-paint.js, the next time the app opens.
     localStorage.setItem('theme.ground', color[theme].bg)
   }, [theme])
+
+  useEffect(() => {
+    applyLook(appLook)
+    saveAppLook(appLook)
+  }, [appLook])
 
   useEffect(() => {
     const check = () =>
@@ -237,20 +252,26 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
       ...ALL_ITEMS.filter((n) => showItem(n, user)).map((n) => ({ id: `nav:${n.id}`, label: t(n.label), group: 'pages' as const, run: () => navigate(n.id === 'home' ? href.home() : n.id === 'search' ? href.search() : href.page(n.id)) })),
       ...libraries.map((l) => ({ id: `library:${l.id}`, label: l.name, group: 'pages' as const, run: () => navigate(href.library(l.id)) })),
       ...THEMES.map((th) => ({ id: `theme:${th}`, label: t('palette.theme', { name: t(`theme.${th}` as StringKey) }), group: 'actions' as const, run: () => setTheme(th) })),
+      ...LOOKS.map((l) => ({ id: `look:${l}`, label: t('palette.look', { name: t(`look.${l}` as StringKey) }), group: 'actions' as const, run: () => setAppLook(l) })),
       ...(user && !user.kidsMode ? [{ id: 'tour', label: w('menu.start'), group: 'actions' as const, run: () => offerTour(partsFor(user.role)) }] : []),
       { id: 'signout', label: t('login.signOut'), group: 'actions' as const, run: signOut }
     ],
     [user?.role, user?.kidsMode, libraries]
   )
 
+  const signIn = (token: string, u: SessionUser) => {
+    saveSession(client, token, u)
+    setUser(u)
+  }
+
+  // Opened from a mail or a message, by someone who may be signed in here or not.
+  if (route.name === 'link') return <LinkPage key={route.code} client={client} kind={route.kind} code={route.code} onSignedIn={signIn} />
+
   if (!user) {
     return (
       <Login
         client={client}
-        onSignedIn={(token, u) => {
-          saveSession(client, token, u)
-          setUser(u)
-        }}
+        onSignedIn={signIn}
       />
     )
   }
@@ -300,7 +321,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
                   <span className="sr">{t('nav.palette')}</span>
                   <kbd aria-hidden="true">Ctrl K</kbd>
                 </button>
-                <ThemeMenu theme={theme} onTheme={setTheme} />
+                <ThemeMenu theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} />
                 <NotificationBell />
                 {user.kidsMode ? (
                   <button onClick={leaveKidsMode}>{t('kids.exit')}</button>
@@ -359,16 +380,19 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'home':
       return <Home />
     case 'library':
-      return <Library libraryId={route.id} />
+      return <Library libraryId={route.id} route={route} />
     case 'work':
       return <Book id={route.id} />
     case 'read':
       return (
         <ReaderPage
-          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}`}
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.end ? 1 : 0}/${route.on ? 1 : 0}`}
           workId={route.workId}
           holdingId={route.holdingId}
           readAlong={route.readAlong}
+          list={route.list}
+          end={route.end}
+          on={route.on}
           find={route.find ? { words: route.find, at: route.at } : undefined}
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
@@ -387,6 +411,13 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <YearPage year={route.year} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
+    case 'session':
+      return (
+        <>
+          <h1>{t('nav.account')}</h1>
+          <AccountPage session={route.id} />
+        </>
+      )
     case 'page': {
       const nav = ALL_ITEMS.find((n) => n.id === route.page)
       if (route.page === 'library') return <Library />
@@ -396,7 +427,10 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
+      if (route.page === 'add-books') return <AddBooksPage />
       const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      // Reached from the highlights page, so it has no menu entry and writes its own heading.
+      if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]
       if (Tool)
         return (

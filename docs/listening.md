@@ -29,12 +29,25 @@ makes them your defaults.
 
 Stop after 5 to 60 minutes, or at the end of the chapter. The countdown shows on the player.
 
+Over the last 20 seconds the sound eases down. Touch the player or add time and it is back to normal at
+once. Where a browser does not let a page change the volume, playback just stops.
+
+## When a book ends
+
+If Up Next has something, it comes first. Otherwise, when the book is part of a series, the next
+one you have not finished is offered: **Play now** or **Not now**. Turn on **Go on to the next book
+in a series after a short countdown** to have it start by itself after 10 seconds. Only books you may
+see are offered.
+
 ## Bookmarks
 
 Open **Bookmarks** in the player to mark the current place, with an optional note. Notes can be
 edited later.
 
 ## Audio tools
+
+Tracks play in the order they are numbered (`2.mp3` before `10.mp3`). A book kept in a folder per
+disc (`CD 1`, `Disc 02`) is one audiobook, as long as those folders hold nothing but that book.
 
 On an audiobook's page, people who can change the library (not guests or requesters) get
 **Audio tools**:
@@ -45,13 +58,15 @@ On an audiobook's page, people who can change the library (not guests or request
   them, then **Save chapters**. **Find chapters from pauses** suggests chapters from long pauses
   for you to check before saving.
 - **Write chapters into the file**: for a book that is one M4B, M4A or MP3 file.
-- **Merge into one M4B**: joins a book's files into one M4B with its chapters (re-encoded as AAC,
-  64 kbit/s by default).
+- **Merge into one M4B**: joins a book's files into one M4B with its chapters, details and cover.
+  Files that already hold the same kind of AAC are joined without touching the sound. Others are
+  re-encoded as AAC at about the quality they have, or at the size you choose.
 - **Split into a file per chapter**: cuts a one-file book at its chapters, without re-encoding.
 
 Merge, split and writing chapters keep the files they replace in a hidden `.biblionox-originals`
-folder inside the book's folder, unless you untick that. Delete it once you're happy. Library
-scans skip it. All the tools need ffmpeg on the server (the Docker image has it).
+folder inside the book's folder, unless you untick that. **Kept originals** lists them, puts a set
+back, or deletes it once you're happy. Library scans skip the folder. Merge and split check that
+the new files are as long as the old ones before they touch anything. All the tools need ffmpeg on the server (the Docker image has it).
 
 ## Listening in a podcast app
 

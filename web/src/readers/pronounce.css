@@ -1,0 +1,6 @@
+.pronounce { flex-basis: 100%; display: grid; gap: 8px; max-height: 45vh; overflow: auto; }
+.pronounce form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.pronounce form label { display: grid; gap: 2px; }
+.pronounce input, .pronounce select, .pronounce button { min-height: 40px; }
+.pronounce li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+.pronounce li span:first-child { flex: 1 1 200px; }

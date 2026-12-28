@@ -37,11 +37,13 @@ export default defineConfig({
         items: [
           { text: 'Getting around: the walkthrough', link: '/walkthrough' },
           { text: 'Themes and the menu', link: '/appearance' },
+          { text: 'Looks', link: '/looks' },
           { text: 'Listening', link: '/listening' },
           { text: 'Accounts, sign-in and access', link: '/accounts-and-sign-in' },
           { text: 'Home: your rows, deals and free books', link: '/home' },
           { text: 'Your reading journal and stats', link: '/journal' },
           { text: 'Community and achievements', link: '/community' },
+          { text: 'The Library page', link: '/library' },
           { text: 'Search', link: '/search' },
           { text: 'Duplicates', link: '/duplicates' },
           { text: 'Notifications', link: '/notifications' },

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, useAction } from '../tools/ui'
+import { OneTimeLink } from './OneTimeLink'
 
 export interface UserAccess {
   allLibraries: boolean
@@ -19,6 +20,7 @@ export interface ManagedAccount {
   role: string
   disabled: boolean
   hasPassword: boolean
+  email?: string | null
   twoFactor: boolean
   linkedSignOn: boolean
   access: UserAccess
@@ -38,12 +40,15 @@ export function AccessEditor({ account, libraries, self, onSaved }: { account: M
   const [unrated, setUnrated] = useState(a.includeUnrated)
   const [tags, setTags] = useState(a.hiddenTags.join(', '))
   const [kids, setKids] = useState(a.kidsMode)
+  const [email, setEmail] = useState(account.email ?? '')
+  const [resetLink, setResetLink] = useState<string | null>(null)
   const admin = account.role === 'admin'
 
   const save = (e: FormEvent) => {
     e.preventDefault()
     void action.run(async () => {
       await api(`/admin/users/${account.id}`, 'PATCH', {
+        ...(email !== (account.email ?? '') ? { email } : {}),
         access: {
           allLibraries: all,
           libraryIds: libs,
@@ -106,6 +111,10 @@ export function AccessEditor({ account, libraries, self, onSaved }: { account: M
       <label className="check">
         <input type="checkbox" checked={kids} onChange={(e) => setKids(e.target.checked)} /> {t('admin.kidsMode')}
       </label>
+      <label>
+        {t('admin.email')}
+        <input type="email" autoComplete="off" maxLength={255} value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
       <div className="row">
         <button className="primary" disabled={action.busy}>
           {t('common.save')}
@@ -120,6 +129,20 @@ export function AccessEditor({ account, libraries, self, onSaved }: { account: M
             {t('admin.resetTwoFactor')}
           </button>
         )}
+        {(account.hasPassword || !account.linkedSignOn) && !account.disabled && (
+          <button
+            type="button"
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                setResetLink(null)
+                setResetLink((await api<{ url: string }>(`/admin/users/${account.id}/reset-link`, 'POST')).url)
+              })
+            }
+          >
+            {t('admin.resetLink')}
+          </button>
+        )}
         <button type="button" disabled={action.busy} onClick={() => patch({ signOut: true }, t('admin.signedOutUser', { name: account.username }))}>
           {t('admin.signOutUser')}
         </button>
@@ -129,6 +152,7 @@ export function AccessEditor({ account, libraries, self, onSaved }: { account: M
           </label>
         )}
       </div>
+      {resetLink && <OneTimeLink url={resetLink} help={t('admin.resetLinkReady', { name: account.username })} />}
       <Notice message={action.message} />
     </form>
   )

@@ -1,3 +1,4 @@
+import { syncGenres } from './genres.js'
 import { addWorkTags } from './tags.js'
 import { MetadataValue, type MetadataEntity } from '../model/index.js'
 
@@ -21,6 +22,7 @@ export async function recordSource(entityType: MetadataEntity, entityId: string,
 
 export async function clearOverride(entityType: MetadataEntity, entityId: string, field: string) {
   await MetadataValue.destroy({ where: { entityType, entityId, field, source: USER_SOURCE } })
+  if (entityType === 'work' && field === 'genres') await syncGenres(entityId)
 }
 
 export interface EffectiveValue {
@@ -55,9 +57,11 @@ const TAG_FIELDS = new Set(['subjects', 'genres', 'tags'])
 async function upsert(entityType: MetadataEntity, entityId: string, source: string, field: string, value: unknown) {
   if (entityType === 'work' && TAG_FIELDS.has(field) && Array.isArray(value)) await addWorkTags(entityId, value.map(String))
   const existing = await MetadataValue.findOne({ where: { entityType, entityId, field, source } })
+  let row: MetadataValue
   if (existing) {
     existing.set('value', value)
-    return existing.save()
-  }
-  return MetadataValue.create({ entityType, entityId, field, source, value })
+    row = await existing.save()
+  } else row = await MetadataValue.create({ entityType, entityId, field, source, value })
+  if (entityType === 'work' && field === 'genres') await syncGenres(entityId)
+  return row
 }

@@ -104,7 +104,7 @@ export function shareLinksRouter(): Router {
         downloads: !!downloads,
         expiresAt: days ? new Date(Date.now() + (days as number) * 86_400_000) : null
       })
-      await record('share-link.made', { userId: me(req), username: req.user!.get('username') as string, workId: link.get('workId') as string | null })
+      await record('Made a share link', { userId: me(req), username: req.user!.get('username') as string, workId: link.get('workId') as string | null })
       // After the "#", so the key stays out of proxies' logs until the page itself asks for it.
       res.status(201).json({ ...linkJson(link), url: `${publicUrl(req)}/#/shared/${token}` })
     })
@@ -176,7 +176,7 @@ async function open(token: string): Promise<Open | null> {
   const until = link?.get('expiresAt') as Date | null | undefined
   if (!link || (until && new Date(until).getTime() <= Date.now())) return null
   const owner = await User.findByPk(link.get('userId') as string)
-  if (!owner || !['admin', 'user'].includes(owner.get('role') as string)) return null
+  if (!owner || owner.get('disabled') || !['admin', 'user'].includes(owner.get('role') as string)) return null
   const access = await accessFor(owner)
   const workId = link.get('workId') as string | null
   if (workId) {

@@ -17,7 +17,18 @@ appId: com.biblionox.app
     id: open-scan
 - tapOn:
     id: isbn
-- inputText: "9791285719367"
+# The iOS simulator can type a digit twice or drop one, so the number is typed again until the
+# field shows it. The tap above isn't repeated: it could put the cursor in the middle of the number.
+- retry:
+    maxRetries: 2
+    commands:
+      - eraseText: 40
+      - inputText: "9791285719367"
+      - extendedWaitUntil:
+          visible:
+            id: isbn
+            text: "9791285719367"
+          timeout: 5000
 # On iOS hideKeyboard swipes from the middle of the screen, which can land on a field and open the
 # keyboard again. The buttons tapped next are above the keyboard there, so it can stay open.
 - runFlow:

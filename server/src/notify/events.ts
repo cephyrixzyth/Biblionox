@@ -9,6 +9,7 @@ export const NOTIFY_EVENTS = {
   'request.declined': { audience: 'requester', push: true },
   'library.added': { audience: 'everyone', push: false },
   'comics.new-chapters': { audience: 'everyone', push: true },
+  'serial.new-chapters': { audience: 'requester', push: true },
   'loan.due': { audience: 'admins', push: true },
   'store.added': { audience: 'admins', push: false },
   'store.attention': { audience: 'admins', push: true },

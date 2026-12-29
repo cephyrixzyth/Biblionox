@@ -19,7 +19,7 @@ export class WorkTag extends Model<any, any> {}
 export class WorkGenre extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr', 'passkey', 'invite'] as const
+export const SIGN_IN_METHODS = ['password', 'two-factor', 'sso', 'proxy', 'setup', 'qr', 'passkey', 'invite', 'directory'] as const
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number]
 
 /** Called from initModels. */

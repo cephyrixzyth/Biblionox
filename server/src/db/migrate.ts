@@ -90,8 +90,13 @@ import * as m0220 from './migrations/0220-work-changes.js'
 import * as m0221 from './migrations/0221-group-plans.js'
 import * as m0222 from './migrations/0222-podcast-people.js'
 import * as m0223 from './migrations/0223-share-highlights.js'
+import * as m0300 from './migrations/0300-classification.js'
 import * as m0200 from './migrations/0200-share-links.js'
 import * as m0201 from './migrations/0201-magazine-follows.js'
+import * as m0301 from './migrations/0301-web-reading.js'
+import * as m0302 from './migrations/0302-podcast-sync.js'
+import * as m0303 from './migrations/0303-catalogues.js'
+import * as m0304 from './migrations/0304-remote-folders.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -186,7 +191,12 @@ const MIGRATIONS = [
   { name: '0220-work-changes', ...m0220 },
   { name: '0221-group-plans', ...m0221 },
   { name: '0222-podcast-people', ...m0222 },
-  { name: '0223-share-highlights', ...m0223 }
+  { name: '0223-share-highlights', ...m0223 },
+  { name: '0300-classification', ...m0300 },
+  { name: '0301-web-reading', ...m0301 },
+  { name: '0302-podcast-sync', ...m0302 },
+  { name: '0303-catalogues', ...m0303 },
+  { name: '0304-remote-folders', ...m0304 }
 ]
 
 /**

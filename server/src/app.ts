@@ -46,6 +46,10 @@ import { searchRouter } from './api/search.js'
 import { selectionRouter } from './api/selection.js'
 import { discoveryRouter } from './api/discovery.js'
 import { DiscoveryService } from './discovery/service.js'
+import { webRouter } from './api/web.js'
+import { cataloguesRouter } from './api/catalogues.js'
+import { convertRouter } from './api/convert.js'
+import { remoteRouter } from './api/remote.js'
 import { v2Router, type V2Services } from './api/v2.js'
 import { openApi } from './api/openapi.js'
 import { publicUrl } from './api/util.js'
@@ -120,6 +124,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   mountDeviceSync(app, sequelize, options)
   mountOutsideAccess(app, options)
   const discovery = options.discovery ?? (options.plugins ? new DiscoveryService(options.plugins) : undefined)
+  app.use('/api/v2', webRouter({ sequelize, queue: options.queue }), cataloguesRouter({ sequelize, queue: options.queue }), convertRouter({ queue: options.queue }), remoteRouter({ queue: options.queue }))
   app.use('/api/v2', noctifluxRouter({ sequelize, queue: options.queue }))
   app.use('/api/v2', discoveryRouter({ sequelize, queue: options.queue, discovery, plugins: options.plugins }))
   app.use('/api/v2', v2Router(options))

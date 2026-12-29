@@ -141,6 +141,9 @@ export interface MetadataCandidate {
   credits?: { name: string; role: string }[]
   genres?: string[]
   ageRating?: string
+  /** Dewey Decimal and Library of Congress numbers. */
+  ddc?: string
+  lcc?: string
   /** True for right-to-left manga. */
   rightToLeft?: boolean
   /** How sure the provider is that this is the book asked for, 0 to 1. */

@@ -6,6 +6,7 @@ import QRCode from 'qrcode'
 import { Op } from 'sequelize'
 import { decrypt, encrypt } from '../acquisition/secrets.js'
 import { checkPassword, hashPassword, hasTwoFactor, newApiKey, requireUser, signOutEverywhere } from '../auth/index.js'
+import { linkDirectory } from '../auth/ldap.js'
 import { finishAdding, passkeySite, startAdding } from '../auth/passkeys.js'
 import { clearFailures, recordFailure, retryAfter } from '../auth/rate-limit.js'
 import { cleanEmail, endResetLinks, mailedResets } from '../auth/links.js'
@@ -301,6 +302,23 @@ export function accountRouter(): Router {
       const n = UUID.test(id) ? await Passkey.destroy({ where: { id, userId: req.user!.get('id') } }) : 0
       if (!n) return void res.status(404).json({ error: 'Passkey not found' })
       res.status(204).end()
+    })
+  )
+
+  // Links the account someone has in the directory, so they can sign in here with its password.
+  r.post(
+    '/account/directory',
+    handle(async (req, res) => {
+      const { username, password } = (req.body ?? {}) as { username?: string; password?: string }
+      const name = String(username ?? '')
+      const wait = retryAfter(req, name)
+      if (wait) throw new Error('Too many tries. Wait a few minutes and try again.')
+      if (!(await linkDirectory(req.user!.get('id') as string, name, String(password ?? '')))) {
+        recordFailure(req, name)
+        throw Object.assign(new Error('Wrong username or password'), { status: 400 })
+      }
+      clearFailures(name)
+      res.status(201).json({ ok: true })
     })
   )
 

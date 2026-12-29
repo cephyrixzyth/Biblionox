@@ -1,12 +1,12 @@
 import { Setting } from '../model/index.js'
 
 /** The ways other apps can reach the library, each of which an admin can turn off. */
-export const OUTSIDE_APIS = ['comics', 'managers', 'assistants'] as const
+export const OUTSIDE_APIS = ['comics', 'managers', 'assistants', 'podcasts'] as const
 export type OutsideApi = (typeof OUTSIDE_APIS)[number]
 export type OutsideSettings = Record<OutsideApi, boolean>
 
 const KEY = 'outside'
-const DEFAULTS: OutsideSettings = { comics: true, managers: true, assistants: true }
+const DEFAULTS: OutsideSettings = { comics: true, managers: true, assistants: true, podcasts: true }
 let cached: OutsideSettings | null = null
 
 export function resetOutsideSettingsCache() {

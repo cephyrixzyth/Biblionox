@@ -3,7 +3,7 @@ import { t, type StringKey } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
 
-const WAYS = ['comics', 'managers', 'assistants'] as const
+const WAYS = ['comics', 'managers', 'podcasts', 'assistants'] as const
 type Way = (typeof WAYS)[number]
 type Settings = Record<Way, boolean> & { addresses: Record<Way, string> }
 

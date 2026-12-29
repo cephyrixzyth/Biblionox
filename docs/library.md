@@ -50,6 +50,18 @@ only its own books. Removing a shelf moves the shelves inside it up a level.
 **Storage**, for admins, says how much room the books take up by library and by kind, and lists the 25
 biggest. It counts the sizes the last scan read, without covers or saved copies.
 
+## Dewey and Library of Congress numbers
+
+A book can carry the numbers libraries shelve by: Dewey (823.912) and Library of Congress (PR6045
+.O72). They come from Open Library when a book is matched, from inside EPUB files that name them, and
+from an admin, who can type them in under **Book details**. Books matched before this existed get
+theirs the next time their details are looked up; select them and choose **Look details up again**.
+
+**Browse by class**, under **Filters**, goes through the library one level at a time. The filters
+also take the start of a number: `82` is all of English literature, `QA76` is computing. Order the
+list by either number to see it as it would stand on the shelves; books with no number come last.
+Printed labels for physical copies show the number too.
+
 ## Pick for me
 
 **Pick for me** offers one book you haven't finished (and haven't given up on) from whatever the page

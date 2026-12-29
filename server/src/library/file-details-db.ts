@@ -5,6 +5,7 @@ import { sortKey } from './catalog.js'
 import type { FileDetails } from './file-details.js'
 import { recordSource, USER_SOURCE } from './metadata.js'
 import { findOrCreateContributor, findOrCreateSeries } from './people.js'
+import { syncClasses } from './classification.js'
 import { syncGenres } from './genres.js'
 import { addWorkTags } from './tags.js'
 import { loadWork } from './work-query.js'
@@ -44,6 +45,8 @@ export async function keepFileDetails(workId: string, shown: { title: string; au
     issueNumber: shown.series ? shown.position : undefined,
     subjects: details.subjects,
     genres: details.genres,
+    ddc: details.ddc,
+    lcc: details.lcc,
     rightToLeft: details.rightToLeft
   }
   const rows = Object.entries(values)
@@ -51,6 +54,7 @@ export async function keepFileDetails(workId: string, shown: { title: string; au
     .map(([field, value]) => ({ entityType: 'work', entityId: workId, field, source: FILE_SOURCE, value }))
   await MetadataValue.bulkCreate(rows)
   if (details.genres?.length) await syncGenres(workId)
+  if (details.ddc || details.lcc) await syncClasses(workId)
   // Per-person tag limits go by these.
   await addWorkTags(workId, [...(details.subjects ?? []), ...(details.genres ?? [])])
 }
@@ -175,7 +179,7 @@ export async function applyFileDetails(file: { holdingId: string }, details: Fil
   // Kept as the file's word without touching what is shown: details with no column of their own,
   // and those an edit or a match has decided, so clearing the edit falls back to the file as it is now.
   const extras: Record<string, unknown> = {}
-  const word: Record<string, unknown> = { subjects: details.subjects, genres: details.genres, rightToLeft: details.rightToLeft }
+  const word: Record<string, unknown> = { subjects: details.subjects, genres: details.genres, ddc: details.ddc, lcc: details.lcc, rightToLeft: details.rightToLeft }
   for (const field of ['title', 'authors', 'description', 'language', 'publisher', 'publishedDate', 'isbn', 'asin', 'narrators'] as const) if (decided(field)) word[field] = details[field]
   if (decided('series') && details.series) word.series = { name: details.series, position: details.position }
   for (const [field, value] of Object.entries(word)) {

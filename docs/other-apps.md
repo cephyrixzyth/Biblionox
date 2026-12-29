@@ -2,15 +2,16 @@
 
 Apps and tools made for other self-hosted servers can use Biblionox as if it were that server,
 and an AI assistant can use your library through the Model Context Protocol (MCP). There are
-three ways in, each at its own address:
+four ways in, each at its own address:
 
 | For | Address |
 | --- | --- |
 | Comic reader apps | `https://your-server/komga` <!-- leak-scan:allow --> |
 | Book manager tools | `https://your-server/arr` (also `/arr/audiobooks` and `/arr/comics`) |
+| Podcast apps | `https://your-server` |
 | AI assistants | `https://your-server/mcp` |
 
-All three follow the same rules as the rest of Biblionox:
+All four follow the same rules as the rest of Biblionox:
 
 - They sign in with a Biblionox account, or with an API key made under **Account → API keys**.
   A key can be read-only and can be revoked at any time. AI assistants can also be let in from
@@ -103,6 +104,27 @@ ebooks, 7030 for comics and 3030 for audiobooks.
 
 Biblionox can also copy indexers from Prowlarr itself, under **Getting books**; see
 [Getting books](acquisition.md). Use one or the other.
+
+## Podcast apps
+
+A podcast app that can sync with gpodder.net can sync with Biblionox instead: AntennaPod, gPodder,
+Kasts and others. It then follows the shows you follow here, and your place in each episode goes
+both ways.
+
+- In the app's sync settings choose gpodder.net with a server of your own, and give the address of
+  your Biblionox, your name and your password (or an API key as the password). In AntennaPod that is
+  **Settings → Synchronization → gpodder.net → Custom server**.
+- Apps that know the GPodder Sync app of Nextcloud, and ask for a server, name and password, work
+  with the same address. Apps that open the sign-in page of a Nextcloud don't.
+- All apps you connect share the one list of shows. An app sending its list the first time adds to
+  it and never takes shows away.
+- A feed that is new to the server is added, as if you had added it on the Podcasts page. Guests and
+  requesters can only follow shows that are here already.
+- Private shows aren't passed on, since their address is often the key to them.
+- Marking an episode as not played in an app starts it over here; the other way round isn't passed on.
+
+If you'd rather keep the account you have at gpodder.net or in your Nextcloud, Biblionox can sync with
+that instead: see [Podcasts](podcasts.md#keeping-other-podcast-apps-in-step).
 
 ## AI assistants
 

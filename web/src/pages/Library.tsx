@@ -203,7 +203,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
       {selection.selecting && <SelectionBar selection={selection} rules={rules} works={works} onChanged={() => setReload((n) => n + 1)} />}
       {corrected && <p role="status">{t('search.corrected', { q: corrected })}</p>}
       {total === 0 && <p>{t('library.empty')}</p>}
-      {(filters.sort ?? 'title') !== 'added' && filters.sort !== 'rating' && total !== null && total > 24 && (
+      {['title', 'author'].includes(filters.sort ?? 'title') && total !== null && total > 24 && (
         <LetterStrip
           view={`${asked}/${reload}`}
           load={() => client.libraryLetters(rules).then((r) => r.letters)}

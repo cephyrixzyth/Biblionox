@@ -1,4 +1,5 @@
 import type { MetadataCandidate, MetadataQuery, Plugin, PluginManifest } from '@biblionox/sdk'
+import { cleanDdc, cleanLcc } from '../../library/classification.js'
 
 export const manifest: PluginManifest = {
   id: 'builtin.open-library',
@@ -24,6 +25,10 @@ interface Doc {
   language?: string[]
   subject?: string[]
   cover_i?: number
+  ddc?: string[]
+  ddc_sort?: string
+  lcc?: string[]
+  lcc_sort?: string
 }
 
 export function toCandidate(doc: Doc, query: MetadataQuery): MetadataCandidate {
@@ -43,6 +48,8 @@ export function toCandidate(doc: Doc, query: MetadataQuery): MetadataCandidate {
     language: doc.language?.[0],
     isbn: query.isbn && doc.isbn?.includes(query.isbn) ? query.isbn : doc.isbn?.[0],
     subjects: doc.subject?.slice(0, 10),
+    ddc: cleanDdc(doc.ddc_sort ?? doc.ddc?.[0]),
+    lcc: cleanLcc(doc.lcc_sort ?? doc.lcc?.[0]),
     coverUrl: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : undefined,
     externalIds: doc.key ? { openlibrary: doc.key.replace('/works/', '') } : {},
     confidence: Math.min(1, confidence)
@@ -53,7 +60,7 @@ const plugin: Plugin = {
   register(api) {
     api.register('metadata-provider', {
       async search(query: MetadataQuery): Promise<MetadataCandidate[]> {
-        const params = new URLSearchParams({ limit: '10', fields: 'key,title,subtitle,author_name,first_publish_year,publisher,isbn,language,subject,cover_i' })
+        const params = new URLSearchParams({ limit: '10', fields: 'key,title,subtitle,author_name,first_publish_year,publisher,isbn,language,subject,cover_i,ddc,ddc_sort,lcc,lcc_sort' })
         if (query.isbn) params.set('isbn', query.isbn)
         else {
           if (query.title) params.set('title', query.title)

@@ -11,7 +11,7 @@ interface Change {
   fields: string[]
 }
 
-const KNOWN = ['title', 'subtitle', 'authors', 'narrators', 'description', 'publisher', 'publishedDate', 'language', 'subjects', 'genres', 'series', 'isbn', 'asin', 'issueNumber', 'volume', 'credits', 'ageRating', 'rightToLeft', 'coverUrl', 'chapters']
+const KNOWN = ['title', 'subtitle', 'authors', 'narrators', 'description', 'publisher', 'publishedDate', 'language', 'subjects', 'genres', 'series', 'isbn', 'asin', 'ddc', 'lcc', 'issueNumber', 'volume', 'credits', 'ageRating', 'rightToLeft', 'coverUrl', 'chapters']
 
 function fieldNames(fields: string[]) {
   const text = [...new Set(fields.map((f) => changeText((KNOWN.includes(f) ? f : 'other') as ChangeKey)))].join(', ')

@@ -3,6 +3,8 @@ import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { ways } from '../lib/waysText'
+import { href } from '../router'
 import { languageName } from '../lib/languageName'
 import './filters.css'
 
@@ -68,6 +70,27 @@ function YearField({ label, value, placeholder, onChange }: { label: string; val
   )
 }
 
+/** The start of a class number; what isn't one yet filters nothing. */
+function ClassField({ label, hint, value, ok, onChange }: { label: string; hint: string; value: string | undefined; ok: RegExp; onChange: (v: string | undefined) => void }) {
+  const [text, setText] = useState(value ?? '')
+  useEffect(() => setText((old) => (value ?? (ok.test(old) ? '' : old))), [value, ok.source])
+  return (
+    <label className="year-field">
+      {label}
+      <input
+        maxLength={24}
+        placeholder={hint}
+        value={text}
+        onChange={(e) => {
+          const next = e.target.value.toUpperCase().replace(/\s/g, '')
+          setText(next)
+          onChange(ok.test(next) ? next : undefined)
+        }}
+      />
+    </label>
+  )
+}
+
 /** Genre, tag, publisher, language and year, offering what is on the books there are. */
 export function MoreFilters({ rules, set }: { rules: WorkRules; set: (patch: Partial<WorkRules>) => void }) {
   const { client } = useApp()
@@ -96,6 +119,9 @@ export function MoreFilters({ rules, set }: { rules: WorkRules; set: (patch: Par
       {pick('languages', 'filters.language', 'filters.anyLanguage')}
       <YearField label={t('filters.yearFrom')} value={rules.yearFrom} placeholder={facets?.years?.min} onChange={(yearFrom) => set({ yearFrom })} />
       <YearField label={t('filters.yearTo')} value={rules.yearTo} placeholder={facets?.years?.max} onChange={(yearTo) => set({ yearTo })} />
+      <ClassField label={ways('classes.ddc')} hint="823.9" value={rules.ddc} ok={/^\d{1,3}$|^\d{3}\.\d{1,20}$/} onChange={(ddc) => set({ ddc })} />
+      <ClassField label={ways('classes.lcc')} hint="QA76" value={rules.lcc} ok={/^[A-HJ-NP-VZ][A-Z]{0,2}(\d{1,4}(\.\d+)?)?$/} onChange={(lcc) => set({ lcc })} />
+      <a href={href.page('classes')}>{ways('classes.browse')}</a>
     </>
   )
 }

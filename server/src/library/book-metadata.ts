@@ -28,13 +28,16 @@ export interface BookMeta {
   volume?: string
   credits: { name: string; role: string }[]
   ageRating?: string
+  /** Dewey and Library of Congress numbers. */
+  ddc?: string
+  lcc?: string
   rightToLeft?: boolean
   coverUrl?: string
   chapters?: MetadataCandidate['chapters']
 }
 
 /** Fields a person can edit; the rest come only from providers and files. */
-export const EDITABLE = ['title', 'subtitle', 'authors', 'narrators', 'description', 'publisher', 'publishedDate', 'language', 'subjects', 'series', 'isbn', 'asin', 'issueNumber', 'genres', 'ageRating'] as const
+export const EDITABLE = ['title', 'subtitle', 'authors', 'narrators', 'description', 'publisher', 'publishedDate', 'language', 'subjects', 'series', 'isbn', 'asin', 'issueNumber', 'genres', 'ageRating', 'ddc', 'lcc'] as const
 export type EditableField = (typeof EDITABLE)[number]
 
 const sorted = <T extends WorkContributor | EditionContributor>(list: T[] | undefined) => (list ?? []).slice().sort((a, b) => (a.get('position') as number) - (b.get('position') as number))
@@ -131,6 +134,8 @@ export async function effectiveBook(workId: string, providerOrder: string[]): Pr
     volume: pick('volume', undefined),
     credits: pick('credits', rows.credits) ?? [],
     ageRating: pick('ageRating', undefined),
+    ddc: pick('ddc', undefined),
+    lcc: pick('lcc', undefined),
     rightToLeft: pick('rightToLeft', undefined),
     coverUrl: pick('coverUrl', undefined),
     chapters: pick('chapters', undefined),

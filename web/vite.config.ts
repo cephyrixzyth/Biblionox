@@ -43,6 +43,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: '.',
         scope: '.',
+        // An article shared from a phone's browser opens the page that saves it.
+        share_target: { action: './', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

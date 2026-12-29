@@ -81,5 +81,7 @@
   "meta.confidence": "{percent}% sure",
   "meta.write": "Write details into the files",
   "meta.writeQueued": "Writing the details into the files.",
-  "meta.errors": "{provider} could not be searched: {error}"
+  "meta.errors": "{provider} could not be searched: {error}",
+  "meta.field.ddc": "Dewey number",
+  "meta.field.lcc": "Library of Congress number"
 }

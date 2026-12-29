@@ -11,7 +11,8 @@ import { DEFAULT_TEMPLATE, renderTemplate, safeSegment } from '../housekeeping/t
 import { freeName, targetLibrary } from '../acquisition/import.js'
 import { findOrCreateWork } from '../acquisition/wanted.js'
 import { pathHash } from '../library/paths.js'
-import { Edition, File, Holding, type Library } from '../model/index.js'
+import { MIME_TYPES } from '../library/media-types.js'
+import { Edition, File, Holding, type Format, type Library, type Work } from '../model/index.js'
 import { cacheDir } from '../sync/kepub.js'
 import { guardedFetch } from '../net/guard.js'
 
@@ -19,9 +20,9 @@ const LIMITS = { epub: 150 * 1024 * 1024, pdf: 300 * 1024 * 1024, 'zip-mp3': 2 *
 const AUDIO = /\.(mp3|m4a|m4b|ogg|opus|flac)$/i
 
 /** Downloads a URL into a file, stopping past the size limit. */
-export async function download(url: string, to: string, limit: number) {
+export async function download(url: string, to: string, limit: number, options: Parameters<typeof guardedFetch>[2] = {}) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Only web addresses can be downloaded')
-  const res = await guardedFetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } })
+  const res = await guardedFetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } }, options)
   if (!res.ok || !res.body) throw new Error(`The site answered ${res.status}`)
   const declared = Number(res.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > limit) throw new Error('The file is larger than allowed')
@@ -87,6 +88,39 @@ export async function unpackAudio(zip: string, folder: string): Promise<{ path: 
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(({ path: p, size }) => ({ path: p, size }))
 }
 
+/** The folder a new book goes in by the library's naming template, made ready. */
+export function bookFolder(library: Library, root: string, book: { title: string; authors: string[]; format: Format }): string {
+  const template = ((library.get('settings') as { template?: string })?.template || DEFAULT_TEMPLATE).trim()
+  const folder = path.join(root, ...renderTemplate(template, { author: book.authors[0], authors: book.authors.join(', '), title: book.title, format: book.format }))
+  // A template can't climb out of the library folder.
+  if (!path.resolve(folder).startsWith(path.resolve(root) + path.sep)) throw new Error('The naming template leads outside the library folder')
+  mkdirSync(folder, { recursive: true })
+  return folder
+}
+
+/** Records files already in place as a copy of a book. */
+export async function recordCopy(sequelize: Sequelize, work: Work, library: Library, copy: { folder: string; format: Format; language?: string | null; publisher?: string | null; releaseDate?: string | null; files: { path: string; size: number; trackIndex?: number }[] }) {
+  return sequelize.transaction(async (transaction) => {
+    const edition = await Edition.create({ workId: work.get('id'), format: copy.format, language: copy.language ?? null, publisher: copy.publisher?.slice(0, 255) ?? null, releaseDate: copy.releaseDate ?? null }, { transaction })
+    const holding = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder: copy.folder, editionId: edition.get('id') }, { transaction })
+    const files: File[] = []
+    for (const p of copy.files) {
+      const mime = MIME_TYPES[path.extname(p.path).slice(1).toLowerCase()]
+      files.push(await File.create({ holdingId: holding.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime, trackIndex: p.trackIndex, mtime: new Date() }, { transaction }))
+    }
+    if (['wanted', 'missing'].includes(work.get('status') as string)) await work.update({ status: 'available' }, { transaction })
+    return { holding, files }
+  })
+}
+
+/** The library a new book goes into, with its folder; throws when there is none. */
+export async function libraryFor(libraryId: string | null, format: 'ebook' | 'audiobook' | 'comic'): Promise<{ library: Library; root: string }> {
+  const library = await targetLibrary(libraryId, format)
+  const root = library ? ((library.get('folders') as string[]) ?? [])[0] : null
+  if (!library || !root) throw new Error(`There's no ${format === 'audiobook' ? 'audiobook' : format === 'comic' ? 'comic' : 'book'} library with a folder to put it in`)
+  return { library, root }
+}
+
 export interface AddResult {
   workId: string
   holdingId: string
@@ -103,9 +137,7 @@ export async function addFreeBook(sequelize: Sequelize, item: DiscoveryItem, opt
   const d = item.download
   if (!d) throw new Error('This book has no file to download')
   const format = d.type === 'zip-mp3' ? 'audiobook' : 'ebook'
-  const library: Library | null = await targetLibrary(opts.libraryId ?? null, format)
-  const root = library ? ((library.get('folders') as string[]) ?? [])[0] : null
-  if (!library || !root) throw new Error(`There's no ${format === 'audiobook' ? 'audiobook' : 'book'} library with a folder to put it in`)
+  const { library, root } = await libraryFor(opts.libraryId ?? null, format)
 
   const tmpDir = path.join(cacheDir(), 'discovery', 'downloads')
   mkdirSync(tmpDir, { recursive: true })
@@ -117,11 +149,7 @@ export async function addFreeBook(sequelize: Sequelize, item: DiscoveryItem, opt
     if (d.type === 'zip-mp3' && !isZip(tmp)) throw new Error('The download is not a ZIP file')
 
     const { work } = await findOrCreateWork(sequelize, { title: item.title, authors: item.authors, language: item.language, description: item.summary })
-    const template = ((library.get('settings') as { template?: string })?.template || DEFAULT_TEMPLATE).trim()
-    const folder = path.join(root, ...renderTemplate(template, { author: item.authors[0], authors: item.authors.join(', '), title: item.title, format }))
-    // A template can't climb out of the library folder.
-    if (!path.resolve(folder).startsWith(path.resolve(root) + path.sep)) throw new Error('The naming template leads outside the library folder')
-    mkdirSync(folder, { recursive: true })
+    const folder = bookFolder(library, root, { title: item.title, authors: item.authors, format })
 
     const placed: { path: string; size: number; trackIndex?: number }[] = []
     if (d.type === 'zip-mp3') {
@@ -134,16 +162,7 @@ export async function addFreeBook(sequelize: Sequelize, item: DiscoveryItem, opt
       placed.push({ path: to, size: statSync(to).size })
     }
 
-    const holding = await sequelize.transaction(async (transaction) => {
-      const edition = await Edition.create({ workId: work.get('id'), format, language: item.language ?? null }, { transaction })
-      const h = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder, editionId: edition.get('id') }, { transaction })
-      for (const p of placed) {
-        const mime = p.path.endsWith('.epub') ? 'application/epub+zip' : p.path.endsWith('.pdf') ? 'application/pdf' : p.path.endsWith('.mp3') ? 'audio/mpeg' : undefined
-        await File.create({ holdingId: h.get('id'), path: p.path, pathHash: pathHash(p.path), size: p.size, mime, trackIndex: p.trackIndex, mtime: new Date() }, { transaction })
-      }
-      if (['wanted', 'missing'].includes(work.get('status') as string)) await work.update({ status: 'available' }, { transaction })
-      return h
-    })
+    const { holding } = await recordCopy(sequelize, work, library, { folder, format, language: item.language, files: placed })
     return { workId: work.get('id') as string, holdingId: holding.get('id') as string, libraryId: library.get('id') as string, files: placed.map((p) => p.path) }
   } finally {
     if (existsSync(tmp)) rmSync(tmp, { force: true })

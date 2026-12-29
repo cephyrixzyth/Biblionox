@@ -21,7 +21,7 @@ export const DOWNLOAD_STATUSES = ['sent', 'downloading', 'completed', 'importing
 export type DownloadStatusName = (typeof DOWNLOAD_STATUSES)[number]
 export const REQUEST_STATUSES = ['pending', 'approved', 'declined', 'downloading', 'available', 'failed'] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
-export const FOLLOW_KINDS = ['author', 'series'] as const
+export const FOLLOW_KINDS = ['author', 'series', 'magazine'] as const
 
 const oneOf = (values: readonly string[]) => ({ isIn: [values as string[]] })
 const stamps = { createdAt: DataTypes.DATE(3), updatedAt: DataTypes.DATE(3) }
@@ -73,6 +73,7 @@ export function initAcquisitionModels(sequelize: Sequelize) {
       formats: jsonColumn('formats', ['ebook']),
       profileIds: jsonColumn('profileIds', {}),
       since: DataTypes.STRING(10),
+      weekly: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       lastCheckedAt: DataTypes.DATE(3),
       others: jsonColumn('others', []),
       createdBy: DataTypes.UUID,

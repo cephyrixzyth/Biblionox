@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 // Sample books shared with the web app's browser tests.
-import { cbz, epub, pdf } from '../../web/e2e/fixtures.mjs'
+import { cbz, panelComic, epub, pdf } from '../../web/e2e/fixtures.mjs'
 import type { FromReader, ToReader } from '../src/reader/protocol'
 import { READER_HTML } from '../src/reader/reader-html.generated'
 
-const LOOK = { bg: '#12111A', text: '#ECEAF4', accent: '#9C95F0', fontSize: 100, flow: 'paginated' as const, rtl: false }
+const LOOK = { bg: '#12111A', text: '#ECEAF4', accent: '#9C95F0', fontSize: 100, flow: 'paginated' as const, rtl: false, panels: false }
 
 /** Loads the reader page the way the app does: as HTML with a base URL, talking through postMessage. */
 async function openReader(page: Page) {
@@ -192,6 +192,34 @@ test('pages through a comic in natural order, and right to left', async ({ page 
   n = (await messages(page)).length
   await page.mouse.click(box.width / 2, box.height / 2)
   await waitFor(page, (m) => m.type === 'tap', n)
+})
+
+test('goes through a comic panel by panel', async ({ page }) => {
+  await openReader(page)
+  await giveBook(page, panelComic(), { format: 'comic', name: 'gulls.cbz', locator: null, fraction: 0 })
+  await send(page, { type: 'look', look: { ...LOOK, panels: true } })
+  await waitFor(page, (m) => m.type === 'opened' && m.pages === 2)
+  const light = page.locator('.panel-light')
+  await expect(light).toHaveCount(1)
+  const left = () => light.evaluate((el) => Math.round(parseFloat((el as HTMLElement).style.left)))
+  expect(await left()).toBeLessThan(10)
+  // Four panels on the first page: three steps stay on it, the fourth turns to a page of one picture.
+  const box = page.viewportSize()!
+  let n = (await messages(page)).length
+  await page.mouse.click(box.width - 20, box.height / 2)
+  await expect.poll(left).toBeGreaterThan(50)
+  await send(page, { type: 'turn', dir: 'next' })
+  await send(page, { type: 'turn', dir: 'next' })
+  expect((await messages(page)).slice(n).some((m) => m.type === 'relocate')).toBe(false)
+  await send(page, { type: 'turn', dir: 'next' })
+  await waitFor(page, (m) => m.type === 'relocate' && m.locator === 'page:2', n)
+  await expect(light).toHaveCount(0)
+  await expect(page.locator('img.page')).toBeVisible()
+  // Going back opens the page before at its last panel, and switching off shows it whole.
+  await send(page, { type: 'turn', dir: 'prev' })
+  await expect.poll(left).toBeGreaterThan(50)
+  await send(page, { type: 'look', look: { ...LOOK, panels: false } })
+  await expect(light).toHaveCount(0)
 })
 
 test('reports a broken file instead of hanging', async ({ page }) => {

@@ -4,6 +4,7 @@ import { Op } from 'sequelize'
 import { BlocklistEntry, BookRequest, ClientConnection, Download, WantedItem, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
 import { clientFor, liveSettings, searchIndexers, type FoundRelease } from './connections.js'
+import { searchMagazine } from './magazines.js'
 import { noteFailure, searchHold } from './retry.js'
 import { decide, rank, waitMinutes, type Decision } from './release.js'
 import { bookWithSiblings, loadWork, profileRules } from './wanted.js'
@@ -26,7 +27,9 @@ export async function searchWanted(host: PluginHost, wantedId: string, options: 
   const { rules } = await profileRules(wanted.get('profileId') as string | null, kind)
   const surname = book.authors[0]?.split(/\s+/).pop()
   const term = [book.title.replace(/[:(].*$/, '').trim(), surname].filter(Boolean).join(' ')
-  let found = await searchIndexers(host, { term, title: book.title, author: book.authors[0], kind }, options)
+  let found = book.issue
+    ? await searchMagazine(host, [`${book.issue.publication} ${book.issue.date.slice(0, 4)}`, book.issue.publication], options)
+    : await searchIndexers(host, { term, title: book.title, author: book.authors[0], kind }, options)
   if (!found.releases.length && surname) {
     // Some indexers file books under the title alone.
     const again = await searchIndexers(host, { term: book.title.replace(/[:(].*$/, '').trim(), title: book.title, kind }, options)

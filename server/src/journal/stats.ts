@@ -17,7 +17,7 @@ export function dayKey(at: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
 
-const addDays = (key: string, n: number) => {
+export const addDays = (key: string, n: number) => {
   const d = new Date(`${key}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
@@ -61,7 +61,7 @@ export async function sessionsBetween(userId: string, from: Date, to: Date): Pro
 }
 
 /** Maps holdings to their works in one query. */
-async function worksOfHoldings(holdingIds: string[]) {
+export async function worksOfHoldings(holdingIds: string[]) {
   if (!holdingIds.length) return new Map<string, { workId: string; format: string }>()
   const rows = await Holding.findAll({
     attributes: ['id'],

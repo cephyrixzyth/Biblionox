@@ -2,12 +2,15 @@ import type { MetadataCandidate, MetadataQuery } from '@biblionox/sdk'
 import type { Sequelize } from 'sequelize'
 import { Contributor, Edition, Follow, Holding, Series, WantedItem, Work, type AcquireFormat } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
+import { findIssues, magazineLibrary } from './magazines.js'
 import { COMPANION, normalise } from './release.js'
 import { findOrCreateWork, findWork, hasLocalCopy, loadWork, profileRules, want, type BookFacts } from './wanted.js'
 
 export interface FollowInput {
-  kind: 'author' | 'series'
+  kind: 'author' | 'series' | 'magazine'
   name: string
+  /** A magazine out more than once a month. */
+  weekly?: boolean
   libraryId?: string | null
   formats?: AcquireFormat[]
   /** Profile id per format. */
@@ -20,12 +23,15 @@ export interface FollowInput {
 export async function createFollow(input: FollowInput) {
   const name = input.name?.trim()
   if (!name) throw new Error('A name is needed')
-  if (!['author', 'series'].includes(input.kind)) throw new Error('Follow an author or a series')
-  const formats = input.formats?.length ? input.formats : ['ebook']
+  if (!['author', 'series', 'magazine'].includes(input.kind)) throw new Error('Follow an author, a series or a magazine')
+  const magazine = input.kind === 'magazine'
+  const formats: AcquireFormat[] = magazine ? ['ebook'] : input.formats?.length ? input.formats : ['ebook']
   if (!formats.every((f) => ['ebook', 'audiobook', 'comic'].includes(f))) throw new Error('Formats must be ebook, audiobook or comic')
   if (input.since && !/^\d{4}-\d{2}-\d{2}$/.test(input.since)) throw new Error('The start date must look like 2026-01-31')
   const existing = await Follow.findOne({ where: { kind: input.kind, name } })
   if (existing) return existing
+  const library = magazine ? await magazineLibrary(input.libraryId) : null
+  if (magazine && !library) throw new Error('Magazines need a periodicals library with a folder')
   const contributor = input.kind === 'author' ? await Contributor.findOne({ where: { name } }) : null
   const series = input.kind === 'series' ? await Series.findOne({ where: { name } }) : null
   return Follow.create({
@@ -33,7 +39,8 @@ export async function createFollow(input: FollowInput) {
     name,
     contributorId: contributor?.get('id') ?? null,
     seriesId: series?.get('id') ?? null,
-    libraryId: input.libraryId ?? null,
+    libraryId: library?.get('id') ?? input.libraryId ?? null,
+    weekly: magazine && !!input.weekly,
     formats,
     profileIds: input.profileIds ?? {},
     since: input.since ?? null,
@@ -55,7 +62,7 @@ function belongs(c: MetadataCandidate, kind: 'author' | 'series', name: string) 
   return (c.series ?? []).some((s) => normalise(s.name) === n)
 }
 
-export type OtherReason = 'companion' | 'bundle' | 'adaptation' | 'language' | 'duplicate'
+export type OtherReason = 'companion' | 'bundle' | 'adaptation' | 'language' | 'duplicate' | 'edition'
 
 /** A listing kept off the wanted list, with what is needed to want it after all. */
 export interface OtherListing extends BookFacts {
@@ -156,6 +163,7 @@ async function stopped(workId: string, format: AcquireFormat) {
 export async function refreshFollow(sequelize: Sequelize, host: PluginHost, followId: string, providerOrder: string[]) {
   const follow = await Follow.findByPk(followId)
   if (!follow) throw new Error('Follow not found')
+  if (follow.get('kind') === 'magazine') return refreshMagazine(sequelize, host, follow)
   const kind = follow.get('kind') as 'author' | 'series'
   const name = follow.get('name') as string
   const enabled = await host.providers('metadata-provider')
@@ -212,6 +220,19 @@ export async function refreshFollow(sequelize: Sequelize, host: PluginHost, foll
   return { found: found.size, added, ready }
 }
 
+/** Looks for issues of a followed magazine that are out, and wants the ones not here yet. */
+async function refreshMagazine(sequelize: Sequelize, host: PluginHost, follow: Follow) {
+  const { found, added, workIds, others } = await findIssues(sequelize, host, follow)
+  const ready: string[] = []
+  // No release date: these are out already, whatever date is on the cover.
+  for (const workId of workIds) ready.push(...(await wantFollowed(follow, workId, null)))
+  const followed = new Set((await Follow.findAll({ where: { kind: 'magazine' }, attributes: ['name'] })).map((f) => normalise(f.get('name') as string)))
+  follow.set('others', others.filter((o) => !followed.has(o.key)).slice(0, MAX_OTHERS).map((o): OtherListing => ({ ...o, reason: 'edition' })))
+  follow.set('lastCheckedAt', new Date())
+  await follow.save()
+  return { found, added, ready }
+}
+
 /** Wants each format a follow asks for. Returns the wanted items ready to search for now. */
 async function wantFollowed(follow: Follow, workId: string, releaseDate: string | null) {
   const profiles = (follow.get('profileIds') as Partial<Record<AcquireFormat, string>>) ?? {}
@@ -223,6 +244,25 @@ async function wantFollowed(follow: Follow, workId: string, releaseDate: string 
     if (row.get('status') === 'wanted') ready.push(row.get('id') as string)
   }
   return ready
+}
+
+/** Follows a magazine with a similar name that turned up beside a followed one. */
+export async function followEdition(follow: Follow, key: string, createdBy: string) {
+  const others = (follow.get('others') as OtherListing[]) ?? []
+  const listing = others.find((o) => o.key === key)
+  if (!listing) throw new Error('That magazine is no longer on the list')
+  const added = await createFollow({
+    kind: 'magazine',
+    name: listing.title,
+    libraryId: follow.get('libraryId') as string | null,
+    profileIds: follow.get('profileIds') as FollowInput['profileIds'],
+    since: follow.get('since') as string | null,
+    weekly: !!follow.get('weekly'),
+    createdBy
+  })
+  follow.set('others', others.filter((o) => o.key !== key))
+  await follow.save()
+  return added
 }
 
 /** Wants a listing that was set aside, on a person's say-so. */
@@ -250,6 +290,7 @@ export async function followJson(f: Follow, showOthers = true) {
     formats: f.get('formats'),
     profileIds: f.get('profileIds'),
     since: f.get('since') ?? null,
+    weekly: !!f.get('weekly'),
     lastCheckedAt: f.get('lastCheckedAt') ?? null,
     createdAt: f.get('createdAt')
   }

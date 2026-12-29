@@ -455,6 +455,7 @@ export const WORK_TABLES = [
   'reads',
   'recommendations',
   'release_blocklist',
+  'share_links',
   'store_titles',
   'vocabulary_words',
   'wanted_items',

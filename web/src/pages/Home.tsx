@@ -12,11 +12,12 @@ import { Board, type PanelDef } from '../panels/Board'
 import { p } from '../panels/text'
 import { href } from '../router'
 import { DailyHighlight } from '../discover/DailyHighlight'
+import { GoalWall, SeriesGaps, YourWeek } from '../discover/ReadingCards'
 import { DiscoveryRow } from '../discover/DiscoveryRow'
 import { TimeToRead } from '../discover/TimeToRead'
 
 /** The rows in the order they come in. */
-const ROWS = ['continue', 'up-next', 'time-to-read', 'highlight', 'recent', 'deals-digital', 'free', 'want', 'more-by-authors', 'because', 'deals-print', 'rediscover', 'quick-listens', 'favourites', 'finished', 'libraries']
+const ROWS = ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'recent', 'deals-digital', 'free', 'want', 'more-by-authors', 'because', 'series-gaps', 'deals-print', 'rediscover', 'quick-listens', 'favourites', 'finished', 'libraries']
 const SHOP_ROWS = ['deals-digital', 'free', 'deals-print'] as const
 type ShopRow = (typeof SHOP_ROWS)[number]
 const isShopRow = (id: string): id is ShopRow => (SHOP_ROWS as readonly string[]).includes(id)
@@ -83,8 +84,8 @@ export function Home() {
 
   const presets = useMemo(
     () => [
-      { name: p('preset.reading'), layout: { order: ['continue', 'time-to-read', 'up-next', 'quick-listens', 'libraries'], hidden: [...ROWS.filter((id) => !['continue', 'time-to-read', 'up-next', 'quick-listens', 'libraries'].includes(id)), ...shelves], width: { 'up-next': 3 as const, 'quick-listens': 3 as const } } },
-      { name: p('preset.browse'), layout: { order: ['recent', 'because', 'more-by-authors', 'rediscover', 'free', 'deals-digital', 'want'], hidden: ['continue', 'up-next', 'time-to-read', 'highlight', 'finished', 'deals-print', ...shelves] } }
+      { name: p('preset.reading'), layout: { order: ['continue', 'time-to-read', 'week', 'goal', 'up-next', 'quick-listens', 'libraries'], hidden: [...ROWS.filter((id) => !['continue', 'time-to-read', 'week', 'goal', 'up-next', 'quick-listens', 'libraries'].includes(id)), ...shelves], width: { 'up-next': 3 as const, 'quick-listens': 3 as const } } },
+      { name: p('preset.browse'), layout: { order: ['recent', 'because', 'more-by-authors', 'rediscover', 'free', 'deals-digital', 'want'], hidden: ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'finished', 'deals-print', ...shelves] } }
     ],
     [shelves.join()]
   )
@@ -100,6 +101,9 @@ export function Home() {
     const row = libraryRows.get(id)
     if (id === 'highlight') return row ? <DailyHighlight title={rowTitle(id)} /> : null
     if (id === 'time-to-read') return row ? <TimeToRead title={rowTitle(id)} /> : null
+    if (id === 'week') return row ? <YourWeek title={rowTitle(id)} /> : null
+    if (id === 'goal') return row ? <GoalWall title={rowTitle(id)} /> : null
+    if (id === 'series-gaps') return row ? <SeriesGaps title={rowTitle(id)} /> : null
     return row ? <WorkRow row={row} /> : null
   }
   // A row's usual place is the app's own order, then the person's shelves, which start out hidden.

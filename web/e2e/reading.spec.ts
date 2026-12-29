@@ -179,6 +179,30 @@ test('reads a comic in two-page, right-to-left and long-strip layouts', async ({
   await expect(page.locator('.strip img')).toHaveCount(5)
 })
 
+test('reads a comic panel by panel', async ({ page }) => {
+  await openBook(page, 'Gulls')
+  await page.getByRole('link', { name: 'Read', exact: true }).click()
+  await expect(page.locator('.reader-status')).toHaveText('Page 1 of 2')
+  await page.keyboard.press('p')
+  const where = page.locator('.comic-panel [role=status]')
+  await expect(where).toHaveText('Page 1 of 2, panel 1 of 4')
+  for (const n of [2, 3, 4]) {
+    await page.keyboard.press('ArrowRight')
+    await expect(where).toHaveText(`Page 1 of 2, panel ${n} of 4`)
+  }
+  // The panel on screen fills it, one way or the other.
+  await expect
+    .poll(async () => {
+      const [frame, panel] = await Promise.all([page.locator('.comic-panel').boundingBox(), page.locator('.comic-panel-light').boundingBox()])
+      return Math.max(panel!.width / frame!.width, panel!.height / frame!.height)
+    })
+    .toBeGreaterThan(0.9)
+  // The next page is one picture, shown whole.
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.reader-status')).toHaveText('Page 2 of 2')
+  await expect(page.locator('.comic-panel')).toHaveCount(0)
+})
+
 test('reads a CBR, which the server repacks, and saves it for offline reading', async ({ page }) => {
   await openBook(page, 'Waves')
   await page.getByRole('button', { name: 'Save for offline' }).click()

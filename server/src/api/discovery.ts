@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import express, { type Router } from 'express'
 import type { Sequelize } from 'sequelize'
 import { requestAccess } from '../auth/access.js'
@@ -127,9 +128,9 @@ export function discoveryRouter(options: DiscoveryRouterOptions): Router {
   r.get(
     '/discover/sources',
     ...admin,
-    wrap(async (_req, res) => {
+    wrap(async (req, res) => {
       const recs = (await PluginRecord.findAll({ order: [['id', 'ASC']] })).filter((p) => (p.get('manifest') as PluginManifest).provides.includes('discovery'))
-      res.json({ sources: await Promise.all(recs.map(sourceJson)) })
+      res.json({ sources: aboutInLanguage(req, await Promise.all(recs.map(sourceJson))) })
     })
   )
 
@@ -172,7 +173,7 @@ export function discoveryRouter(options: DiscoveryRouterOptions): Router {
         else await options.plugins.disable(rec.get('id') as string)
       }
       await rec.reload()
-      res.json(await sourceJson(rec))
+      res.json(aboutInLanguage(req, await sourceJson(rec)))
     })
   )
 

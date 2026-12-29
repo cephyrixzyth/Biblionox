@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import { canSeeWork, requestAccess } from '../auth/access.js'
 import express, { type Request, type Router } from 'express'
 import type { TrackerMatch, TrackerQuery } from '@biblionox/sdk'
@@ -54,8 +55,8 @@ export function trackersRouter(services: V2Services): Router {
   r.get(
     '/trackers/types',
     requireUser,
-    wrap(async (_req, res) => {
-      res.json({ types: await trackerTypes() })
+    wrap(async (req, res) => {
+      res.json(aboutInLanguage(req, { types: await trackerTypes() }))
     })
   )
 

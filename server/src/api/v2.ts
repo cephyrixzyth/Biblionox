@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import express, { type Router } from 'express'
 import { PERMISSIONS, type Permission } from '@biblionox/sdk'
 import { Op } from 'sequelize'
@@ -104,7 +105,7 @@ export function v2Router(services: V2Services): Router {
   r.get(
     '/plugins',
     ...adminOnly,
-    wrap(async (_req, res) => {
+    wrap(async (req, res) => {
       const recs = await PluginRecord.findAll({ order: [['id', 'ASC']] })
       res.json({
         plugins: recs.map((p) => ({
@@ -112,7 +113,7 @@ export function v2Router(services: V2Services): Router {
           version: p.get('version'),
           origin: p.get('origin'),
           enabled: p.get('enabled'),
-          manifest: p.get('manifest'),
+          manifest: aboutInLanguage(req, p.get('manifest')),
           grantedPermissions: p.get('grantedPermissions')
         }))
       })

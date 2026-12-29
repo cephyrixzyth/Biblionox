@@ -40,10 +40,14 @@ right side, and list it under `TABLES` in `server/src/i18n/index.ts`. `npm test 
 checks that nothing is missing. Text from plugins and error messages from other programs stay as they
 are.
 
-Error messages are in `server/src/i18n/es-errors.ts`, in the same form. Add the new file to `TABLES` in
-`server/src/i18n/errors.ts`. An error without a translation is shown in English; the ones only a program
-using the API could cause are left out. The apps ask for their own language with `Accept-Language`, and
-other programs can do the same.
+Error messages are in `server/src/i18n/es-errors.ts`, in the same form, and `npm test` checks them the
+same way. Add the new file to `TABLES` in `server/src/i18n/errors.ts`. Errors only a program using the
+API could cause start with the name of a field and stay in English. The apps ask for their own language
+with `Accept-Language`, and other programs can do the same.
+
+What the built-in plugins, their settings and the library types say about themselves is in
+`server/src/i18n/es-about.ts`, listed in `server/src/i18n/about.ts`. Plugins from elsewhere stay in
+the language they were written in.
 
 ## Phone apps
 

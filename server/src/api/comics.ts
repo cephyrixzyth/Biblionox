@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import type { BrowsePage, SourceChapter, SourceSeries } from '@biblionox/sdk'
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
@@ -75,7 +76,7 @@ export function comicsRouter(services: V2Services): Router {
   r.get(
     '/comics/source-types',
     ...admin,
-    wrap(async (_req, res) => res.json({ types: await sourceTypes() }))
+    wrap(async (req, res) => res.json(aboutInLanguage(req, { types: await sourceTypes() })))
   )
 
   r.get(

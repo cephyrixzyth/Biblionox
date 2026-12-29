@@ -95,6 +95,8 @@ Plural and past forms of English words are tried too, so "lanterns" finds "lante
 
 Select some text and press **Translate** (or `l`). This needs a LibreTranslate-compatible server in `TRANSLATE_URL`, which you can run yourself so nothing leaves your network. Pick the language to translate into under **Preferences**.
 
+Tick **The whole page, as I read** in the same panel to have each paragraph of an ebook's open page with its translation under it. It follows as you turn pages, and only asks for the pages you stop at.
+
 ## Vocabulary and flashcards
 
 From a word's look-up panel, **Save to vocabulary** keeps the word, its definition and the sentence you found it in. The **Vocabulary** page lists them; mark each one new, learning or known, and add a note. Export them as:

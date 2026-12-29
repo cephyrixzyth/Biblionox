@@ -1,0 +1,3 @@
+.page-translation > div { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.page-translation p { margin: 0 0 6px; }
+.page-translation p:first-child { color: var(--muted); font-size: 0.9em; }

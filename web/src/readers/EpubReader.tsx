@@ -801,7 +801,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
               </>
             )}
             {panel === 'guide' && <GuidePanel source={{ fileId: file.id, place: guidePlace }} placeKey={String(loc?.section?.current ?? '')} />}
-            {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} />}
+            {(panel === 'define' || panel === 'translate') && <LookupPanel mode={panel} selection={selection} language={work.language ?? edition.language ?? null} workId={work.id} page={fixed ? undefined : (loc?.range ?? null)} />}
           </aside>
         )}
       </div>

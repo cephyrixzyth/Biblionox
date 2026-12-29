@@ -107,7 +107,7 @@ describe('adding books from the browser', () => {
   })
 
   it('takes only book files, really of that kind, up to the biggest size', async () => {
-    for (const name of ['setup.exe', 'page.html', 'cover.jpg', 'book.epub.exe', 'noending']) expect((await start({ name, size: 10 })).status, name).toBe(400)
+    for (const name of ['setup.exe', 'page.php', 'cover.jpg', 'book.epub.exe', 'noending']) expect((await start({ name, size: 10 })).status, name).toBe(400)
     expect((await start({ name: 'a.epub', size: 0 })).status).toBe(400)
     await request(app).put(`${v2}/admin/uploads`).set(admin.auth).send({ maxSizeMb: 1 }).expect(200)
     expect((await start({ name: 'a.epub', size: 1024 * 1024 + 1 })).status).toBe(413)
@@ -116,6 +116,10 @@ describe('adding books from the browser', () => {
     expect(fake.status).toBe(400)
     expect(fake.body.error).toMatch(/something else/)
     expect((await finish([await send('tool.mp3', Buffer.from('MZ\x90'))])).status).toBe(400)
+    // Documents too: a program called .txt, and a Word file that is no such thing.
+    expect((await finish([await send('notes.txt', Buffer.from('MZ\x90\0\x03\0'))])).status).toBe(400)
+    expect((await finish([await send('essay.docx', Buffer.from('hello'))])).status).toBe(400)
+    expect((await finish([await send('essay.rtf', Buffer.from('hello'))])).status).toBe(400)
     // A comic with the wrong one of the comic endings is fine.
     expect((await finish([await send('misnamed.cbr', zip())])).status).toBe(200)
     expect(visible()).toEqual(['misnamed.cbr'])

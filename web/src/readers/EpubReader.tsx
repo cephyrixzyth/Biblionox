@@ -18,6 +18,7 @@ import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
 import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
+import { tapPage } from './taps'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
 import { grainImage, lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
 import { PageLookSettings } from './PageLookSettings'
@@ -175,6 +176,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     settings: () => setPanel((p) => (p === 'settings' ? null : 'settings')),
     back: () => (note ? setNote(null) : panel ? setPanel(null) : undefined)
   })
+  const turnRef = useRef(turn)
+  turnRef.current = turn
   const keyRef = useRef(keyListener)
   keyRef.current = keyListener
 
@@ -267,7 +270,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
         doc.addEventListener('click', (ev) => {
           const found = pictureAt(ev.target)
-          if (found) setPicture(found)
+          if (found) return setPicture(found)
+          const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
+          const page = host.current?.getBoundingClientRect()
+          if (frame && page) tapPage(ev, ev.clientX + frame.left, ev.clientY + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
         })
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
@@ -572,7 +578,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
         {/* The margins around the book take the page colour too. */}
         <div className="reader-stage" style={stage}>
-          <div className="reader-host" ref={host} />
+          {/* The chapter is a document of its own and tells of its own taps; these are the ones in the margins. */}
+          <div className="reader-host" ref={host} onClick={(e) => tapPage(e.nativeEvent, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewRef.current?.book.dir === 'rtl', turn)} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
           {jumped && (
             <button className="jump-back" onClick={() => void jumps.current?.back()}>

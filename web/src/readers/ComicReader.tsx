@@ -20,6 +20,7 @@ import { ComicSpread } from './ComicSpread'
 import { usePanels } from './usePanels'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
+import { tapPage } from './taps'
 import { usePageFilter } from './ComfortMenu'
 import { Magnifier } from './Magnifier'
 import { ev } from '../lib/eveningText'
@@ -491,6 +492,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                   fit={fit}
                   zoom={zoom}
                   onZoom={setZoom}
+                  onTap={(e, page) => !magnify && zoom === 1 && tapPage(e, e.clientX, e.clientY, page, rtl, (to) => turn(to === 'next' ? 1 : -1))}
                   rotate={rotate}
                   onImage={onImg}
                   onError={() => whole.current?.()}

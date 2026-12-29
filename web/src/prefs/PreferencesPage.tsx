@@ -11,6 +11,7 @@ import { own, type OwnKey } from '../lib/ownText'
 import { rt } from '../lib/readingText'
 import { readingFeatures } from '../readers/LookupPanel'
 import { deviceVoices } from '../readers/readaloud'
+import { TapSettings } from './TapSettings'
 
 /** Changes language: saved here and on the server, then the page is drawn again in it. */
 export async function changeLanguage(client: ReturnType<typeof useApp>['client'], code: string) {
@@ -233,6 +234,8 @@ export function PreferencesPage() {
           </button>
         </div>
       </section>
+
+      <TapSettings />
 
       <section aria-labelledby="prefs-keys">
         <h2 id="prefs-keys">{t('prefs.keys')}</h2>

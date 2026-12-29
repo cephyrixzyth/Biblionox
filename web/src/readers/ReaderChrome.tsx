@@ -5,6 +5,7 @@ import { rt } from '../lib/readingText'
 import { href } from '../router'
 import { ComfortMenu, type Turn } from './ComfortMenu'
 import { ReaderClock } from './ReaderClock'
+import { onToggleBar } from './taps'
 import { SoundsButton } from './SoundsButton'
 import { Warmth } from './Warmth'
 import './reader-bar.css'
@@ -16,6 +17,7 @@ export function ReaderChrome({ workId, title, children, status, onTurn, place, p
   const show = useRef<HTMLButtonElement>(null)
   const hide = useRef<HTMLButtonElement>(null)
   const was = useRef(false)
+  useEffect(() => onToggleBar(() => setAway((a) => !a)), [])
   useEffect(() => {
     if (away) show.current?.focus()
     else if (was.current) hide.current?.focus()

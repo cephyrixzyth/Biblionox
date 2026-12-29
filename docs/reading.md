@@ -164,6 +164,16 @@ Upload your own fonts (TTF, OTF, WOFF or WOFF2, up to 5 MB each and 20 each pers
 
 For browsers on e-ink tablets: black on white, no animations, page by page instead of scrolling, and an optional full-screen flash every few page turns to clear ghosting.
 
+## Taps on the page
+
+Under **Preferences**, **Taps on the page** sets what a tap or click on an ebook or comic page does.
+Pick a layout (back on the left and on at the right, on nearly everywhere for one hand, or back at
+the top and on at the bottom), or press the parts of the small page to set each one to back, on, the
+menu or nothing. Links, pictures and selected words keep their own use, and a page you have zoomed
+into doesn't turn.
+
+The phone has the same choices in the reader's settings, kept on the phone, and uses them for PDFs too.
+
 ## Reading ruler
 
 A bar that highlights the lines you're reading and dims the rest of the page. Turn it on with `u`, move it with the arrow keys or by tapping, and set its height and dimming under **Preferences**.

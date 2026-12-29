@@ -194,6 +194,27 @@ test('pages through a comic in natural order, and right to left', async ({ page 
   await waitFor(page, (m) => m.type === 'tap', n)
 })
 
+test('a tap does what its part of the page is set to', async ({ page }) => {
+  await openReader(page)
+  await giveBook(page, cbz(), { format: 'comic', name: 'taps.cbz', locator: null, fraction: 0 })
+  await waitFor(page, (m) => m.type === 'opened' && m.pages === 5)
+  // The top strip shows the controls; everything below the left edge goes on.
+  const taps = ['menu', 'menu', 'menu', 'prev', 'next', 'next', 'none', 'next', 'next'] as const
+  await send(page, { type: 'look', look: { ...LOOK, taps: [...taps] } })
+  const box = page.viewportSize()!
+  let n = (await messages(page)).length
+  await page.mouse.click(box.width / 2, box.height / 2)
+  await waitFor(page, (m) => m.type === 'relocate' && m.locator === 'page:2', n)
+  n = (await messages(page)).length
+  await page.mouse.click(box.width - 20, 20)
+  await waitFor(page, (m) => m.type === 'tap', n)
+  n = (await messages(page)).length
+  await page.mouse.click(20, box.height - 20)
+  await page.mouse.click(20, box.height / 2)
+  await waitFor(page, (m) => m.type === 'relocate' && m.locator === 'page:1', n)
+  expect((await messages(page)).slice(n).filter((m) => m.type === 'tap')).toHaveLength(0)
+})
+
 test('goes through a comic panel by panel', async ({ page }) => {
   await openReader(page)
   await giveBook(page, panelComic(), { format: 'comic', name: 'gulls.cbz', locator: null, fraction: 0 })

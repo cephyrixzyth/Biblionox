@@ -1,6 +1,6 @@
 /** Messages between the app and the reader page inside the WebView. Shared by both sides. */
 import { CONVERTED_DOCUMENT_FORMATS } from '@biblionox/api-client'
-import type { Annotation, AnnotationData, InkStroke } from '@biblionox/api-client'
+import type { Annotation, AnnotationData, InkStroke, TapMap } from '@biblionox/api-client'
 
 export type ReaderFormat = 'epub' | 'pdf' | 'comic' | 'fb2' | 'mobi'
 
@@ -15,6 +15,8 @@ export interface ReaderLook {
   rtl: boolean
   /** Comics: one panel at a time, enlarged. */
   panels: boolean
+  /** What a tap on each part of the page does. */
+  taps?: TapMap
 }
 
 /** The tools the phone offers on a PDF. Words are highlighted by selecting them, as in other books. */
@@ -62,7 +64,8 @@ export type FromReader =
   | { type: 'markTap'; id: string }
   /** PDFs: a stylus touched the page, so fingers stop drawing. */
   | { type: 'stylus' }
-  | { type: 'tap'; zone: 'left' | 'middle' | 'right' }
+  /** The page was tapped where the controls are shown or put away. */
+  | { type: 'tap' }
   /** Speak this sentence, then answer with "said". */
   | { type: 'say'; id: number; text: string; lang: string | null }
   /** Stop speaking at once. */

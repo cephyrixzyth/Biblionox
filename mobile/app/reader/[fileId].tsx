@@ -13,6 +13,7 @@ import { MarksList } from '../../src/MarksList'
 import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
 import { GuidePanel } from '../../src/reader/GuidePanel'
+import { TapSettings } from '../../src/reader/TapSettings'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
 import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
@@ -601,7 +602,7 @@ export default function Reader() {
               }}
             />
           ) : (
-            <View style={{ gap: space[3] }}>
+            <ScrollView contentContainerStyle={{ gap: space[3], paddingBottom: space[6] }}>
               <Text style={{ color: p.text, fontSize: typeScale.md }}>
                 {t('reader.fontSize')}: {look.fontSize}%
               </Text>
@@ -619,7 +620,8 @@ export default function Reader() {
                   <Button kind={look.panels ? 'primary' : 'secondary'} label={t('reader.panels')} onPress={() => setLook((l) => ({ ...l, panels: !l.panels }))} />
                 </>
               ) : null}
-            </View>
+              <TapSettings taps={look.taps} onChange={(taps) => setLook((l) => ({ ...l, taps }))} />
+            </ScrollView>
           )}
         </SafeAreaView>
       </Modal>

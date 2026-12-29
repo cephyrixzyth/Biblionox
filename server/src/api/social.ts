@@ -8,6 +8,8 @@ import { feed } from '../social/feed.js'
 import { follow, followList, others, profileOf, saveProfile, setSocialEnabled, socialEnabled, unfollow } from '../social/people.js'
 import { addComment, comments, editComment, like, removeComment, unlike } from '../social/reactions.js'
 import { recommend, recommendations, removeRecommendation } from '../social/recommend.js'
+import { addPick, removePick, savePlan, startPick, vote } from '../social/club.js'
+import { taste } from '../social/taste.js'
 import { addNote, endGroup, groupDetail, groups, inviteMore, join, leave, removeNote, startGroup } from '../social/together.js'
 import { adminOnly, memberOnly, wrap } from './util.js'
 
@@ -183,6 +185,14 @@ export function socialRouter(): Router {
 
   // Kids mode may read what was recommended (cut down to what it may see) but not send.
   r.get(
+    '/social/people/:id/taste',
+    memberOnly,
+    wrap(async (req, res) => {
+      res.json(await taste(await requestAccess(req), id(req)))
+    })
+  )
+
+  r.get(
     '/social/recommendations',
     wrap(async (req, res) => {
       const all = await recommendations(await requestAccess(req))
@@ -236,6 +246,54 @@ export function socialRouter(): Router {
     wrap(async (req, res) => {
       if (!(await removeNote(me(req), id(req)))) return void res.status(404).json({ error: 'Not found' })
       res.status(204).end()
+    })
+  )
+
+  // The vote on the next book. Every answer is the group as it now stands.
+  r.put(
+    '/social/together/picks/:id/vote',
+    wrap(async (req, res) => {
+      const on = (req.body as { vote?: unknown } | undefined)?.vote
+      if (typeof on !== 'boolean') throw bad('vote must be true or false')
+      const access = await requestAccess(req)
+      res.json(await groupDetail(access, await vote(access, id(req), on)))
+    })
+  )
+
+  r.post(
+    '/social/together/picks/:id/start',
+    memberOnly,
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      res.status(201).json(await groupDetail(access, await startPick(req.user!, access, id(req))))
+    })
+  )
+
+  r.delete(
+    '/social/together/picks/:id',
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      res.json(await groupDetail(access, await removePick(access, id(req))))
+    })
+  )
+
+  r.post(
+    '/social/together/:id/picks',
+    wrap(async (req, res) => {
+      const workId = (req.body as { workId?: unknown } | undefined)?.workId
+      if (typeof workId !== 'string' || !UUID.test(workId)) throw bad('workId is needed')
+      const access = await requestAccess(req)
+      await addPick(access, id(req), workId)
+      res.status(201).json(await groupDetail(access, id(req)))
+    })
+  )
+
+  r.patch(
+    '/social/together/:id/plan',
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      await savePlan(req.user!, access, id(req), (req.body ?? {}) as object)
+      res.json(await groupDetail(access, id(req)))
     })
   )
 

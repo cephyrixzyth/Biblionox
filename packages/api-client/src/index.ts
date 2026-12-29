@@ -1064,6 +1064,8 @@ export interface SocialPerson {
   username: string
   following: boolean
   followsYou: boolean
+  /** Whether they share their reading with people on this server. */
+  shares: boolean
 }
 
 export interface SocialRecommendation {
@@ -1094,6 +1096,37 @@ export interface TogetherGroup {
   mine: boolean
   joined: boolean
   members: TogetherMember[]
+  /** The next meeting; null when none is planned. */
+  plan: GroupPlan | null
+}
+
+export interface GroupPlan {
+  meetAt: string | null
+  meetPlace: string | null
+  /** How far to have read by then, 0 to 1. */
+  readTo: number | null
+}
+
+/** A book put up for a group's next read. */
+export interface GroupPick {
+  id: string
+  work: SocialBook
+  by: string | null
+  mine: boolean
+  votes: number
+  voted: boolean
+  voters: string[]
+}
+
+export interface TasteMatch {
+  username: string
+  /** Books you both rated. */
+  shared: number
+  /** 0 to 100; null with no book in common. */
+  match: number | null
+  agree: { work: SocialBook; mine: number; theirs: number }[]
+  differ: { work: SocialBook; mine: number; theirs: number }[]
+  theirFavourites: SocialBook[]
 }
 
 export interface TogetherNote {
@@ -1110,6 +1143,8 @@ export interface TogetherNote {
 export interface TogetherDetail extends TogetherGroup {
   place: { fraction: number; finished: boolean }
   notes: TogetherNote[]
+  /** The vote on the next book, most votes first. */
+  picks: GroupPick[]
 }
 
 export interface AchievementProgress {
@@ -1829,6 +1864,33 @@ export class BiblionoxClient {
 
   endReadingGroup(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/social/together/${encodeURIComponent(id)}`)
+  }
+
+  /** Sets the next meeting; null clears a part of it. */
+  planGroup(id: string, plan: Partial<GroupPlan>): Promise<TogetherDetail> {
+    return this.request('PATCH', `/api/v2/social/together/${encodeURIComponent(id)}/plan`, plan)
+  }
+
+  addGroupPick(id: string, workId: string): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/picks`, { workId })
+  }
+
+  voteForPick(pickId: string, vote: boolean): Promise<TogetherDetail> {
+    return this.request('PUT', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}/vote`, { vote })
+  }
+
+  removeGroupPick(pickId: string): Promise<TogetherDetail> {
+    return this.request('DELETE', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}`)
+  }
+
+  /** Starts reading that book with everyone in the group; answers with the new shared read. */
+  startGroupPick(pickId: string): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}/start`)
+  }
+
+  /** How alike your ratings and theirs are. Both of you have to share your reading. */
+  compareTaste(userId: string): Promise<TasteMatch> {
+    return this.request('GET', `/api/v2/social/people/${encodeURIComponent(userId)}/taste`)
   }
 
   addGroupNote(id: string, text: string, fraction?: number): Promise<{ id: string }> {

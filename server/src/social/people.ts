@@ -71,13 +71,14 @@ export async function followedIds(userId: string): Promise<Set<string>> {
  * the list already would, so it needs no approval, and the person followed can see who it is.
  */
 export async function followList(userId: string) {
-  const [people, following, followers] = await Promise.all([
+  const [people, following, followers, sharing] = await Promise.all([
     others(userId),
     followedIds(userId),
-    SocialFollow.findAll({ where: { followeeId: userId }, attributes: ['followerId'] })
+    SocialFollow.findAll({ where: { followeeId: userId }, attributes: ['followerId'] }),
+    sharers()
   ])
   const followsYou = new Set(followers.map((r) => r.get('followerId') as string))
-  return people.map((p) => ({ ...p, following: following.has(p.id), followsYou: followsYou.has(p.id) }))
+  return people.map((p) => ({ ...p, following: following.has(p.id), followsYou: followsYou.has(p.id), shares: sharing.has(p.id) }))
 }
 
 export async function follow(from: User, followeeId: string): Promise<void> {

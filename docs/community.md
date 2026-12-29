@@ -46,6 +46,10 @@ Following never shows you more than the activity list already does: someone who 
 their reading shows nothing, followed or not. The people you follow are told, and see **Follows
 you** next to your name.
 
+**Compare taste**, next to a person who shares their reading, shows how alike your ratings are: the
+books you both loved, the ones you differ on, and favourites of theirs you haven't rated. It works
+only while you share your own reading too, and leaves out their private books.
+
 An admin can turn sharing off for the whole server with **Sharing is on for this server** on the
 same page. Achievements keep working either way.
 
@@ -67,6 +71,13 @@ once you join.
 Notes are pinned to a place in the book, by default where you are now. The others can open a
 note once they have read that far, so a faster reader can't spoil the rest. Until then they see
 only that a note is waiting, and where.
+
+Open a shared read to **plan the next meeting**: a day and time, a place, and how far to have read
+by then. Everyone who joined is told when the time is set or changed, and sees it in their own
+clock. There is also a **vote on the next book**. Anyone who joined can suggest books, which counts
+as a vote for them, and vote for as many as they like. **Read this next** starts a new shared read
+of that book, invites everyone in the group, and takes the other suggestions along. A suggested book
+someone may not see isn't shown to them.
 
 Anyone can leave. The person who started a shared read can end it for everyone.
 

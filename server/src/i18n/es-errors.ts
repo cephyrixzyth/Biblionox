@@ -366,6 +366,9 @@ export const esErrors: Record<string, string> = {
   'That is too many people at once': 'Son demasiadas personas a la vez',
   "One of those people isn't on this server": 'Una de esas personas no está en este servidor',
   'Join first': 'Únete primero',
+  "That isn't a date": 'Eso no es una fecha',
+  'That is enough books for one vote': 'Ya hay bastantes libros para una votación',
+  'Share your own reading first': 'Comparte primero tus lecturas',
 
   // Printed books
   'Scan or type a code': 'Escanea o escribe un código',

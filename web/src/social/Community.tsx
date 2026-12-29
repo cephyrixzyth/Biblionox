@@ -1,30 +1,19 @@
-import type { SocialBook, SocialComment, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
+import type { SocialComment, SocialFeedItem, SocialRecommendation, TogetherDetail, TogetherGroup, TogetherMember } from '@biblionox/api-client'
 import { Heart, Lock, MessageCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
 import { shortDate } from '../journal/format'
 import { Stars } from '../journal/Stars'
-import { href } from '../router'
 import { Notice, useAction, useLoad } from '../tools/ui'
+import { BookLine } from './BookLine'
+import { Club, MeetingLine } from './Club'
+import { c } from './clubText'
 import { achievementName, s } from './strings'
+import { Taste } from './Taste'
 
 type Tab = 'feed' | 'people' | 'recommended' | 'together'
 
 const percent = (fraction: number | null) => Math.round((fraction ?? 0) * 100)
-
-/** A cover beside a title that opens the book. */
-function BookLine({ work }: { work: SocialBook }) {
-  return (
-    <a className="social-book" href={href.work(work.id)}>
-      <Cover work={work} size="sm" />
-      <span>
-        <strong>{work.title}</strong>
-        {work.authors.length > 0 && <span className="muted">{work.authors.join(', ')}</span>}
-      </span>
-    </a>
-  )
-}
 
 /** Sharing between the people on this server: activity, recommendations and shared reads. */
 export function CommunityPage() {
@@ -64,7 +53,7 @@ export function CommunityPage() {
             ))}
           </div>
           {tab === 'feed' && <Feed key={String(data.share)} />}
-          {tab === 'people' && <People />}
+          {tab === 'people' && <People share={data.share} />}
           {tab === 'recommended' && <Recommended />}
           {tab === 'together' && <Together />}
         </>
@@ -254,8 +243,9 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
 }
 
 /** Everyone else on the server, to follow or stop following. */
-function People() {
+function People({ share }: { share: boolean }) {
   const { client } = useApp()
+  const [compared, setCompared] = useState<string | null>(null)
   const { data, reload, error } = useLoad(() => client.socialFollowing())
   const action = useAction()
 
@@ -280,6 +270,12 @@ function People() {
             >
               {p.following ? s('unfollow') : s('follow')}
             </button>
+            {share && p.shares && (
+              <button className="link" aria-label={c('taste.compare.name', { name: p.username })} aria-expanded={compared === p.id} onClick={() => setCompared(compared === p.id ? null : p.id)}>
+                {c(compared === p.id ? 'taste.close' : 'taste.compare')}
+              </button>
+            )}
+            {compared === p.id && <Taste userId={p.id} />}
           </li>
         ))}
       </ul>
@@ -411,6 +407,7 @@ function GroupDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
   }
   return (
     <div className="social-detail">
+      <Club group={data} onChanged={() => (reload(), onChanged())} />
       <h3>{s('together.notes')}</h3>
       <p className="muted">{s('together.notes.help')}</p>
       {data.notes.length === 0 && <p className="muted">{s('together.notes.none')}</p>}
@@ -470,6 +467,7 @@ function Together() {
             {g.name && <h2>{g.name}</h2>}
             <BookLine work={g.work} />
             <Members members={g.members} />
+            {g.plan && open !== g.id && <MeetingLine plan={g.plan} />}
             {g.joined ? (
               <>
                 <div className="actions">

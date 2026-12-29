@@ -1,7 +1,8 @@
 import { Op } from 'sequelize'
 import { canSeeWork, filterVisibleWorkIds, type Access } from '../auth/access.js'
-import { ReadingGroup, ReadingGroupMember, ReadingGroupNote, Recommendation, SocialComment, SocialFollow, SocialLike, User, Work } from '../model/index.js'
+import { ReadingGroup, ReadingGroupMember, ReadingGroupNote, ReadingGroupVote, Recommendation, SocialComment, SocialFollow, SocialLike, User, Work } from '../model/index.js'
 import { publish } from '../notify/index.js'
+import { picksOf, planOf } from './club.js'
 import { bookLines, placeIn, usernames } from './people.js'
 import { say } from '../i18n/index.js'
 
@@ -45,7 +46,7 @@ export async function startGroup(from: User, access: Access, input: { workId: st
 }
 
 /** The group, if this person is in it (or invited) and may see its book. */
-async function groupFor(access: Access, id: string) {
+export async function groupFor(access: Access, id: string) {
   const member = await ReadingGroupMember.findOne({ where: { groupId: id, userId: access.userId } })
   const group = member ? await ReadingGroup.findByPk(id) : null
   if (!group || !member || !(await canSeeWork(access, group.get('workId') as string))) throw notFound()
@@ -114,6 +115,7 @@ export async function groups(access: Access) {
       mine: g.get('createdBy') === access.userId,
       joined: !!members.find((m) => m.me)?.joined,
       members,
+      plan: planOf(g),
       notes: await ReadingGroupNote.count({ where: { groupId: g.get('id') } })
     })
   }
@@ -138,6 +140,8 @@ export async function groupDetail(access: Access, id: string) {
     joined,
     members,
     place,
+    plan: planOf(group),
+    picks: joined ? await picksOf(id, access) : [],
     notes: notes.map((n) => {
       const own = n.get('userId') === access.userId
       const fraction = n.get('fraction') as number
@@ -174,6 +178,7 @@ export async function forgetPerson(userId: string) {
   await SocialComment.destroy({ where: { ownerId: userId } })
   await Recommendation.destroy({ where: { toUserId: userId } })
   await ReadingGroupNote.destroy({ where: { userId } })
+  await ReadingGroupVote.destroy({ where: { userId } })
   const memberships = await ReadingGroupMember.findAll({ where: { userId } })
   await ReadingGroupMember.destroy({ where: { userId } })
   for (const m of memberships) {

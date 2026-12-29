@@ -40,7 +40,11 @@ it('hands over everything a person made here, and nothing of anyone else or secr
   const got = res.body
   expect(got.person).toBe('reader')
   expect(got.books[0]).toMatchObject({ title: 'Low Water', rating: 4.5, review: 'Salty.' })
-  expect(got.reads[0]).toMatchObject({ title: 'Low Water', outcome: 'finished' })
+  // Oldest first, whatever order the database keeps them in.
+  expect(got.reads).toMatchObject([
+    { title: 'Low Water', outcome: 'finished' },
+    { title: 'Low Water', outcome: 'reading' }
+  ])
   expect(got.highlights[0]).toMatchObject({ title: 'Low Water', text: 'The tide turned.' })
   expect(got.places[0]).toMatchObject({ title: 'Low Water', fraction: 0.4 })
   expect(got.shelves[0]).toMatchObject({ name: 'Sea', books: ['Low Water'] })

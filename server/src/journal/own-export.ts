@@ -49,13 +49,20 @@ const TABLES: [string, ModelStatic<Model>, string[]][] = [
 type Row = Record<string, unknown>
 const chunks = <T>(list: T[]) => Array.from({ length: Math.ceil(list.length / 500) }, (_, i) => list.slice(i * 500, i * 500 + 500))
 
+/** When a row is from, for putting the oldest first: databases keep them in no order of their own. */
+const when = (r: Model) => {
+  const has = r.constructor as ModelStatic<Model>
+  const date = ['startedAt', 'finishedAt', 'createdAt', 'earnedAt', 'updatedAt'].filter((k) => k in has.getAttributes()).map((k) => r.get(k)).find(Boolean)
+  return date ? new Date(date as string).getTime() : 0
+}
+
 /** Everything a person made here, to keep or take elsewhere: no files, no passwords, no keys. */
 export async function ownExport(user: User, access: Access) {
   const userId = user.get('id') as string
   const found = new Map<string, Row[]>()
   for (const [name, model, keep] of TABLES) {
     const has = Object.keys(model.getAttributes())
-    const rows = await model.findAll({ where: { userId, ...(has.includes('deletedAt') ? { deletedAt: null } : {}) } as never })
+    const rows = (await model.findAll({ where: { userId, ...(has.includes('deletedAt') ? { deletedAt: null } : {}) } as never })).sort((a, b) => when(a) - when(b))
     found.set(name, rows.map((r) => ({ workId: r.get('workId'), holdingId: r.get('holdingId'), ...Object.fromEntries(keep.map((k) => [k, r.get(k) ?? null])) })))
   }
   found.set('places', (await latestEvents(userId)).map((e) => ({ holdingId: e.get('holdingId'), fraction: e.get('fraction'), locator: e.get('locator') ?? null, finished: !!e.get('finished'), at: e.get('at') })))

@@ -4,6 +4,7 @@ import { ThemeChoices } from '../components/ThemeMenu'
 import { t, type StringKey } from '../i18n'
 import { LookPicker } from '../looks/LookPicker'
 import type { Look } from '../looks/looks'
+import { NightTheme } from './NightTheme'
 import { CHOICES, setAppearance, useAppearance, USUAL, type Appearance } from './store'
 import { a } from './text'
 
@@ -50,6 +51,7 @@ export function AppearancePage({ theme, onTheme, look, onLook, menu, onMenu }: P
           <div className="theme-list theme-grid" role="radiogroup" aria-labelledby="look-theme">
             <ThemeChoices name="look-theme" theme={theme} onTheme={onTheme} />
           </div>
+          <NightTheme />
         </section>
         <section aria-labelledby="look-accent">
           <h2 id="look-accent">{a('accent')}</h2>

@@ -26,6 +26,7 @@ import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
 import { href } from '../router'
 import { hasPictureFiles } from './pictureList'
 import { Pictures } from './Pictures'
+import { pictureAt, PictureZoom, type OpenPicture } from './PictureZoom'
 import { SpeedReader } from './SpeedReader'
 import { paintWordStarts } from './wordStarts'
 import { rt } from '../lib/readingText'
@@ -132,6 +133,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   fontsRef.current = fonts
   const [selection, setSelection] = useState<Selection | null>(null)
   const selectionRange = useRef<Range | null>(null)
+  const [picture, setPicture] = useState<OpenPicture | null>(null)
   const [note, setNote] = useState<FootnoteRender | null>(null)
   const noteHost = useRef<HTMLDivElement>(null)
   const [readingAloud, setReadingAloud] = useState(false)
@@ -259,6 +261,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         // Hyphenation goes by the page's language, which not every book states.
         if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
+        doc.addEventListener('click', (ev) => {
+          const found = pictureAt(ev.target)
+          if (found) setPicture(found)
+        })
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
         doc.addEventListener('selectionchange', () => {
@@ -563,6 +569,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <div className="reader-stage" style={stage}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {picture && <PictureZoom picture={picture} onClose={() => setPicture(null)} />}
           {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}
           {note && (

@@ -1,5 +1,7 @@
 import { CONVERTED_COMIC_FORMATS, CONVERTED_DOCUMENT_FORMATS, forReading, type EditionInfo, type FileInfo, type HoldingInfo, type ReadAlongInfo, type WorkDetail } from '@biblionox/api-client'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { isIncognito } from '../lib/incognito'
+import { noteLastBook } from '../lib/lastBook'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { furtherElsewhere } from '../lib/further'
@@ -71,7 +73,7 @@ interface PageProps {
 }
 
 export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, list, end, on }: PageProps) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [readAlongs, setReadAlongs] = useState<ReadAlongInfo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -94,6 +96,11 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, l
       current = false
     }
   }, [client, workId])
+
+  // Opened again next time, unless this is read incognito.
+  useEffect(() => {
+    if (work && !isIncognito(holdingId)) noteLastBook(user.id, workId, holdingId)
+  }, [work, holdingId])
 
   if (error) return <p className="error">{t('error.generic', { message: error })}</p>
   if (!work || !readAlongs) return <p aria-busy="true">{t('reader.loading')}</p>

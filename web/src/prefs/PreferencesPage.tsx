@@ -4,6 +4,7 @@ import { useApp } from '../context'
 import { available, currentLocale, saveLocale, t, type StringKey } from '../i18n'
 import { forgetFonts } from '../lib/fonts'
 import { comboOf, DEFAULT_KEYS, keyLabel, READER_ACTIONS, setReaderPrefs, useReaderPrefs, type ReaderAction } from '../lib/prefs'
+import { ev } from '../lib/eveningText'
 import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { own, type OwnKey } from '../lib/ownText'
 import { rt } from '../lib/readingText'
@@ -109,6 +110,13 @@ export function PreferencesPage() {
           <input type="checkbox" checked={prefs.blurCovers} onChange={(e) => setReaderPrefs({ blurCovers: e.target.checked })} /> {rt('blur.label')}
         </label>
         <p className="muted small">{rt('blur.help')}</p>
+      </section>
+
+      <section aria-labelledby="prefs-opening">
+        <h2 id="prefs-opening">{ev('opening')}</h2>
+        <label>
+          <input type="checkbox" checked={prefs.openLast} onChange={(e) => setReaderPrefs({ openLast: e.target.checked })} /> {ev('openLast')}
+        </label>
       </section>
 
       <section aria-labelledby="prefs-ratings">

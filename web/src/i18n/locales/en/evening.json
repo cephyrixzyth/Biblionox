@@ -1,0 +1,17 @@
+{
+  "warmth": "Warm tint",
+  "warmth.evening": "Only in the evening, growing over half an hour",
+  "from": "From",
+  "to": "Until",
+  "night": "Change theme by the clock",
+  "night.theme": "Theme for these hours",
+  "picture": "Picture from the book",
+  "zoom.in": "Zoom in",
+  "zoom.out": "Zoom out",
+  "close": "Close",
+  "wikipedia": "Look up in Wikipedia",
+  "wikipedia.hint": "Opens Wikipedia in a new tab, and sends it these words.",
+  "page.save": "Save this page as a picture",
+  "opening": "When the app opens",
+  "openLast": "Open the app at the last book I read here"
+}

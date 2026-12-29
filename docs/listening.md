@@ -59,6 +59,13 @@ once. Where a browser does not let a page change the volume, playback just stops
 In the browser, **Set it by itself at bedtime** starts the timer whenever something plays in the hours
 you choose. If you switch the timer off by hand, it stays off until the next night.
 
+## An alarm for your book
+
+In the phone app, under **More**, **Alarm for your book**, pick a time and the days. The phone rings then,
+and a tap on the notification goes on with your audiobook. A phone doesn't let an app start playing by
+itself while it is closed, so the tap is needed. The phone may ring a few minutes late, and stays quiet in
+silent mode or Do Not Disturb. Signing out turns the alarm off.
+
 ## Undo a jump
 
 In the browser, after you move a minute or more, by the bar, a chapter or a bookmark, **Back to**

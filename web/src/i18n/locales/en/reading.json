@@ -180,6 +180,8 @@
   "map.help": "Lines join those who are named together. A thicker line means more often. Choose a name to see only theirs.",
   "map.none": "No two people have been named together yet.",
   "map.names": "Names on the map",
+  "map.place": "Find it on a map",
+  "map.placeHint": "Opens OpenStreetMap and looks up this name. Made-up places are not there.",
   "map.pair": "{a} and {b}",
   "ask.title": "Ask",
   "ask.help": "Ask anything about what you have read so far. The answer only knows the book up to your place.",

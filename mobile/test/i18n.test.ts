@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import en from '../src/i18n/en.json'
 import es from '../src/i18n/es.json'
 import { pickLocale, setLocale, t } from '../src/i18n'
@@ -10,6 +12,15 @@ test('Spanish has every English key with the same placeholders', () => {
   for (const [key, text] of Object.entries(en)) {
     expect([key, key in es]).toEqual([key, true])
     expect([key, placeholders((es as Record<string, string>)[key])]).toEqual([key, placeholders(text)])
+  }
+})
+
+// A key written twice shows its last text in both places.
+test('no key is there twice', () => {
+  for (const tag of ['en', 'es']) {
+    const keys = [...readFileSync(join(__dirname, `../src/i18n/${tag}.json`), 'utf8').matchAll(/^\s*"([^"]+)":/gm)].map((m) => m[1])
+    expect(keys.length).toBeGreaterThan(300)
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([])
   }
 })
 

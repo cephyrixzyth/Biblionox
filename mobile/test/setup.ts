@@ -68,9 +68,13 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[test-token-1234]' })),
   setNotificationChannelAsync: jest.fn(async () => null),
   getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+  scheduleNotificationAsync: jest.fn(async () => 'id'),
+  cancelScheduledNotificationAsync: jest.fn(async () => undefined),
+  SchedulableTriggerInputTypes: { WEEKLY: 'weekly' },
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   setBadgeCountAsync: jest.fn(async () => true),
-  AndroidImportance: { DEFAULT: 3 }
+  AndroidImportance: { DEFAULT: 3, MAX: 7 }
 }))
 jest.mock('expo-device', () => ({ isDevice: true, deviceName: 'Test phone' }))
 jest.mock('expo-app-intents', () => ({ useAppIntents: jest.fn(), removePendingInvocationAsync: jest.fn(async () => undefined) }))

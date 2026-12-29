@@ -1,4 +1,5 @@
 import type { BiblionoxClient } from '@biblionox/api-client'
+import { stopAlarm } from './alarm'
 import { forgetLock } from './lock'
 import { flushQueue } from './progress'
 import { pauseListening } from './resume'
@@ -17,6 +18,7 @@ export async function leave(client: BiblionoxClient, signOut: () => Promise<void
   await signOut()
   // The lock belongs to the one who set it.
   await forgetLock()
+  await stopAlarm()
   // The home screen widget would go on showing this person's books.
   syncContinueWidget([])
 }

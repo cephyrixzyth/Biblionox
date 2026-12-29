@@ -148,6 +148,8 @@ export function initHousekeepingModels(sequelize: Sequelize) {
       userId: { type: DataTypes.UUID, allowNull: false },
       workId: DataTypes.UUID,
       shelfId: DataTypes.UUID,
+      /** JSON: the name and parts of a link to someone's own reading. */
+      profile: DataTypes.TEXT,
       downloads: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       expiresAt: DataTypes.DATE(3),
       lastUsedAt: DataTypes.DATE(3),

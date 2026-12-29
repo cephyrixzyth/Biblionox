@@ -377,6 +377,9 @@ export interface FileInfo {
   convertsTo?: string[]
 }
 
+/** Where a place in a book is on OpenStreetMap. Opened only when someone asks, as the name goes to that site. */
+export const placeOnMap = (name: string) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(name)}`
+
 /** Formats the server repacks as CBZ for reading. */
 export const CONVERTED_COMIC_FORMATS = ['cbr', 'cb7', 'cbt']
 
@@ -1409,9 +1412,17 @@ export class BiblionoxClient {
   /** The language the app is showing, such as "es". Error messages come back in it when the server has them. */
   language?: () => string
 
+  /** Headers a gateway in front of the server asks for, by address: they are for that server alone. */
+  extraHeaders?: (address: string) => Record<string, string>
+
+  /** What to send along when something other than this client loads an address, such as a picture. */
+  headersFor(address: string): Record<string, string> {
+    return this.extraHeaders?.(address) ?? {}
+  }
+
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     const language = this.language?.()
-    return { ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...(language ? { 'Accept-Language': language } : {}), ...extra }
+    return { ...this.headersFor(this.baseUrl), ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...(language ? { 'Accept-Language': language } : {}), ...extra }
   }
 
   /**
@@ -2440,7 +2451,7 @@ export class BiblionoxClient {
   }
 
   async fontFile(id: string): Promise<Blob> {
-    const res = await this.fetchImpl(new URL(this.fileUrl({ url: `/api/v2/fonts/${encodeURIComponent(id)}/file` })))
+    const res = await this.fetchImpl(new URL(this.fileUrl({ url: `/api/v2/fonts/${encodeURIComponent(id)}/file` })), { headers: this.headersFor(this.baseUrl) })
     if (!res.ok) throw new ApiError(res.status, `Font download failed with ${res.status}`)
     return res.blob()
   }

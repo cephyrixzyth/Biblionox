@@ -37,7 +37,7 @@ jest.mock('expo-file-system', () => {
 
 import { fileForReading } from '../src/downloads'
 
-const client = { fileUrl: () => 'http://server/file' } as unknown as BiblionoxClient
+const client = { fileUrl: () => 'http://server/file', headersFor: () => ({}) } as unknown as BiblionoxClient
 const pdf = { id: 'f1', name: 'Harbor Notes.pdf', size: 4 } as unknown as FileInfo
 
 beforeEach(() => mockDisk.clear())

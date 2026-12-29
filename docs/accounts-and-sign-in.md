@@ -151,13 +151,17 @@ sees rated books can't browse them.
 
 ### Share links
 
-A share link shows one book or one shelf to anyone who has it, without an account. They are off:
+A share link shows one book, one shelf or a page about your reading to anyone who has it, without an account. They are off:
 an admin turns them on under **Admin → Share links**, and separately decides whether a link may
 offer a book's files. Then members and admins get a **Share link** button on a book's page and on
 their own shelves. Guests, people who can only request, and accounts in kids mode don't.
 
 - A book's link shows its title, authors, cover and description. A shelf's link lists the books on
-  it as it is now, with covers. Neither names you or shows anything else in the library.
+  it as it is now, with covers. Neither names you nor shows anything else in the library.
+- **Stats → Page about my reading** makes a link to a page with what you're reading, what you have
+  finished, your favourites and your stars. You choose the name it shows and tick each part; nothing is
+  ticked to begin with. Books you marked private are never on it, and an account with an age limit
+  can't make one.
 - Choose how long it works: from a day to 90 days, or until you stop it. The link is shown once,
   when made; Biblionox keeps only a scrambled form of its key.
 - A link shows only what the person who made it may see, checked at every visit. It stops when

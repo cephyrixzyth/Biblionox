@@ -74,9 +74,15 @@ export async function sendPart(path: string, part: Blob, signal?: AbortSignal): 
 }
 
 /** Fetches a file and hands it to the browser as a download. */
-export async function download(path: string, name: string) {
+/** The answer itself, for something big that is passed on as it arrives. */
+export async function apiResponse(path: string): Promise<Response> {
   const res = await fetch(`/api/v2${path}`, { headers: headers() })
   if (!res.ok) await fail(res)
+  return res
+}
+
+export async function download(path: string, name: string) {
+  const res = await apiResponse(path)
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
   a.href = url

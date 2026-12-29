@@ -7,6 +7,7 @@ import { forgetHomeAddress, keepHomeAddressFor } from './homeAddress'
 import { currentLocale, t } from './i18n'
 import { claimPlaces } from './places'
 import { unregisterPush } from './push'
+import { headersFor, loadHeaders } from './serverHeaders'
 import { kv } from './storage'
 
 const SERVER_KEY = 'session.server'
@@ -47,6 +48,7 @@ export function deviceName(): string {
 function connectTo(...args: ConstructorParameters<typeof BiblionoxClient>): BiblionoxClient {
   const client = new BiblionoxClient(...args)
   client.language = currentLocale
+  client.extraHeaders = headersFor
   return client
 }
 
@@ -107,7 +109,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let live = true
-    SecureStore.getItemAsync(TOKEN_KEY)
+    loadHeaders()
+      .then(() => SecureStore.getItemAsync(TOKEN_KEY))
       .then((token) => {
         if (!live) return
         if (token) {

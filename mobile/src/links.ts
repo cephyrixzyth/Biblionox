@@ -9,6 +9,9 @@ export function appPathFor(link: string | null | undefined): string {
       return parts[1] ? `/book/${encodeURIComponent(parts[1])}` : '/library'
     case 'read':
       return parts[1] ? `/book/${encodeURIComponent(parts[1])}` : '/library'
+    // From the alarm on this phone.
+    case 'resume':
+      return '/resume'
     case 'requests':
       return '/requests'
     case 'library':

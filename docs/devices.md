@@ -58,6 +58,20 @@ Any app that opens OPDS catalogues can browse and download your books.
 Comic apps that support page streaming (OPDS-PSE, such as Chunky, Panels or KOReader) can read
 a CBZ in the OPDS 1.2 catalogue a page at a time without downloading it first.
 
+## Copying over a USB cable
+
+In Chrome or Edge on a computer, with Biblionox on an `https` address:
+
+1. Plug the e-reader in, and choose on its screen to connect to the computer.
+2. Press **Copy to an e-reader** on a book's page, or choose **Select** on the Library page, pick
+   several and press it there.
+3. Choose the e-reader's drive, and allow the browser to change files on it.
+
+A Kobo gets KEPUB files in a folder called Biblionox, and a Kindle that shows up as a drive gets AZW3 or
+MOBI in its documents folder. On any other e-reader the books go into the folder you choose, as EPUB where there is
+one. A book without the right format is converted for the copy. Books already there are left alone.
+Newer Kindles don't show up as a drive, so a browser can't copy to them; send books by email instead.
+
 ## Sending by email
 
 For e-readers with their own email address. The server needs `SMTP_URL` and `SMTP_FROM` set.

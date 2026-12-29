@@ -133,6 +133,15 @@ test.describe('the map, questions and quiz', () => {
     await panel.getByRole('button', { name: 'Ines Quill' }).click()
     await expect(panel.getByRole('listitem')).toHaveCount(5)
 
+    // A place can be looked up on a map; a person can't.
+    await panel.getByRole('tab', { name: 'Who and what' }).click()
+    await panel.getByText('Harbour', { exact: true }).click()
+    const map = panel.getByRole('link', { name: 'Find it on a map' })
+    await expect(map).toHaveAttribute('href', 'https://www.openstreetmap.org/search?query=Harbour')
+    await panel.getByText('Tomas Vale', { exact: true }).click()
+    await expect(map).toHaveCount(1)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/place.png` })
+
     // A question, one that follows from it, and a quiz.
     await panel.getByRole('tab', { name: 'Ask' }).click()
     await panel.getByLabel('Your question').fill('Who is Tomas?')

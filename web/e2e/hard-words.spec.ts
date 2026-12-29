@@ -54,9 +54,21 @@ test('hard words are pointed out, with a hint when pressed', async ({ page }) =>
   }
   await expect.poll(async () => (await spot())?.marked).toBe(true)
   // Closing the settings makes the page wider, and its text is set anew a moment later.
-  let last = ''
-  await expect.poll(async () => { const now = JSON.stringify(await spot()); const same = now === last; last = now; return same }, { intervals: [500] }).toBe(true)
-  const at = (await spot())!
+  const settled = async () => {
+    let last = ''
+    await expect
+      .poll(
+        async () => {
+          const before = last
+          last = JSON.stringify(await spot())
+          return last !== 'null' && last === before
+        },
+        { intervals: [500] }
+      )
+      .toBe(true)
+    return (await spot())!
+  }
+  const at = await settled()
   await page.mouse.click(at.x, at.y)
   const hint = page.locator('.hard-hint')
   await expect(hint).toContainText('lantern A case with a light inside.')
@@ -65,10 +77,13 @@ test('hard words are pointed out, with a hint when pressed', async ({ page }) =>
   await expect(hint).toBeHidden()
   await expect(page.getByText('A case with a light inside, carried by hand.')).toBeVisible()
 
-  // Turning the page puts a hint away.
-  const again = (await spot())!
-  await page.mouse.click(again.x, again.y)
-  await expect(hint).toBeVisible()
+  // Turning the page puts a hint away. So does setting the page anew, which the panel that opened
+  // causes up to a second later on a slow computer; the word is then pressed again.
+  await expect(async () => {
+    const again = await settled()
+    await page.mouse.click(again.x, again.y)
+    await expect(hint).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await page.keyboard.press('ArrowRight')
   await expect(hint).toBeHidden()
 })

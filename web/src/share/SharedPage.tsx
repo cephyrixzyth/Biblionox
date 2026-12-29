@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { coverHue } from '../components/WorkCard'
 import { t, type StringKey } from '../i18n'
+import { pp } from '../lib/profilePageText'
 import { addPage } from '../lib/pages'
 import { api, ToolsError } from '../tools/api'
 import './shared.css'
@@ -9,10 +10,12 @@ interface SharedBook {
   id: string
   title: string
   authors: string[]
+  rating?: number | null
 }
 type Shared =
   | (SharedBook & { kind: 'book'; description: string; files: { id: string; name: string; format: string; size: number | null }[] })
   | { kind: 'shelf'; name: string; total: number; books: SharedBook[] }
+  | { kind: 'profile'; name: string; finishedCount?: number; thisYear?: number; reading: SharedBook[]; favourites: SharedBook[]; finished: SharedBook[] }
 
 const size = (bytes: number) => (bytes >= 1024 ** 2 ? `${Math.round(bytes / 1024 ** 2)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
@@ -30,7 +33,39 @@ function SharedCover({ base, book, wide }: { base: string; book: SharedBook; wid
   )
 }
 
-/** What a share link opens: one book or one shelf, for anyone, with no way further into the library. */
+const SHELVES = ['reading', 'favourites', 'finished'] as const
+
+/** Someone's reading, as far as they chose to show it. */
+function SharedProfile({ base, shared }: { base: string; shared: Shared & { kind: 'profile' } }) {
+  return (
+    <>
+      <h1>{pp('heading', { name: shared.name })}</h1>
+      {shared.finishedCount !== undefined && <p className="muted">{pp('count', { count: shared.finishedCount, year: shared.thisYear ?? 0 })}</p>}
+      {SHELVES.every((s) => !shared[s].length) && <p>{pp('empty')}</p>}
+      {SHELVES.filter((s) => shared[s].length).map((s) => (
+        <section key={s} aria-labelledby={`h-${s}`}>
+          <h2 id={`h-${s}`}>{pp(s)}</h2>
+          <ul className="grid">
+            {shared[s].map((b) => (
+              <li className="card" key={b.id}>
+                <SharedCover base={base} book={b} />
+                <span className="card-title">{b.title}</span>
+                <span className="card-by">{b.authors.join(', ')}</span>
+                {b.rating != null && (
+                  <span className="card-by" role="img" aria-label={pp('stars', { stars: b.rating })}>
+                    ★ {b.rating}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+/** What a share link opens: one book, one shelf or someone's reading, for anyone, with no way further into the library. */
 export function SharedPage({ token }: { token: string }) {
   const [shared, setShared] = useState<Shared | null>(null)
   const [error, setError] = useState<'gone' | string | null>(null)
@@ -86,6 +121,7 @@ export function SharedPage({ token }: { token: string }) {
           </div>
         </article>
       )}
+      {shared?.kind === 'profile' && <SharedProfile base={base} shared={shared} />}
       {shared?.kind === 'shelf' && (
         <>
           <h1>{shared.name}</h1>

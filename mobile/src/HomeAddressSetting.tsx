@@ -39,7 +39,7 @@ export function HomeAddress() {
     return (
       <View style={{ gap: space[2] }}>
         <Button testID="open-home-address" kind="secondary" label={t('home.title')} onPress={() => setOpen(true)} />
-        {saved ? <Body muted>{t('home.saved', { address: saved })}</Body> : null}
+        {saved ? <Body muted>{t('home.savedAddress', { address: saved })}</Body> : null}
       </View>
     )
   return (

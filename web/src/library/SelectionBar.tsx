@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { CopyToReader } from './CopyToReader'
 import type { Selection } from './selection'
 import './selection.css'
 
@@ -167,6 +168,7 @@ export function SelectionBar({ selection, rules, works, onChanged }: { selection
             </button>
           </fieldset>
         )}
+        <CopyToReader workIds={ids} disabled={busy} />
         {admin && (
           <>
             {group('select.tags', tags, setTags, 'tags')}

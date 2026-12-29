@@ -55,6 +55,8 @@ export function handleNotificationTaps(): () => void {
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true })
   })
   open(Notifications.getLastNotificationResponse())
+  // Once only: the alarm's would start the book again.
+  Notifications.clearLastNotificationResponse()
   const sub = Notifications.addNotificationResponseReceivedListener(open)
   return () => sub.remove()
 }

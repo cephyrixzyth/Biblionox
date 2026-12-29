@@ -1,0 +1,18 @@
+{
+  "button": "Page about my reading",
+  "help": "Anyone with the link sees the parts you tick, now and as they change, without an account. Books you marked private are never on it. You can stop a link at any time.",
+  "name": "Name to show",
+  "parts": "Show",
+  "part.reading": "What I'm reading now",
+  "part.finished": "Books I've finished, and how many",
+  "part.favourites": "My favourites",
+  "part.ratings": "My stars next to these books",
+  "reading": "Reading now",
+  "favourites": "Favourites",
+  "finished": "Finished",
+  "heading": "What {name} reads",
+  "count_one": "{count} book finished, {year} this year",
+  "count": "{count} books finished, {year} this year",
+  "stars": "{stars} out of 5 stars",
+  "empty": "Nothing here yet."
+}

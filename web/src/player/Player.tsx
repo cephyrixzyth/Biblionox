@@ -4,6 +4,7 @@ import {
   cueAt,
   episodeMarks,
   episodeSkip,
+  locatorEnd,
   locatorSeconds,
   pauseSkip,
   sleepDue,
@@ -28,6 +29,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { mediaUrl } from '../lib/offline'
+import { ClipActions, ClipButtons } from './Clips'
 import { p as panelText } from '../panels/text'
 import { episodeSaver } from '../podcasts/progress'
 import { progressSaver } from '../lib/progress'
@@ -74,6 +76,8 @@ interface PlayerApi {
   playWork: (workId: string, holdingId?: string | null) => Promise<void>
   toggle: () => void
   seek: (position: number) => void
+  /** Plays a stretch of the book and stops at its end. */
+  playPart: (from: number, to: number) => void
   skip: (delta: number) => void
   /** Sets the speed and keeps it for this book. */
   setRate: (rate: number) => void
@@ -219,8 +223,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [client, rate]
   )
 
+  /** Where a clip being played ends; going anywhere else forgets it. */
+  const partEnd = useRef<number | null>(null)
   const begin = useCallback(
     (s: Session, at: number) => {
+      partEnd.current = null
       turn.current++
       startedAt.current = at
       setOffer(null)
@@ -461,7 +468,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playWork,
     seek: (to) => {
       setJumps((list) => noteJump(list, position, to, Date.now()))
+      partEnd.current = null
       seek(to)
+    },
+    playPart: (from, to) => {
+      setJumps((list) => noteJump(list, position, from, Date.now()))
+      seek(from)
+      partEnd.current = to
+      pausedAt.current = null
+      if (audio.current?.paused) void audio.current.play().catch(() => setPlaying(false))
     },
     toggle: () => {
       const el = audio.current
@@ -476,7 +491,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setOffer(null)
       void el.play().catch(() => setPlaying(false))
     },
-    skip: (d) => seek(position + d),
+    skip: (d) => {
+      partEnd.current = null
+      seek(position + d)
+    },
     setRate: (r) => void saveSettings({ speed: r }, 'book'),
     close: () => {
       audio.current?.pause()
@@ -546,6 +564,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!session || !audio.current || switching.current) return
     const pos = session.timeline.tracks[track].start + audio.current.currentTime
     setPosition(pos)
+    if (partEnd.current !== null && pos >= partEnd.current) {
+      partEnd.current = null
+      audio.current.pause()
+    }
     const dur = session.timeline.duration || audio.current.duration || 0
     const skip = session.episode && skips.current
     // An episode stopped at its ending has been heard; a place inside the ending keeps it so.
@@ -955,34 +977,39 @@ export function BookmarksPanel() {
     )
   }, [client, session.work!.id])
   useEffect(load, [load])
+  const add = async (locator: string, at: number) => {
+    setError(null)
+    try {
+      await client.addAnnotation({ workId: session.work!.id, holdingId: session.holdingId ?? undefined, kind: 'bookmark', locator, note: note.trim() || undefined, text: session.timeline.chapters[chapterAt(session.timeline, at)]?.title })
+      setNote('')
+      load()
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
   return (
     <>
       <form
         className="row"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
-          setError(null)
-          try {
-            await client.addAnnotation({ workId: session.work!.id, holdingId: session.holdingId ?? undefined, kind: 'bookmark', locator: audioLocator(p.position), note: note.trim() || undefined, text: session.timeline.chapters[chapterAt(session.timeline, p.position)]?.title })
-            setNote('')
-            load()
-          } catch (err) {
-            setError((err as Error).message)
-          }
+          void add(audioLocator(p.position), p.position)
         }}
       >
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('bookmarks.notePlaceholder')} aria-label={t('bookmarks.note')} />
         <button type="submit">{t('bookmarks.add', { time: formatTime(p.position) })}</button>
       </form>
+      <ClipButtons onClip={add} />
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {list?.length === 0 && <p className="muted">{t('bookmarks.none')}</p>}
       <ul className="plain">
         {list?.map((b) => {
           const at = locatorSeconds(b.locator)!
+          const end = locatorEnd(b.locator)
           return (
             <li key={b.id} className="note">
               <span className="row">
-                <button onClick={() => p.seek(at)}>{formatTime(at)}</button>
+                {end === null ? <button onClick={() => p.seek(at)}>{formatTime(at)}</button> : <ClipActions from={at} to={end} onError={setError} />}
                 <span className="muted">{b.text}</span>
               </span>
               {editing?.id === b.id ? (

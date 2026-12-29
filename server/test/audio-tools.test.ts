@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { defineAudioJobs } from '../src/audio/jobs.js'
+import { clipArgs } from '../src/audio/clip.js'
 import { chaptersFromSilences, chaptersPerFile, cleanMarks, ORIGINALS_DIR, probeAudio } from '../src/audio/tools.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
@@ -116,6 +117,24 @@ describe.skipIf(!ffmpeg)('audio tools on real files', () => {
     const ch = await request(app).get(`/api/v2/holdings/${holdingId}/chapters`).set(auth).expect(200)
     expect(ch.body.lengthsKnown).toBe(true)
     expect(ch.body.chapters.map((c: { title: string }) => c.title)).toEqual(['01', '02'])
+  })
+
+  it('sends a clip as one sound file, across the files of a book', async () => {
+    const clip = (q: string) =>
+      request(app).get(`/api/v2/holdings/${holdingId}/clip?${q}`).set(auth).buffer(true).parse((r, done) => {
+        const parts: Buffer[] = []
+        r.on('data', (d: Buffer) => parts.push(d))
+        r.on('end', () => done(null, Buffer.concat(parts)))
+      })
+    const res = await clip('from=8&to=13')
+    expect(res.status).toBe(200)
+    expect(res.headers['content-type']).toContain('audio/mpeg')
+    const file = path.join(tempDir('clip'), 'clip.mp3')
+    writeFileSync(file, res.body as Buffer)
+    const { durationSec } = await probeAudio(file)
+    expect(durationSec).toBeGreaterThan(4.8)
+    expect(durationSec).toBeLessThan(5.3)
+    expect((await clip('from=8&to=2')).status).toBe(400)
   })
 
   it('suggests chapters from pauses', async () => {
@@ -243,5 +262,26 @@ describe.skipIf(!ffmpeg)('audio tools on real files', () => {
     expect(job.body.status).toBe('failed')
     expect(job.body.error).toMatch(/one file/)
     await request(app).post(`/api/v2/holdings/${holdingId}/merge`).set(guest).send({}).expect(403)
+  })
+})
+
+describe('clips', () => {
+  const tracks = [
+    { start: 0, duration: 60, file: { get: () => '/a/01.mp3' } },
+    { start: 60, duration: 40, file: { get: () => '/a/02.mp3' } }
+  ] as never
+  it('cuts from the file the clip is in, and joins it when it runs into the next one', () => {
+    const inside = clipArgs(tracks, 70, 85, '/tmp/x.mp3')
+    expect(inside.join(' ')).toContain('-ss 10 -t 15 -i /a/02.mp3')
+    expect(inside.join(' ')).not.toContain('01.mp3')
+    const over = clipArgs(tracks, 50, 70, '/tmp/x.mp3').join(' ')
+    expect(over).toContain('-ss 50 -t 10 -i /a/01.mp3 -ss 0 -t 10 -i /a/02.mp3')
+    expect(over).toContain('concat=n=2:v=0:a=1')
+  })
+  it('refuses a clip that is backwards, outside the book or over five minutes', () => {
+    expect(() => clipArgs(tracks, 20, 20, 'x')).toThrow('A clip ends after it starts')
+    expect(() => clipArgs(tracks, 99.9, 400, 'x')).toThrow('A clip is five minutes at most')
+    expect(() => clipArgs(tracks, 100, 120, 'x')).toThrow('That is after the end of the book')
+    expect(() => clipArgs(tracks, NaN, 5, 'x')).toThrow('A clip ends after it starts')
   })
 })

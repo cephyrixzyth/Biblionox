@@ -29,6 +29,7 @@ import { BookTimeLeft } from '../journal/BookTimeLeft'
 import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
+import { Sample } from '../player/Sample'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
 import { NoctifluxPanel } from '../noctiflux/NoctifluxPanel'
 
@@ -119,6 +120,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           {t('work.listenFrom', { percent: String(Math.round(further.fraction * 100)), format: t(`format.${further.format}` as StringKey).toLowerCase() })}
         </button>
       )}
+      {edition.format === 'audiobook' && !at && <Sample files={holding.files} />}
       <OfflineButton holding={holding} />
       {user.role === 'admin' && holding.files.filter((f) => f.format === 'pdf').map((f) => <PdfOcrPanel key={f.id} fileId={f.id} name={f.name} />)}
       {edition.format === 'audiobook' && (

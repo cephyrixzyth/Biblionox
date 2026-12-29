@@ -626,5 +626,9 @@ export const esErrors: Record<string, string> = {
   'A shelf cannot stand inside itself': 'Una estantería no puede estar dentro de sí misma',
   'There is nothing to undo': 'No hay nada que deshacer',
   'These details have changed since. Look again before undoing': 'Estos datos han cambiado después. Vuelve a mirarlos antes de deshacer',
+  'A clip ends after it starts': 'Un fragmento termina después de empezar',
+  'A clip is five minutes at most': 'Un fragmento dura cinco minutos como máximo',
+  'That is after the end of the book': 'Eso queda después del final del libro',
+  'The clip could not be cut from this file': 'No se pudo recortar el fragmento de este archivo',
   '{1} can hold {2} at most': '{1}: {2} como máximo'
 }

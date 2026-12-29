@@ -1,0 +1,14 @@
+{
+  "button": "Copiar a un lector electrónico",
+  "hint": "Conecta el lector con su cable y elige su unidad.",
+  "busy": "Copiando el libro {n} de {total}…",
+  "copied_one": "{count} libro copiado.",
+  "copied": "{count} libros copiados.",
+  "there_one": "{count} ya estaba.",
+  "there": "{count} ya estaban.",
+  "as.kobo": "Están en la carpeta Biblionox del Kobo. Expúlsalo antes de desconectarlo.",
+  "as.kindle": "Están en la carpeta documents del Kindle. Expúlsalo antes de desconectarlo.",
+  "as.other": "Están en la carpeta que has elegido. Expulsa el lector antes de desconectarlo.",
+  "noFormat": "No hay ninguna copia que este lector pueda abrir.",
+  "lost": "Se ha detenido porque no se pudo escribir en el lector: {message}"
+}

@@ -41,6 +41,7 @@ import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 import { Sample } from '../player/Sample'
 import { ConvertBook } from '../library/ConvertBook'
+import { CopyToReader } from '../library/CopyToReader'
 import { rulesToQuery } from '../library/address'
 import { ways } from '../lib/waysText'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
@@ -318,6 +319,7 @@ export function Book({ id }: { id: string }) {
             <LayoutGrid size={16} aria-hidden="true" /> {p('arrange')}
           </button>
         </p>
+        {work.editions.some((e) => e.format !== 'audiobook' && e.holdings.some((h) => h.files?.length)) && <CopyToReader workIds={[work.id]} />}
         <ShareLinks workId={work.id} />
         <Board screen="book" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
       </div>

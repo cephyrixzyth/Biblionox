@@ -1,0 +1,14 @@
+{
+  "button": "Copy to an e-reader",
+  "hint": "Plug the e-reader in with its cable, then choose its drive.",
+  "busy": "Copying book {n} of {total}…",
+  "copied_one": "Copied {count} book.",
+  "copied": "Copied {count} books.",
+  "there_one": "{count} was already there.",
+  "there": "{count} were already there.",
+  "as.kobo": "They are in the Biblionox folder on the Kobo. Eject it before you unplug it.",
+  "as.kindle": "They are in the documents folder on the Kindle. Eject it before you unplug it.",
+  "as.other": "They are in the folder you chose. Eject the e-reader before you unplug it.",
+  "noFormat": "There is no copy this e-reader can open.",
+  "lost": "It stopped, because the e-reader couldn't be written to: {message}"
+}

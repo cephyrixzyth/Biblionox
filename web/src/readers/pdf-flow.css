@@ -1,0 +1,22 @@
+.pdf-flow {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--text);
+}
+.pdf-flow-text {
+  max-width: 38em;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.pdf-flow-text p {
+  margin: 0 0 1em;
+}
+.pdf-flow-text h2 {
+  margin: 1.2em 0 0.6em;
+  font-size: 1.3em;
+  line-height: 1.3;
+}

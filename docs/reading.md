@@ -74,6 +74,8 @@ In the phone and tablet app, open a PDF, tap the middle of the page and then the
 
 **Pages** shows every page small, to find one by what is on it. **Trim margins** hides the plain margins, so the words fill more of the screen; it stays on for your PDFs until you turn it off.
 
+**As text** shows the words of each page as running text that fits the screen, which is easier on a phone. The zoom buttons change the size of the letters. Paragraphs and headings are worked out from where the words sit, so tables and formulas may come out jumbled, and pictures are left out; turn it off to see the page as printed. Marking up is for the printed page only. The choice is kept in this browser.
+
 **Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
 
 **Download a copy with notes**, at the top of the **Notes** list, saves a new PDF with your highlights, pinned notes and handwriting written into it, to print, send, or open in another PDF app or on an e-reader. They go in as standard PDF annotations, so other apps show them, open a note when you click it, and can edit or remove them. The book's own file in your library is not changed. The copy holds only your own marks, and needs an account that is allowed to download. A PDF over 300 MB, or one that needs a password to open, can't be copied this way.

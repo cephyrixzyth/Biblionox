@@ -171,5 +171,7 @@
   "pace.words_one": "{count} palabra por minuto",
   "pace.pages": "{count} páginas por hora",
   "pace.pages_one": "{count} página por hora",
-  "pace.from": "Una estimación a partir de {hours} horas con libros de extensión conocida."
+  "pace.from": "Una estimación a partir de {hours} horas con libros de extensión conocida.",
+  "pdf.flow": "Como texto",
+  "pdf.flow.none": "No hay palabras en esta página. Puede que sea una imagen; desactiva Como texto para verla."
 }

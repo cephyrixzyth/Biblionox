@@ -269,7 +269,7 @@ test.describe('a page coloured from the cover', () => {
     await page.getByRole('radio', { name: "From the book's cover" }).check()
     await page.goto(book)
     await expect.poll(accent).toBe('#ff5050')
-    await page.screenshot({ path: 'test-results/cover-colour.png' })
+    await expect(page.locator('article.book .primary').first()).toHaveCSS('background-color', 'rgb(255, 80, 80)')
     await audit(page)
     await page.goto('/#/preferences')
     await page.getByRole('checkbox', { name: 'E-ink mode' }).check()

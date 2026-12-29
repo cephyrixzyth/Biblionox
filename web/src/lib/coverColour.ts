@@ -69,5 +69,7 @@ export function useCoverColour(work: { id: string; coverUrl?: string } | null | 
   }, [on, url])
   if (!on || !colour) return undefined
   const { accent, ink } = readableAccent(colour, (document.documentElement.dataset.theme ?? 'light') as Theme)
-  return { ['--accent' as string]: accent, ['--accent-text' as string]: ink }
+  // styles.css mixes the last two from the accent on the whole page, so they are mixed again here.
+  const part = (n: number) => `color-mix(in srgb, ${accent} ${n}%, transparent)`
+  return { ['--accent' as string]: accent, ['--accent-text' as string]: ink, ['--accent-soft' as string]: part(14), ['--accent-line' as string]: part(42) }
 }

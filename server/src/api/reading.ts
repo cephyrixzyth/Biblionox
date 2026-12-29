@@ -9,6 +9,7 @@ import { DictionaryShelf, wiktionary, type DictionaryEntry } from '../reading/di
 import { applyPronunciations } from '@biblionox/api-client'
 import { pronunciationsFor } from '../library/pronunciations.js'
 import { chunkText, epubChapters, type Chapter } from '../reading/epub-text.js'
+import { countsFor, enough, hardWords, WORDS_AT_ONCE } from '../reading/hard-words.js'
 import { chosenChapters, removeNarrationFiles, startNarration } from '../reading/narrate.js'
 import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
 import { aiConfig } from '../reading/ai.js'
@@ -265,6 +266,22 @@ export function readingRouter(services: V2Services): Router {
         online = entries.length > 0
       }
       res.json({ word, entries, online })
+    })
+  )
+
+  // The harder words of a chapter, each with a hint of a few words from the server's dictionaries.
+  r.post(
+    '/reading/hard-words',
+    express.json({ limit: '300kb' }),
+    requireUser,
+    wrap(async (req, res) => {
+      const b = (req.body ?? {}) as { words?: unknown; language?: unknown; level?: unknown }
+      const language = cleanLang(b.language) ?? 'en'
+      const level = b.level === 1 || b.level === 3 ? b.level : 2
+      const words = (Array.isArray(b.words) ? b.words.slice(0, WORDS_AT_ONCE) : []).filter((w): w is string => typeof w === 'string' && w.length > 1 && w.length <= 60)
+      const counts = await countsFor(language)
+      if (!enough(counts)) return void res.json({ ready: false, words: {} })
+      res.json({ ready: true, words: hardWords(words, counts, level, language, (w) => dictionaries.lookup(w, language)) })
     })
   )
 

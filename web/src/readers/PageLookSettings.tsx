@@ -1,6 +1,10 @@
 import { t, type StringKey } from '../i18n'
 import { cft } from '../lib/comfortText'
 import { rt } from '../lib/readingText'
+import { useEffect, useState } from 'react'
+import { useApp } from '../context'
+import { HARD_LEVELS, type HardLevel } from './hardWords'
+import { readingFeatures } from './LookupPanel'
 import { canPaintStarts } from './wordStarts'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_TEXTURES, PAGE_THEMES, PAGE_TURNS, pageColours, readable, SPACING, withBookLook, WRITING, type PageLook } from './pageLook'
@@ -11,6 +15,10 @@ import './comfort.css'
 export function PageLookSettings({ workId }: { workId: string }) {
   const prefs = useReaderPrefs()
   const own = workId in prefs.pageBooks
+  const { client } = useApp()
+  // Hints come from the server's dictionaries, so without one there is nothing to switch on.
+  const [dictionaries, setDictionaries] = useState(false)
+  useEffect(() => void readingFeatures(client).then((f) => setDictionaries(!!f?.dictionaries.length)), [client])
   const value = own ? lookFor(prefs, workId) : { ...DEFAULT_LOOK, ...cleanLook(prefs.page) }
   const change = (patch: Partial<PageLook>) =>
     own
@@ -138,6 +146,21 @@ export function PageLookSettings({ workId }: { workId: string }) {
           <input type="checkbox" checked={value.starts} onChange={(e) => change({ starts: e.target.checked })} />
           {rt('starts.label')}
         </label>
+      )}
+      {canPaintStarts() && dictionaries && (
+        <>
+          <label>
+            {rt('hard.label')}
+            <select value={value.hard} onChange={(e) => change({ hard: Number(e.target.value) as HardLevel })}>
+              {HARD_LEVELS.map((x) => (
+                <option key={x} value={x}>
+                  {rt(`hard.${x}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {value.hard > 0 && <p className="muted small">{rt('hard.help')}</p>}
+        </>
       )}
       <button type="button" onClick={reset}>
         {t(own ? 'pageLook.resetBook' : 'pageLook.reset')}

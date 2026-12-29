@@ -198,5 +198,12 @@
   "quiz.wrong": "Not quite. It is: {answer}",
   "quiz.next": "Next question",
   "quiz.finish": "See how you did",
-  "quiz.score": "{right} of {total} right"
+  "quiz.score": "{right} of {total} right",
+  "hard.label": "Point out hard words",
+  "hard.0": "No",
+  "hard.1": "Only the rarest",
+  "hard.2": "Some",
+  "hard.3": "Many",
+  "hard.help": "A dotted line marks them; press one for a short hint. Which words are hard goes by how seldom your library's books use them, so it needs a few books in the language.",
+  "hard.more": "More about it"
 }

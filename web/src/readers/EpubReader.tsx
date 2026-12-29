@@ -32,6 +32,8 @@ import { SpeedReader } from './SpeedReader'
 import { hasNarration } from './narrator'
 import { NarratorBar } from './NarratorBar'
 import { paintWordStarts } from './wordStarts'
+import { hardWordAt, markHardWords } from './hardWords'
+import { HardHint, type OpenHint } from './HardHint'
 import { rt } from '../lib/readingText'
 import { mk } from '../lib/marksText'
 import { MarkStyle, type MarkLook } from './MarkStyle'
@@ -127,6 +129,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const [loc, setLoc] = useState<RelocateDetail | null>(null)
   const [toc, setToc] = useState<TocItem[]>([])
   const [panel, setPanel] = useState<Panel>(null)
+  const [hint, setHint] = useState<OpenHint | null>(null)
+  const bookLanguage = work.language ?? edition.language ?? 'en'
   const [error, setError] = useState<string | null>(null)
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [topicNames, setTopicNames] = useState<string[]>([])
@@ -267,6 +271,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         host.current?.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
       })
       view.addEventListener('relocate', (e) => {
+        setHint(null)
         const d = (e as CustomEvent<RelocateDetail>).detail
         // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
         if (!Number.isFinite(d.fraction)) return
@@ -321,10 +326,14 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
           const page = host.current?.getBoundingClientRect()
           // Fixed pages are drawn at their own size and then shrunk or stretched.
           const drawn = frame && doc.documentElement.clientWidth ? frame.width / (doc.defaultView!.innerWidth || frame.width) : 1
+          const hard = frame && page && !doc.getSelection()?.toString() ? hardWordAt(doc, ev.clientX, ev.clientY) : null
+          setHint(hard && { word: hard.word, hint: hard.hint, x: (hard.box.left + hard.box.width / 2) * drawn + frame!.left - page!.left, top: hard.box.top * drawn + frame!.top - page!.top, bottom: hard.box.bottom * drawn + frame!.top - page!.top, width: page!.width })
+          if (hard) return
           if (frame && page) tapPage(ev, ev.clientX * drawn + frame.left, ev.clientY * drawn + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
         })
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
+        markHard(doc)
         doc.addEventListener('selectionchange', () => {
           const sel = doc.getSelection()
           if (!sel || sel.isCollapsed || !sel.rangeCount) return
@@ -443,6 +452,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     if (viewRef.current?.renderer) applySettings(viewRef.current, settings)
   }, [settings, fonts, prefs.eink, look])
 
+  function markHard(doc: Document) {
+    setHint(null)
+    void markHardWords(doc, pageLook(work.id).hard, bookLanguage)
+  }
+
   function applySettings(view: View, s: EpubSettings) {
     // Pages made to one size keep their own look.
     if (view.isFixedLayout) return
@@ -456,7 +470,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     view.renderer.setAttribute('max-inline-size', layout.inline)
     view.renderer.setAttribute('max-column-count', String(page.columns))
     view.renderer.setStyles?.(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
-    for (const { doc } of view.renderer.getContents()) paintWordStarts(doc, page.starts)
+    for (const { doc } of view.renderer.getContents()) {
+      paintWordStarts(doc, page.starts)
+      markHard(doc)
+    }
   }
 
   function startSpeed() {
@@ -655,6 +672,16 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
           {/* The chapter is a document of its own and tells of its own taps; these are the ones in the margins. */}
           <div className="reader-host" ref={host} onClick={(e) => tapPage(e.nativeEvent, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewRef.current?.book.dir === 'rtl', turn)} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {hint && (
+            <HardHint
+              hint={hint}
+              onMore={() => {
+                setSelection({ text: hint.word, context: '' })
+                setHint(null)
+                setPanel('define')
+              }}
+            />
+          )}
           {jumped && (
             <button className="jump-back" onClick={() => void jumps.current?.back()}>
               {rt('jump.back', { percent: Math.round(jumped.fraction * 100) })}

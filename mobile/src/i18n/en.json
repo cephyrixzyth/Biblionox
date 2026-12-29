@@ -520,5 +520,12 @@
   "lock.locked": "Locked. Use your face or fingerprint to go on.",
   "lock.open": "Unlock",
   "lock.failed": "That didn't work. Try again.",
-  "lock.changed": "The faces or fingerprints on this phone have changed. Sign out, then sign in with your password."
+  "lock.changed": "The faces or fingerprints on this phone have changed. Sign out, then sign in with your password.",
+  "home.title": "Address at home",
+  "home.help": "The app uses this address on Wi-Fi when your server answers there, and the usual one everywhere else. Before it sends your sign-in, it checks that the server is really yours.",
+  "home.address": "Address of your server at home",
+  "home.save": "Check and save",
+  "home.forget": "Stop using it",
+  "home.saved": "On Wi-Fi: {address}",
+  "home.notThere": "Your server didn't answer at that address. Save it while you're on your home Wi-Fi."
 }

@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
 import { ScrollView } from 'react-native'
+import { HomeAddress } from '../../src/HomeAddressSetting'
 import { t } from '../../src/i18n'
 import { leave } from '../../src/leave'
 import { LockSetting } from '../../src/LockScreen'
@@ -23,6 +24,7 @@ export default function More() {
       <Button testID="open-requests" kind="secondary" label={t('more.requests')} onPress={() => router.push('/requests')} />
       <Button testID="open-look" kind="secondary" label={t('look.title')} onPress={() => router.push('/look')} />
       <LockSetting />
+      <HomeAddress />
       <Body muted>{t('more.server', { server: server ?? '', user: user?.username ?? '' })}</Body>
       {waiting ? <Body muted>{t('more.syncing', { count: waiting })}</Body> : null}
       <Button testID="sign-out" kind="secondary" label={t('more.signOut')} onPress={() => void leave(client, signOut)} />

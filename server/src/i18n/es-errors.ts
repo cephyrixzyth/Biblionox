@@ -71,6 +71,7 @@ export const esErrors: Record<string, string> = {
   'Sign in with single sign-on': 'Entra con el inicio de sesión único',
   'That took too long. Sign in again.': 'Se tardó demasiado. Vuelve a entrar.',
   'Sign in again': 'Vuelve a entrar',
+  'Not a question this server answers': 'Este servidor no responde a esa pregunta',
   'Sign in first': 'Entra primero',
   'That sign-in expired. Try again.': 'Ese inicio de sesión caducó. Vuelve a probar.',
   'The proxy did not say who you are': 'El proxy no dijo quién eres',

@@ -520,5 +520,12 @@
   "lock.locked": "Bloqueado. Usa tu cara o tu huella para seguir.",
   "lock.open": "Desbloquear",
   "lock.failed": "No ha funcionado. Inténtalo de nuevo.",
-  "lock.changed": "Las caras o huellas de este teléfono han cambiado. Cierra la sesión y vuelve a entrar con tu contraseña."
+  "lock.changed": "Las caras o huellas de este teléfono han cambiado. Cierra la sesión y vuelve a entrar con tu contraseña.",
+  "home.title": "Dirección en casa",
+  "home.help": "La aplicación usa esta dirección con wifi cuando tu servidor responde en ella, y la habitual en los demás sitios. Antes de enviar tu sesión comprueba que el servidor es de verdad el tuyo.",
+  "home.address": "Dirección de tu servidor en casa",
+  "home.save": "Comprobar y guardar",
+  "home.forget": "Dejar de usarla",
+  "home.saved": "Con wifi: {address}",
+  "home.notThere": "Tu servidor no ha respondido en esa dirección. Guárdala mientras estés en el wifi de casa."
 }

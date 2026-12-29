@@ -7,7 +7,7 @@ import { t } from '../src/i18n'
 import { isLight } from '../src/look'
 import { leave } from '../src/leave'
 import { LockScreen } from '../src/LockScreen'
-import { attach, playerState } from '../src/player/controller'
+import { addressMoved, attach, playerState } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
 import { tidyDownloads } from '../src/downloadRules'
 import { flushMarks } from '../src/marks'
@@ -15,12 +15,13 @@ import { flushQueue } from '../src/progress'
 import { handleNotificationTaps, registerForPush } from '../src/push'
 import { useShortcuts } from '../src/shortcuts'
 import { useListeningActivity } from '../src/widgets/sync'
+import { followAddress } from '../src/homeAddress'
 import { SessionProvider, useSession } from '../src/session'
 import { usePalette } from '../src/theme'
 import { Loading } from '../src/ui'
 
 function Gate() {
-  const { ready, user, client, signOut } = useSession()
+  const { ready, user, client, server, signOut } = useSession()
   const segments = useSegments()
   const p = usePalette()
 
@@ -28,6 +29,8 @@ function Gate() {
     // Wait for the stored token: requests sent before it is read go out signed out.
     if (!ready || !user) return
     attach(client)
+    // First, so that everything below goes to the right address.
+    const leaveAddress = server ? followAddress(client, server, () => void addressMoved(client)) : undefined
     restoreCarScreens(client)
     void flushQueue(client).then(() => syncCarScreens(client))
     void flushMarks(client)
@@ -46,10 +49,11 @@ function Gate() {
     void registerForPush(client).catch(() => undefined)
     const taps = handleNotificationTaps()
     return () => {
+      leaveAddress?.()
       sub.remove()
       taps()
     }
-  }, [ready, user, client])
+  }, [ready, user, client, server])
   useShortcuts(client, ready && !!user)
   useListeningActivity()
 

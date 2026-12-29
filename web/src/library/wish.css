@@ -1,0 +1,7 @@
+/* Books that fit a wish; the panel itself is the one "Pick for me" has. */
+.wish-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.wish-form label { grid-column: 1 / -1; }
+.wish-found { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.wish-found a { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: start; color: inherit; text-decoration: none; }
+.wish-found a:hover strong { text-decoration: underline; }
+.wish-found a > span { display: grid; gap: 4px; }

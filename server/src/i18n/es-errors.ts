@@ -780,6 +780,9 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  // Asking for a book
+  'Say what you would like to read': 'Di qué te gustaría leer',
+
   // Questions and quizzes about a book
   'Ask a question': 'Haz una pregunta',
   'Nothing before your place has been written up yet. Open the recap first': 'Todavía no se ha escrito nada de lo que hay antes de tu lugar. Abre primero el resumen',

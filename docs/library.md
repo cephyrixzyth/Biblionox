@@ -56,6 +56,17 @@ biggest. It counts the sizes the last scan read, without covers or saved copies.
 is filtered to, with a line saying why it might suit you. **Another one** tries again, without
 repeating until it has to.
 
+## Ask for a book
+
+With an [AI service](recaps.md#setting-it-up) set up, **Ask for a book** takes a wish in your own words, such as "a
+short, funny mystery I haven't read", and suggests up to six books you have, each with a line on why. It only
+looks in libraries you can see, and not at books you have finished unless you ask for one to read again.
+
+Your words go to the AI service with a list of books: title, author, year, kind, length, genres, the start of the
+description, and whether you have read it. In a library of more than 120 books it first gets the names of your
+genres, tags and languages to narrow things down, and then up to 120 of the books that fit. Nothing is kept.
+Guest accounts can't use it.
+
 ## Series pages
 
 A series page says how many of its books you have read and has a button for the next one. Missing

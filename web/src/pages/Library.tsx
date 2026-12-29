@@ -6,6 +6,7 @@ import { WorkCard, WorkRow } from '../components/WorkCard'
 import { CoverSize } from '../library/CoverSize'
 import { LetterStrip } from '../library/LetterStrip'
 import { PickForMe } from '../library/PickForMe'
+import { WishFor } from '../library/WishFor'
 import { SelectionBar } from '../library/SelectionBar'
 import { useSelection } from '../library/selection'
 import { useApp } from '../context'
@@ -149,6 +150,7 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
         <PickForMe key={JSON.stringify(rules)} rules={rules} />
+        <WishFor />
         <button type="button" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
           {t('select.start')}
         </button>

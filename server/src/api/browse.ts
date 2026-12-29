@@ -5,17 +5,48 @@ import { libraryFacets } from '../library/facets.js'
 import { letterStarts } from '../library/letters.js'
 import { pickWork } from '../library/pick.js'
 import { authorKey, cleanRules, forgiving, workOrder, type WorkRules } from '../library/work-filters.js'
+import { grantWish } from '../library/wish.js'
 import { Work } from '../model/index.js'
+import { aiConfig, completer } from '../reading/ai.js'
 import { UUID } from '../ids.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
+import type { V2Services } from './v2.js'
 
 /** Books the letter strip looks through at most. */
 const LETTERS_OVER = 100_000
 
 /** Ways of finding a book on the Library page. */
-export function browseRouter(): Router {
+export function browseRouter(services: V2Services = {}): Router {
   const r = express.Router()
+  /** Who is waiting for an answer from the AI service: one at a time each. */
+  const waiting = new Set<string>()
+
+  r.post(
+    '/library/wish',
+    express.json({ limit: '10kb' }),
+    requireUser,
+    wrap(async (req, res) => {
+      if (req.user!.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
+      const c = (services.ai ?? aiConfig)()
+      if (!c) return void res.status(409).json({ error: 'No AI service is set up on this server' })
+      const userId = req.user!.get('id') as string
+      if (waiting.has(userId)) return void res.status(429).json({ error: 'Wait for the answer to your last question' })
+      waiting.add(userId)
+      const gone = new AbortController()
+      res.on('close', () => gone.abort())
+      try {
+        const access = await requestAccess(req)
+        const found = await grantWish((req.body as { wish?: unknown } | undefined)?.wish, userId, access, c, completer(c), gone.signal)
+        const works = await worksJson(await loadForList(found.map((f) => f.workId)), userId, access)
+        res.json({ books: works.map((work) => ({ work, why: found.find((f) => f.workId === work.id)!.why })) })
+      } catch (err) {
+        if (!gone.signal.aborted) throw err
+      } finally {
+        waiting.delete(userId)
+      }
+    })
+  )
 
   r.get(
     '/library/facets',

@@ -1,0 +1,10 @@
+{
+  "wish.button": "Ask for a book",
+  "wish.title": "Ask for a book",
+  "wish.label": "What do you feel like reading?",
+  "wish.hint": "A short, funny mystery I haven't read",
+  "wish.find": "Find books",
+  "wish.looking": "Looking along your shelves…",
+  "wish.none": "Nothing in your library fits that. Try saying it another way.",
+  "wish.privacy": "Your words go to the AI service with the titles, authors and descriptions of books you have, and which ones you've read. It can get details wrong."
+}

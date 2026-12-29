@@ -1,4 +1,5 @@
 import { DataTypes, type QueryInterface } from 'sequelize'
+import { dropColumn } from '../drop-column.js'
 
 // A reading group's next meeting, and the books it votes on for its next read.
 export async function up({ context: qi }: { context: QueryInterface }): Promise<void> {
@@ -26,5 +27,5 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
   await qi.dropTable('reading_group_votes')
   await qi.dropTable('reading_group_picks')
-  for (const c of ['readTo', 'meetPlace', 'meetAt']) await qi.removeColumn('reading_groups', c)
+  for (const c of ['readTo', 'meetPlace', 'meetAt']) await dropColumn(qi, 'reading_groups', c)
 }

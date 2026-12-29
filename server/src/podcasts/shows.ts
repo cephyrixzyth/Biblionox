@@ -39,7 +39,9 @@ function showFields(feed: ParsedFeed) {
     siteUrl: s.siteUrl ?? null,
     language: s.language ?? null,
     explicit: s.explicit,
-    categories: s.categories
+    categories: s.categories,
+    people: s.people,
+    funding: s.funding
   }
 }
 
@@ -59,7 +61,8 @@ function episodeFields(e: FeedEpisode) {
     link: e.link ?? null,
     chaptersUrl: e.chaptersUrl ?? null,
     transcriptUrl: e.transcriptUrl ?? null,
-    explicit: e.explicit
+    explicit: e.explicit,
+    people: e.people
   }
 }
 

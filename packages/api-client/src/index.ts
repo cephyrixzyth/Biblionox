@@ -1218,6 +1218,18 @@ export interface PodcastMine {
   oldestFirst: boolean
 }
 
+export interface PodcastPerson {
+  name: string
+  /** As the feed gives it, in lower case: host, guest, editor and so on. */
+  role: string
+  url: string | null
+}
+
+export interface PodcastFunding {
+  url: string
+  text: string | null
+}
+
 export interface PodcastShow {
   id: string
   title: string
@@ -1229,6 +1241,9 @@ export interface PodcastShow {
   language: string | null
   explicit: boolean
   categories: string[]
+  people?: PodcastPerson[]
+  /** Pages where people can support the show. */
+  funding?: PodcastFunding[]
   libraryId: string | null
   autoDownload: boolean
   /** Keep at most this many downloads; 0 keeps them all. */
@@ -1272,6 +1287,9 @@ export interface PodcastEpisode {
   chaptersUrl: string | null
   transcriptUrl: string | null
   explicit: boolean
+  people?: PodcastPerson[]
+  /** The file is a video; audioUrl plays it. */
+  video?: boolean
   status: EpisodeStatus
   error: string | null
   downloaded: boolean

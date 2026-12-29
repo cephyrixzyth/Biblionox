@@ -476,6 +476,8 @@
   "look.accentTheme": "The theme's own",
   "look.covers": "Covers",
   "look.titles": "Titles under covers on Home",
+  "look.touch": "Touch",
+  "look.buzz": "Vibrate a little when a page turns or a player button is pressed",
   "look.reset": "Back to the usual look",
   "accent.violet": "Violet",
   "accent.blue": "Blue",

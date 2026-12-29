@@ -38,7 +38,7 @@ const config: ExpoConfig = {
       monochromeImage: './assets/android-icon-monochrome.png'
     },
     predictiveBackGestureEnabled: true,
-    permissions: ['android.permission.CAMERA']
+    permissions: ['android.permission.CAMERA', 'android.permission.VIBRATE']
   },
   plugins: [
     'expo-router',

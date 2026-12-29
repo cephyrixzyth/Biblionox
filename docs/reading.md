@@ -187,6 +187,8 @@ into doesn't turn.
 
 The phone has the same choices in the reader's settings, kept on the phone, and uses them for PDFs too.
 
+An Android phone can also give a small vibration when a page turns or a player button is pressed. Switch it on under **Look**.
+
 ## Books saved on the phone
 
 **Save on this device** on a book's page keeps a copy on the phone for when there is no connection. At the bottom

@@ -15,6 +15,7 @@ import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
 import { GuidePanel } from '../../src/reader/GuidePanel'
 import { TapSettings } from '../../src/reader/TapSettings'
+import { buzz } from '../../src/buzz'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
 import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
@@ -297,6 +298,8 @@ export default function Reader() {
         setChrome(false)
         break
       case 'relocate':
+        // A page turned by hand; scrolling and reading aloud move the place all the time.
+        if (where && where.locator !== msg.locator && look.flow === 'paginated' && !reading) buzz()
         setWhere(msg)
         saver.update({ fraction: msg.fraction, locator: msg.locator, finished: msg.fraction >= 0.999 })
         atEnd.current = msg.fraction >= 0.999

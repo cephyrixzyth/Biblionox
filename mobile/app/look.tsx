@@ -1,6 +1,7 @@
 import { color } from '@biblionox/ui'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { canBuzz, setBuzz, useBuzz } from '../src/buzz'
 import { t, type StringKey } from '../src/i18n'
 import { ACCENTS, paletteOf, setLook, THEMES, useLook } from '../src/look'
 import { radius, space, typeScale, usePalette } from '../src/theme'
@@ -44,6 +45,7 @@ function Spines({ colours: c }: { colours: { bg: string; surface: string; text: 
 export default function LookScreen() {
   const p = usePalette()
   const look = useLook()
+  const buzzing = useBuzz()
   const dot = (fill: string) => <View style={{ width: 28, height: 28, borderRadius: radius.full, backgroundColor: fill }} />
   return (
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[1] }}>
@@ -76,6 +78,15 @@ export default function LookScreen() {
         <Text style={{ flex: 1, color: p.text, fontSize: typeScale.md }}>{t('look.titles')}</Text>
         <Switch testID="look-titles" accessibilityLabel={t('look.titles')} value={look.titles} onValueChange={(titles) => setLook({ titles })} trackColor={{ true: p.accent }} />
       </View>
+      {canBuzz() ? (
+        <>
+          <Heading>{t('look.touch')}</Heading>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 52 }}>
+            <Text style={{ flex: 1, color: p.text, fontSize: typeScale.md }}>{t('look.buzz')}</Text>
+            <Switch testID="look-buzz" accessibilityLabel={t('look.buzz')} value={buzzing} onValueChange={setBuzz} trackColor={{ true: p.accent }} />
+          </View>
+        </>
+      ) : null}
       <Button testID="look-reset" kind="secondary" label={t('look.reset')} onPress={() => setLook({ theme: 'system', accent: null, titles: true })} />
     </ScrollView>
   )

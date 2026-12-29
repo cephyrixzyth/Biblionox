@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { FlatList, Modal, Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native'
 import { CastButton } from 'react-native-nitro-player'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { buzz } from '../src/buzz'
 import { t } from '../src/i18n'
 import { seekBook, setSleep, setSpeed, skip, togglePlay, usePlayer, wake } from '../src/player/controller'
 import { NextBookCard } from '../src/player/NextBookCard'
@@ -66,7 +67,7 @@ export default function Player() {
   const ci = chapterAt(tl, position)
   const ch = tl.chapters[ci]
   const iconButton = (name: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, size = 36, testID?: string) => (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={12} onPress={onPress}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={12} onPress={() => (buzz(), onPress())}>
       <Ionicons name={name} size={size} color={p.accent} />
     </Pressable>
   )

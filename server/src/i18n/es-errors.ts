@@ -616,6 +616,13 @@ export const esErrors: Record<string, string> = {
   'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
   'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
   'The episode could not be reached': 'No se pudo acceder al episodio',
+  'The daily time must be 5 to 1440 minutes': 'El tiempo diario debe ser de 5 a 1440 minutos',
+  'Bedtime must be a time such as 20:30': 'La hora de dormir debe ser una hora como 20:30',
+  'Bedtime needs a start and an end': 'La hora de dormir necesita un principio y un final',
+  'It is bedtime. The books open again in the morning.': 'Es hora de dormir. Los libros se abren otra vez por la mañana.',
+  "Today's reading time is used up. The books open again tomorrow.": 'Se acabó el tiempo de lectura de hoy. Los libros se abren otra vez mañana.',
+  'No child has this account. Give it an age limit first.': 'Esta cuenta no es de un niño. Ponle antes un límite de edad.',
+  'Choose one of the stickers': 'Elige una de las pegatinas',
   'A shelf cannot stand inside itself': 'Una estantería no puede estar dentro de sí misma',
   '{1} can hold {2} at most': '{1}: {2} como máximo'
 }

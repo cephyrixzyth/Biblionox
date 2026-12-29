@@ -17,6 +17,7 @@ import { initComicModels } from './comics.js'
 import { initAnnotationModel } from './annotations.js'
 import { initShelfModels } from './shelves.js'
 import { initAuthorModels } from './authors.js'
+import { initFamilyModels } from './family.js'
 import { initSocialModels } from './social.js'
 import { initImpressionModels } from './impressions.js'
 import { initDiscoveryModels } from './discovery.js'
@@ -366,6 +367,7 @@ export function initModels(sequelize: Sequelize) {
   initComicModels(sequelize)
   initShelfModels(sequelize)
   initAuthorModels(sequelize)
+  initFamilyModels(sequelize)
   initDiscoveryModels(sequelize)
   initNoctifluxModels(sequelize)
   initListeningModels(sequelize)
@@ -402,6 +404,7 @@ export * from './stores.js'
 export * from './comics.js'
 export * from './shelves.js'
 export * from './authors.js'
+export * from './family.js'
 export * from './discovery.js'
 export * from './noctiflux.js'
 export * from './listening.js'

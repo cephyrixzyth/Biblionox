@@ -1512,5 +1512,6 @@
   "shelves.insideNone": "No other shelf",
   "shelves.insideList": "Shelves inside",
   "shelves.insideCount": "{count} shelves inside",
-  "shelves.insideCount_one": "{count} shelf inside"
+  "shelves.insideCount_one": "{count} shelf inside",
+  "nav.family": "Family"
 }

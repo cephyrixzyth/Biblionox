@@ -1513,5 +1513,6 @@
   "shelves.insideNone": "Ninguna otra estantería",
   "shelves.insideList": "Estanterías dentro",
   "shelves.insideCount": "{count} estanterías dentro",
-  "shelves.insideCount_one": "{count} estantería dentro"
+  "shelves.insideCount_one": "{count} estantería dentro",
+  "nav.family": "Familia"
 }

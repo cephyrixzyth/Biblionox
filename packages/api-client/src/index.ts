@@ -21,8 +21,46 @@ export interface SessionUser {
   canDownload?: boolean
   /** Only books rated for children show, and nothing can be changed. */
   kidsMode?: boolean
+  /** A child's account: one with an age limit, which can have reading limits and stickers. */
+  child?: boolean
   /** Two-step sign-in is on. */
   twoFactor?: boolean
+}
+
+export interface ReadingLimits {
+  dailyMinutes: number | null
+  quietFrom: string | null
+  quietTo: string | null
+  tz: string
+}
+
+export interface ReadingLimitNow {
+  /** Why the books are shut, or null while they are open. */
+  stop: 'time' | 'bedtime' | null
+  dailyMinutes: number | null
+  minutesLeft: number | null
+  /** When bedtime ends, while it is bedtime. */
+  until: string | null
+}
+
+export interface StickerGiven {
+  id: string
+  picture: string
+  note: string | null
+  from: string
+  at: string
+  isNew: boolean
+}
+
+export interface ChildReading {
+  id: string
+  username: string
+  limits: ReadingLimits
+  minutesToday: number
+  minutesWeek: number
+  finishedWeek: number
+  reading: { workId: string; title: string; fraction: number }[]
+  stickers: StickerGiven[]
 }
 
 /** What the sign-in screen offers. */
@@ -1417,6 +1455,36 @@ export class BiblionoxClient {
 
   authorDetail(id: string): Promise<PersonDetail> {
     return this.request('GET', `/api/v2/authors/${encodeURIComponent(id)}`)
+  }
+
+  /** Admins: children's accounts, with what they read and their limits. */
+  family(): Promise<{ children: ChildReading[]; pictures: string[] }> {
+    return this.request('GET', '/api/v2/family')
+  }
+
+  saveFamilyLimits(userId: string, limits: Partial<ReadingLimits>): Promise<ReadingLimits> {
+    return this.request('PUT', `/api/v2/family/${encodeURIComponent(userId)}/limits`, limits)
+  }
+
+  giveSticker(userId: string, sticker: { picture: string; note?: string }): Promise<StickerGiven> {
+    return this.request('POST', `/api/v2/family/${encodeURIComponent(userId)}/stickers`, sticker)
+  }
+
+  takeSticker(userId: string, id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/family/${encodeURIComponent(userId)}/stickers/${encodeURIComponent(id)}`)
+  }
+
+  /** How much longer you may read today, for a child's account. */
+  myLimits(): Promise<ReadingLimitNow> {
+    return this.request('GET', '/api/v2/me/limits')
+  }
+
+  stickers(): Promise<{ stickers: StickerGiven[] }> {
+    return this.request('GET', '/api/v2/stickers')
+  }
+
+  stickersSeen(): Promise<void> {
+    return this.request('POST', '/api/v2/stickers/seen')
   }
 
   authorPictureUrl(id: string): string {

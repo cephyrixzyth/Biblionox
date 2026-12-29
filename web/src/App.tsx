@@ -23,6 +23,7 @@ import { Login } from './pages/Login'
 import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { LimitGate } from './family/LimitGate'
 import { AccountPage } from './account/AccountPage'
 import { AddBooksPage } from './tools/AddBooks'
 import { LinkPage } from './account/LinkPage'
@@ -388,6 +389,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} menu={look} onMenu={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
             </ErrorBoundary>
           </main>
+          <LimitGate reading={reading} />
           <MiniPlayer away={route.name === 'page' && route.page === 'player'} />
         </div>
         <CommandPalette commands={palette ? [...panelCommands().map((c) => ({ ...c, group: 'actions' as const })), ...commands] : commands} open={palette} onClose={() => setPalette(false)} />

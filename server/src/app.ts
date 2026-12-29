@@ -22,6 +22,7 @@ import { comicReaderRouter } from './api/comic-reader.js'
 import { backupsRouter } from './api/backups.js'
 import { uploadsRouter } from './api/uploads.js'
 import { authorsRouter } from './api/authors.js'
+import { familyRouter } from './api/family.js'
 import { housekeepingRouter } from './api/housekeeping.js'
 import { journalRouter } from './api/journal.js'
 import { challengesRouter } from './api/challenges.js'
@@ -105,6 +106,8 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', activityLog)
   app.use('/api/v2', publicShareRouter(), shareLinksRouter())
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
+  // Before everything that hands out a book's files.
+  app.use('/api/v2', familyRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
   app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), authorsRouter(options), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), challengesRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), listeningRouter(), pronunciationsRouter(), audioRouter(options))

@@ -31,7 +31,7 @@ export function initWebModels(sequelize: Sequelize) {
     {
       id: uuidKey,
       libraryId: { type: DataTypes.UUID, allowNull: false },
-      kind: { type: DataTypes.STRING(10), allowNull: false, validate: oneOf(['webdav', 'sftp']) },
+      kind: { type: DataTypes.STRING(10), allowNull: false, validate: oneOf(['webdav', 'sftp', 'gdrive', 'dropbox', 'onedrive']) },
       url: { type: DataTypes.TEXT, allowNull: false },
       username: DataTypes.STRING(200),
       password: DataTypes.TEXT,

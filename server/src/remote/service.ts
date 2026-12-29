@@ -10,11 +10,12 @@ import { partialName } from '../library/place.js'
 import { LIBRARY_SCAN_JOB } from '../library/scan.js'
 import { Job, Library, RemoteFolder, type LibraryType } from '../model/index.js'
 import { dataDir } from '../noctiflux/config.js'
+import { cloudAddress, finishCloudSignIn, isCloud, openCloud, readServiceKey, type Cloud } from './cloud.js'
 import { openSftp } from './sftp.js'
 import { bad, type RemoteFile, type RemoteSource } from './types.js'
 import { openWebdav } from './webdav.js'
 
-// Books kept on another computer: a cloud drive or NAS over WebDAV, or any machine over SFTP.
+// Books kept on another computer: a cloud drive, a NAS over WebDAV, or any machine over SFTP.
 // They are copied into a folder of their own here, which the library then treats like any other,
 // so reading, searching and sending work at full speed and when the other computer is off.
 // Nothing is ever changed on the other computer.
@@ -72,29 +73,76 @@ const secret = async (sealed: unknown) => (sealed ? await decrypt(sealed as stri
 async function connect(r: RemoteFolder): Promise<RemoteSource & { hostKey?: string }> {
   const url = r.get('url') as string
   const username = (r.get('username') as string | null) ?? ''
+  const kind = r.get('kind')
+  if (isCloud(kind))
+    return openCloud(kind, url, {
+      appId: username,
+      secret: await secret(r.get('password')),
+      key: await secret(r.get('privateKey')),
+      renewed: async (key) => {
+        r.set('privateKey', await encrypt(key))
+        // One that isn't added yet is saved whole, later.
+        if (!r.isNewRecord) await r.save({ fields: ['privateKey'] })
+      }
+    })
   if (r.get('kind') === 'webdav') return openWebdav(url, username || null, await secret(r.get('password')))
   return openSftp({ url, username, password: await secret(r.get('password')), privateKey: await secret(r.get('privateKey')), hostKey: (r.get('hostKey') as string | null) ?? null })
+}
+
+/** Signs in to a cloud with the code it gave. What comes back is sealed, and is handed in when the folder is saved. */
+export async function cloudTicket(cloud: Cloud, input: { username?: unknown; password?: unknown; code?: unknown; id?: unknown }): Promise<string> {
+  const id = String(input.username ?? '').trim()
+  let password = String(input.password ?? '')
+  if (password === MASK) {
+    const row = typeof input.id === 'string' ? await RemoteFolder.findByPk(input.id).catch(() => null) : null
+    password = row && row.get('username') === id ? await secret(row.get('password')) : ''
+  }
+  const key = await finishCloudSignIn(cloud, { id, secret: password }, String(input.code ?? ''))
+  return encrypt(JSON.stringify({ cloud, id, key }))
+}
+
+/** The sign-in of a cloud folder: Google's key file, or what a ticket holds. */
+async function setCloudLogin(r: RemoteFolder, kind: Cloud, input: Record<string, unknown>, appBefore: unknown) {
+  if (kind === 'gdrive') {
+    const given = input.privateKey
+    if (typeof given === 'string' && given !== MASK) {
+      const key = readServiceKey(given)
+      r.set('privateKey', await encrypt(JSON.stringify({ type: 'service_account', ...key })))
+      r.set('username', key.client_email.slice(0, 200))
+    }
+    if (!r.get('privateKey')) throw bad('Paste the whole key file of the Google service account')
+    return
+  }
+  if (typeof input.password === 'string' && input.password !== MASK) r.set('password', input.password ? await encrypt(input.password) : null)
+  if (typeof input.ticket === 'string' && input.ticket) {
+    const ticket = JSON.parse(await decrypt(input.ticket).catch(() => '{}')) as { cloud?: string; id?: string; key?: string }
+    if (ticket.cloud !== kind || ticket.id !== r.get('username') || !ticket.key) throw bad('Sign in to it again')
+    r.set('privateKey', await encrypt(ticket.key))
+  } else if (!r.get('privateKey') || appBefore !== r.get('username')) throw bad('Sign in to it again')
 }
 
 const within = (file: string, folder: string) => file === folder || file.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep)
 
 /** Adds a folder or changes one, after a look at it. */
 export async function saveRemote(input: Record<string, unknown>, row?: RemoteFolder): Promise<RemoteFolder> {
-  const kind = row ? (row.get('kind') as 'webdav' | 'sftp') : input.kind === 'sftp' ? 'sftp' : 'webdav'
+  const asked = row ? row.get('kind') : input.kind
+  const kind = isCloud(asked) ? asked : asked === 'sftp' ? 'sftp' : 'webdav'
   const r = row ?? RemoteFolder.build({ kind })
   const before = row ? (row.get('url') as string) : null
   const text = (v: unknown) => (typeof v === 'string' ? v : undefined)
+  const appBefore = row?.get('username')
   let named = false
   if (!row || input.url !== undefined) {
-    const { url, username } = addressOf(kind, input.url)
+    const { url, username } = isCloud(kind) ? { url: cloudAddress(kind, input.url), username: null } : addressOf(kind, input.url)
     r.set('url', url)
     named = !!username
     if (username) r.set('username', username)
   }
-  const name = text(input.username)?.trim().slice(0, 200)
+  const name = kind === 'gdrive' ? undefined : text(input.username)?.trim().slice(0, 200)
   if (name || (name === '' && !named)) r.set('username', name || null)
-  const moved = before !== null && new URL(before).host !== new URL(r.get('url') as string).host
-  for (const field of ['password', 'privateKey'] as const) {
+  if (isCloud(kind)) await setCloudLogin(r, kind, input, appBefore)
+  const moved = !isCloud(kind) && before !== null && new URL(before).host !== new URL(r.get('url') as string).host
+  for (const field of isCloud(kind) ? [] : (['password', 'privateKey'] as const)) {
     const given = text(input[field])
     if (given === undefined || given === MASK) {
       // A password must not follow to another server, which could be anyone's.

@@ -5,10 +5,13 @@ import { t } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
 
+type Cloud = 'gdrive' | 'dropbox' | 'onedrive'
+const CLOUDS: string[] = ['gdrive', 'dropbox', 'onedrive'] satisfies Cloud[]
+
 interface Remote {
   id: string
   libraryId: string
-  kind: 'webdav' | 'sftp'
+  kind: 'webdav' | 'sftp' | Cloud
   url: string
   username: string
   password: string
@@ -34,6 +37,10 @@ export function RemoteFolders() {
   const [form, setForm] = useState(EMPTY)
   /** The folder being changed; null when the form adds one. */
   const [editing, setEditing] = useState<string | null>(null)
+  /** A sign-in to Dropbox or OneDrive that was begun: its page, and the codes that go with it. */
+  const [signIn, setSignIn] = useState<{ url: string; userCode?: string; code?: string } | null>(null)
+  /** What the finished sign-in gave. A code works once, so this is kept in case the rest has to be put right. */
+  const [ticket, setTicket] = useState('')
   const action = useAction()
   const copying = data?.folders.some((f) => f.copying !== null) ?? false
   useEffect(() => {
@@ -44,17 +51,37 @@ export function RemoteFolders() {
   if (!data) return null
   const set = (change: Partial<typeof EMPTY>) => setForm((f) => ({ ...f, ...change }))
   const libraryId = form.libraryId || libraries[0]?.id || ''
+  const cloud = CLOUDS.includes(form.kind)
+  const app = form.kind === 'dropbox' || form.kind === 'onedrive'
+  const forgetSignIn = () => {
+    setSignIn(null)
+    setTicket('')
+  }
+  const begin = () =>
+    void action.run(async () => {
+      setTicket('')
+      setSignIn(await api('/admin/remote-folders/sign-in', 'POST', { kind: form.kind, username: form.username }))
+    })
+  /** Trades the code for a sign-in, once. */
+  const finish = async () => {
+    if (!app || ticket || !signIn?.code) return ticket || undefined
+    const r = await api<{ ticket: string }>('/admin/remote-folders/sign-in', 'POST', { kind: form.kind, username: form.username, password: form.password, code: signIn.code, id: editing ?? undefined })
+    setTicket(r.ticket)
+    return r.ticket
+  }
   const done = () => {
     setForm(EMPTY)
+    forgetSignIn()
     setEditing(null)
   }
   const save = (e: FormEvent) => {
     e.preventDefault()
     void action.run(async () => {
+      const signedIn = await finish()
       if (editing) {
         const { url, username, password, privateKey, removeGone } = form
-        await api(`/admin/remote-folders/${editing}`, 'PATCH', { url, username, password, privateKey, removeGone })
-      } else await api('/admin/remote-folders', 'POST', { ...form, libraryId, folder: form.folder || undefined })
+        await api(`/admin/remote-folders/${editing}`, 'PATCH', { url, username, password, privateKey, removeGone, ticket: signedIn })
+      } else await api('/admin/remote-folders', 'POST', { ...form, libraryId, folder: form.folder || undefined, ticket: signedIn })
       done()
       reload()
       return editing ? t('admin.saved') : ways('remote.added')
@@ -110,6 +137,7 @@ export function RemoteFolders() {
                 disabled={action.busy}
                 onClick={() => {
                   setEditing(f.id)
+                  forgetSignIn()
                   setForm({ kind: f.kind, url: f.url, username: f.username, password: f.password, privateKey: f.privateKey, libraryId: f.libraryId, folder: f.folder, removeGone: f.removeGone })
                 }}
               >
@@ -142,29 +170,108 @@ export function RemoteFolders() {
           {!editing && (
             <label>
               {ways('remote.kind')}
-              <select value={form.kind} onChange={(e) => set({ kind: e.target.value as Remote['kind'] })}>
+              <select value={form.kind} onChange={(e) => {
+                  forgetSignIn()
+                  set({ kind: e.target.value as Remote['kind'], username: '', password: '', privateKey: '' })
+                }}>
                 <option value="webdav">{ways('remote.webdav')}</option>
                 <option value="sftp">{ways('remote.sftp')}</option>
+                <option value="gdrive">{ways('remote.gdrive')}</option>
+                <option value="dropbox">{ways('remote.dropbox')}</option>
+                <option value="onedrive">{ways('remote.onedrive')}</option>
               </select>
             </label>
           )}
-          <label>
-            {ways('remote.address')}
-            <input value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder={form.kind === 'sftp' ? 'sftp://nas/books' : 'https://cloud.example.org/remote.php/dav/files/name/Books'} required spellCheck={false} autoComplete="off" />
-          </label>
-          <label>
-            {ways('remote.username')}
-            <input value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} required={form.kind === 'sftp'} />
-          </label>
-          <label>
-            {form.kind === 'sftp' ? ways('remote.passwordOrUnlock') : ways('remote.password')}
-            <input type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" />
-          </label>
-          {form.kind === 'sftp' && (
-            <label>
-              {ways('remote.privateKey')}
-              <textarea rows={3} value={form.privateKey} onChange={(e) => set({ privateKey: e.target.value })} spellCheck={false} autoComplete="off" />
-            </label>
+          {cloud ? (
+            <>
+              <label>
+                {ways(form.kind === 'gdrive' ? 'remote.driveLink' : 'remote.place')}
+                <input value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder={form.kind === 'gdrive' ? 'https://drive.google.com/drive/folders/…' : '/Books'} required={form.kind === 'gdrive'} spellCheck={false} autoComplete="off" />
+              </label>
+              {form.kind === 'gdrive' && (
+                <label>
+                  {ways('remote.serviceKey')}
+                  <textarea rows={4} value={form.privateKey} onChange={(e) => set({ privateKey: e.target.value })} placeholder='{ "type": "service_account", …' required spellCheck={false} autoComplete="off" />
+                </label>
+              )}
+              {app && (
+                <>
+                  <label>
+                    {ways(form.kind === 'dropbox' ? 'remote.appId' : 'remote.clientId')}
+                    <input
+                      value={form.username}
+                      onChange={(e) => {
+                        forgetSignIn()
+                        set({ username: e.target.value })
+                      }}
+                      required
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                  </label>
+                  {form.kind === 'dropbox' && (
+                    <label>
+                      {ways('remote.appSecret')}
+                      <input type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} required autoComplete="new-password" />
+                    </label>
+                  )}
+                </>
+              )}
+              <p className="muted">{ways(form.kind === 'gdrive' ? 'remote.serviceKeyHelp' : 'remote.appHelp')}</p>
+              {app && (
+                <div className="actions">
+                  <button type="button" disabled={action.busy || !form.username.trim()} onClick={begin}>
+                    {ways('remote.signIn')}
+                  </button>
+                  {signIn && (
+                    <a href={signIn.url} target="_blank" rel="noreferrer">
+                      {ways(form.kind === 'dropbox' ? 'remote.openDropbox' : 'remote.openOnedrive')}
+                    </a>
+                  )}
+                </div>
+              )}
+              {signIn?.userCode && (
+                <p role="status">
+                  {ways('remote.typeCode')} <strong>{signIn.userCode}</strong>
+                </p>
+              )}
+              {signIn && form.kind === 'dropbox' && (
+                <label>
+                  {ways('remote.code')}
+                  <input
+                    value={signIn.code ?? ''}
+                    onChange={(e) => {
+                      setTicket('')
+                      setSignIn({ ...signIn, code: e.target.value.trim() })
+                    }}
+                    required
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </label>
+              )}
+            </>
+          ) : (
+            <>
+              <label>
+                {ways('remote.address')}
+                <input value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder={form.kind === 'sftp' ? 'sftp://nas/books' : 'https://cloud.example.org/remote.php/dav/files/name/Books'} required spellCheck={false} autoComplete="off" />
+              </label>
+              <label>
+                {ways('remote.username')}
+                <input value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} required={form.kind === 'sftp'} />
+              </label>
+              <label>
+                {form.kind === 'sftp' ? ways('remote.passwordOrUnlock') : ways('remote.password')}
+                <input type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" />
+              </label>
+              {form.kind === 'sftp' && (
+                <label>
+                  {ways('remote.privateKey')}
+                  <textarea rows={3} value={form.privateKey} onChange={(e) => set({ privateKey: e.target.value })} spellCheck={false} autoComplete="off" />
+                </label>
+              )}
+            </>
           )}
           {!editing && (
             <>

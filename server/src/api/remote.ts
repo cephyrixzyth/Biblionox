@@ -5,7 +5,8 @@ import { UUID } from '../ids.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Job, RemoteFolder } from '../model/index.js'
 import { dataDir } from '../noctiflux/config.js'
-import { REMOTE_JOB, remoteJson, removeRemote, saveRemote } from '../remote/service.js'
+import { isCloud, startCloudSignIn } from '../remote/cloud.js'
+import { cloudTicket, REMOTE_JOB, remoteJson, removeRemote, saveRemote } from '../remote/service.js'
 import { adminOnly, wrap } from './util.js'
 
 /** Folders on another computer whose books are copied into a library. Admins only. */
@@ -42,6 +43,18 @@ export function remoteRouter(options: { queue?: JobQueue }): Router {
       const row = await saveRemote((req.body ?? {}) as Record<string, unknown>)
       const jobId = row.get('enabled') ? await copy(row.get('id') as string) : null
       res.status(201).json({ ...remoteJson(row), jobId })
+    })
+  )
+  // Signing in to a cloud: where to do that, then with the code it gives, a sign-in to save the folder with.
+  r.post(
+    '/admin/remote-folders/sign-in',
+    json,
+    ...admin,
+    wrap(async (req, res) => {
+      const { kind, code, ...rest } = (req.body ?? {}) as Record<string, unknown>
+      if (!isCloud(kind)) return void res.status(400).json({ error: 'Choose how it is reached' })
+      if (code) return void res.json({ ticket: await cloudTicket(kind, { ...rest, code }) })
+      res.json(await startCloudSignIn(kind, String(rest.username ?? '').trim().slice(0, 200)))
     })
   )
   r.patch(

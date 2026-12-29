@@ -7,6 +7,8 @@ async function signIn(page: Page) {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 }
+// Answers made up here must not be missed because the app's own cache asked for them.
+test.use({ serviceWorkers: 'block' })
 test.beforeEach(async ({ page }) => signIn(page))
 
 test('another catalogue is added, browsed and searched, and a book comes from it', async ({ page, baseURL }) => {
@@ -64,4 +66,44 @@ test('a book is turned into another format and kept beside the first', async ({ 
   expect((await saved).suggestedFilename()).toMatch(/\.mobi$/)
   await box.getByRole('button', { name: 'Add it to the library' }).click()
   await expect(page.getByText('Convert the MOBI')).toBeVisible({ timeout: 20_000 })
+})
+
+test('a cloud folder is signed in to with a code, which is used once', async ({ page }) => {
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/v2/admin/remote-folders/sign-in', (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    sent.push(body)
+    return route.fulfill({ json: body.code ? { ticket: 'sealed' } : body.kind === 'dropbox' ? { url: 'https://www.dropbox.com/oauth2/authorize?client_id=key' } : { url: 'https://microsoft.com/devicelogin', userCode: 'ABCD-1234', code: 'long' } })
+  })
+  await page.route('**/api/v2/admin/remote-folders', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    sent.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({ status: 400, json: { error: 'There is no such folder on the other computer' } })
+  })
+  await page.goto('/#/admin')
+  const box = page.getByRole('region', { name: 'Books on another computer' })
+  await box.getByLabel('How it is reached').selectOption('dropbox')
+  await box.getByLabel('Folder (leave empty for everything)').fill('/Books')
+  await box.getByLabel('App key of your own app').fill('key')
+  await box.getByLabel('App secret').fill('hush')
+  await box.getByRole('button', { name: 'Get a sign-in link' }).click()
+  await expect(box.getByRole('link', { name: 'Sign in to Dropbox and copy the code it shows' })).toHaveAttribute('href', /^https:\/\/www\.dropbox\.com/)
+  await box.getByLabel('Code from Dropbox').fill('from-dropbox')
+  if (process.env.SHOT_DIR) await box.screenshot({ path: `${process.env.SHOT_DIR}/cloud.png` })
+  // The folder is wrong the first time. The code works only once, so it isn't sent again.
+  for (const times of [1, 2]) {
+    await box.getByRole('button', { name: 'Add and start copying' }).click()
+    await expect.poll(() => sent.filter((s) => s.ticket === 'sealed').length).toBe(times)
+    await expect(box.getByRole('alert')).toContainText('no such folder')
+  }
+  expect(sent.filter((s) => s.code)).toEqual([expect.objectContaining({ kind: 'dropbox', username: 'key', password: 'hush', code: 'from-dropbox' })])
+
+  await box.getByLabel('How it is reached').selectOption('onedrive')
+  await box.getByLabel('Application (client) ID of your own app').fill('client')
+  await box.getByRole('button', { name: 'Get a sign-in link' }).click()
+  await expect(box.getByText('ABCD-1234')).toBeVisible()
+  await expect(box.getByRole('link', { name: "Open Microsoft's sign-in page" })).toHaveAttribute('href', 'https://microsoft.com/devicelogin')
+  await box.getByLabel('How it is reached').selectOption('gdrive')
+  await expect(box.getByLabel('Link of the folder')).toBeVisible()
+  await expect(box.getByLabel('Key file of the service account (paste all of it)')).toBeVisible()
 })

@@ -28,6 +28,8 @@ export interface SessionUser {
 /** What the sign-in screen offers. */
 export interface SignInMethods {
   password: boolean
+  /** Passwords kept in a directory (LDAP) work here. */
+  directory?: boolean
   sso: { label: string } | null
   /** A link to choose a new password can be sent by mail. */
   reset?: boolean

@@ -1,5 +1,6 @@
 import { User } from '../model/index.js'
 import { getAuthConfig } from './config.js'
+import { directorySignIn } from './ldap.js'
 import { authenticateToken, checkPassword, hasTwoFactor } from './index.js'
 
 /**
@@ -17,8 +18,10 @@ export async function legacySignIn(username: string, password: string): Promise<
   // An unknown or turned-off account still takes as long as a wrong password, so the answer
   // time doesn't give away which user names exist.
   const usable = user && !user.get('disabled') && user.get('passwordHash') ? user : null
-  if (!(await checkPassword(usable, password)) || !usable) return null
-  if (hasTwoFactor(usable)) return null
-  if (!(await getAuthConfig()).passwordLogin && usable.get('role') !== 'admin') return null
-  return usable
+  const own = await checkPassword(usable, password)
+  const cfg = await getAuthConfig()
+  if (own && usable && (cfg.passwordLogin || usable.get('role') === 'admin')) return hasTwoFactor(usable) ? null : usable
+  if (!cfg.ldap.enabled) return null
+  const found = await directorySignIn(username, password).catch(() => null)
+  return found && !found.get('disabled') && !hasTwoFactor(found) ? found : null
 }

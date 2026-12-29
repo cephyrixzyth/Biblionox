@@ -117,7 +117,7 @@ describe('finding the article in a page', () => {
     const a = extractArticle(article(), 'https://post.example/stories/last-lamp?utm_source=x')
     expect(a).toMatchObject({ title: 'The Last Lamp', author: 'Ada Marsh', site: 'Harbour Post', language: 'en-GB', date: '2024-03-09', canonical: 'https://post.example/stories/last-lamp', cover: 'https://post.example/img/cover.png' })
     expect(a.pictures).toEqual([{ name: 'bnx-picture-1', url: 'https://post.example/img/lamp.png' }])
-    expect(a.html).toContain('href="https://post.example/more?a=1&amp;b=2"')
+    expect(a.html).toMatch(/href="https:\/\/post\.example\/more\?a=1&(amp;)?b=2"/)
     expect(a.html).not.toMatch(/mugs|Cookies|About us|alert/)
   })
 

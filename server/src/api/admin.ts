@@ -6,6 +6,7 @@ import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { hashPassword, requireUser, signOutEverywhere } from '../auth/index.js'
 import { publicAuthConfig, saveAuthConfig } from '../auth/config.js'
+import { tryDirectory } from '../auth/ldap.js'
 import { resetOidcCache } from '../auth/oidc.js'
 import { setWorkTags, workTags } from '../library/tags.js'
 import { runDoctor } from '../housekeeping/doctor.js'
@@ -394,6 +395,17 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
       await saveAuthConfig(req.body)
       resetOidcCache()
       res.json({ ...(await publicAuthConfig()), callbackUrl: `${publicUrl(req)}/api/v2/auth/oidc/callback` })
+    })
+  )
+
+  // Whether the saved directory settings work, and what the directory says about one person.
+  r.post(
+    '/admin/auth/directory/test',
+    ...guard,
+    wrap(async (req, res) => {
+      const username = String(req.body?.username ?? '').trim().slice(0, 200)
+      const { person } = await tryDirectory(username || undefined)
+      res.json({ ok: true, person: person && { dn: person.dn, username: person.username, email: person.email ?? null, groups: person.groups, role: person.role } })
     })
   )
 

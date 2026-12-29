@@ -762,5 +762,16 @@ export const esErrors: Record<string, string> = {
   "No text was found on the chapter's page": 'No se encontró texto en la página del capítulo',
   "The book's file is no longer in the library": 'El archivo del libro ya no está en la biblioteca',
   'Saving articles is not available': 'No se pueden guardar artículos ahora',
+  "The directory that checks passwords didn't answer. Try again in a while.": 'El directorio que comprueba las contraseñas no ha respondido. Inténtalo de nuevo en un rato.',
+  'Save the address of your directory first': 'Guarda primero la dirección de tu directorio',
+  'The directory answered: {1}': 'El directorio respondió: {1}',
+  "Your directory account isn't in a group that may use this server": 'Tu cuenta del directorio no está en ningún grupo que pueda usar este servidor',
+  'There is already an account called {1} here. Sign in to it with its own password, then link your directory account from the Account page.': 'Ya hay aquí una cuenta llamada {1}. Entra en ella con su propia contraseña y vincula tu cuenta del directorio desde la página Cuenta.',
+  'That directory account is already linked to someone else': 'Esa cuenta del directorio ya está vinculada a otra persona',
+  "Type the reading account's password again, since the address of the directory changed": 'Escribe de nuevo la contraseña de la cuenta de lectura, porque ha cambiado la dirección del directorio',
+  'Give the address of your directory, such as ldaps://directory.example.com': 'Escribe la dirección de tu directorio, como ldaps://directory.example.com',
+  'Say where in the directory people are, such as ou=people,dc=example,dc=com': 'Indica en qué parte del directorio están las personas, como ou=people,dc=example,dc=com',
+  'The filter that finds a person must contain {username}': 'El filtro que busca a una persona debe contener {username}',
+  'Name the attribute that holds the username': 'Indica el atributo que contiene el nombre de usuario',
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

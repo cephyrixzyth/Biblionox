@@ -79,6 +79,34 @@ the phone's browser and come back to the app; the redirect address at the provid
 
 The provider must use https. For a test provider on plain http, set `OIDC_ALLOW_HTTP=1`.
 
+### Directory sign-in (LDAP, Active Directory)
+
+People can sign in on the usual form with the name and password they have in a directory: OpenLDAP,
+lldap, FreeIPA, Active Directory and others. Under **Admin → Sign-in**:
+
+1. Give the directory's address. Use `ldaps://`, or `ldap://` with **Encrypt the connection**;
+   otherwise passwords cross your network unprotected. If the directory has a certificate of your
+   own making, give the server that authority with `NODE_EXTRA_CA_CERTS`, or turn off the
+   certificate check on a network you trust.
+2. Give a reading account and its password, if your directory needs one to look people up.
+3. Say where people are, and how to find one. The filter `(&(objectClass=person)(uid={username}))`
+   suits most directories. For Active Directory use
+   `(&(objectClass=user)(sAMAccountName={username}))` and the username attribute `sAMAccountName`.
+4. Save, then use **Ask the directory** to look someone up before you rely on it.
+
+Roles can follow groups, by a group's short name or its full one, as for single sign-on. Groups are
+read from the person (`memberOf`); if your directory only keeps the members with each group, say
+where the groups are as well.
+
+Passwords are checked by the directory each time and never kept here. A password set here is tried
+first, so an admin account of your own still gets in while the directory is down. An existing
+account is never taken over because a name matches: its owner links the directory account from their
+Account page. Removing someone from the directory stops new sign-ins, but not the sessions they
+have; turn their account off here to end those.
+
+Apps that can only send a name and password (OPDS readers, older apps) can use the directory
+password too. Turning off password sign-in only affects passwords kept here.
+
 ### Reverse proxy sign-in
 
 If a sign-in portal in front of Biblionox already checks who people are, it can pass the username

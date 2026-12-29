@@ -40,6 +40,36 @@ export interface ProxyConfig {
   autoCreate: boolean
 }
 
+/** Sign-in with a name and password kept in a directory (LDAP or Active Directory). */
+export interface LdapConfig {
+  enabled: boolean
+  /** ldap://host or ldaps://host, with a port where it isn't the usual one. */
+  url: string
+  /** Switch a plain ldap:// connection to an encrypted one before anything is sent. */
+  startTls: boolean
+  /** Whether the directory's certificate must be one this server trusts. */
+  checkCertificate: boolean
+  /** The account that looks people up; empty to look them up without one. */
+  bindDn: string
+  /** Stored encrypted. */
+  bindPassword: string
+  /** Where in the directory people are looked for. */
+  baseDn: string
+  /** Finds one person; {username} is what they typed. */
+  userFilter: string
+  usernameAttribute: string
+  emailAttribute: string
+  /** The attribute of a person that lists their groups. */
+  groupsAttribute: string
+  /** Where groups are looked for, in directories that keep the members with the group. Empty for none. */
+  groupBaseDn: string
+  /** Finds a person's groups; {dn} is their full name in the directory, {username} their short one. */
+  groupFilter: string
+  roleGroups: RoleGroups
+  autoCreate: boolean
+  requireGroup: boolean
+}
+
 export interface AuthConfig {
   /** Password sign-in for everyone. When off, only admins can sign in with a password. */
   passwordLogin: boolean
@@ -49,6 +79,7 @@ export interface AuthConfig {
   kidsMaxAge: number
   oidc: OidcConfig
   proxy: ProxyConfig
+  ldap: LdapConfig
 }
 
 export const DEFAULT_AUTH_CONFIG: AuthConfig = {
@@ -68,7 +99,25 @@ export const DEFAULT_AUTH_CONFIG: AuthConfig = {
     autoCreate: true,
     requireGroup: false
   },
-  proxy: { enabled: false, header: 'Remote-User', groupsHeader: 'Remote-Groups', trustedProxies: [], roleGroups: {}, autoCreate: false }
+  proxy: { enabled: false, header: 'Remote-User', groupsHeader: 'Remote-Groups', trustedProxies: [], roleGroups: {}, autoCreate: false },
+  ldap: {
+    enabled: false,
+    url: '',
+    startTls: false,
+    checkCertificate: true,
+    bindDn: '',
+    bindPassword: '',
+    baseDn: '',
+    userFilter: '(&(objectClass=person)(uid={username}))',
+    usernameAttribute: 'uid',
+    emailAttribute: 'mail',
+    groupsAttribute: 'memberOf',
+    groupBaseDn: '',
+    groupFilter: '(|(member={dn})(uniqueMember={dn})(memberUid={username}))',
+    roleGroups: {},
+    autoCreate: true,
+    requireGroup: false
+  }
 }
 
 const KEY = 'auth'
@@ -91,7 +140,8 @@ export async function getAuthConfig(): Promise<AuthConfig> {
     ...DEFAULT_AUTH_CONFIG,
     ...stored,
     oidc: { ...DEFAULT_AUTH_CONFIG.oidc, ...(stored.oidc ?? {}) },
-    proxy: { ...DEFAULT_AUTH_CONFIG.proxy, ...(stored.proxy ?? {}) }
+    proxy: { ...DEFAULT_AUTH_CONFIG.proxy, ...(stored.proxy ?? {}) },
+    ldap: { ...DEFAULT_AUTH_CONFIG.ldap, ...(stored.ldap ?? {}) }
   }
   return cached
 }
@@ -100,10 +150,10 @@ export async function oidcClientSecret(cfg: OidcConfig): Promise<string> {
   return cfg.clientSecret ? decrypt(cfg.clientSecret) : ''
 }
 
-/** The settings as the Admin page shows them, with the client secret masked. */
+/** The settings as the Admin page shows them, with the secrets masked. */
 export async function publicAuthConfig() {
   const cfg = await getAuthConfig()
-  return { ...cfg, oidc: { ...cfg.oidc, clientSecret: cfg.oidc.clientSecret ? MASK : '' } }
+  return { ...cfg, oidc: { ...cfg.oidc, clientSecret: cfg.oidc.clientSecret ? MASK : '' }, ldap: { ...cfg.ldap, bindPassword: cfg.ldap.bindPassword ? MASK : '' } }
 }
 
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined)
@@ -128,11 +178,11 @@ function checkRange(entry: string) {
   if (bits !== undefined && (!/^\d+$/.test(bits) || Number(bits) > (isV4 ? 32 : 128))) throw new Error(`${entry} has a bad range size`)
 }
 
-/** Applies changes from the Admin page. A masked or missing client secret keeps the stored one. */
+/** Applies changes from the Admin page. A masked or missing secret keeps the stored one. */
 export async function saveAuthConfig(input: unknown): Promise<AuthConfig> {
   const body = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const cur = await getAuthConfig()
-  const next: AuthConfig = { ...cur, oidc: { ...cur.oidc }, proxy: { ...cur.proxy } }
+  const next: AuthConfig = { ...cur, oidc: { ...cur.oidc }, proxy: { ...cur.proxy }, ldap: { ...cur.ldap } }
   if (bool(body.passwordLogin) !== undefined) next.passwordLogin = body.passwordLogin as boolean
   if (body.sessionDays !== undefined) {
     const d = Number(body.sessionDays)
@@ -176,6 +226,24 @@ export async function saveAuthConfig(input: unknown): Promise<AuthConfig> {
   if (next.proxy.enabled) {
     if (!/^[A-Za-z0-9-]+$/.test(next.proxy.header)) throw new Error('Give the name of the header your proxy sends')
     if (!next.proxy.trustedProxies.length) throw new Error('List the address of your reverse proxy, so no one else can send the header')
+  }
+
+  const l = (body.ldap ?? {}) as Record<string, unknown>
+  for (const k of ['url', 'bindDn', 'baseDn', 'userFilter', 'usernameAttribute', 'emailAttribute', 'groupsAttribute', 'groupBaseDn', 'groupFilter'] as const) {
+    const v = str(l[k], 1000)
+    if (v !== undefined) next.ldap[k] = v
+  }
+  for (const k of ['enabled', 'startTls', 'checkCertificate', 'autoCreate', 'requireGroup'] as const) if (bool(l[k]) !== undefined) next.ldap[k] = l[k] as boolean
+  const lrg = cleanRoleGroups(l.roleGroups)
+  if (lrg) next.ldap.roleGroups = lrg
+  if (typeof l.bindPassword === 'string' && l.bindPassword !== MASK) next.ldap.bindPassword = l.bindPassword ? await encrypt(l.bindPassword) : ''
+  // The stored password belongs to the directory it was given for; another address doesn't get it.
+  else if (next.ldap.bindPassword && next.ldap.url !== cur.ldap.url) throw new Error("Type the reading account's password again, since the address of the directory changed")
+  if (next.ldap.enabled) {
+    if (!/^ldaps?:\/\/[^\s/]+\/?$/.test(next.ldap.url)) throw new Error('Give the address of your directory, such as ldaps://directory.example.com')
+    if (!next.ldap.baseDn) throw new Error('Say where in the directory people are, such as ou=people,dc=example,dc=com')
+    if (!next.ldap.userFilter.includes('{username}')) throw new Error('The filter that finds a person must contain {username}')
+    if (!/^[\w;.-]+$/.test(next.ldap.usernameAttribute)) throw new Error('Name the attribute that holds the username')
   }
   await Setting.upsert({ key: KEY, value: JSON.stringify(next) })
   cached = next

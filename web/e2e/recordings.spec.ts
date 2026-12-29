@@ -9,7 +9,7 @@ async function openPanel(page: Page, user: string) {
   await page.getByLabel('Username').fill(user)
   await page.getByLabel('Password').fill('turn the page')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('Four Seabirds')
   await page.locator('.card-title', { hasText: 'Four Seabirds' }).click()
   await expect(page.getByRole('heading', { name: 'Recordings and pictures' })).toBeVisible()

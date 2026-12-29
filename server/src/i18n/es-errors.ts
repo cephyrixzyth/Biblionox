@@ -576,7 +576,7 @@ export const esErrors: Record<string, string> = {
   'That name is not allowed': 'Ese nombre no está permitido',
   'That name is too long': 'Ese nombre es demasiado largo',
   'No inbox folder is set. An admin can set one under Admin, Server': 'No hay ninguna carpeta de entrada. Un administrador puede elegir una en Administración, Servidor',
-  "The inbox folder can't be found. An admin can check it under Doctor": 'No se encuentra la carpeta de entrada. Un administrador puede comprobarla en Diagnóstico',
+  "The inbox folder can't be found. An admin can check it under Server check": 'No se encuentra la carpeta de entrada. Un administrador puede comprobarla en Diagnóstico del servidor',
   'The upload folder in the inbox is not a folder': 'La carpeta de subidas dentro de la carpeta de entrada no es una carpeta',
   '"{1}" is not a kind of book file Biblionox knows': '«{1}» no es un tipo de archivo de libro que Biblionox conozca',
   'This file is empty': 'Este archivo está vacío',

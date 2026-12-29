@@ -75,10 +75,9 @@ export function NoctifluxPage() {
 
   return (
     <>
-      <Section title={hf('title')}>
-        <p className="muted">{hf('intro')}</p>
+      <p className="muted">{hf('intro')}</p>
+      <Section title={hf('connection')}>
         <form className="admin-form" onSubmit={submit}>
-          <h3>{hf('connection')}</h3>
           <label className="check">
             <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
             {hf('enabled')}

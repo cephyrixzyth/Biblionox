@@ -9,7 +9,7 @@ async function signIn(page: Page) {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()

@@ -101,7 +101,7 @@ export function AddBooks({ onAdded, reviewed }: { onAdded?: () => void; reviewed
           <p>{s('add.handed', { names: handed.map((f) => f.name).join(', ') })}</p>
           <div className="tools-actions">
             <button
-              className="tools-primary"
+              className="primary"
               onClick={() => {
                 add(handed.map((file) => ({ file, folder: '' })))
                 setHanded([])
@@ -137,7 +137,7 @@ export function AddBooks({ onAdded, reviewed }: { onAdded?: () => void; reviewed
         <p>{s('add.help')}</p>
         {reviewed && <p>{s('add.members')}</p>}
         <div className="tools-actions">
-          <button className="tools-primary" disabled={busy} onClick={() => files.current?.click()}>
+          <button className="primary" disabled={busy} onClick={() => files.current?.click()}>
             {s('add.files')}
           </button>
           <button disabled={busy} onClick={() => folder.current?.click()}>

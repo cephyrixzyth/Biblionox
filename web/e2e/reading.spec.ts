@@ -10,7 +10,7 @@ async function signIn(page: Page) {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -31,7 +31,7 @@ test('library shows format chips and the shelf location', async ({ page }) => {
   await openBook(page, 'The Lantern')
   await expect(page.getByText('Study, shelf B3')).toBeVisible()
   await expect(page.locator('.chips').first()).toContainText('Ebook')
-  await expect(page.locator('.chips').first()).toContainText('On the shelf')
+  await expect(page.locator('.chips').first()).toContainText('Print')
 })
 
 test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => {

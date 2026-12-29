@@ -34,7 +34,7 @@ layouts](./arranging-pages). Rows with nothing in them are left out.
 | Ebook and audiobook deals | Apple Books, Google Books (needs an API key), Deal feeds |
 | Free books to download | Project Gutenberg, Standard Ebooks, LibriVox, Apple Books' top free chart, Deal feeds |
 | Popular right now | Apple Books' best sellers in your shop country, Open Library trending |
-| Printed book deals | eBay (needs a free developer key), Deal feeds |
+| Print book deals | eBay (needs a free developer key), Deal feeds |
 
 Admins set these up in **Admin → Home page sources**: turn each source on or off, fill in its
 settings, choose the shop country, and choose how big a discount must be to count as a deal

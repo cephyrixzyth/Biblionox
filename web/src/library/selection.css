@@ -1,7 +1,7 @@
 /* Selecting books on the Library page. */
 .selection-bar { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 12px; margin: 0 0 20px; }
 .selection-head, .selection-actions, .selection-more, .selection-actions form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.selection-actions { align-items: stretch; }
+.selection-actions { align-items: end; }
 .selection-actions fieldset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
 .selection-actions input[type=number] { width: 6em; }
 .selection-bar button, .selection-bar input, .selection-bar select, .selection-bar summary { min-height: 40px; }

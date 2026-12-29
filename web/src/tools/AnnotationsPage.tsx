@@ -43,6 +43,8 @@ export async function openMark(a: Annotation) {
 
 const SOURCES = ['app', 'kindle-clippings', 'kobo', 'koreader'] as const
 
+const sourceName = (source: string) => ((SOURCES as readonly string[]).includes(source) ? s(`annotations.from.${source as (typeof SOURCES)[number]}`) : source)
+
 export function AnnotationsPage() {
   const [q, setQ] = useState('')
   const [source, setSource] = useState('')
@@ -63,26 +65,21 @@ export function AnnotationsPage() {
 
   return (
     <RequireSignIn>
-      <div className="tools-row">
-        <label>
-          {s('annotations.search')}
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
+      <div className="toolbar">
+        <input type="search" placeholder={s('annotations.search')} aria-label={s('annotations.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <label>
           {s('annotations.source')}
           <select value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">{s('annotations.anySource')}</option>
             {SOURCES.map((x) => (
               <option key={x} value={x}>
-                {x}
+                {s(`annotations.from.${x}`)}
               </option>
             ))}
           </select>
         </label>
-      </div>
-      <p>
         <a href={href.page('topics')}>{t('topics.browse')}</a>
-      </p>
+      </div>
       {error && <p role="alert">{error}</p>}
       {data && !data.annotations.length && <p>{s('annotations.empty')}</p>}
       {[...books.entries()].map(([title, items]) => (
@@ -115,7 +112,7 @@ export function AnnotationsPage() {
                   />
                 )}
                 <p className="tools-muted">
-                  {[a.chapter, a.locator, a.source, new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
+                  {[a.chapter, a.locator, sourceName(a.source), new Date(a.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}{' '}
                   {canOpen(a) && (
                     <button className="tools-link" onClick={() => action.run(() => openMark(a))}>
                       {s('annotations.open')}

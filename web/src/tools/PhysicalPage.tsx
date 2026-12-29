@@ -144,7 +144,7 @@ function PhysicalCsv({ onApplied }: { onApplied: () => void }) {
   return (
     <Section title={s('physical.csvTitle')}>
       <button disabled={action.busy} onClick={() => action.run(() => download('/physical/csv', 'physical-books.csv'))}>{s('physical.csvExport')}</button>
-      {admin && <input type="file" accept=".csv,text/csv" aria-label={s('physical.csvImport')} disabled={action.busy} onChange={(event) => {
+      {admin && <label className="file-field">{s('physical.csvImport')} <input type="file" accept=".csv,text/csv" disabled={action.busy} onChange={(event) => {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (!file) return
@@ -156,7 +156,7 @@ function PhysicalCsv({ onApplied }: { onApplied: () => void }) {
           setDraft({ csv, rows })
           setSelected(rows.filter((row) => row.status === 'ready').map((row) => row.row))
         })
-      }} />}
+      }} /></label>}
       {draft && (
         <>
           <ol className="tools-list">
@@ -278,7 +278,7 @@ export function PhysicalPage() {
             </select>
           </label>
           {lookup.code.kind === 'isbn' && lookup.existing.length > 0 && (
-            <button className="tools-primary" disabled={action.busy} onClick={() => add({ isbn: lookup.code.value })}>
+            <button className="primary" disabled={action.busy} onClick={() => add({ isbn: lookup.code.value })}>
               {s('physical.add')}
             </button>
           )}

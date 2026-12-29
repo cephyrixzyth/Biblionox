@@ -23,9 +23,9 @@ E-ink mode, in **Settings → Preferences**, replaces the theme with plain black
 **Blur covers**, also in **Settings → Preferences**, blurs every cover until you point at it, for reading
 where others can see your screen. Only you see them this way.
 
-## Look and spacing
+## Appearance
 
-**Look and spacing**, in the menu under Settings and at the end of the list of themes, has the rest. These
+**Appearance**, in the menu under Settings and at the end of the list of themes, has the rest. These
 choices stay in the browser you make them in, so each screen can have its own.
 
 | Setting | What it does |

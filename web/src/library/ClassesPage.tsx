@@ -29,8 +29,8 @@ export function ClassesPage() {
   return (
     <>
       <h1>{ways('classes.title')}</h1>
-      <p>{ways('classes.intro')}</p>
-      <div className="topic-filter" role="group" aria-label={ways('classes.scheme')}>
+      <p className="muted">{ways('classes.intro')}</p>
+      <div className="tabs" role="group" aria-label={ways('classes.scheme')}>
         <button type="button" aria-pressed={scheme === 'ddc'} onClick={() => pick('ddc')}>
           {ways('classes.dewey')}
         </button>

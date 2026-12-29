@@ -65,7 +65,7 @@ test('API keys are shown once and can be removed', async ({ page }) => {
   const res = await page.request.get('/api/v2/me', { headers: { 'X-Api-Key': key } })
   expect((await res.json()).username).toBe('reader')
   await keys.getByRole('button', { name: 'Remove' }).click()
-  await expect(keys.getByText('No API keys.')).toBeVisible()
+  await expect(keys.getByText('No API keys yet.')).toBeVisible()
   expect((await page.request.get('/api/v2/me', { headers: { 'X-Api-Key': key } })).status()).toBe(401)
 })
 
@@ -78,7 +78,7 @@ test('kids mode hides unrated books and the other menus, and its PIN locks it on
   await expect(page.getByRole('status').filter({ hasText: 'Kids mode is on' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   // None of the sample books has an age rating, so none shows.
   await expect(page.locator('.card-title')).toHaveCount(0)
 
@@ -94,7 +94,7 @@ test('kids mode hides unrated books and the other menus, and its PIN locks it on
   await box.getByRole('button', { name: 'Leave kids mode' }).click()
   await expect(page.getByRole('button', { name: 'Your profile' })).toBeVisible()
   await page.getByRole('link', { name: 'Home' }).click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await expect(page.locator('.card-title').first()).toBeVisible()
 })
 

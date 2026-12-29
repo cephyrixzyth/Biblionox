@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { storedUser } from '../session'
 import { api } from '../tools/api'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from '../tools/ui'
+import { t as common } from '../i18n'
 import { a, FORMATS, sizeText, when, type AcquireKey, type Format } from './strings'
 import './acquire.css'
 import { FollowOthers, type OtherListing } from './FollowOthers'
@@ -167,7 +168,7 @@ function FollowForm({ onAdded }: { onAdded: () => void }) {
         {a(magazine ? 'wanted.followSinceIssues' : 'wanted.followSince')}
         <input type="date" value={since} onChange={(e) => setSince(e.target.value)} />
       </label>
-      <button className="tools-primary" disabled={action.busy || !name.trim() || !formats.length}>
+      <button className="primary" disabled={action.busy || !name.trim() || !formats.length}>
         {a('wanted.follow')}
       </button>
       <Notice message={action.message} />
@@ -224,7 +225,7 @@ export function WantedPage() {
 
   return (
     <RequireSignIn>
-      <div className="tools-chips" role="group" aria-label="Wanted">
+      <div className="tabs" role="group" aria-label={common('nav.wanted')}>
         {TABS.map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
             {a(`wanted.tab.${t}` as AcquireKey, { count: count(t) })}

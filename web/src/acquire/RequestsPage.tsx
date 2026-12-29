@@ -74,7 +74,7 @@ function AskForm({ onSent }: { onSent: () => void }) {
           {a('requests.note')}
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
-        <button className="tools-primary" disabled={action.busy || !q.trim()}>
+        <button className="primary" disabled={action.busy || !q.trim()}>
           {a('requests.find')}
         </button>
       </form>
@@ -123,7 +123,7 @@ export function RequestsPage() {
       </Section>
       <Section title={all ? a('requests.all') : a('requests.mine')}>
         {isAdmin && (
-          <div className="tools-chips">
+          <div className="tabs" role="group" aria-label={a('requests.all')}>
             <button aria-pressed={all} onClick={() => setAll(true)}>
               {a('requests.all')}
             </button>
@@ -194,7 +194,7 @@ export function RequestsPage() {
                     {a('requests.declineReply')}
                     <input value={reply} onChange={(e) => setReply(e.target.value)} />
                   </label>
-                  <button className="tools-primary">{a('requests.decline')}</button>
+                  <button className="primary">{a('requests.decline')}</button>
                   <button type="button" onClick={() => setDeclining(null)}>
                     {a('common.cancel')}
                   </button>

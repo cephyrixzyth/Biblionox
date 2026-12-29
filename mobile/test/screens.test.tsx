@@ -75,14 +75,14 @@ jest.mock('../src/session', () => ({
 }))
 
 describe('book page', () => {
-  it('offers to resume, read, and shows the printed copy', async () => {
+  it('offers to resume, read, and shows the print copy', async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Book = require('../app/book/[id]').default
     const Player = () => null
     await renderRouter({ 'book/[id]': Book, player: Player }, { initialUrl: '/book/w1' })
     expect(await screen.findByText('Resume at 2:30')).toBeTruthy()
     expect(screen.getByText('Read EPUB')).toBeTruthy()
-    expect(screen.getByText('Printed copy: Study, B3')).toBeTruthy()
+    expect(screen.getByText('Print copy: Study, B3')).toBeTruthy()
     expect(screen.getByText('Lights, book 2')).toBeTruthy()
     expect(screen.getByText('A keeper and a storm.')).toBeTruthy()
     expect(await screen.findByText('Another Light')).toBeTruthy()

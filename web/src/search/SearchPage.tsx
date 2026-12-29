@@ -49,7 +49,7 @@ export function SearchPage({ q }: { q: string }) {
   return (
     <>
       <h1>{t('search.title')}</h1>
-      <form role="search" className="row search-form" onSubmit={submit}>
+      <form role="search" className="toolbar search-form" onSubmit={submit}>
         <input type="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         <button>{t('search.go')}</button>
       </form>

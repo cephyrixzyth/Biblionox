@@ -9,7 +9,7 @@ async function signIn(page: Page, name = 'pip') {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -340,12 +340,12 @@ test('keeps shelves inside shelves, and shows the room used', async ({ page }) =
   await signIn(page, 'reader')
   await page.goto('/#/shelves')
   await page.getByLabel('Name', { exact: true }).fill('Coastal places')
-  await page.getByRole('button', { name: 'Make shelf' }).click()
+  await page.getByRole('button', { name: 'Create shelf' }).click()
   await expect(page.getByRole('heading', { name: 'Coastal places' })).toBeVisible()
   await page.goto('/#/shelves')
   await page.getByLabel('Name', { exact: true }).fill('Harbour towns')
   await page.getByLabel('Inside').selectOption('Coastal places')
-  await page.getByRole('button', { name: 'Make shelf' }).click()
+  await page.getByRole('button', { name: 'Create shelf' }).click()
   // Making a shelf opens it, so the way back up is taken from there.
   await expect(page.getByRole('heading', { name: 'Harbour towns' })).toBeVisible()
   await page.getByRole('main').getByRole('link', { name: 'Coastal places' }).click()

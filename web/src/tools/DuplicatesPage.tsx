@@ -74,7 +74,7 @@ export function DuplicatesPage() {
   const [tab, setTab] = useState<Tab>('books')
   return (
     <RequireSignIn>
-      <div className="tools-chips" role="group" aria-label={s('dupes.show')}>
+      <div className="tabs" role="group" aria-label={s('dupes.show')}>
         {(['books', 'authors', 'series'] as const).map((k) => (
           <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
             {s(`dupes.tab.${k}`)}
@@ -121,7 +121,7 @@ function NameGroupItem({ group: g, busy, run, done }: { group: NameGroup; busy: 
       </fieldset>
       <div className="tools-actions">
         <button
-          className="tools-primary"
+          className="primary"
           disabled={busy}
           onClick={() =>
             run(async () => {
@@ -299,7 +299,7 @@ function DuplicateGroup({
       {remove.size > 0 && !trash && <p className="tools-help">{s('dupes.hiddenHelp')}</p>}
       <div className="tools-actions">
         <button
-          className="tools-primary"
+          className="primary"
           disabled={busy || (!many && !remove.size) || remove.size >= g.copies.length}
           onClick={() =>
             run(async () => {

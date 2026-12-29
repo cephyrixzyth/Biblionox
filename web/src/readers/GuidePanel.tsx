@@ -161,7 +161,7 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
           <p className="muted small">
             {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t(holdingId ? 'guide.noSpoilersAudio' : 'guide.noSpoilers')}
           </p>
-          <div className="row guide-tabs" role="tablist" aria-label={t('guide.title')}>
+          <div className="tabs guide-tabs" role="tablist" aria-label={t('guide.title')}>
             <button role="tab" aria-selected={tab === 'recap'} onClick={() => setTab('recap')}>
               {t('guide.recap')}
             </button>

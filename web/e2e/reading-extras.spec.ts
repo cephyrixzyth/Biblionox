@@ -221,9 +221,17 @@ test('marks a passage in a chosen style, goes to a printed page and shows the ti
   const saved = page.locator('.note')
   await expect(saved).toHaveCount(1)
   await expect(saved.getByRole('button', { name: 'Underline' })).toHaveAttribute('aria-pressed', 'true')
+  // The colour is picked before the line has been saved, and must not undo it.
+  let changes = 0
+  page.on('response', (r) => void (r.request().method() === 'PATCH' && r.url().includes('/annotations/') && changes++))
+  await page.route('**/annotations/*', async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((done) => setTimeout(done, 400))
+    await route.continue()
+  })
   await saved.getByRole('button', { name: 'Wavy line' }).click()
   await saved.getByRole('button', { name: 'Green' }).click()
   await expect(saved.getByRole('button', { name: 'Green' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => changes).toBe(2)
 
   await page.getByRole('button', { name: 'Comfort' }).click()
   await page.getByLabel('Show the time').check()

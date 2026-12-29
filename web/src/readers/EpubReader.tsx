@@ -441,18 +441,25 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     }
   }
 
+  /** Restyling still being saved, so quick changes are saved and drawn in the order they were made. */
+  const restyling = useRef<Promise<void>>(Promise.resolve())
+
   /** Changes how a passage is marked; the next one is marked the same way. */
-  async function restyle(a: Annotation, look: MarkLook) {
+  function restyle(a: Annotation, look: MarkLook) {
     setReaderPrefs({ mark: look })
     const next = { ...a, color: look.color, data: styleData(look.style) }
-    try {
-      await store.update(a.id, { color: next.color, data: next.data })
-      setAnnotations((l) => l.map((x) => (x.id === a.id ? next : x)))
-      await viewRef.current?.deleteAnnotation({ value: a.locator })
-      await viewRef.current?.addAnnotation(drawnMark(next))
-    } catch (e) {
-      setError((e as Error).message)
-    }
+    // Shown at once: a second change made before the first is saved must build on it, not undo it.
+    setAnnotations((l) => l.map((x) => (x.id === a.id ? next : x)))
+    restyling.current = restyling.current.then(async () => {
+      try {
+        await store.update(a.id, { color: next.color, data: next.data })
+        await viewRef.current?.deleteAnnotation({ value: a.locator })
+        await viewRef.current?.addAnnotation(drawnMark(next))
+      } catch (e) {
+        setAnnotations((l) => l.map((x) => (x === next ? a : x)))
+        setError((e as Error).message)
+      }
+    })
   }
 
   async function removeAnnotation(a: Annotation) {
@@ -648,7 +655,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                       <button className="link" onClick={() => void viewRef.current?.goTo(a.locator)}>
                         {a.text}
                       </button>
-                      {drawable([a]).length > 0 && a.kind === 'highlight' && <MarkStyle color={a.color ?? MARK_COLORS[0]} style={styleOf(a)} onChange={(look) => void restyle(a, look)} />}
+                      {drawable([a]).length > 0 && a.kind === 'highlight' && <MarkStyle color={a.color ?? MARK_COLORS[0]} style={styleOf(a)} onChange={(look) => restyle(a, look)} />}
                       <textarea
                         aria-label={t('reader.notePrompt')}
                         defaultValue={a.note ?? ''}

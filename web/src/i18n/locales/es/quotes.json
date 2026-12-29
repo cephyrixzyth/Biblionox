@@ -1,0 +1,16 @@
+{
+  "title": "Citas",
+  "help": "Guarda un pasaje de un ejemplar en papel, o de cualquier otro sitio. Va con tus subrayados.",
+  "text": "Pasaje",
+  "page": "Página",
+  "note": "Tu nota",
+  "save": "Guardar la cita",
+  "saved": "Guardada con tus subrayados.",
+  "photo": "Leerla de una foto",
+  "reading": "Leyendo la foto…",
+  "nothing": "No se han encontrado palabras en la foto. Inténtalo con mejor luz y la página plana.",
+  "check": "Compara las palabras con la página. Para quedarte solo con una parte, selecciónala y pulsa Dejar solo lo seleccionado.",
+  "only": "Dejar solo lo seleccionado",
+  "pageName": "Página {page}",
+  "all": "Todos tus subrayados"
+}

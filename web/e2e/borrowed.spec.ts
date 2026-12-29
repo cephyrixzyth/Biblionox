@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 
+// In WebKit the app's own worker would fetch in place of the page, past the made-up answers below.
+test.use({ serviceWorkers: 'block' })
+
 test('keeps track of a library book until it goes back', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Username').fill('quill')
@@ -35,4 +38,33 @@ test('keeps track of a library book until it goes back', async ({ page }) => {
   await page.getByRole('button', { name: 'Mark Late Tide as returned' }).click()
   await page.getByRole('button', { name: 'Remove Late Tide' }).click()
   await expect(page.getByText('Nothing borrowed at the moment.')).toBeVisible()
+})
+
+test('keeps a quote from a print book, read from a photo', async ({ page }) => {
+  // Reading photos needs a program the test computer may not have, so its answer is made up here.
+  await page.route('**/api/v2/annotations/photo*', (route) => route.fulfill({ json: route.request().method() === 'POST' ? { text: 'Before it.\n\nThe tide keeps its own books.\n\nAfter it.' } : { photo: true } }))
+  await page.goto('/')
+  await page.getByLabel('Username').fill('quill')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('searchbox', { name: 'Search titles' }).fill('Harbor Notes')
+  await page.locator('.card-title', { hasText: 'Harbor Notes' }).click()
+  const passage = page.getByLabel('Passage')
+  await page.getByLabel('Read it from a photo').setInputFiles({ name: 'page.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+  await expect(passage).toHaveValue(/The tide keeps/)
+  await passage.evaluate((el: HTMLTextAreaElement) => {
+    el.focus()
+    const from = el.value.indexOf('The tide')
+    el.setSelectionRange(from, from + 'The tide keeps its own books.'.length)
+  })
+  await page.getByRole('button', { name: 'Keep only what I selected' }).click()
+  await expect(passage).toHaveValue('The tide keeps its own books.')
+  await page.locator('.quote-form').getByLabel('Page', { exact: true }).fill('12')
+  if (process.env.SHOT_DIR) await page.locator('.quote-form').screenshot({ path: `${process.env.SHOT_DIR}/quote.png` })
+  await page.getByRole('button', { name: 'Save the quote' }).click()
+  await expect(page.getByText('Saved with your highlights.')).toBeVisible()
+  await page.getByRole('link', { name: 'All your highlights' }).click()
+  await expect(page.getByText('The tide keeps its own books.').first()).toBeVisible()
+  await expect(page.getByText(/Page 12/).first()).toBeVisible()
 })

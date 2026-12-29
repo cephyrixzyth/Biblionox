@@ -1,0 +1,16 @@
+{
+  "title": "Quotes",
+  "help": "Keep a passage from a print copy, or from anywhere else. It goes with your highlights.",
+  "text": "Passage",
+  "page": "Page",
+  "note": "Your note",
+  "save": "Save the quote",
+  "saved": "Saved with your highlights.",
+  "photo": "Read it from a photo",
+  "reading": "Reading the photo…",
+  "nothing": "No words were found on the photo. Try again in better light, with the page flat.",
+  "check": "Check the words against the page. To keep only part of it, select that part and press Keep only what I selected.",
+  "only": "Keep only what I selected",
+  "pageName": "Page {page}",
+  "all": "All your highlights"
+}

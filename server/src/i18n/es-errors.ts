@@ -388,7 +388,7 @@ export const esErrors: Record<string, string> = {
   'Choose a physical book CSV': 'Elige un CSV de libros impresos',
   'A physical book CSV needs copy_id, isbn and title columns and at most 500 copies': 'Un CSV de libros impresos necesita las columnas copy_id, isbn y title, y 500 ejemplares como máximo',
   'Choose valid rows from the preview': 'Elige filas válidas de la vista previa',
-  'Reading page numbers from photos needs tesseract on the server (the OCR image includes it)': 'Para leer números de página en fotos hace falta tesseract en el servidor (la imagen con OCR lo incluye)',
+  'Reading photos of pages needs tesseract on the server (the OCR image includes it)': 'Para leer fotos de páginas hace falta tesseract en el servidor (la imagen con OCR lo incluye)',
   "The photo couldn't be read": 'No se pudo leer la foto',
   'Not a physical copy': 'No es un ejemplar impreso',
   'Give the page as a whole number': 'Escribe la página como número entero',

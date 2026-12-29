@@ -11,8 +11,8 @@ interface PageInfo {
   photo: boolean
 }
 
-/** Shrinks a phone photo before sending it: page numbers read fine at this size, and it uploads faster. */
-async function shrink(file: File, max = 2400): Promise<Blob> {
+/** Shrinks a phone photo before sending it: the words read fine at this size, and it uploads faster. */
+export async function shrink(file: File, max = 2400): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))

@@ -15,6 +15,8 @@ import { annotationJson, listAnnotations, softDeleteAnnotation, upsertAnnotation
 import { highlightOfTheDay, skipDaily } from '../library/daily-highlight.js'
 import type { PdfMark } from '../library/pdf-export.js'
 import { Annotation, ANNOTATION_KINDS, Contributor, Edition, File, Holding, Work, WorkContributor, type AnnotationKind } from '../model/index.js'
+import { tesseractPath } from '../physical/progress.js'
+import { quoteFromPhoto } from '../physical/quote.js'
 import { wrap } from './util.js'
 
 async function titlesFor(rows: Annotation[], access?: Access, holdingWorkIds: string[] = []) {
@@ -67,6 +69,19 @@ export function annotationsRouter(): Router {
           workAuthor: titles.get(a.get('workId') as string)?.author || null,
           topics: topics.get(a.get('id') as string) ?? []
         })) })
+    })
+  )
+  // A passage from a print book: whether the server can read it from a photo, and the words on one.
+  r.get('/annotations/photo', requireUser, (_req, res) => void res.json({ photo: !!tesseractPath() }))
+  r.post(
+    '/annotations/photo',
+    requireUser,
+    express.raw({ type: ['image/*', 'application/octet-stream'], limit: '15mb' }),
+    wrap(async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('Send a photo of the page')
+      const workId = String(req.query.workId ?? '')
+      const work = EXPORT_UUID.test(workId) ? await Work.findOne({ where: { [Op.and]: [{ id: workId }, visibleWorks(await requestAccess(req))] }, attributes: ['id', 'language'] }) : null
+      res.json({ text: await quoteFromPhoto(req.body, work?.get('language') as string | null | undefined) })
     })
   )
   r.get(

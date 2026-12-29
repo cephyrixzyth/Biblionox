@@ -40,6 +40,16 @@ taken (of two facing pages, the later one), and you check the number before savi
 `tesseract` on the server: the OCR image (`deploy/ocr`) includes it; elsewhere install it or set
 `TESSERACT_PATH`. Without it the button isn't shown.
 
+## Quotes from a print book
+
+**Quotes** on a book's page keeps a passage you type in, with its page and a note of your own. Quotes
+sit with your highlights, so they can be searched, exported and shared the same way.
+
+**Read it from a photo** fills in the words from a picture of the page. Check them, and to keep only
+part of the page select it and press **Keep only what I selected**. The photo is read on the server
+and not kept. Like the page number, this needs `tesseract`; the OCR image reads English, and other
+languages when their tesseract data is installed.
+
 ## Wishlist
 
 **Want in print** on a book's page (shown when the library has no print copy of it) puts the book

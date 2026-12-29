@@ -1,0 +1,12 @@
+{
+  "arrange": "Put in order",
+  "arrange.help": "Move books up or down. Books added later go to the end.",
+  "arrange.up": "Move {title} up",
+  "arrange.down": "Move {title} down",
+  "arrange.done": "Save order",
+  "arrange.newest": "Newest first",
+  "setlist.play": "Play as a setlist",
+  "setlist.none": "There are no PDFs on this shelf to play.",
+  "setlist.place": "Piece {n} of {total} · next: {title}",
+  "setlist.last": "Piece {n} of {total}, the last"
+}

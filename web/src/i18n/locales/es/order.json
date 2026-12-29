@@ -1,0 +1,12 @@
+{
+  "arrange": "Ordenar",
+  "arrange.help": "Sube o baja los libros. Los que añadas después van al final.",
+  "arrange.up": "Subir {title}",
+  "arrange.down": "Bajar {title}",
+  "arrange.done": "Guardar el orden",
+  "arrange.newest": "Los más nuevos primero",
+  "setlist.play": "Tocar como repertorio",
+  "setlist.none": "No hay ningún PDF en esta estantería para tocar.",
+  "setlist.place": "Pieza {n} de {total} · siguiente: {title}",
+  "setlist.last": "Pieza {n} de {total}, la última"
+}

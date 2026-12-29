@@ -95,6 +95,7 @@ import * as m0225 from './migrations/0225-work-parts.js'
 import * as m0226 from './migrations/0226-series-parent.js'
 import * as m0227 from './migrations/0227-library-books.js'
 import * as m0228 from './migrations/0228-work-media.js'
+import * as m0229 from './migrations/0229-shelf-order.js'
 import * as m0200 from './migrations/0200-share-links.js'
 import * as m0201 from './migrations/0201-magazine-follows.js'
 
@@ -196,7 +197,8 @@ const MIGRATIONS = [
   { name: '0225-work-parts', ...m0225 },
   { name: '0226-series-parent', ...m0226 },
   { name: '0227-library-books', ...m0227 },
-  { name: '0228-work-media', ...m0228 }
+  { name: '0228-work-media', ...m0228 },
+  { name: '0229-shelf-order', ...m0229 }
 ]
 
 /**

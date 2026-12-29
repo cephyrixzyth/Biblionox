@@ -45,6 +45,15 @@ A shelf can stand inside another: choose one under **Inside** when you make or e
 page then lists only the outer ones, and each shelf's page lists what stands in it. A shelf still shows
 only its own books. Removing a shelf moves the shelves inside it up a level.
 
+## A shelf in your own order
+
+A shelf you fill yourself lists the newest first. **Put in order** lets you move its books up and down; books added
+later go to the end, and **Newest first** goes back. A smart shelf goes by its rules.
+
+**Play as a setlist** opens the PDFs on a shelf one after another, for sheet music: turning past the last page of a
+piece opens the next one at its first page, and turning back goes to the end of the one before. The bar says which
+piece comes next. A page-turning pedal that sends arrow keys works too.
+
 ## Storage
 
 **Storage**, for admins, says how much room the books take up by library and by kind, and lists the 25

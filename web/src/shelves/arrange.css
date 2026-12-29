@@ -1,0 +1,3 @@
+.arrange-list { list-style: decimal inside; margin: 0 0 16px; padding: 0; max-width: 640px; }
+.arrange-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.arrange-list button { min-width: 44px; min-height: 40px; }

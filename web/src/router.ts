@@ -4,7 +4,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'library'; id?: string; query?: string }
   | { name: 'work'; id: string }
-  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; end?: boolean; on?: boolean; find?: string; at?: string; mark?: string; markId?: string }
+  | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; setlist?: string; end?: boolean; on?: boolean; find?: string; at?: string; mark?: string; markId?: string }
   | { name: 'side'; first: { workId: string; holdingId: string }; second: { workId: string; holdingId: string } | null }
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
@@ -65,6 +65,8 @@ export function parseRoute(hash: string): Route {
         const how = parts[list ? 5 : 3]
         return { name: 'read', workId: parts[1], holdingId: parts[2], ...(list ? { list } : {}), ...(how === 'on' ? { on: true } : how === 'end' ? { end: true } : {}) }
       }
+      // read/<work>/<holding>/setlist/<shelf>[/end]: the PDFs of a shelf, one after another.
+      if (parts[3] === 'setlist' && parts[4]) return { name: 'read', workId: parts[1], holdingId: parts[2], setlist: parts[4], ...(parts[5] === 'end' ? { end: true } : { on: true }) }
       return { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) }
     case 'side':
       // side/<work>/<holding>[/<work>/<holding>]: two books open next to each other.
@@ -111,6 +113,7 @@ export const href = {
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
   start: (workId: string, holdingId: string) => `#/start/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}`,
   side: (...copies: { workId: string; holdingId: string }[]) => `#/side/${copies.map((c) => `${encodeURIComponent(c.workId)}/${encodeURIComponent(c.holdingId)}`).join('/')}`,
+  setlist: (piece: { workId: string; holdingId: string }, shelfId: string, end = false) => `#/read/${encodeURIComponent(piece.workId)}/${encodeURIComponent(piece.holdingId)}/setlist/${encodeURIComponent(shelfId)}${end ? '/end' : ''}`,
   issue: (workId: string, holdingId: string, { list, on, end }: { list?: string; on?: boolean; end?: boolean } = {}) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : on ? '/on' : ''}`,
   find: (workId: string, holdingId: string, words: string, section?: string | null) =>

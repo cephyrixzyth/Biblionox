@@ -1,14 +1,17 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { canSeeWork, requestAccess, visibleWorks, type Access } from '../auth/access.js'
+import { canSeeWork, holdingAllowed, requestAccess, visibleWorks, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { cleanRules, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
-import { SHELF_KINDS, ReadingShelf, ReadingShelfItem, Work, type ShelfKind } from '../model/index.js'
+import { Edition, File, Holding, SHELF_KINDS, ReadingShelf, ReadingShelfItem, Work, type ShelfKind } from '../model/index.js'
 import { loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
 import { UUID } from '../ids.js'
 
 
+
+/** Books of a shelf that can be put in order. */
+const ORDERED = 1000
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 
@@ -39,7 +42,7 @@ async function parentOf(input: unknown, userId: string, shelfId?: string): Promi
   return input
 }
 
-/** A manual shelf's books, newest first; a smart shelf's books, by its rules. */
+/** A manual shelf's books, in the order they were given, or else newest first; a smart shelf's books, by its rules. */
 export function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) {
   const sequelize = Work.sequelize!
   const c = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
@@ -48,13 +51,16 @@ export function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) 
     return { where: workWhere(rules, userId, access), order: workOrder(rules.sort, userId) }
   }
   const id = sequelize.escape(shelf.get('id') as string)
+  const item = (field: string) => `(SELECT MAX(s.${c(field)}) FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id} AND s.${c('workId')} = ${c('Work')}.${c('id')})`
   return {
     where: {
       [Op.and]: [sequelize.literal(`${c('Work')}.${c('id')} IN (SELECT s.${c('workId')} FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id})`), visibleWorks(access)]
     },
-    // Most recently shelved first.
+    // As arranged; those put on since come after, the most recently shelved first.
     order: [
-      [sequelize.literal(`(SELECT MAX(s.${c('createdAt')}) FROM ${c('reading_shelf_items')} s WHERE s.${c('shelfId')} = ${id} AND s.${c('workId')} = ${c('Work')}.${c('id')})`), 'DESC'],
+      [sequelize.literal(`CASE WHEN ${item('position')} IS NULL THEN 1 ELSE 0 END`), 'ASC'],
+      [sequelize.literal(item('position')), 'ASC'],
+      [sequelize.literal(item('createdAt')), 'DESC'],
       ['id', 'ASC']
     ] as never
   }
@@ -179,6 +185,52 @@ export function shelvesRouter(): Router {
       await ReadingShelf.update({ parentId: shelf.get('parentId') ?? null }, { where: { parentId: shelf.get('id'), userId: shelf.get('userId') } })
       await shelf.destroy()
       res.status(204).end()
+    })
+  )
+
+  // The order of a manual shelf. Books left out of the list come after those in it; an empty list goes back to newest first.
+  r.put(
+    '/shelves/:id/order',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      if (shelf.get('kind') !== 'manual') throw bad('A smart shelf is ordered by its rules')
+      const given = (req.body as { workIds?: unknown } | undefined)?.workIds
+      if (!Array.isArray(given) || given.length > ORDERED || !given.every((w) => typeof w === 'string' && UUID.test(w))) throw bad('Give the books in order')
+      const shelfId = shelf.get('id') as string
+      const place = new Map([...new Set(given as string[])].map((w, i) => [w, i]))
+      await Work.sequelize!.transaction(async (transaction) => {
+        for (const item of await ReadingShelfItem.findAll({ where: { shelfId }, transaction })) {
+          const position = place.get(item.get('workId') as string) ?? null
+          if (item.get('position') !== position) await item.update({ position }, { transaction })
+        }
+      })
+      res.status(204).end()
+    })
+  )
+
+  // The PDFs on a shelf in its order, to play sheet music through one piece after another.
+  r.get(
+    '/shelves/:id/setlist',
+    wrap(async (req, res) => {
+      const shelf = await own(req)
+      if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
+      const access = await requestAccess(req)
+      const { where, order } = shelfQuery(shelf, req.user!.get('id') as string, access)
+      const ids = (await Work.findAll({ attributes: ['id'], where, order, limit: ORDERED })).map((w) => w.get('id') as string)
+      const rows = await Work.findAll({
+        attributes: ['id', 'title'],
+        where: { id: { [Op.in]: ids } },
+        include: [{ model: Edition, as: 'editions', attributes: ['id'], include: [{ model: Holding, as: 'holdings', attributes: ['id', 'libraryId'], include: [{ model: File, as: 'files', attributes: ['id', 'path'] }] }] }]
+      })
+      const pieces = new Map<string, { workId: string; holdingId: string; title: string }>()
+      for (const w of rows) {
+        const copies = ((w.get('editions') as Edition[]) ?? []).flatMap((e) => (e.get('holdings') as Holding[]) ?? []).filter((h) => holdingAllowed(access, h.get('libraryId') as string | null))
+        // A copy with other files beside its PDF would open one of those.
+        const copy = copies.find((h) => ((h.get('files') as File[]) ?? []).length > 0 && (h.get('files') as File[]).every((f) => /\.pdf$/i.test(f.get('path') as string)))
+        if (copy) pieces.set(w.get('id') as string, { workId: w.get('id') as string, holdingId: copy.get('id') as string, title: w.get('title') as string })
+      }
+      res.json({ name: shelf.get('name'), pieces: ids.map((id) => pieces.get(id)).filter(Boolean) })
     })
   )
 

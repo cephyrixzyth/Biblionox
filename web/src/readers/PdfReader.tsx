@@ -10,6 +10,8 @@ import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { useTimeLeft } from '../lib/timeLeft'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
+import { useSetlist } from './setlist'
+import { href, navigate } from '../router'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { usePageFilter } from './ComfortMenu'
 import { ReaderChrome } from './ReaderChrome'
@@ -76,13 +78,14 @@ async function smallPage(doc: PDFDocumentProxy, n: number): Promise<string> {
   return URL.createObjectURL(blob)
 }
 
-export default function PdfReader({ work, holding, file, start, find, mark }: ReaderProps) {
+export default function PdfReader({ work, holding, file, start, find, mark, setlist }: ReaderProps) {
   const { client } = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [page, setPage] = useState(1)
   const timeLeft = useTimeLeft(work.id, holding.id, doc ? page / doc.numPages : undefined)
+  const list = useSetlist(setlist, work.id)
   const [zoom, setZoom] = useState(1)
   const [flow, setFlow] = useState(flowKept)
   const [error, setError] = useState<string | null>(null)
@@ -407,7 +410,11 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   useEffect(() => setBack((b) => (b && (page === b.from || Math.abs(page - b.landed) >= 3) ? null : b)), [page])
 
   function go(d: number) {
-    if (doc) setPage((p) => Math.min(doc.numPages, Math.max(1, p + d)))
+    if (!doc) return
+    // Past either end of a piece, a setlist goes on to its neighbour.
+    if (d > 0 && page >= doc.numPages && list.next) return navigate(href.setlist(list.next, setlist!))
+    if (d < 0 && page <= 1 && list.prev) return navigate(href.setlist(list.prev, setlist!, true))
+    setPage((p) => Math.min(doc.numPages, Math.max(1, p + d)))
   }
 
   async function search() {
@@ -439,7 +446,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), timeLeft].filter(Boolean).join(' · ') : null}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), setlist ? list.status : timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('reader.zoomOut')}>
           −
         </button>

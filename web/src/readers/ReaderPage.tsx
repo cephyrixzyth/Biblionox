@@ -56,7 +56,9 @@ export interface ReaderProps {
   mark?: { locator: string; id?: string }
   /** Comics: the reading list the book was opened from, whose order the next issue follows. */
   list?: string
-  /** Comics: opened by turning back from the next issue, so it starts at its last page. */
+  /** PDFs: the shelf being played through, piece by piece. */
+  setlist?: string
+  /** Comics and setlists: opened by turning back from the next issue, so it starts at its last page. */
   end?: boolean
 }
 
@@ -67,12 +69,13 @@ interface PageProps {
   find?: { words: string; at?: string }
   mark?: { locator: string; id?: string }
   list?: string
+  setlist?: string
   end?: boolean
   /** Arrived from the issue before. */
   on?: boolean
 }
 
-export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, list, end, on }: PageProps) {
+export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, list, setlist, end, on }: PageProps) {
   const { client, user } = useApp()
   const [work, setWork] = useState<WorkDetail | null>(null)
   const [readAlongs, setReadAlongs] = useState<ReadAlongInfo[] | null>(null)
@@ -126,7 +129,7 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, l
   // Someone who listened further on the phone can carry on from there; the other copy's place is a share of the book.
   // Reading on into an issue already finished starts it again rather than at its last page.
   const again = !!on && (saved.fraction >= 0.999 || (!localIsNewer && !!server?.finished))
-  const start = jump ?? (mark ? { locator: mark.locator, fraction: saved.fraction } : end ? { locator: null, fraction: 1 } : again ? { locator: null, fraction: 0 } : saved)
+  const start = jump ?? (mark ? { locator: mark.locator, fraction: saved.fraction } : end ? { locator: null, fraction: 1 } : again || (setlist && on) ? { locator: null, fraction: 0 } : saved)
   const further = !find && !mark && !end && !jump && !stay ? furtherElsewhere(work, holdingId, saved.fraction) : null
   const ra = readAlongs.find((r) => r.textFileId === picked.file.id && r.hasMap)
   const audioHolding = ra && work.editions.flatMap((e) => e.holdings).find((h) => h.id === ra.audioHoldingId && h.files?.length)
@@ -140,6 +143,7 @@ export function ReaderPage({ workId, holdingId, readAlong = false, find, mark, l
     find,
     mark,
     list,
+    setlist,
     end
   }
   const Reader = picked.kind === 'epub' ? EpubReader : picked.kind === 'pdf' ? PdfReader : ComicReader

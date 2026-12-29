@@ -29,6 +29,7 @@ import { definePodcastSyncJob, PODCAST_SYNC_JOB } from './podcasts/accounts.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineCatalogueJobs } from './catalogues/service.js'
 import { defineConvertJobs } from './convert/save.js'
+import { defineRemoteJobs, REMOTE_JOB } from './remote/service.js'
 import { defineArticleJobs } from './articles/save.js'
 import { defineSerialJobs, scheduleSerialChecks } from './serials/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
@@ -75,6 +76,7 @@ definePodcastSyncJob(queue, sequelize)
 defineArticleJobs(queue, sequelize)
 defineCatalogueJobs(queue, sequelize)
 defineConvertJobs(queue, sequelize)
+defineRemoteJobs(queue)
 defineSerialJobs(queue, sequelize)
 defineNarrationJobs(queue, sequelize)
 defineGuideJobs(queue)
@@ -104,6 +106,7 @@ await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
 await schedulePodcastChecks(queue)
 await queue.schedule(PODCAST_SYNC_JOB, 5 * 60_000)
+await queue.schedule(REMOTE_JOB, 4 * 60_000)
 await scheduleSerialChecks(queue)
 await scheduleSearchIndex(queue)
 await scheduleTrackerSync(queue)

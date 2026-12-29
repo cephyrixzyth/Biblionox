@@ -41,6 +41,17 @@ test('another catalogue is added, browsed and searched, and a book comes from it
   await expect(page.getByText('There are no catalogues yet.', { exact: false })).toBeVisible()
 })
 
+test('a folder on another computer is looked at before it is added', async ({ page, baseURL }) => {
+  await page.goto('/#/admin')
+  const box = page.getByRole('region', { name: 'Books on another computer' })
+  await box.getByLabel('Address of the folder').fill(`${baseURL}/nothing-here`)
+  await box.getByLabel('Folder for the copies (or leave empty)').fill('/tmp/biblionox-e2e-copies')
+  await box.getByRole('button', { name: 'Add and start copying' }).click()
+  await expect(box.getByRole('alert')).toContainText('There is no')
+  await box.getByLabel('How it is reached').selectOption('sftp')
+  await expect(box.getByLabel('Private key, in place of a password')).toBeVisible()
+})
+
 test('a book is turned into another format and kept beside the first', async ({ page }) => {
   await page.goto('/#/library')
   await page.getByRole('link', { name: /The Keeper/ }).first().click()

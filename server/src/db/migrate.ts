@@ -88,6 +88,7 @@ import * as m0201 from './migrations/0201-magazine-follows.js'
 import * as m0301 from './migrations/0301-web-reading.js'
 import * as m0302 from './migrations/0302-podcast-sync.js'
 import * as m0303 from './migrations/0303-catalogues.js'
+import * as m0304 from './migrations/0304-remote-folders.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -178,7 +179,8 @@ const MIGRATIONS = [
   { name: '0300-classification', ...m0300 },
   { name: '0301-web-reading', ...m0301 },
   { name: '0302-podcast-sync', ...m0302 },
-  { name: '0303-catalogues', ...m0303 }
+  { name: '0303-catalogues', ...m0303 },
+  { name: '0304-remote-folders', ...m0304 }
 ]
 
 /**

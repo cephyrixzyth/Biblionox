@@ -1,11 +1,12 @@
 import { DataTypes, Model, type Sequelize } from 'sequelize'
-import { uuidKey } from './columns.js'
+import { jsonColumn, uuidKey } from './columns.js'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class WebArticle extends Model<any, any> {}
 export class Serial extends Model<any, any> {}
 export class SerialChapter extends Model<any, any> {}
 export class Catalogue extends Model<any, any> {}
+export class RemoteFolder extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /**
@@ -25,6 +26,26 @@ export function initWebModels(sequelize: Sequelize) {
   Catalogue.init(
     { id: uuidKey, name: { type: DataTypes.STRING(200), allowNull: false }, url: { type: DataTypes.TEXT, allowNull: false }, username: DataTypes.STRING(200), password: DataTypes.TEXT, ...stamps },
     { sequelize, tableName: 'catalogues' }
+  )
+  RemoteFolder.init(
+    {
+      id: uuidKey,
+      libraryId: { type: DataTypes.UUID, allowNull: false },
+      kind: { type: DataTypes.STRING(10), allowNull: false, validate: oneOf(['webdav', 'sftp']) },
+      url: { type: DataTypes.TEXT, allowNull: false },
+      username: DataTypes.STRING(200),
+      password: DataTypes.TEXT,
+      privateKey: DataTypes.TEXT,
+      hostKey: DataTypes.STRING(100),
+      folder: { type: DataTypes.TEXT, allowNull: false },
+      removeGone: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+      checkedAt: DataTypes.DATE(3),
+      lastError: DataTypes.TEXT,
+      report: jsonColumn('report', null),
+      ...stamps
+    },
+    { sequelize, tableName: 'remote_folders' }
   )
   WebArticle.init(
     { id: uuidKey, workId: { type: DataTypes.UUID, allowNull: false }, url: { type: DataTypes.TEXT, allowNull: false }, urlHash: { type: DataTypes.STRING(64), allowNull: false }, site: DataTypes.STRING(200), savedBy: DataTypes.UUID, ...stamps },

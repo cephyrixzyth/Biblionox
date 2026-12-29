@@ -33,6 +33,7 @@
     "qrcode": "^1.5.4",
     "sequelize": "^6.37.8",
     "sqlite3": "^6.0.1",
+    "ssh2": "^2.0.0",
     "umzug": "^3.8.3",
     "undici": "^7.30.5"
   },
@@ -49,6 +50,7 @@
     "@types/express": "^5.0.6",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
+    "@types/ssh2": "^1.15.6",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2"
   }

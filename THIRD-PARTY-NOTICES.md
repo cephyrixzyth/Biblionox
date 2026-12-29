@@ -24,6 +24,7 @@ packages below, under their own licences.
 | @mozilla/readability (finding the article in a web page) | Apache-2.0 |
 | linkedom (reading web pages) | ISC |
 | ldapts (directory sign-in) | MIT |
+| ssh2 (books on another computer, over SFTP) | MIT |
 | nodemailer | MIT-0 |
 | qrcode | MIT |
 | @simplewebauthn/server, @simplewebauthn/browser (passkeys) | MIT |

@@ -70,3 +70,6 @@
 .catalogue-summary {
   white-space: pre-line;
 }
+.convert-book {
+  flex-basis: 100%;
+}

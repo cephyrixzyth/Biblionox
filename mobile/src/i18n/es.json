@@ -327,6 +327,8 @@
   "guide.places": "Lugares",
   "guide.groups": "Grupos",
   "guide.terms": "Términos",
+  "guide.onMap": "Buscarlo en un mapa",
+  "guide.onMapHint": "Abre OpenStreetMap y busca este nombre. Los lugares inventados no aparecen.",
   "guide.also": "También: {names}",
   "guide.earlier_one": "{count} nota anterior sin mostrar",
   "guide.earlier": "{count} notas anteriores sin mostrar",
@@ -526,7 +528,7 @@
   "home.address": "Dirección de tu servidor en casa",
   "home.save": "Comprobar y guardar",
   "home.forget": "Dejar de usarla",
-  "home.saved": "Con wifi: {address}",
+  "home.savedAddress": "Con wifi: {address}",
   "home.notThere": "Tu servidor no ha respondido en esa dirección. Guárdala mientras estés en el wifi de casa.",
   "alarm.title": "Alarma para tu libro",
   "alarm.help": "El teléfono suena a esta hora y, al tocar el aviso, sigue tu audiolibro. Puede sonar unos minutos tarde, así que no dependas de ella para un tren o un madrugón. El modo silencio y No molestar la callan.",
@@ -537,5 +539,10 @@
   "alarm.saved": "{time}: {days}",
   "alarm.rings": "Es la hora de tu libro",
   "alarm.tap": "Toca para seguir escuchando.",
-  "alarm.denied": "Permite antes las notificaciones de Biblionox en los ajustes del teléfono."
+  "alarm.denied": "Permite antes las notificaciones de Biblionox en los ajustes del teléfono.",
+  "headers.title": "Cabeceras adicionales",
+  "headers.help": "Solo para un servidor detrás de una pasarela que pide cabeceras, como un token de servicio. Una en cada línea, como Nombre: valor. Solo se envían a este servidor. Los audiolibros no pueden reproducirse en línea a través de ella, así que guárdalos antes en el teléfono. El inicio de sesión único tampoco las envía.",
+  "headers.label": "Cabeceras",
+  "headers.bad": "Esta línea no es una cabecera: {line}",
+  "headers.own": "La aplicación ya pone {name}, así que aquí no se puede usar."
 }

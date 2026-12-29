@@ -142,7 +142,9 @@ Under **Admin**, **Accounts**, add an account for each person:
   **More**, **Address at home**. On Wi-Fi the app asks the server at that address to prove it is
   yours before it sends your sign-in, and otherwise keeps to the usual address. If the home address
   starts with `http://`, what the app sends there is not encrypted, so use it only on a network
-  you trust.
+  you trust. If your server is behind a gateway that asks for headers, such as a service token, add
+  them under **Extra headers** when you sign in. Audiobooks can't stream through such a gateway, so save
+  them on the phone first, and single sign-on doesn't send the headers.
 - **Install the web app**: in Chrome, Edge or Safari, use "Install" or "Add to Home Screen".
 - **Read-along**: needs the separate alignment service; see [Read-along](read-along.md).
 - **Getting new books**: see [Getting books](acquisition.md).

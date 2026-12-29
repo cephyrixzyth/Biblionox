@@ -327,6 +327,8 @@
   "guide.places": "Places",
   "guide.groups": "Groups",
   "guide.terms": "Terms",
+  "guide.onMap": "Find it on a map",
+  "guide.onMapHint": "Opens OpenStreetMap and looks up this name. Made-up places are not there.",
   "guide.also": "Also called: {names}",
   "guide.earlier_one": "{count} earlier note not shown",
   "guide.earlier": "{count} earlier notes not shown",
@@ -526,7 +528,7 @@
   "home.address": "Address of your server at home",
   "home.save": "Check and save",
   "home.forget": "Stop using it",
-  "home.saved": "On Wi-Fi: {address}",
+  "home.savedAddress": "On Wi-Fi: {address}",
   "home.notThere": "Your server didn't answer at that address. Save it while you're on your home Wi-Fi.",
   "alarm.title": "Alarm for your book",
   "alarm.help": "Your phone rings at this time, and a tap goes on with your audiobook. It may ring a few minutes late, so don't count on it for a train or an early start. Silent mode and Do Not Disturb keep it quiet.",
@@ -537,5 +539,10 @@
   "alarm.saved": "{time} on {days}",
   "alarm.rings": "Time for your book",
   "alarm.tap": "Tap to go on listening.",
-  "alarm.denied": "Allow notifications for Biblionox in your phone's settings first."
+  "alarm.denied": "Allow notifications for Biblionox in your phone's settings first.",
+  "headers.title": "Extra headers",
+  "headers.help": "Only for a server behind a gateway that asks for headers, such as a service token. One on each line, as Name: value. They go to this server only. Audiobooks can't stream through such a gateway, so save them on this phone first. Single sign-on doesn't send them either.",
+  "headers.label": "Headers",
+  "headers.bad": "This line isn't a header: {line}",
+  "headers.own": "The app sets {name} itself, so it can't be used here."
 }

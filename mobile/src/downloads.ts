@@ -128,6 +128,7 @@ export async function saveHolding(client: BiblionoxClient, work: WorkDetail, hol
       if (!target.exists || (f.size && target.size !== f.size)) {
         await File.downloadFileAsync(client.fileUrl(f), target, {
           idempotent: true,
+          headers: client.headersFor(client.fileUrl(f)),
           signal: abort.signal,
           onProgress: ({ bytesWritten }) => {
             const a = active.get(holding.id)
@@ -225,7 +226,7 @@ export async function fileForReading(client: BiblionoxClient, original: FileInfo
     const part = new File(dir, `${file.id}.part`)
     running = (async () => {
       if (part.exists) part.delete()
-      await File.downloadFileAsync(client.fileUrl(file), part, { idempotent: true })
+      await File.downloadFileAsync(client.fileUrl(file), part, { idempotent: true, headers: client.headersFor(client.fileUrl(file)) })
       if (target.exists) target.delete()
       await part.move(target)
       return new File(dir, `${file.id}${extension(file.name)}`)

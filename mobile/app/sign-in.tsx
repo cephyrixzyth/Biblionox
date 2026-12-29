@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
+import { headersText, saveHeaders } from '../src/serverHeaders'
 import { signInMethods, useSession } from '../src/session'
 import { space, usePalette } from '../src/theme'
 import { Body, Button, Field, Notice, Title } from '../src/ui'
@@ -20,6 +21,12 @@ export default function SignIn() {
   // Kept with the address it was asked of, so a button never points at another server.
   const [offer, setOffer] = useState<{ server: string; methods: SignInMethods } | null>(null)
   const asking = useRef('')
+  // Null until they are typed in: ones kept for a server are never sent to another address by themselves.
+  const [headers, setHeaders] = useState<string | null>(null)
+  const [showHeaders, setShowHeaders] = useState(false)
+  const keepHeaders = async () => {
+    if (headers !== null) await saveHeaders(server, headers)
+  }
   // The return key can be pressed again while a request is out; only one is sent.
   const working = useRef(false)
   const once = async (work: () => Promise<unknown>) => {
@@ -51,10 +58,14 @@ export default function SignIn() {
   }, [lastServer, askMethods])
   const sso = offer?.server === server ? offer.methods.sso : null
 
-  const signOn = () => once(() => signInWithSso(server))
+  const signOn = () => once(async () => {
+      await keepHeaders()
+      await signInWithSso(server)
+    })
 
   const submit = () =>
     once(async () => {
+      await keepHeaders()
       if ((await signIn(server, username, password)) === 'code') {
         setCode('')
         setAskCode(true)
@@ -145,6 +156,29 @@ export default function SignIn() {
           <Notice kind="error" message={error} testID="signin-error" />
           <Button testID="sign-in" label={busy ? t('signin.checking') : t('signin.submit')} onPress={submit} busy={busy} disabled={!server || !username} />
           {sso ? <Button testID="sso" kind="secondary" label={sso.label} onPress={signOn} disabled={busy} /> : null}
+          {showHeaders ? (
+            <>
+              <Field
+                testID="headers"
+                label={t('headers.label')}
+                value={headers ?? headersText()}
+                onChangeText={setHeaders}
+                onBlur={() =>
+                  void keepHeaders().then(
+                    () => askMethods(server),
+                    (e: Error) => setError(e.message)
+                  )
+                }
+                placeholder="X-Access-Token: …"
+                multiline
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+              <Body muted>{t('headers.help')}</Body>
+            </>
+          ) : (
+            <Button testID="open-headers" kind="secondary" label={t('headers.title')} onPress={() => setShowHeaders(true)} />
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

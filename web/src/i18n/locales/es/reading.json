@@ -181,6 +181,8 @@
   "map.help": "Las líneas unen a quienes aparecen juntos. Cuanto más gruesa, más a menudo. Elige un nombre para ver solo las suyas.",
   "map.none": "Todavía no aparecen dos personas juntas.",
   "map.names": "Nombres del mapa",
+  "map.place": "Buscarlo en un mapa",
+  "map.placeHint": "Abre OpenStreetMap y busca este nombre. Los lugares inventados no aparecen.",
   "map.pair": "{a} y {b}",
   "ask.title": "Preguntar",
   "ask.help": "Pregunta lo que quieras sobre lo que has leído. La respuesta solo conoce el libro hasta tu lugar.",

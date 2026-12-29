@@ -1,6 +1,7 @@
 import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
+import { placeOnMap } from '@biblionox/api-client'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { t, type StringKey } from '../i18n'
 import { useSession } from '../session'
 import { kv } from '../storage'
@@ -30,6 +31,11 @@ function Entry({ entry }: { entry: GuideEntryInfo }) {
       {open ? (
         <View style={{ gap: space[2], paddingLeft: space[3] }}>
           {entry.aliases.length ? <Text style={{ color: p.muted, fontSize: typeScale.sm }}>{t('guide.also', { names: entry.aliases.join(', ') })}</Text> : null}
+          {entry.kind === 'place' ? (
+            <Pressable testID="place-on-map" accessibilityRole="link" accessibilityHint={t('guide.onMapHint')} onPress={() => void Linking.openURL(placeOnMap(entry.name)).catch(() => undefined)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: p.accent, fontSize: typeScale.md }}>{t('guide.onMap')}</Text>
+            </Pressable>
+          ) : null}
           {entry.notes.map((n, i) => (
             <View key={i} style={{ gap: 2 }}>
               {i === 1 && entry.earlierNotes > 0 ? <Text style={{ color: p.muted, fontSize: typeScale.sm }}>{t('guide.earlier', { count: entry.earlierNotes })}</Text> : null}

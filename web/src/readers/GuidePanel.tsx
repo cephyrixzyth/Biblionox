@@ -1,4 +1,5 @@
 import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
+import { placeOnMap } from '@biblionox/api-client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -220,6 +221,13 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
                           <span className="guide-first">{e.notes[0]?.note}</span>
                         </summary>
                         {e.aliases.length > 0 && <p className="muted small">{t('guide.also', { names: e.aliases.join(', ') })}</p>}
+                        {kind === 'place' && (
+                          <p>
+                            <a href={placeOnMap(e.name)} target="_blank" rel="noreferrer" title={rt('map.placeHint')}>
+                              {rt('map.place')}
+                            </a>
+                          </p>
+                        )}
                         <ul className="plain">
                           {e.notes.map((n, i) => (
                             <li key={i}>

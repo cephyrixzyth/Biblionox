@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Image, Pressable, ScrollView, Text, View } from 'react-native'
 import { t } from './i18n'
 import { useLook } from './look'
+import { sourceOf } from './serverHeaders'
 import { useSession } from './session'
 import { radius, space, typeScale, usePalette } from './theme'
 import { Cover, ProgressBar } from './ui'
@@ -17,7 +18,7 @@ export function BookCover({ work, size = 48 }: { work: Pick<WorkSummary, 'id' | 
   return (
     <Image
       accessible={false}
-      source={{ uri: client.fileUrl({ url: `${base}${base.includes('?') ? '&' : '?'}w=240` }) }}
+      source={sourceOf(client, client.fileUrl({ url: `${base}${base.includes('?') ? '&' : '?'}w=240` }))}
       onError={() => setBroken(true)}
       style={{ width: size, height: size * 1.4, borderRadius: radius.sm }}
     />

@@ -9,6 +9,11 @@
       #root { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
       foliate-view { width: 100%; height: 100%; }
       .page { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+      /* A comic's panel: the page is moved and enlarged, and all but the panel dimmed. */
+      .panel-page { position: absolute; top: 0; left: 0; overflow: hidden; transition: transform 0.25s ease, width 0.25s ease, height 0.25s ease; }
+      .panel-page .page { width: 100%; height: 100%; max-width: none; max-height: none; }
+      .panel-light { position: absolute; box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.72); transition: 0.25s ease; transition-property: left, top, width, height; }
+      @media (prefers-reduced-motion: reduce) { .panel-page, .panel-light { transition: none; } }
       /* Marks on a PDF page: the same layers as the web reader (web/src/styles.css). */
       .pdf-page { position: relative; isolation: isolate; line-height: 0; --scale-round-x: 1px; --scale-round-y: 1px; }
       .pdf-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

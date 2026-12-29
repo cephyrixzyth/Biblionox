@@ -15,5 +15,6 @@ export function initPeriodicalIssue(sequelize: Sequelize, work: typeof Work, ser
     { sequelize, tableName: 'periodical_issues', timestamps: false }
   )
   PeriodicalIssue.belongsTo(work, { foreignKey: 'workId', as: 'work' })
+  work.hasOne(PeriodicalIssue, { foreignKey: 'workId', as: 'periodicalIssue' })
   PeriodicalIssue.belongsTo(series, { foreignKey: 'seriesId', as: 'series' })
 }

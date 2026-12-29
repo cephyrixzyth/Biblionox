@@ -13,7 +13,8 @@ export const znabSettings: SettingsSchema = {
     apiKey: { type: 'string', title: 'API key', secret: true },
     ebookCategories: { type: 'string', title: 'Ebook categories', default: '7000,7020' },
     audiobookCategories: { type: 'string', title: 'Audiobook categories', default: '3030' },
-    comicCategories: { type: 'string', title: 'Comic categories', default: '7030' }
+    comicCategories: { type: 'string', title: 'Comic categories', default: '7030' },
+    magazineCategories: { type: 'string', title: 'Magazine categories', default: '7010' }
   },
   required: ['url']
 }
@@ -22,7 +23,7 @@ const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@'
 
 const str = (v: unknown) => (v == null ? '' : typeof v === 'object' ? String((v as Record<string, unknown>)['#text'] ?? '') : String(v))
 
-function categories(settings: ConnectionSettings, kind: MediaKind): string {
+function categories(settings: ConnectionSettings, kind: MediaKind | 'magazine'): string {
   return String(settings[`${kind}Categories`] ?? '').replace(/\s+/g, '')
 }
 
@@ -90,7 +91,7 @@ export function znabIndexer(protocol: Protocol) {
       const doc = await call(settings, {
         t: 'search',
         q: query.term,
-        cat: query.categories?.join(',') || categories(settings, query.kind),
+        cat: query.categories?.join(',') || categories(settings, query.magazine ? 'magazine' : query.kind),
         limit: String(query.limit ?? 100),
         extended: '1'
       })

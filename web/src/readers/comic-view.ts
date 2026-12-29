@@ -26,6 +26,7 @@ export function resolveView(info: ComicViewInfo, device: ComicView | null): View
   return {
     layout: device?.layout ?? 'single',
     crop: device?.crop ?? false,
+    panels: device?.panels ?? false,
     rtl: info.defaults.rtl,
     fit: 'screen',
     rotate: {},
@@ -82,9 +83,9 @@ export function useComicView(holdingId: string) {
       touched.current = true
       apply({ ...now, book: { ...now.book, ...patch } })
       // A long strip suits one book, not the next one opened, so it is not carried over.
-      const { layout, crop } = patch
-      if (layout !== 'webtoon' && (layout !== undefined || crop !== undefined)) {
-        localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...read<ComicView>(DEVICE_KEY), ...(layout && { layout }), ...(crop !== undefined && { crop }) }))
+      const { layout, crop, panels } = patch
+      if (layout !== 'webtoon' && (layout !== undefined || crop !== undefined || panels !== undefined)) {
+        localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...read<ComicView>(DEVICE_KEY), ...(layout && { layout }), ...(crop !== undefined && { crop }), ...(panels !== undefined && { panels }) }))
       }
       send(() => client.saveComicView(holdingId, 'book', patch))
     },
@@ -96,8 +97,8 @@ export function useComicView(holdingId: string) {
     if (!now?.series) return
     touched.current = true
     // What is on screen, but a width nobody chose stays with each screen's own default.
-    const { layout, rtl, crop } = resolveView(now, read<ComicView>(DEVICE_KEY))
-    const view = { layout, rtl, crop, ...now.series.view, ...now.book }
+    const { layout, rtl, crop, panels } = resolveView(now, read<ComicView>(DEVICE_KEY))
+    const view = { layout, rtl, crop, panels, ...now.series.view, ...now.book }
     const turned = now.book?.rotate
     apply({ ...now, book: turned ? { rotate: turned } : null, series: { ...now.series, view } })
     send(() => client.saveComicView(holdingId, 'series', view))

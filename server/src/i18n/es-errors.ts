@@ -124,7 +124,9 @@ export const esErrors: Record<string, string> = {
   'Wanted item not found': 'No se encontró el libro buscado',
   'The book for this wanted item was removed': 'El libro que se buscaba se eliminó',
   'No download client handles {1} downloads': 'Ningún cliente de descargas admite descargas de tipo {1}',
-  'Follow an author or a series': 'Sigue a un autor o una serie',
+  'Follow an author, a series or a magazine': 'Sigue a un autor, una serie o una revista',
+  'Magazines need a periodicals library with a folder': 'Las revistas necesitan una biblioteca de publicaciones periódicas con una carpeta',
+  'That magazine is no longer on the list': 'Esa revista ya no está en la lista',
   'The start date must look like 2026-01-31': 'La fecha de inicio debe tener la forma 2026-01-31',
   'Follow not found': 'No se encontró el seguimiento',
   'Download not found': 'No se encontró la descarga',
@@ -584,6 +586,14 @@ export const esErrors: Record<string, string> = {
   'Two files in this folder have the same name': 'Dos archivos de esta carpeta tienen el mismo nombre',
   'No free name was found for this folder': 'No se encontró un nombre libre para esta carpeta',
   'That file is in the inbox already': 'Ese archivo ya está en la carpeta de entrada',
+
+  // Share links
+  'Share links are turned off on this server': 'Los enlaces para compartir están desactivados en este servidor',
+  'Share one book or one shelf': 'Comparte un libro o una estantería',
+  'A link can last from 1 to {1} days': 'Un enlace puede durar de 1 a {1} días',
+  'Only a link to one book can offer its files': 'Solo un enlace a un libro puede ofrecer sus archivos',
+  'Share links on this server cannot offer files': 'Los enlaces de este servidor no pueden ofrecer archivos',
+  'This link has stopped working': 'Este enlace ha dejado de funcionar',
 
   // Paper books
   'This copy has been lent, so it is not a fresh scan to undo': 'Este ejemplar se ha prestado, así que ya no se puede deshacer como un escaneo reciente',

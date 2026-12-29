@@ -614,7 +614,10 @@ export default function Reader() {
                 <Button kind={look.flow === 'scrolled' ? 'primary' : 'secondary'} label={t('reader.scrolled')} onPress={() => setLook((l) => ({ ...l, flow: 'scrolled' }))} />
               </View>
               {format === 'comic' ? (
-                <Button kind={look.rtl ? 'primary' : 'secondary'} label={t('reader.rtl')} onPress={() => setLook((l) => ({ ...l, rtl: !l.rtl }))} />
+                <>
+                  <Button kind={look.rtl ? 'primary' : 'secondary'} label={t('reader.rtl')} onPress={() => setLook((l) => ({ ...l, rtl: !l.rtl }))} />
+                  <Button kind={look.panels ? 'primary' : 'secondary'} label={t('reader.panels')} onPress={() => setLook((l) => ({ ...l, panels: !l.panels }))} />
+                </>
               ) : null}
             </View>
           )}

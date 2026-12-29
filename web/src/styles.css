@@ -91,13 +91,16 @@ kbd { font-family: var(--font-ui); font-size: 11px; padding: 1px 6px; border-rad
 .rail-heading .chev { flex: none; color: var(--muted); transition: transform var(--motion-normal) var(--easing); }
 .rail-heading button[aria-expanded="false"] .chev { transform: rotate(-90deg); }
 .rail-edge { position: absolute; z-index: 6; top: 46px; right: -12px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 999px; background: var(--bg); color: var(--muted); }
-.menu-icons .rail-full { padding-inline: 10px; scrollbar-width: none; }
-.menu-icons .rail-full .brand { justify-content: center; padding-inline: 0; }
-.menu-icons .rail-full .navlink { justify-content: center; padding-inline: 0; }
-.menu-icons .rail-full :is(.wordmark, .navlabel), .menu-icons .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
-.menu-icons .rail-heading { display: none; }
-.menu-icons .rail-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.menu-icons .rail-sub { margin-left: 0 !important; padding-left: 0 !important; border-left: 0; }
+/* Only beside the page: the drawer always shows names. */
+@media (min-width: 901px) {
+  .menu-icons .rail-full { padding-inline: 10px; scrollbar-width: none; }
+  .menu-icons .rail-full .brand { justify-content: center; padding-inline: 0; }
+  .menu-icons .rail-full .navlink { justify-content: center; padding-inline: 0; }
+  .menu-icons .rail-full :is(.wordmark, .navlabel), .menu-icons .status { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+  .menu-icons .rail-heading { display: none; }
+  .menu-icons .rail-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .menu-icons .rail-sub { margin-left: 0 !important; padding-left: 0 !important; border-left: 0; }
+}
 .tabbar { display: none !important; }
 .rail-scrim { display: none; }
 
@@ -118,23 +121,15 @@ main > :is(h1, .page-head):first-child { position: relative; isolation: isolate;
 main > :is(h1, .page-head):first-child::after { content: ''; position: absolute; z-index: -1; inset: 0 0 0 auto; width: min(560px, 60%); background: linear-gradient(90deg, var(--muted), var(--accent) 45%, color-mix(in srgb, var(--accent) 55%, var(--surface))); mask: url(./assets/shelf.svg) 100% 100% / auto 118% no-repeat, linear-gradient(90deg, transparent, rgb(0 0 0 / 0.75) 70%); mask-composite: intersect; opacity: 0.55; }
 .page-head button { background: var(--surface); }
 
-/* Phones: a tab bar along the bottom; the full menu slides in from the left. */
-@media (max-width: 720px) {
+/* Phones and tablets: a tab bar along the bottom; the full menu slides in from the left. NARROW in
+   tour/Tour.tsx and the menu rules in looks/ switch at the same width. */
+@media (max-width: 900px) {
   .shell { grid-template: "bar" auto "main" 1fr "player" auto "rail" auto / minmax(0, 1fr); }
   .shell:is(.menu-icons, .menu-hidden) .rail { display: flex; }
   .rail-edge, .menu-hide, .breadcrumb, .tool-label { display: none !important; }
-  .appbar { padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
-  .appbar-tools { margin-left: auto; }
-  .tool-button { padding: 0 9px; }
-  main > :is(h1, .page-head):first-child { min-height: 84px; padding: 14px 16px; }
   .appbar .appbar-mark { display: inline; }
   .appbar .menu-open { display: inline-grid; }
-  .appbar-search { order: 5; flex: 1 0 100%; max-width: none; }
-  .search-hint, .palette-open { display: none; }
-  main { padding: 14px 14px 32px; }
-  h1 { font-size: 27px; }
   .rail { border-right: 0; border-top: 1px solid var(--border); }
-  .menu-icons .rail .navlink .navlabel, .menu-icons .rail .wordmark { position: static; width: auto; height: auto; clip-path: none; }
   .rail .navlink { min-height: 40px; }
   .rail-full { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 40; background: var(--surface); box-shadow: var(--shadow-lg); transform: translateX(-105%); visibility: hidden; transition: transform var(--motion-slow, 320ms) var(--easing), visibility 0s linear var(--motion-slow, 320ms); }
   .rail.open .rail-full { transform: none; visibility: visible; transition: transform var(--motion-slow, 320ms) var(--easing); }
@@ -143,6 +138,17 @@ main > :is(h1, .page-head):first-child::after { content: ''; position: absolute;
   .tabbar .navlink { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 11px; text-align: center; }
   .tabbar .navlabel { max-width: 100%; }
   .rail .status { display: none; }
+}
+/* Phones only. */
+@media (max-width: 720px) {
+  .appbar { padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
+  .appbar-tools { margin-left: auto; }
+  .tool-button { padding: 0 9px; }
+  main > :is(h1, .page-head):first-child { min-height: 84px; padding: 14px 16px; }
+  .appbar-search { order: 5; flex: 1 0 100%; max-width: none; }
+  .search-hint, .palette-open { display: none; }
+  main { padding: 14px 14px 32px; }
+  h1 { font-size: 27px; }
 }
 
 button, .button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 38%, transparent); border-radius: var(--radius-md); padding: 6px 14px; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-block; transition: border-color var(--motion-normal) var(--easing), background var(--motion-normal) var(--easing); }
@@ -425,7 +431,7 @@ summary::marker { color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 main summary { padding: 3px 0; cursor: pointer; }
 .crumbs { margin: 0 0 4px; }
-@media (min-width: 721px) { .crumbs { display: none; } }
+@media (min-width: 901px) { .crumbs { display: none; } }
 
 /* Series and authors */
 .people { list-style: none; padding: 0; columns: 18rem; column-gap: 32px; }
@@ -695,9 +701,9 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 [data-density="roomy"] .grid.covers-l { grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); }
 [data-density="roomy"] .shelf { gap: 40px 30px; grid-auto-columns: 176px; }
 [data-density="roomy"] .home-row { margin-bottom: 44px; }
+@media (max-width: 900px) { [data-density] .rail .navlink { min-height: 40px; } }
 @media (max-width: 720px) {
   [data-density] main { padding: 14px 14px 32px; }
-  [data-density] .rail .navlink { min-height: 40px; }
   [data-density] .grid:not(.covers-s) { gap: 20px 12px; }
   [data-density] .grid:not(.covers-s, .covers-l) { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   [data-density] .grid.covers-s { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }

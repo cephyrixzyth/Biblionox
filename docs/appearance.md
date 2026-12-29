@@ -55,4 +55,4 @@ On a computer the menu on the left can make way for the page:
 With icons only, point at one to see its name. Biblionox remembers how you left the menu. The top bar
 shows where you are, with links back to the page a book, shelf or show belongs to.
 
-On a phone the main pages are along the bottom, and **Menu** opens the rest.
+On a phone or tablet, or in a window up to 900 pixels wide, the main pages are along the bottom, and **Menu** opens the rest.

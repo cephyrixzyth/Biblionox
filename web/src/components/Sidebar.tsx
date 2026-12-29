@@ -247,7 +247,7 @@ export function Sidebar({
   libraries: LibrarySummary[]
   /** Menu entries this person turned off, such as podcasts. */
   hidden: Set<string>
-  /** On phones the full menu is a sheet over the page. */
+  /** On phones and tablets the full menu is a sheet over the page. */
   open: boolean
   look: MenuLook
   onLook: (look: MenuLook) => void
@@ -327,7 +327,7 @@ export function Sidebar({
       <button type="button" className="rail-edge" aria-label={t(icons ? 'menu.widen' : 'menu.shrink')} title={`${t(icons ? 'menu.widen' : 'menu.shrink')} (Ctrl+\\)`} onClick={() => onLook(icons ? 'full' : 'icons')}>
         {icons ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronLeft size={14} aria-hidden="true" />}
       </button>
-      {/* Phones: the pages used most, and a button for the rest. */}
+      {/* Phones and tablets: the pages used most, and a button for the rest. */}
       <ul className="tabbar">
         {TOP_ITEMS.filter(visible).map((n) => (
           <Item key={n.id} id={n.id} label={t(n.label)} icon={n.icon} current={current === n.id && !open} />

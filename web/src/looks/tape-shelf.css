@@ -60,12 +60,16 @@
   /* The case a tape comes in. */
   & .book-cover .cover-lg { border-radius: 5px; border: 7px solid rgb(150 150 150 / 0.28); border-left-width: 20px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), var(--shadow-lg); }
 }
+@media (max-width: 900px) {
+  :root[data-look='tape-shelf']:not(.eink) {
+    & .rail { border-right: 0; }
+    & .tabbar .navlink { border-left-width: 1px; border-bottom: 3px solid #d9774a; transform: none !important; }
+  }
+}
 @media (max-width: 720px) {
   :root[data-look='tape-shelf']:not(.eink) {
     & .grid:has(> .card) { grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--cover-scale, 1)), 1fr)); gap: 20px 14px; }
     & .shelf { grid-auto-columns: 180px; }
-    & .rail { border-right: 0; }
-    & .tabbar .navlink { border-left-width: 1px; border-bottom: 3px solid #d9774a; transform: none !important; }
     & main > :is(h1, .page-head):first-child::after { width: 32%; }
     & main > .page-head:first-child:has(button)::after { display: none; }
   }

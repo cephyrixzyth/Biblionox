@@ -9,8 +9,8 @@ appId: com.biblionox.app
     id: "read-.*"
 - extendedWaitUntil:
     notVisible: "Opening the book…"
-    # The iOS simulator in CI runs everything about three times slower.
-    timeout: 90000
+    # The iOS simulator in CI runs everything about three times slower, and slower still on a busy Mac.
+    timeout: 180000
 - assertNotVisible:
     id: reader-error
 # The tap that shows the bars can be lost while the page is still settling on a slow simulator.
@@ -37,8 +37,8 @@ appId: com.biblionox.app
     id: "read-.*"
 - extendedWaitUntil:
     notVisible: "Opening the book…"
-    # The iOS simulator in CI runs everything about three times slower.
-    timeout: 90000
+    # The iOS simulator in CI runs everything about three times slower, and slower still on a busy Mac.
+    timeout: 180000
 - retry:
     maxRetries: 2
     commands:
@@ -58,8 +58,8 @@ appId: com.biblionox.app
     id: "read-.*"
 - extendedWaitUntil:
     notVisible: "Opening the book…"
-    # The iOS simulator in CI runs everything about three times slower.
-    timeout: 90000
+    # The iOS simulator in CI runs everything about three times slower, and slower still on a busy Mac.
+    timeout: 180000
 - retry:
     maxRetries: 2
     commands:

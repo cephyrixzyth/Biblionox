@@ -35,6 +35,7 @@ import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
 import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
+import { BorrowedPage } from './library/BorrowedPage'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
@@ -464,7 +465,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'search') return <SearchPage q="" />
       if (route.page === 'player') return <PlayerPage />
       if (route.page === 'add-books') return <AddBooksPage />
-      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, challenges: ChallengesPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, challenges: ChallengesPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage, borrowed: BorrowedPage }
       // Reached from the highlights page, so it has no menu entry and writes its own heading.
       if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]

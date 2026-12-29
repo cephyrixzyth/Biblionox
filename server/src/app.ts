@@ -22,6 +22,7 @@ import { comicReaderRouter } from './api/comic-reader.js'
 import { backupsRouter } from './api/backups.js'
 import { uploadsRouter } from './api/uploads.js'
 import { authorsRouter } from './api/authors.js'
+import { libraryBooksRouter } from './api/library-books.js'
 import { workPartsRouter } from './api/work-parts.js'
 import { familyRouter } from './api/family.js'
 import { housekeepingRouter } from './api/housekeeping.js'
@@ -112,7 +113,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use('/api/v2', familyRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))
-  app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), authorsRouter(options), workPartsRouter(), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), challengesRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), livePlayersRouter(), listeningRouter(), pronunciationsRouter(), audioRouter(options))
+  app.use('/api/v2', adminRouter(options), backupsRouter(options), uploadsRouter(options), housekeepingRouter(options), authorsRouter(options), workPartsRouter(), libraryBooksRouter(), physicalRouter(options), annotationsRouter(), readAlongRouter(options), acquisitionRouter(options), storesRouter(options), comicsRouter(options), comicReaderRouter(), shelvesRouter(), selectionRouter(options), browseRouter(), journalRouter(), challengesRouter(), socialRouter(), notificationsRouter(), searchRouter(options), readingRouter(options), guideRouter(options), podcastsRouter(options), metadataRouter(options), trackersRouter(options), livePlayersRouter(), listeningRouter(), pronunciationsRouter(), audioRouter(options))
   // The API described as OpenAPI, read from the route table (built once, on first request).
   let spec: ReturnType<typeof openApi> | null = null
   app.get('/api/v2/openapi.json', (req, res) => {

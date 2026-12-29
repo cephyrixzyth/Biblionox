@@ -10,6 +10,7 @@ export const NOTIFY_EVENTS = {
   'library.added': { audience: 'everyone', push: false },
   'comics.new-chapters': { audience: 'everyone', push: true },
   'loan.due': { audience: 'admins', push: true },
+  'library.due': { audience: 'requester', push: true },
   'store.added': { audience: 'admins', push: false },
   'store.attention': { audience: 'admins', push: true },
   'job.failed': { audience: 'admins', push: true },

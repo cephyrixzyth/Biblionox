@@ -50,3 +50,14 @@ list. When a print copy of the book is added, it comes off everyone's list.
 
 **What your print books cost**, at the end of the **Physical** page, adds up the prices saved with your
 copies, by currency and by the year each was bought. Guests don't see it.
+
+## Books you borrowed
+
+**Borrowed**, under **Your reading** in the menu, keeps the books you have out from a public library,
+a school or a friend: the title, where it is from, a note, and the day it is due back. The soonest
+due comes first. **Renew** sets a new date and counts the renewals; **Returned** moves a book to the
+list below. Each person has their own list, and nobody else sees it.
+
+You get a notification three days before a book is due and one more if it is late. Turn it off, or
+send it to your phone, under **Notifications**. Biblionox does not sign in to a library's website,
+so you type the dates in yourself.

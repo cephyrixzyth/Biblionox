@@ -1,0 +1,38 @@
+import { expect, test } from '@playwright/test'
+
+test('keeps track of a library book until it goes back', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('quill')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Borrowed' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Borrowed' })).toBeVisible()
+  await expect(page.getByText('Nothing borrowed at the moment.')).toBeVisible()
+
+  await page.getByLabel('Title').fill('The Salt Road')
+  await page.getByLabel('Author').fill('Ada Example')
+  await page.getByLabel('Borrowed from').fill('Town Library')
+  await page.getByRole('button', { name: 'Add it' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'The Salt Road' })
+  await expect(row).toContainText('21 days left')
+  // The next one starts from the same library.
+  await expect(page.getByLabel('Borrowed from')).toHaveValue('Town Library')
+  await page.getByLabel('Title').fill('Late Tide')
+  await page.getByLabel('Due back').fill('2020-01-02')
+  await page.getByRole('button', { name: 'Add it' }).click()
+  await expect(page.getByRole('region', { name: 'Out now' }).getByRole('listitem').first()).toContainText(/Late Tide.*days late/)
+
+  await page.getByRole('button', { name: 'Renew The Salt Road' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(row).toContainText('42 days left')
+  await expect(row).toContainText('Renewed 1 time')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/borrowed.png` })
+  await page.getByRole('button', { name: 'Mark The Salt Road as returned' }).click()
+  const back = page.getByRole('region', { name: 'Returned' })
+  await expect(back).toContainText('The Salt Road')
+  await back.getByRole('button', { name: 'Remove The Salt Road' }).click()
+  await expect(back).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mark Late Tide as returned' }).click()
+  await page.getByRole('button', { name: 'Remove Late Tide' }).click()
+  await expect(page.getByText('Nothing borrowed at the moment.')).toBeVisible()
+})

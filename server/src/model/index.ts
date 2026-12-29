@@ -20,6 +20,7 @@ import { initAuthorModels } from './authors.js'
 import { initFamilyModels } from './family.js'
 import { initWorkChangeModel } from './work-changes.js'
 import { initWorkPartModels } from './work-parts.js'
+import { initLibraryBookModels } from './library-books.js'
 import { initSocialModels } from './social.js'
 import { initImpressionModels } from './impressions.js'
 import { initDiscoveryModels } from './discovery.js'
@@ -374,6 +375,7 @@ export function initModels(sequelize: Sequelize) {
   initFamilyModels(sequelize)
   initWorkChangeModel(sequelize)
   initWorkPartModels(sequelize)
+  initLibraryBookModels(sequelize)
   initDiscoveryModels(sequelize)
   initNoctifluxModels(sequelize)
   initListeningModels(sequelize)
@@ -413,6 +415,7 @@ export * from './authors.js'
 export * from './family.js'
 export * from './work-changes.js'
 export * from './work-parts.js'
+export * from './library-books.js'
 export * from './discovery.js'
 export * from './noctiflux.js'
 export * from './listening.js'

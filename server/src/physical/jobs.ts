@@ -1,5 +1,6 @@
 import type { JobQueue } from '../jobs/queue.js'
 import { publish } from '../notify/index.js'
+import { remindLibraryBooks } from '../library/library-books.js'
 import { loansNeedingReminder } from '../library/loans.js'
 import { Edition, Holding, Work } from '../model/index.js'
 import type { PluginHost } from '../plugins/host.js'
@@ -10,7 +11,7 @@ const DAY = 86_400_000
 
 /**
  * "loans.remind": once a day, tells admins (and plugin notifiers) about loans due within a day or
- * overdue. Each loan is reminded at most once a week. The queue lines up the next run.
+ * overdue, and people about books they borrowed elsewhere. Each loan is reminded at most once a week. The queue lines up the next run.
  */
 export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
   queue.every(LOAN_REMINDER_JOB, DAY)
@@ -43,7 +44,7 @@ export function defineLoanJobs(queue: JobQueue, host: PluginHost | undefined) {
             await loan.save()
             sent++
           }
-          ctx.state.sent = sent
+          ctx.state.sent = sent + (await remindLibraryBooks(now))
         }
       }
     ]

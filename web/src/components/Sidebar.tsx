@@ -2,6 +2,7 @@ import type { LibrarySummary, SessionUser } from '@biblionox/api-client'
 import {
   BarChart3,
   BookMarked,
+  CalendarClock,
   BookOpen,
   BookOpenText,
   ChevronDown,
@@ -83,7 +84,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'challenges', label: 'nav.challenges', icon: ListChecks, inKidsMode: true },
       { id: 'community', label: 'nav.community', icon: HeartHandshake },
       { id: 'annotations', label: 'nav.annotations', icon: Highlighter },
-      { id: 'vocabulary', label: 'nav.vocabulary', icon: Languages }
+      { id: 'vocabulary', label: 'nav.vocabulary', icon: Languages },
+      { id: 'borrowed', label: 'nav.borrowed', icon: CalendarClock }
     ]
   },
   {

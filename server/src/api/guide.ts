@@ -3,7 +3,8 @@ import { canSeeFile, canSeeHolding, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { UUID } from '../ids.js'
 import { BookGuide, BookTextFile } from '../model/index.js'
-import { aiConfig } from '../reading/ai.js'
+import { aiConfig, completer } from '../reading/ai.js'
+import { askGuide, quizFrom } from '../reading/guide-ask.js'
 import { ensureGuide, guideView, writeUpTo, type Place } from '../reading/guide.js'
 import { audioPlace } from '../reading/guide-audio.js'
 import { adminOnly, wrap } from './util.js'
@@ -117,6 +118,58 @@ export function guideRouter(services: V2Services): Router {
       res.status(202).json({ configured: true, available: true, ...(await guideView(await guide.reload(), place)) })
     })
   )
+
+  /** The guide to a text, when it was written from the text as it is now. */
+  async function guideOf(text: BookTextFile) {
+    const guide = await BookGuide.findOne({ where: { textFileId: text.get('id') } })
+    return guide && new Date(guide.get('textIndexedAt') as Date).getTime() === new Date(text.get('indexedAt') as Date).getTime() ? guide : null
+  }
+  /** Who is waiting for an answer: one at a time each, as every one costs the server's owner something. */
+  const waiting = new Set<string>()
+
+  // A question about the book so far, or a quiz on it. Answers are not kept.
+  for (const kind of ['ask', 'quiz'] as const)
+    for (const from of ['files', 'holdings'] as const)
+      r.post(
+        `/${from}/:id/guide/${kind}`,
+        express.json({ limit: '30kb' }),
+        requireUser,
+        wrap(async (req, res) => {
+          if (req.user!.get('role') === 'guest') return void res.status(403).json({ error: 'Not allowed for this account' })
+          const body = (req.body ?? {}) as Record<string, unknown>
+          let text: BookTextFile | null
+          let place: Place
+          if (from === 'files') {
+            const found = await textOf(req)
+            if (found.status === 404) return void res.status(404).json({ error: 'No such file' })
+            text = found.text
+            place = placeOf(body)
+          } else {
+            const at = await heard(req, body)
+            if (!at) return void res.status(404).json({ error: 'No such audiobook' })
+            if (at.text && !at.how) return void res.status(409).json({ error: 'This audiobook is not matched to its ebook; ask for an estimate' })
+            text = at.text
+            place = at.place
+          }
+          const c = config()
+          if (!c) return void res.status(409).json({ error: 'No AI service is set up on this server' })
+          if (!text) return void res.status(409).json({ error: "This book's text has not been read yet" })
+          const me = req.user!.get('id') as string
+          if (waiting.has(me)) return void res.status(429).json({ error: 'Wait for the answer to your last question' })
+          waiting.add(me)
+          const gone = new AbortController()
+          res.on('close', () => gone.abort())
+          try {
+            const guide = await guideOf(text)
+            if (kind === 'ask') res.json({ answer: await askGuide(guide, place, body, c, completer(c), gone.signal) })
+            else res.json({ questions: await quizFrom(guide, place, c, completer(c), gone.signal) })
+          } catch (err) {
+            if (!gone.signal.aborted) throw err
+          } finally {
+            waiting.delete(me)
+          }
+        })
+      )
 
   // Throws a book's guide away, so it is written afresh (after changing the model, say).
   r.delete(

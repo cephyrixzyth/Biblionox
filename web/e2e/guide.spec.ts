@@ -82,10 +82,17 @@ test('an audiobook with an ebook but no read-along gets the recap by estimate, o
   await expect(panel.getByText('Nothing you have not heard yet is included.')).toBeVisible()
 })
 
-test.describe('the map of who is who', () => {
+test.describe('the map, questions and quiz', () => {
   test.use({ serviceWorkers: 'block' })
-  test('draws those who are named together, and one person alone', async ({ page }) => {
+  const answers = { ask: { answer: 'Tomas is her brother.' }, quiz: { questions: [{ question: 'Who runs the ferry?', choices: ['Captain Orrin', 'Ines', 'Tomas'], answer: 0, why: 'It says so early on.' }, { question: 'Who mends nets?', choices: ['Ines', 'Mira', 'Tomas'], answer: 2, why: 'He does it for the Captain.' }] } }
+  test('draws those who are named together, and one person alone; answers questions and sets a quiz', async ({ page }) => {
     const who = (name: string, note: string, kind = 'character') => ({ name, kind, aliases: [], notes: [{ chapter: 'One', note }], earlierNotes: 0 })
+    const sent: { question?: string; before?: unknown[]; href?: string }[] = []
+    for (const what of ['ask', 'quiz'] as const)
+      await page.route(`**/api/v2/files/*/guide/${what}`, (route) => {
+        sent.push(route.request().postDataJSON())
+        return route.fulfill({ json: answers[what] })
+      })
     await page.route('**/api/v2/files/*/guide*', (route) =>
       route.fulfill({
         json: {
@@ -125,5 +132,29 @@ test.describe('the map of who is who', () => {
     await expect(panel.getByText('Ines Quill and Mira Vale')).toBeVisible()
     await panel.getByRole('button', { name: 'Ines Quill' }).click()
     await expect(panel.getByRole('listitem')).toHaveCount(5)
+
+    // A question, one that follows from it, and a quiz.
+    await panel.getByRole('tab', { name: 'Ask' }).click()
+    await panel.getByLabel('Your question').fill('Who is Tomas?')
+    await panel.getByLabel('Your question').press('Enter')
+    await expect(panel.getByText('Tomas is her brother.')).toHaveCount(1)
+    await panel.getByLabel('Your question').fill('And his work?')
+    await panel.getByLabel('Your question').press('Enter')
+    await expect(panel.getByText('Tomas is her brother.')).toHaveCount(2)
+    expect(sent[1]).toMatchObject({ question: 'And his work?', before: [{ question: 'Who is Tomas?', answer: 'Tomas is her brother.' }] })
+    expect(sent[1].href).toBeTruthy()
+    await panel.getByRole('tab', { name: 'Quiz' }).click()
+    await panel.getByRole('button', { name: 'Start a quiz' }).click()
+    await panel.getByRole('button', { name: 'Captain Orrin' }).click()
+    await expect(panel.getByRole('status')).toContainText('Right.')
+    await expect(panel.getByText('It says so early on.')).toBeVisible()
+    await panel.getByRole('button', { name: 'Next question' }).click()
+    await panel.getByRole('button', { name: 'Mira' }).click()
+    await expect(panel.getByRole('status')).toContainText('It is: Tomas')
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/quiz.png` })
+    await panel.getByRole('button', { name: 'See how you did' }).click()
+    await expect(panel.getByText('1 of 2 right')).toBeVisible()
+    await panel.getByRole('tab', { name: 'Ask' }).click()
+    await expect(panel.getByText('Tomas is her brother.')).toHaveCount(2)
   })
 })

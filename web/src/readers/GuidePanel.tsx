@@ -1,8 +1,10 @@
 import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from '@biblionox/api-client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { rt } from '../lib/readingText'
+import { api } from '../tools/api'
+import { GuideAsk, GuideQuiz, type GuidePost } from './GuideAsk'
 import { GuideMap } from './GuideMap'
 
 const KINDS: { kind: GuideEntryInfo['kind']; label: StringKey }[] = [
@@ -47,9 +49,15 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
       }
     }
   }, [client])
+  /** Sends a question, or asks for a quiz, with the reader's place as it is now. */
+  const post = useCallback<GuidePost>((what, body, signal) => {
+    const s = sourceRef.current
+    const [from, place] = 'holdingId' in s ? [`holdings/${s.holdingId}`, { ...s.place(), estimate: estimateRef.current }] : [`files/${s.fileId}`, s.place()]
+    return api(`/${from}/guide/${what}`, 'POST', { ...place, ...body }, signal)
+  }, [])
   const [guide, setGuide] = useState<BookGuideInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'recap' | 'guide' | 'map'>('recap')
+  const [tab, setTab] = useState<'recap' | 'guide' | 'map' | 'ask' | 'quiz'>('recap')
   const [filter, setFilter] = useState('')
   // Once the reader has asked for this book's guide, it is kept up to date without asking again.
   const started = useRef(false)
@@ -152,7 +160,7 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
           <p className="muted small">
             {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t(holdingId ? 'guide.noSpoilersAudio' : 'guide.noSpoilers')}
           </p>
-          <div className="row" role="tablist" aria-label={t('guide.title')}>
+          <div className="row guide-tabs" role="tablist" aria-label={t('guide.title')}>
             <button role="tab" aria-selected={tab === 'recap'} onClick={() => setTab('recap')}>
               {t('guide.recap')}
             </button>
@@ -161,6 +169,12 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
             </button>
             <button role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}>
               {rt('map.title')}
+            </button>
+            <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>
+              {rt('ask.title')}
+            </button>
+            <button role="tab" aria-selected={tab === 'quiz'} onClick={() => setTab('quiz')}>
+              {rt('quiz.title')}
             </button>
           </div>
           {tab === 'recap' && (
@@ -177,6 +191,13 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
               </ul>
             </div>
           )}
+          {/* Kept while another tab is open, so nothing asked is lost. */}
+          <div role="tabpanel" hidden={tab !== 'ask'}>
+            <GuideAsk key={id} post={post} />
+          </div>
+          <div role="tabpanel" hidden={tab !== 'quiz'}>
+            <GuideQuiz key={id} post={post} />
+          </div>
           {tab === 'map' && (
             <div role="tabpanel">
               <GuideMap entries={guide.entries ?? []} />

@@ -1,0 +1,43 @@
+.guide-talk {
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.guide-question {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.guide-question label {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+.guide-quiz {
+  display: grid;
+  gap: 0.6rem;
+}
+.guide-quiz button {
+  text-align: start;
+  height: auto;
+  white-space: normal;
+}
+.guide-quiz button.right,
+.guide-quiz button.wrong {
+  background: transparent;
+  color: var(--text);
+  opacity: 1;
+}
+.guide-quiz button.right {
+  border: 2px solid var(--accent);
+}
+.guide-quiz button.wrong {
+  border-style: dashed;
+  text-decoration: line-through;
+}
+.guide-tabs {
+  flex-wrap: wrap;
+}
+.guide-tabs button {
+  white-space: nowrap;
+}

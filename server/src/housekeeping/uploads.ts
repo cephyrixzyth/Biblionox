@@ -175,7 +175,11 @@ async function checkContents(file: string, name: string) {
         ? archive // Comics often carry the wrong one of these endings; the readers cope with that.
         : ext === 'pdf'
           ? head.includes('%PDF')
-          : !(starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0x23, 0x21))
+          : ext === 'docx' || ext === 'odt'
+            ? zip
+            : ext === 'rtf'
+              ? head.toString('latin1', 0, 5) === '{\\rtf'
+              : !(starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0x23, 0x21))
   if (!fits) throw problem(`"${name}" says it is ${ext.toUpperCase()}, but what is in it is something else`)
 }
 

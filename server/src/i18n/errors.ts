@@ -52,14 +52,26 @@ export function requestLocale(req: Request): string | null {
   return first && /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(first) ? first : null
 }
 
-/** Puts the `error` of an answer (a failed request, or a job that failed) into the language the request asked for. */
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** An object with its `error`, if that is a message, in the language. */
+function withError<T>(value: T, locale: string): T {
+  return isObject(value) && typeof value.error === 'string' ? { ...value, error: errorInLanguage(value.error, locale) } : value
+}
+
+/** The errors of an answer in the language: its own (a failed request, a failed job), and those of the lists in it (jobs, downloads, episodes). */
+export function answerInLanguage(body: unknown, locale: string): unknown {
+  if (Array.isArray(body)) return body.map((v) => withError(v, locale))
+  if (!isObject(body)) return body
+  const lists = Object.entries(body).filter((e): e is [string, unknown[]] => Array.isArray(e[1]) && e[1].some((v) => isObject(v) && typeof v.error === 'string'))
+  return { ...withError(body, locale), ...Object.fromEntries(lists.map(([key, list]) => [key, list.map((v) => withError(v, locale))])) }
+}
+
+/** Puts the errors in an answer into the language the request asked for. */
 export function translateErrors(req: Request, res: Response, next: NextFunction) {
   const locale = requestLocale(req)
   if (!locale || !(locale.split('-')[0].toLowerCase() in TABLES)) return next()
   const json = res.json.bind(res)
-  res.json = (body?: unknown) => {
-    const error = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined
-    return json(typeof error === 'string' ? { ...(body as object), error: errorInLanguage(error, locale) } : body)
-  }
+  res.json = (body?: unknown) => json(answerInLanguage(body, locale))
   next()
 }

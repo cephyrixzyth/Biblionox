@@ -63,8 +63,14 @@ export async function up({ context: qi }: { context: QueryInterface }): Promise<
   await qi.addIndex('podcast_sync_accounts', ['userId'], { name: 'podcast_sync_accounts_user' })
 }
 
+/** Drops it in place: Sequelize's removeColumn rebuilds the table on SQLite and loses its rules for deletes. */
+const dropColumn = (qi: QueryInterface, table: string, column: string) => {
+  const quote = (name: string) => qi.quoteIdentifier(name)
+  return qi.sequelize.query(`ALTER TABLE ${quote(table)} DROP COLUMN ${quote(column)}`)
+}
+
 export async function down({ context: qi }: { context: QueryInterface }): Promise<void> {
   for (const t of ['podcast_sync_accounts', 'podcast_apps', 'podcast_waiting_places', 'podcast_unfollows']) await qi.dropTable(t)
   await qi.removeIndex('podcast_progress', 'podcast_progress_stored')
-  await qi.removeColumn('podcast_progress', 'storedAt')
+  await dropColumn(qi, 'podcast_progress', 'storedAt')
 }

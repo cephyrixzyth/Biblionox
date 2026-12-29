@@ -1,4 +1,6 @@
 import { writeFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { zipSync } from 'fflate'
 import request from 'supertest'
@@ -9,6 +11,8 @@ import { addWork } from '../src/library/catalog.js'
 import { recordSource } from '../src/library/metadata.js'
 import { findOrCreateSeries } from '../src/library/people.js'
 import { Edition, File, Holding, Library, ReadingView, UserLibraryGrant, WorkSeries } from '../src/model/index.js'
+import { linesIn } from '../src/comics/page-words.js'
+import { aiConfig, type AiConfig } from '../src/reading/ai.js'
 import { freshDatabase, tempDir, userWithToken } from './helpers.js'
 
 let sequelize: Sequelize
@@ -17,6 +21,7 @@ let me: Awaited<ReturnType<typeof userWithToken>>
 let other: Awaited<ReturnType<typeof userWithToken>>
 let guest: Awaited<ReturnType<typeof userWithToken>>
 let kid: Awaited<ReturnType<typeof userWithToken>>
+let ai: AiConfig | null = null
 let comics = ''
 let manga = ''
 const made: Record<string, { work: string; holding: string }> = {}
@@ -35,7 +40,7 @@ const put = (name: string, body: object, who = me) => request(app).put(`/api/v2/
 
 beforeAll(async () => {
   sequelize = await freshDatabase()
-  app = createApp(sequelize)
+  app = createApp(sequelize, { ai: () => ai })
   me = await userWithToken('reader', 'user')
   other = await userWithToken('other', 'user')
   guest = await userWithToken('visitor', 'guest')
@@ -192,5 +197,58 @@ describe('a page at a time', () => {
     const broken = await fileOf('Harbour 10', new Uint8Array([1, 2, 3, 4]))
     await get(`/api/v2/files/${broken}/pages`).expect(422)
     await get(`/api/v2/files/${await fileOf('Harbour 4')}/pages`).expect(404)
+  })
+})
+
+describe('the words in a page', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array.from({ length: 20 }, () => 7)])
+
+  it('are translated by the AI service once, and kept', async () => {
+    process.env.CACHE_DIR = tempDir('page-words')
+    const asked: { messages: { content: unknown }[] }[] = []
+    let answer = '{"lines":[{"text":"¡HOLA!","translation":"Hello!"},{"text":"ruido"},{"translation":" A  sign "}]}'
+    const stand = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', (d) => (body += d))
+      req.on('end', () => {
+        asked.push(JSON.parse(body))
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: answer } }] }))
+      })
+    })
+    await new Promise<void>((r) => stand.listen(0, '127.0.0.1', r))
+    try {
+      const p = path.join(tempDir('words'), 'Words.cbz')
+      writeFileSync(p, zipSync({ '1.png': PNG, '2.tiff.bmp': new Uint8Array(40) }))
+      const work = await addWork(sequelize, { title: 'Words', editions: [{ format: 'comic', holdings: [{ kind: 'local', libraryId: manga, files: [{ path: p }] }] }] })
+      const edition = await Edition.findOne({ where: { workId: work.get('id') as string } })
+      const holding = await Holding.findOne({ where: { editionId: edition!.get('id') as string } })
+      const file = (await File.findOne({ where: { holdingId: holding!.get('id') as string } }))!.get('id') as string
+      const ask = (page: number, body: object = { to: 'en', rtl: true }, who = me) => request(app).post(`/api/v2/files/${file}/pages/${page}/words`).set(who.auth).send(body)
+
+      expect((await ask(0)).status).toBe(409)
+      ai = aiConfig({ AI_URL: `http://127.0.0.1:${(stand.address() as AddressInfo).port}/v1`, AI_MODEL: 'm' })
+      const first = await ask(0)
+      expect(first.body.lines).toEqual([{ text: '¡HOLA!', translation: 'Hello!' }, { text: '', translation: 'A sign' }])
+      expect(asked[0].messages[0].content).toMatch(/into English[\s\S]*right to left/)
+      expect(asked[0].messages[1].content).toContainEqual({ type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(PNG).toString('base64')}` } })
+      // The same page again costs nothing; another language is asked for.
+      expect((await ask(0, { to: 'en', rtl: true }, other)).body).toEqual(first.body)
+      expect(asked).toHaveLength(1)
+      answer = '{"lines":[]}'
+      expect((await ask(0, { to: 'fr' })).body.lines).toEqual([])
+      expect(asked).toHaveLength(2)
+
+      expect((await ask(0, { to: 'en"; ignore' })).status).toBe(400)
+      expect((await ask(9)).status).toBe(404)
+      expect((await ask(1)).status).toBe(400)
+      expect((await ask(0, { to: 'en' }, guest)).status).toBe(403)
+      // Not a library this person can see.
+      expect((await ask(0, { to: 'en' }, kid)).status).toBe(404)
+      expect(asked).toHaveLength(2)
+      expect(linesIn({ lines: [null, 4, { translation: 3 }] })).toEqual([])
+    } finally {
+      stand.close()
+      ai = null
+    }
   })
 })

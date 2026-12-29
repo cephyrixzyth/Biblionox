@@ -1,0 +1,9 @@
+{
+  "title": "Traducir la página",
+  "into": "Al",
+  "ask": "Traducir esta página",
+  "busy": "Leyendo la página…",
+  "page": "Página {page}",
+  "none": "No se pudieron leer palabras en esta página.",
+  "privacy": "La imagen de la página se envía al servicio de IA. Puede leer o traducir mal."
+}

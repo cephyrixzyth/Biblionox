@@ -17,6 +17,8 @@ import { PageGrid } from './PageGrid'
 import { ReleaseSlider } from './ReleaseSlider'
 import { ComicPanel } from './ComicPanel'
 import { ComicSpread } from './ComicSpread'
+import { ComicWords, useComicWords } from './ComicWords'
+import { cw } from '../lib/comicWordsText'
 import { usePanels } from './usePanels'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
@@ -128,6 +130,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const made = useRef<string[]>([])
   const [showMarks, setShowMarks] = useState(false)
   const [showPages, setShowPages] = useState(false)
+  const [showWords, setShowWords] = useState(false)
+  const canTranslate = useComicWords()
   const marks = useBookmarks(work.id, holding.id)
   // Where a jump left from, and where it landed: offered as the way back until a few pages are read on.
   const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
@@ -369,7 +373,10 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     next: paged ? () => turn(1) : () => scrollStrip(1),
     prev: paged ? () => turn(-1) : () => scrollStrip(-1),
     fullscreen: () => toggleFullscreen(),
-    settings: () => setShowSettings((s) => !s)
+    settings: () => {
+      setShowSettings((s) => !s)
+      setShowWords(false)
+    }
   })
   useEffect(() => {
     if (!paged || !rtl) return
@@ -423,6 +430,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             setShowMarks((s) => !s)
             setShowSettings(false)
             setShowPages(false)
+            setShowWords(false)
           }}
           aria-pressed={showMarks}
         >
@@ -433,6 +441,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             setShowSettings((s) => !s)
             setShowMarks(false)
             setShowPages(false)
+            setShowWords(false)
           }}
           aria-pressed={showSettings}
         >
@@ -441,6 +450,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         <button
           onClick={() => {
             setShowPages((s) => !s)
+            setShowWords(false)
             setShowMarks(false)
             setShowSettings(false)
           }}
@@ -448,6 +458,19 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         >
           {rt('pages.title')}
         </button>
+        {canTranslate && (
+          <button
+            onClick={() => {
+              setShowWords((s) => !s)
+              setShowMarks(false)
+              setShowSettings(false)
+              setShowPages(false)
+            }}
+            aria-pressed={showWords}
+          >
+            {cw('title')}
+          </button>
+        )}
         {paged && (
           <button onClick={() => setMagnify(!magnify)} aria-pressed={magnify}>
             {mk('magnifier')}
@@ -534,6 +557,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             <PageGrid total={pages.length} page={page} marked={marks.bookmarks.map((b) => b.page)} picture={async (i) => pages[i]} onOpen={jumpTo} />
           </aside>
         )}
+        {showWords && ready && <ComicWords fileId={file.id} pages={layout === 'webtoon' ? [page] : shown} rtl={rtl} />}
         {showSettings && settings && (
           <aside className="reader-panel settings">
             <fieldset>

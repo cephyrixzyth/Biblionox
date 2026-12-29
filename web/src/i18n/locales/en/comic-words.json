@@ -1,0 +1,9 @@
+{
+  "title": "Translate the page",
+  "into": "Into",
+  "ask": "Translate this page",
+  "busy": "Reading the page…",
+  "page": "Page {page}",
+  "none": "No words could be read on this page.",
+  "privacy": "The picture of the page goes to the AI service. It can misread or mistranslate."
+}

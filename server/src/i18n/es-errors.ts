@@ -780,6 +780,10 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  // The words in a comic page
+  'Choose a language': 'Elige un idioma',
+  'This page is too big, or in a format that cannot be translated': 'Esta página es demasiado grande o está en un formato que no se puede traducir',
+
   // A photo of a shelf
   'Send a photo of the shelf': 'Envía una foto de la estantería',
 

@@ -61,3 +61,9 @@ export function notGuest(req: Request, res: Response, next: NextFunction) {
 
 /** The address this server is reached at, for links printed on labels. */
 export const publicUrl = (req: Request) => process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`
+
+/** Kids mode keeps to a person's own reading: no feed, no groups, nothing sent. */
+export function notKids(req: Request, res: Response, next: NextFunction) {
+  if (req.user!.get('kidsMode')) return void res.status(403).json({ error: 'Turn off kids mode first' })
+  next()
+}

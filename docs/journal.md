@@ -99,7 +99,11 @@ The **Challenges** page has cards of prompts to tick off, such as *Set at sea* o
 Start from a ready-made card, from the alphabet (one title for each letter), or write your own prompts, one
 on each line. Choose a prompt to mark it as done, with one of the books you have finished or without. For a
 one-letter prompt only titles that start with that letter are offered, with or without *The* or *A* in
-front. Challenges are private to you, and removing one leaves your books and journal as they are.
+front. Removing one leaves your books and journal as they are.
+
+A challenge is private until you tick **Let others on this server join**. People who share their reading under
+Community can then take it on with a card of their own, and everyone in it sees each other's names and how many
+prompts they have done, not which books.
 
 ## Filters and shelves
 
@@ -114,7 +118,8 @@ The journal is under `/api/v2/journal`: `works/:workId` (GET and PATCH),
 `X-Incognito: 1` (or `"incognito": true`) with a progress save stores nothing.
 
 Challenges are under `/api/v2/challenges`: GET and POST `{ name, prompts }`, `books` (GET),
-`:id/prompts/:promptId` (PUT `{ done, workId? }`) and `:id` (DELETE).
+`:id/prompts/:promptId` (PUT `{ done, workId? }`), `open` (GET), `open/:id` (POST, to join) and `:id`
+(PATCH `{ open }` and DELETE).
 `GET /api/v2/works/:id/text-facts` gives `{ words, ease, partial }`.
 
 ## Your own details

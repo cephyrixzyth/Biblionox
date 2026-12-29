@@ -1,8 +1,8 @@
 import express, { type Request, type Router } from 'express'
 import { requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
-import { createChallenge, finishedBooks, listChallenges, removeChallenge, setPrompt } from '../journal/challenges.js'
-import { wrap } from './util.js'
+import { createChallenge, finishedBooks, joinChallenge, listChallenges, openChallenge, openChallenges, removeChallenge, setPrompt } from '../journal/challenges.js'
+import { notKids, wrap } from './util.js'
 
 const me = (req: Request) => req.user!.get('id') as string
 
@@ -27,6 +27,30 @@ export function challengesRouter(): Router {
     '/challenges/books',
     wrap(async (req, res) => {
       res.json({ books: await finishedBooks(me(req), await requestAccess(req)) })
+    })
+  )
+  r.get(
+    '/challenges/open',
+    wrap(async (req, res) => {
+      res.json({ challenges: req.user!.get('kidsMode') ? [] : await openChallenges(me(req)) })
+    })
+  )
+  r.post(
+    '/challenges/open/:id',
+    notKids,
+    wrap(async (req, res) => {
+      const card = await joinChallenge(me(req), await requestAccess(req), String(req.params.id))
+      if (!card) return void res.status(404).json({ error: 'Not found' })
+      res.status(201).json(card)
+    })
+  )
+  r.patch(
+    '/challenges/:id',
+    notKids,
+    wrap(async (req, res) => {
+      const card = await openChallenge(me(req), await requestAccess(req), String(req.params.id), req.body?.open)
+      if (!card) return void res.status(404).json({ error: 'Not found' })
+      res.json(card)
     })
   )
   r.put(

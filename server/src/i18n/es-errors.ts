@@ -613,6 +613,8 @@ export const esErrors: Record<string, string> = {
   'Write at least one prompt': 'Escribe al menos una propuesta',
   'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
   'Remove an old challenge first': 'Quita antes un reto antiguo',
+  'Turn on sharing under Community first': 'Activa antes compartir en Comunidad',
+  'open must be true or false': 'open debe ser true o false',
   'Follow this show first': 'Primero sigue este programa',
   'That episode is not in this show': 'Ese episodio no es de este programa',
   'This feed asks for a name and password': 'Este canal pide un nombre y una contraseña',

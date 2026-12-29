@@ -400,6 +400,7 @@ export default function Community() {
         <>
           <Toggle testID="social-share" label={t('social.share')} value={data.share} disabled={action.busy} onChange={(on) => action.run(async () => void (await client.setSharing(on), reload()))} />
           <Body muted>{t('social.share.help')}</Body>
+          {data.share && data.shareHighlights !== undefined ? <Toggle testID="social-share-marks" label={t('social.shareMarks')} value={data.shareHighlights} disabled={action.busy} onChange={(on) => action.run(async () => void (await client.shareHighlights(on), reload()))} /> : null}
           <Segments
             label={t('social.tabs')}
             value={tab}

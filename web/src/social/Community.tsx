@@ -43,6 +43,14 @@ export function CommunityPage() {
               <input type="checkbox" checked={data.share} disabled={action.busy} onChange={(e) => action.run(async () => void (await client.setSharing(e.target.checked), reload()))} /> {s('share')}
             </label>
             <p className="muted">{s('share.help')}</p>
+            {data.share && (
+              <>
+                <label className="checkbox">
+                  <input type="checkbox" checked={!!data.shareHighlights} disabled={action.busy} onChange={(e) => action.run(async () => void (await client.shareHighlights(e.target.checked), reload()))} /> {s('share.marks')}
+                </label>
+                <p className="muted">{s('share.marks.help')}</p>
+              </>
+            )}
           </div>
           <Notice message={action.message} />
           <div className="row" role="tablist" aria-label={s('tabs')}>

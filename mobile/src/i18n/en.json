@@ -510,5 +510,6 @@
   "downloads.wifiOnly": "Only save on Wi-Fi",
   "downloads.removeFinished": "Remove a book once it's finished",
   "downloads.saveNext": "Save the next book in the series when one is finished",
-  "downloads.needsWifi": "You chose to save books only on Wi-Fi. Connect to Wi-Fi, or change that under On this device."
+  "downloads.needsWifi": "You chose to save books only on Wi-Fi. Connect to Wi-Fi, or change that under On this device.",
+  "social.shareMarks": "Let them see the passages I highlight, never my notes"
 }

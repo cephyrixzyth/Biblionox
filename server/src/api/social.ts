@@ -9,6 +9,7 @@ import { follow, followList, others, profileOf, saveProfile, setSocialEnabled, s
 import { addComment, comments, editComment, like, removeComment, unlike } from '../social/reactions.js'
 import { recommend, recommendations, removeRecommendation } from '../social/recommend.js'
 import { addPick, removePick, savePlan, startPick, vote } from '../social/club.js'
+import { passages } from '../social/passages.js'
 import { taste } from '../social/taste.js'
 import { addNote, endGroup, groupDetail, groups, inviteMore, join, leave, removeNote, startGroup } from '../social/together.js'
 import { adminOnly, memberOnly, wrap } from './util.js'
@@ -67,7 +68,8 @@ export function socialRouter(): Router {
   r.get(
     '/social',
     wrap(async (req, res) => {
-      res.json({ enabled: await socialEnabled(), share: (await profileOf(me(req))).share })
+      const { share, shareHighlights } = await profileOf(me(req))
+      res.json({ enabled: await socialEnabled(), share, shareHighlights })
     })
   )
 
@@ -79,9 +81,11 @@ export function socialRouter(): Router {
     '/social',
     notKids,
     wrap(async (req, res) => {
-      const { share } = (req.body ?? {}) as { share?: unknown }
-      if (typeof share !== 'boolean') throw bad('share must be true or false')
-      res.json({ enabled: true, share: (await saveProfile(me(req), { share })).share })
+      const { share, shareHighlights } = (req.body ?? {}) as { share?: unknown; shareHighlights?: unknown }
+      if (share === undefined && shareHighlights === undefined) throw bad('share must be true or false')
+      for (const v of [share, shareHighlights]) if (v !== undefined && typeof v !== 'boolean') throw bad('share must be true or false')
+      const now = await saveProfile(me(req), { share: share as boolean | undefined, shareHighlights: shareHighlights as boolean | undefined })
+      res.json({ enabled: true, share: now.share, shareHighlights: now.shareHighlights })
     })
   )
 
@@ -100,6 +104,14 @@ export function socialRouter(): Router {
       const before = typeof req.query.before === 'string' ? new Date(req.query.before) : undefined
       if (before && Number.isNaN(before.getTime())) throw bad("before isn't a date")
       res.json(await feed(await requestAccess(req), { before, limit: Number(req.query.limit) || undefined, following: req.query.only === 'following' }))
+    })
+  )
+
+  r.get(
+    '/social/holdings/:id/passages',
+    notKids,
+    wrap(async (req, res) => {
+      res.json({ passages: await passages(await requestAccess(req), id(req)) })
     })
   )
 

@@ -89,6 +89,7 @@ import * as m0219 from './migrations/0219-sitting-mood.js'
 import * as m0220 from './migrations/0220-work-changes.js'
 import * as m0221 from './migrations/0221-group-plans.js'
 import * as m0222 from './migrations/0222-podcast-people.js'
+import * as m0223 from './migrations/0223-share-highlights.js'
 import * as m0200 from './migrations/0200-share-links.js'
 import * as m0201 from './migrations/0201-magazine-follows.js'
 
@@ -184,7 +185,8 @@ const MIGRATIONS = [
   { name: '0219-sitting-mood', ...m0219 },
   { name: '0220-work-changes', ...m0220 },
   { name: '0221-group-plans', ...m0221 },
-  { name: '0222-podcast-people', ...m0222 }
+  { name: '0222-podcast-people', ...m0222 },
+  { name: '0223-share-highlights', ...m0223 }
 ]
 
 /**

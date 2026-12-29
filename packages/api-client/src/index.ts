@@ -719,6 +719,13 @@ export interface ShelfRoom {
   shelves: { id: string; name: string }[]
 }
 
+/** A passage other people on this server marked. */
+export interface OthersPassage {
+  locator: string
+  text: string
+  people: string[]
+}
+
 export interface NextInSeries extends NextUp {
   seriesName: string
   position: string
@@ -1785,12 +1792,22 @@ export class BiblionoxClient {
 
   /** Time per day over the last `days` days, in your time zone, with streaks and top books. */
   /** Whether sharing is on for this server, and whether you share your own reading. */
-  social(): Promise<{ enabled: boolean; share: boolean }> {
+  social(): Promise<{ enabled: boolean; share: boolean; shareHighlights?: boolean }> {
     return this.request('GET', '/api/v2/social')
   }
 
   setSharing(share: boolean): Promise<{ enabled: boolean; share: boolean }> {
     return this.request('PATCH', '/api/v2/social', { share })
+  }
+
+  /** Lets others here see the passages you mark (never your notes). Only counts while you share your reading. */
+  shareHighlights(on: boolean): Promise<{ enabled: boolean; share: boolean; shareHighlights: boolean }> {
+    return this.request('PATCH', '/api/v2/social', { shareHighlights: on })
+  }
+
+  /** What others marked in this copy of a book, the most marked first. */
+  othersPassages(holdingId: string): Promise<{ passages: OthersPassage[] }> {
+    return this.request('GET', `/api/v2/social/holdings/${encodeURIComponent(holdingId)}/passages`)
   }
 
   /** Admins: turns sharing between people on or off for the whole server. */

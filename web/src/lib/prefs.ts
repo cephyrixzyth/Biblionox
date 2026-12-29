@@ -59,6 +59,8 @@ export interface ReaderPrefs extends LookPrefs {
   ratingScale: RatingScale
   /** The colour and style the next highlight in an ebook gets. */
   mark: { color: string; style: MarkStyleName }
+  /** Show the passages others on this server marked. */
+  othersMarks: boolean
   /** What a tap on each part of an ebook or comic page does; null leaves turning to the sides of the window. */
   taps: TapMap | null
   /** The time of day in the reader's bar. */
@@ -98,6 +100,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   pageFilter: cleanFilter(null),
   ratingScale: 'stars',
   mark: { color: '#f5c542', style: 'highlight' },
+  othersMarks: false,
   taps: null,
   clock: false,
   keepAwake: false,

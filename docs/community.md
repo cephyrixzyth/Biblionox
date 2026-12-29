@@ -18,6 +18,10 @@ Three rules always hold:
 - Nobody sees a book they aren't allowed to open. Library limits, age ratings and hidden tags
   apply to the activity list, recommendations and shared reads the same as to the library.
 - Turning sharing off hides everything of yours at once, including what you did before.
+- If you share your reading you can also **let them see the passages I highlight**. It is off until
+  you turn it on, and shows only the book's own words with your name, never your notes. While reading
+  an ebook on the web, **Highlights** then offers **Show passages others marked**: a thin grey line
+  under each on the page, and a list with the most marked first. Books you keep private are left out.
 
 ## Likes and comments
 

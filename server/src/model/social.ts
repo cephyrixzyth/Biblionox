@@ -33,6 +33,7 @@ export function initSocialModels(sequelize: Sequelize) {
     {
       userId: { type: DataTypes.UUID, primaryKey: true },
       share: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      shareHighlights: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       timeZone: { type: DataTypes.STRING(64), allowNull: true },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)

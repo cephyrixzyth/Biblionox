@@ -510,5 +510,6 @@
   "downloads.wifiOnly": "Guardar solo con Wi-Fi",
   "downloads.removeFinished": "Quitar un libro al terminarlo",
   "downloads.saveNext": "Guardar el siguiente libro de la serie al terminar uno",
-  "downloads.needsWifi": "Elegiste guardar libros solo con Wi-Fi. Conéctate a una red Wi-Fi o cámbialo en En este dispositivo."
+  "downloads.needsWifi": "Elegiste guardar libros solo con Wi-Fi. Conéctate a una red Wi-Fi o cámbialo en En este dispositivo.",
+  "social.shareMarks": "Dejar que vean los pasajes que subrayo, nunca mis notas"
 }

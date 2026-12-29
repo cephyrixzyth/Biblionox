@@ -1,4 +1,4 @@
-import type { Annotation, MarkStyleName } from '@biblionox/api-client'
+import type { Annotation, MarkStyleName, OthersPassage } from '@biblionox/api-client'
 import { FootnoteHandler, type FootnoteRender } from 'foliate-js/footnotes.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -33,6 +33,7 @@ import { paintWordStarts } from './wordStarts'
 import { rt } from '../lib/readingText'
 import { mk } from '../lib/marksText'
 import { MarkStyle, type MarkLook } from './MarkStyle'
+import { OthersMarks, useOthersMarks } from './OthersMarks'
 import { drawnMark, drawStyle, styleData, styleOf } from './markStyles'
 import { watchJumps } from './jumpBack'
 import { PageJump } from './PageJump'
@@ -52,6 +53,8 @@ export interface EpubSettings {
 const SETTINGS_KEY = 'biblionox.epub'
 const DEFAULTS: EpubSettings = { flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }
 /** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
+/** Someone else's mark: a thin grey line, so it isn't taken for one's own. */
+const othersMark = (p: OthersPassage) => ({ value: p.locator, color: '#8a8a8a', style: 'underline' as const })
 const drawable = (list: Annotation[]) => list.filter((a) => a.locator?.startsWith('epubcfi('))
 
 export function loadSettings(): EpubSettings {
@@ -127,6 +130,13 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const goneToFirst = useRef(false)
   const searchRun = useRef(0)
   annotationsRef.current = annotations
+  const otherMarks = useOthersMarks(holding.id)
+  const others = useRef<OthersPassage[]>([])
+  /** Others' passages, but for those at the very place of one's own mark: that one keeps its look. */
+  const othersShown = () => {
+    const mine = new Set(annotationsRef.current.map((a) => a.locator))
+    return others.current.filter((p) => p.locator.startsWith('epubcfi(') && !mine.has(p.locator))
+  }
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
@@ -182,6 +192,14 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   keyRef.current = keyListener
 
   // The names already in use, offered while typing one.
+  // Others' passages go on the page, and off it, as the switch says.
+  useEffect(() => {
+    if (!ready) return
+    for (const p of othersShown()) void viewRef.current?.deleteAnnotation({ value: p.locator })
+    others.current = otherMarks.shown
+    for (const p of othersShown()) void viewRef.current?.addAnnotation(othersMark(p))
+  }, [ready, otherMarks.shown])
+
   useEffect(() => {
     if (panel !== 'notes') return
     void Promise.resolve()
@@ -261,6 +279,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       // Overlays are rebuilt each time a section loads, so redraw that section's highlights.
       view.addEventListener('create-overlay', () => {
+        for (const p of othersShown()) void view!.addAnnotation(othersMark(p))
         for (const a of drawable(annotationsRef.current)) void view!.addAnnotation(drawnMark(a))
       })
       view.addEventListener('load', (e) => {
@@ -689,6 +708,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                     </li>
                   ))}
                 </ul>
+                {!store.isLocal && <OthersMarks found={otherMarks.found} onGo={(at) => void viewRef.current?.goTo(at)} />}
               </>
             )}
             {panel === 'settings' && (

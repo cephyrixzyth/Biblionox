@@ -1,13 +1,16 @@
 import { cleanTaps, TAP_LAYOUTS, type TapMap } from '@biblionox/api-client'
 import { kv } from '../storage'
 import type { Palette } from '../theme'
-import type { ReaderLook } from './protocol'
+import type { Chinese } from '../../../web/src/readers/chinese'
+import type { PageFont, ReaderLook } from './protocol'
 
 const KEY = 'reader.look'
 
 export interface LookSettings {
   fontSize: number
   flow: 'paginated' | 'scrolled'
+  font: PageFont
+  chinese: Chinese
   rtl: boolean
   panels: boolean
   taps: TapMap
@@ -15,7 +18,7 @@ export interface LookSettings {
 
 export function loadLook(): LookSettings {
   const saved = kv.get<Partial<LookSettings>>(KEY, {})
-  return { fontSize: 100, flow: 'paginated', rtl: false, panels: false, ...saved, taps: cleanTaps(saved.taps) ?? [...TAP_LAYOUTS.sides] }
+  return { fontSize: 100, flow: 'paginated', font: 'publisher', chinese: 'book', rtl: false, panels: false, ...saved, taps: cleanTaps(saved.taps) ?? [...TAP_LAYOUTS.sides] }
 }
 export const saveLook = (l: LookSettings) => kv.set(KEY, l)
 

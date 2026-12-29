@@ -1,3 +1,4 @@
+import { CHINESE, type Chinese } from './chinese'
 import { CLEAN_UP_CSS, MAX_CLEAN_UP } from './cleanUp'
 import { HARD_LEVELS, HARD_WORDS_CSS, type HardLevel } from './hardWords'
 import { WORD_STARTS_CSS } from './wordStarts'
@@ -27,6 +28,8 @@ export interface PageLook {
   writing: Writing
   /** The small readings above Japanese and Chinese words. */
   readings: boolean
+  /** The characters a Chinese book is shown in. */
+  chinese: Chinese
   /** A faint grain behind the words. */
   texture: PageTexture
   theme: PageTheme
@@ -51,7 +54,7 @@ export interface PageLook {
   paragraphs: number | null
 }
 
-export const DEFAULT_LOOK: PageLook = { turn: 'none', writing: 'book', readings: true, texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, hard: 0, hide: '', ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
+export const DEFAULT_LOOK: PageLook = { turn: 'none', writing: 'book', readings: true, chinese: 'book', texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, hard: 0, hide: '', ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
 
 /** Colours of the book page itself, so they stay the same whatever the app's theme is. */
 export const PAGE_COLOURS: Record<Exclude<PageTheme, 'app' | 'own'>, { bg: string; text: string; accent: string; scheme: 'light' | 'dark' }> = {
@@ -103,6 +106,7 @@ export function cleanLook(input: unknown): Partial<PageLook> {
   if ((PAGE_MARGINS as readonly unknown[]).includes(raw.margins)) out.margins = raw.margins as PageMargins
   if ((PAGE_TURNS as readonly unknown[]).includes(raw.turn)) out.turn = raw.turn as PageTurn
   if ((WRITING as readonly unknown[]).includes(raw.writing)) out.writing = raw.writing as Writing
+  if ((CHINESE as readonly unknown[]).includes(raw.chinese)) out.chinese = raw.chinese as Chinese
   if (typeof raw.readings === 'boolean') out.readings = raw.readings
   if (typeof raw.justify === 'boolean') out.justify = raw.justify
   if (typeof raw.hyphenate === 'boolean') out.hyphenate = raw.hyphenate

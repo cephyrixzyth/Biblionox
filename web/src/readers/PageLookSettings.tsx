@@ -3,6 +3,7 @@ import { cft } from '../lib/comfortText'
 import { rt } from '../lib/readingText'
 import { useEffect, useState } from 'react'
 import { useApp } from '../context'
+import { CHINESE } from './chinese'
 import { MAX_CLEAN_UP } from './cleanUp'
 import { HARD_LEVELS, type HardLevel } from './hardWords'
 import { readingFeatures } from './LookupPanel'
@@ -141,6 +142,16 @@ export function PageLookSettings({ workId }: { workId: string }) {
       <label className="page-look-check">
         <input type="checkbox" checked={value.readings} onChange={(e) => change({ readings: e.target.checked })} />
         {cft('readings')}
+      </label>
+      <label>
+        {cft('chinese')}
+        <select value={value.chinese} onChange={(e) => change({ chinese: e.target.value as PageLook['chinese'] })}>
+          {CHINESE.map((x) => (
+            <option key={x} value={x}>
+              {cft(`chinese.${x}`)}
+            </option>
+          ))}
+        </select>
       </label>
       {canPaintStarts() && (
         <label className="page-look-check" title={rt('starts.help')}>

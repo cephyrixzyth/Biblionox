@@ -17,7 +17,8 @@ import { GuidePanel } from '../../src/reader/GuidePanel'
 import { TapSettings } from '../../src/reader/TapSettings'
 import { buzz } from '../../src/buzz'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
-import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
+import { CHINESE, inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PAGE_FONTS, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
+import { CHINESE_JS } from '../../src/reader/chinese.generated'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
 import { loadSpeech, phoneSpeaker, RATES, saveSpeech, voicesFor, type SpeechSettings } from '../../src/reader/speech'
 import { useSession } from '../../src/session'
@@ -76,6 +77,13 @@ export default function Reader() {
   const loadRef = useRef(0)
 
   const post = (msg: ToReader) => web.current?.injectJavaScript(`window.reader.receive(${JSON.stringify(msg)});true;`)
+  /** Gives the page the words for switching Chinese characters, once, if they are wanted. */
+  const hasChinese = useRef(false)
+  const giveChinese = (wanted: LookSettings['chinese']) => {
+    if (wanted === 'book' || hasChinese.current) return
+    hasChinese.current = true
+    web.current?.injectJavaScript(`${CHINESE_JS};true;`)
+  }
 
   const rules = useRef<PronunciationRule[]>([])
   const speaker = useMemo(() => phoneSpeaker(() => speechRef.current, (id, error) => post({ type: 'said', id, error }), () => rules.current), [])
@@ -218,6 +226,7 @@ export default function Reader() {
     if (load !== loadRef.current) return
     for (const piece of chunk(data)) post({ type: 'chunk', data: piece })
     const start = bestPosition(holdingId, found.progress)
+    if (reflowable) giveChinese(look.chinese)
     post({
       type: 'open',
       format,
@@ -236,7 +245,10 @@ export default function Reader() {
   }, [found, marksReady])
 
   useEffect(() => {
-    if (opened) post({ type: 'look', look: readerLook(look, p) })
+    if (opened) {
+      if (reflowable) giveChinese(look.chinese)
+      post({ type: 'look', look: readerLook(look, p) })
+    }
     saveLook(look)
   }, [look, p, opened])
 
@@ -284,6 +296,7 @@ export default function Reader() {
     switch (msg.type) {
       case 'ready':
         readyRef.current = true
+        hasChinese.current = false
         loadRef.current++
         // A reloaded page needs the book again.
         sentRef.current = false
@@ -630,6 +643,22 @@ export default function Reader() {
                 <Button kind={look.flow === 'paginated' ? 'primary' : 'secondary'} label={t('reader.paged')} onPress={() => setLook((l) => ({ ...l, flow: 'paginated' }))} />
                 <Button kind={look.flow === 'scrolled' ? 'primary' : 'secondary'} label={t('reader.scrolled')} onPress={() => setLook((l) => ({ ...l, flow: 'scrolled' }))} />
               </View>
+              {reflowable ? (
+                <>
+                  <Text style={{ color: p.text, fontSize: typeScale.md }}>{t('reader.font')}</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+                    {PAGE_FONTS.map((f) => (
+                      <Button key={f} kind={look.font === f ? 'primary' : 'secondary'} label={t(`reader.font.${f}`)} onPress={() => setLook((l) => ({ ...l, font: f }))} />
+                    ))}
+                  </View>
+                  <Text style={{ color: p.text, fontSize: typeScale.md }}>{t('reader.chinese')}</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+                    {CHINESE.map((c) => (
+                      <Button key={c} kind={look.chinese === c ? 'primary' : 'secondary'} label={t(`reader.chinese.${c}`)} onPress={() => setLook((l) => ({ ...l, chinese: c }))} />
+                    ))}
+                  </View>
+                </>
+              ) : null}
               {format === 'comic' ? (
                 <>
                   <Button kind={look.rtl ? 'primary' : 'secondary'} label={t('reader.rtl')} onPress={() => setLook((l) => ({ ...l, rtl: !l.rtl }))} />

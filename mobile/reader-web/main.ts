@@ -11,6 +11,7 @@ import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { TAP_LAYOUTS, tapAt } from '../../packages/api-client/src/taps'
 import type { Annotation, InkStroke } from '@biblionox/api-client'
 import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { convertBook, convertPage, type ChineseConverter, type ChineseTarget } from '../../web/src/readers/chinese'
 import { pageNames, type Box } from '../../web/src/readers/comic'
 import { panelsOf, panelView } from '../../web/src/readers/comic-panels'
 import { MarkSurface } from '../../web/src/readers/pdf-mark-surface'
@@ -23,10 +24,14 @@ declare global {
     ReactNativeWebView?: { postMessage(data: string): void }
     reader: { receive(msg: ToReader): void }
     __PDF_WORKER__: string
+    /** Put here by the app before the first book that needs it. */
+    chineseConverter?: (target: ChineseTarget) => ChineseConverter
   }
 }
 
 declare const READER_DEBUG: boolean
+/** The dyslexia font's rules with the font in them. */
+declare const DYSLEXIA_CSS: string
 const HIGHLIGHT = '#f5c542'
 const root = document.getElementById('root')!
 const send = (msg: FromReader) => window.ReactNativeWebView?.postMessage(JSON.stringify(msg))
@@ -119,15 +124,31 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   root.append(view)
   let marks = highlights
   await view.open(new File([data as BlobPart], name))
+  const target = look.chinese ?? 'book'
+  const convert = target === 'book' ? undefined : window.chineseConverter?.(target)
+  const language = [view.book.metadata?.language].flat()[0]
+  if (convert && target !== 'book') convertBook(view.book, convert, target, language)
   const css = () => `
+    ${look.font === 'OpenDyslexic' ? DYSLEXIA_CSS : ''}
     html { color-scheme: light dark; }
     html, body { background: ${look.bg} !important; color: ${look.text} !important; }
     body { font-size: ${look.fontSize}% !important; }
+    ${look.font && look.font !== 'publisher' ? `body, p, li, blockquote, dd { font-family: ${look.font}, serif !important; }` : ''}
     a:any-link { color: ${look.accent} !important; }
     img, svg { max-width: 100%; }
     ${READALOUD_CSS}`
   const setLook = () => {
     applyPageColors()
+    // Other characters: the book is opened again at the same place, as its pages are laid out anew.
+    if ((look.chinese ?? 'book') !== target) {
+      const at = view.lastLocation
+      current?.aloud?.('stop')
+      current = null
+      view.close()
+      view.remove()
+      openFoliate(data, name, at?.cfi ?? locator, at?.fraction ?? fraction, marks).catch((e: Error) => send({ type: 'error', message: e.message }))
+      return
+    }
     view.renderer.setAttribute('flow', look.flow)
     view.renderer.setAttribute('gap', '6%')
     view.renderer.setAttribute('margin', '32px')
@@ -156,6 +177,7 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   view.addEventListener('click', (e) => onTap((e as MouseEvent).clientX, (e as MouseEvent).clientY))
   view.addEventListener('load', (e) => {
     const { doc } = (e as CustomEvent<{ doc: Document }>).detail
+    if (convert && target !== 'book') convertPage(doc, convert, target, language)
     doc.addEventListener('selectionchange', () => {
       const text = doc.getSelection()?.toString().trim() ?? ''
       send({ type: 'selection', text: text || null })

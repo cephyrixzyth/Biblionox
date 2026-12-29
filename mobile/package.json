@@ -18,6 +18,7 @@
   "dependencies": {
     "@expo/ui": "~58.1.1",
     "@expo/vector-icons": "^15.0.2",
+    "@fontsource/opendyslexic": "^6.0.0",
     "expo": "~58.1.2",
     "expo-app-intents": "~0.5.21",
     "expo-build-properties": "~58.0.12",
@@ -40,6 +41,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-web-browser": "~58.1.0",
     "expo-widgets": "~58.0.32",
+    "opencc-js": "^1.4.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -83,7 +85,7 @@
       "^\\./accent\\.js$": "<rootDir>/../packages/ui/src/accent.ts",
       "^\\./color\\.js$": "<rootDir>/../packages/ui/src/color.ts",
       "^\\./index\\.js$": "<rootDir>/../packages/api-client/src/index.ts",
-      "^.+/reader-html\\.generated$": "<rootDir>/test/reader-html.stub.ts"
+      "^.+/(reader-html|chinese)\\.generated$": "<rootDir>/test/reader-html.stub.ts"
     },
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|expo-router|expo-modules-core|react-native-nitro-player|react-native-nitro-modules|standard-navigation))"

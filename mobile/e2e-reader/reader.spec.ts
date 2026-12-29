@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 // Sample books shared with the web app's browser tests.
-import { cbz, panelComic, epub, pdf } from '../../web/e2e/fixtures.mjs'
+import { cbz, chineseEpub, panelComic, epub, pdf } from '../../web/e2e/fixtures.mjs'
 import type { FromReader, ToReader } from '../src/reader/protocol'
+import { CHINESE_JS } from '../src/reader/chinese.generated'
 import { READER_HTML } from '../src/reader/reader-html.generated'
 
 const LOOK = { bg: '#12111A', text: '#ECEAF4', accent: '#9C95F0', fontSize: 100, flow: 'paginated' as const, rtl: false, panels: false }
@@ -281,4 +282,47 @@ test('reads a book aloud sentence by sentence, into the next chapter', async ({ 
   expect(new Set(said).size).toBeGreaterThan(2)
   await send(page, { type: 'aloud', do: 'stop' })
   await waitFor(page, (m) => m.type === 'aloud' && m.state === 'stopped')
+})
+
+/** What a line of the open chapter says and how it is drawn. */
+const line = (page: Page, of = 'p') =>
+  page
+    .frames()
+    .at(-1)!
+    .evaluate((sel) => {
+      const p = document.querySelector(sel)!
+      return { text: p.textContent, font: getComputedStyle(p).fontFamily, loaded: document.fonts.check('16px OpenDyslexic', 'a') && [...document.fonts].some((f) => f.family.includes('OpenDyslexic') && f.status === 'loaded') }
+    }, of)
+    .catch(() => null)
+
+test('shows a book in the dyslexia font, which the page carries itself', async ({ page }) => {
+  await openReader(page)
+  await giveBook(page, epub(), { format: 'epub', name: 'lantern.epub', locator: null, fraction: 0 })
+  await waitFor(page, (m) => m.type === 'opened')
+  expect((await line(page))?.font).not.toContain('OpenDyslexic')
+  await send(page, { type: 'look', look: { ...LOOK, font: 'OpenDyslexic' } })
+  await expect.poll(async () => await line(page)).toMatchObject({ font: 'OpenDyslexic, serif', loaded: true })
+})
+
+test('switches a Chinese book to traditional characters and back, at the same place', async ({ page }) => {
+  await openReader(page)
+  await giveBook(page, chineseEpub(), { format: 'epub', name: 'harbour.epub', locator: null, fraction: 0 })
+  const opened = await waitFor(page, (m) => m.type === 'opened')
+  await send(page, { type: 'goto', target: opened.type === 'opened' ? opened.toc[1].href : '' })
+  const there = await waitFor(page, (m) => m.type === 'relocate' && m.label === '第二章 头发')
+  expect((await line(page))?.text).toBe('皇后在后面说，里面的头发很干净。')
+
+  let n = (await messages(page)).length
+  await page.evaluate(CHINESE_JS)
+  await send(page, { type: 'look', look: { ...LOOK, chinese: 'traditional' } })
+  await waitFor(page, (m) => m.type === 'opened' && m.toc[1].label === '第二章 頭髮', n)
+  const same = await waitFor(page, (m) => m.type === 'relocate' && m.label === '第二章 頭髮', n)
+  expect(same.type === 'relocate' && there.type === 'relocate' && same.section?.href === there.section?.href).toBe(true)
+  await expect.poll(async () => (await line(page))?.text).toBe('皇后在後面說，裏面的頭髮很乾淨。')
+  expect(await page.locator('foliate-view').count()).toBe(1)
+
+  n = (await messages(page)).length
+  await send(page, { type: 'look', look: LOOK })
+  await waitFor(page, (m) => m.type === 'relocate' && m.label === '第二章 头发', n)
+  await expect.poll(async () => (await line(page))?.text).toBe('皇后在后面说，里面的头发很干净。')
 })

@@ -31,7 +31,7 @@ declare module 'foliate-js/view.js' {
     nextSection?(): Promise<void>
     scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
-  export interface Book { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; dir?: string; metadata?: { title?: unknown }; sections?: { id?: unknown; mediaOverlay?: unknown }[]; rendition?: { layout?: string; spread?: string }; media?: { activeClass?: string }; loadText?(href: string): Promise<string | null>; loadBlob?(href: string): Promise<Blob>; resources?: { manifest?: { href: string; mediaType?: string }[] } }
+  export interface Book { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; dir?: string; metadata?: { title?: unknown; language?: string | string[] }; sections?: { id?: unknown; mediaOverlay?: unknown }[]; rendition?: { layout?: string; spread?: string }; media?: { activeClass?: string }; loadText?(href: string): Promise<string | null>; loadBlob?(href: string): Promise<Blob>; resources?: { manifest?: { href: string; mediaType?: string }[] } }
   export function makeBook(file: File | Blob | string): Promise<Book>
   export class View extends HTMLElement {
     book: Book

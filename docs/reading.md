@@ -173,6 +173,16 @@ Every reader on the web has **Background sounds**: rain, waves, fire, wind or a 
 
 Upload your own fonts (TTF, OTF, WOFF or WOFF2, up to 5 MB each and 20 each person) under **Preferences**, then pick them in the reader's settings. They are only shown to you.
 
+**OpenDyslexic** is always there, on the web and in the phone app. Its letters are heavier at the foot, which some people with dyslexia find easier to tell apart. It covers Latin, Greek and Cyrillic letters.
+
+## Simplified and traditional Chinese
+
+**Chinese characters** in the reading settings shows an ebook in simplified characters, or in traditional ones as written in general, in Taiwan or in Hong Kong. It works for all books or for one. The phone app has it under **Text settings**.
+
+Characters that depend on the word are chosen by the word, so 头发 becomes 頭髮 and 发现 becomes 發現. A few can still come out wrong. Only the characters change, not the vocabulary. Your place, highlights and read-along stay where they are, the book file isn't changed, and Japanese and Korean books are left alone. Searching inside the book looks for the characters shown.
+
+The first time, the app fetches a word list of about 1 MB. On the web, do that once while online if you read offline.
+
 ## E-ink mode
 
 For browsers on e-ink tablets: black on white, no animations, page by page instead of scrolling, and an optional full-screen flash every few page turns to clear ghosting.

@@ -40,5 +40,11 @@
   "writing.book": "Como indica el libro",
   "writing.across": "A lo ancho de la página",
   "writing.down": "De arriba abajo, desde la derecha",
-  "readings": "Mostrar las lecturas pequeñas sobre las palabras japonesas y chinas"
+  "readings": "Mostrar las lecturas pequeñas sobre las palabras japonesas y chinas",
+  "chinese": "Caracteres chinos",
+  "chinese.book": "Como los tiene el libro",
+  "chinese.simplified": "Simplificados",
+  "chinese.traditional": "Tradicionales",
+  "chinese.taiwan": "Tradicionales, como en Taiwán",
+  "chinese.hongkong": "Tradicionales, como en Hong Kong"
 }

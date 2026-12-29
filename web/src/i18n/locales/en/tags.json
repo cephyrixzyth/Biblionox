@@ -1,0 +1,18 @@
+{
+  "title": "Start with a tag or a link",
+  "help": "Put this link on a tag, a card or a home-screen button. Opening it goes on with the book from where you left it.",
+  "which": "Copy",
+  "link": "Link",
+  "copy": "Copy the link",
+  "copied": "Copied",
+  "write": "Write it to an NFC tag",
+  "hold": "Hold the tag against the back of your phone…",
+  "written": "Written. Tap the tag with your phone to start the book.",
+  "cancel": "Cancel",
+  "failed": "The tag could not be written. It may be locked, too small, or moved away too soon.",
+  "refused": "Your browser was not allowed to use NFC. Allow it for this site, then try again.",
+  "play": "Play",
+  "ready": "Press to go on with this book. Browsers only play sound after a press.",
+  "none": "That book has no copy you can open here.",
+  "loading": "Finding your place…"
+}

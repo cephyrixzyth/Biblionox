@@ -14,12 +14,14 @@ import { migrator } from '../db/migrate.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { inTurn } from '../jobs/turns.js'
 import { uploadedCoversDir } from '../library/covers.js'
+import { mediaDir } from '../library/work-media.js'
 import { Setting } from '../model/index.js'
 import { readTar, writeTar, type TarSource } from './tar.js'
 
 /**
  * Backups made by the server itself. Each is one .tar.gz with a clean copy of the database, which
- * holds everything people did and every setting made in the app, and the covers they uploaded.
+ * holds everything people did and every setting made in the app, and the covers, recordings and pictures
+ * they uploaded.
  * The copy is a SQLite file whatever database the server uses, so that every backup can be checked,
  * and put back into any of them, without that database's own tools.
  */
@@ -30,7 +32,7 @@ const SETTING = 'backup'
 const DATABASE = 'biblionox.db'
 const NAME = /^biblionox-\d{8}-\d{6}(?:-\d{1,3})?\.tar\.gz$/
 /** The only things a backup holds. Anything else in one was put there by someone else. */
-const ENTRY = /^(?:biblionox\.db|backup\.json|covers\/[\w-][\w.-]*)$/
+const ENTRY = /^(?:biblionox\.db|backup\.json|(?:covers|media)\/[\w-][\w.-]*)$/
 const HOUR = 3600_000
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
@@ -189,11 +191,15 @@ export function makeBackup(db: Sequelize, now = new Date()): Promise<{ name: str
       } else await copyToFile(copy)
       const coversFrom = uploadedCoversDir()
       const covers = (await readdir(coversFrom, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && ENTRY.test(`covers/${f.name}`)).map((f) => f.name)
-      const about = { app: 'Biblionox', madeAt: now.toISOString(), covers: covers.length }
+      const mediaFrom = mediaDir()
+      // Names starting with a dot are still coming in.
+      const media = (await readdir(mediaFrom, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && ENTRY.test(`media/${f.name}`)).map((f) => f.name)
+      const about = { app: 'Biblionox', madeAt: now.toISOString(), covers: covers.length, media: media.length }
       const sources: TarSource[] = [
         { name: 'backup.json', from: Buffer.from(JSON.stringify(about, null, 2)) },
         { name: DATABASE, from: copy },
-        ...covers.map((c) => ({ name: `covers/${c}`, from: path.join(coversFrom, c) }))
+        ...covers.map((c) => ({ name: `covers/${c}`, from: path.join(coversFrom, c) })),
+        ...media.map((m) => ({ name: `media/${m}`, from: path.join(mediaFrom, m) }))
       ]
       await pipeline(Readable.from(writeTar(sources)), createGzip(), createWriteStream(making, { mode: 0o600 }))
       const name = await newName(dir, now)

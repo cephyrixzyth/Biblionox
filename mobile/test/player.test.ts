@@ -2,7 +2,7 @@ import { BiblionoxClient, buildTimeline, type FileInfo, type WorkDetail } from '
 import { PlayerQueue, TrackPlayer } from 'react-native-nitro-player'
 import { audioBook, audioHoldings, resumeTarget, trackId } from '../src/player/book'
 import { androidAutoLibrary, carPlayRoot } from '../src/player/car'
-import { playBook, seekBook, tracksFor } from '../src/player/controller'
+import { addressMoved, playBook, playerState, seekBook, togglePlay, tracksFor } from '../src/player/controller'
 
 const okFetch = (async () => new Response('{}', { status: 200 })) as unknown as typeof fetch
 
@@ -81,6 +81,31 @@ describe('audiobooks', () => {
     await seekBook(30)
     expect(TrackPlayer.skipToIndex).toHaveBeenLastCalledWith(0)
     expect(TrackPlayer.seek).toHaveBeenLastCalledWith(30)
+  })
+
+  it('opens a paused book again on the next press when the server has moved to another address', async () => {
+    const client = new BiblionoxClient('http://nas.local', 'tok', okFetch)
+    ;(PlayerQueue.createPlaylist as jest.Mock).mockResolvedValue('p1')
+    ;(PlayerQueue.getPlaylist as jest.Mock).mockReturnValue(null)
+    await playBook(client, audioBook(work, work.editions[0].holdings[0]), 100)
+    const at = playerState().position
+    // Nothing tells the tests' player that it plays, so the book counts as loading; the state it reports settles that.
+    const report = jest.mocked(TrackPlayer.onPlaybackStateChange).mock.calls[0][0] as (s: string) => void
+    report('paused')
+    client.moveTo('https://books.example.org')
+    jest.mocked(TrackPlayer.playSong).mockClear()
+    await addressMoved(client)
+    expect(TrackPlayer.playSong).not.toHaveBeenCalled()
+    await togglePlay()
+    expect(TrackPlayer.playSong).toHaveBeenCalledTimes(1)
+    const tracks = jest.mocked(PlayerQueue.addTracksToPlaylist).mock.lastCall![1] as { url: string }[]
+    expect(tracks[0].url).toContain('https://books.example.org/')
+    expect(playerState().position).toBe(at)
+    // One that is playing goes on by itself.
+    report('playing')
+    await addressMoved(client)
+    expect(TrackPlayer.playSong).toHaveBeenCalledTimes(2)
+    report('paused')
   })
 })
 

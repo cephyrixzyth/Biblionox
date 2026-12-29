@@ -21,20 +21,27 @@ declare module 'foliate-js/view.js' {
   }
   export type SearchResult = 'done' | { progress?: number; index?: number; label?: string; subitems?: { cfi: string; excerpt: SearchExcerpt }[] }
   export interface Renderer extends HTMLElement {
-    setStyles(css: string | [string, string]): void
+    /** Not there for a book with fixed pages. */
+    setStyles?(css: string | [string, string]): void
+    /** A book with fixed pages leaves `index` out. */
     getContents(): { doc: Document; index: number }[]
+    goTo(target: { index: number; anchor?: unknown }): Promise<void>
     next(): Promise<void>
     prev(): Promise<void>
     nextSection?(): Promise<void>
     scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
+  export interface Book { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; dir?: string; metadata?: { title?: unknown }; sections?: { id?: unknown; mediaOverlay?: unknown }[]; rendition?: { layout?: string; spread?: string }; media?: { activeClass?: string }; loadText?(href: string): Promise<string | null>; loadBlob?(href: string): Promise<Blob>; resources?: { manifest?: { href: string; mediaType?: string }[] } }
+  export function makeBook(file: File | Blob | string): Promise<Book>
   export class View extends HTMLElement {
-    book: { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; dir?: string; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
+    book: Book
+    isFixedLayout: boolean
+    resolveNavigation(target: string | number): { index: number; anchor?: unknown } | undefined
     /** Where each section starts, as a fraction of the book, plus the end. */
     getSectionFractions?(): number[]
     renderer: Renderer
     lastLocation: RelocateDetail | null
-    open(book: File | Blob | string): Promise<void>
+    open(book: File | Blob | string | Book): Promise<void>
     init(opts: { lastLocation?: string | null; showTextStart?: boolean }): Promise<void>
     close(): void
     goTo(target: string | number): Promise<unknown>

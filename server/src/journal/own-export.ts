@@ -10,6 +10,8 @@ import {
   Challenge,
   Edition,
   Holding,
+  LibraryBook,
+  WorkMedia,
   Playlist,
   PlaylistItem,
   Podcast,
@@ -43,6 +45,8 @@ const TABLES: [string, ModelStatic<Model>, string[]][] = [
   ['words', VocabularyWord, ['word', 'term', 'language', 'context', 'definition', 'note', 'locator', 'state', 'lookups', 'createdAt']],
   ['pronunciations', Pronunciation, ['term', 'say']],
   ['comments', SocialComment, ['text', 'createdAt', 'editedAt']],
+  ['borrowed', LibraryBook, ['title', 'author', 'place', 'note', 'dueOn', 'renewals', 'returnedAt', 'createdAt']],
+  ['media', WorkMedia, ['kind', 'title', 'place', 'shared', 'file', 'seconds', 'createdAt']],
   ['requests', BookRequest, ['title', 'author', 'isbn', 'format', 'status', 'note', 'reply', 'createdAt']]
 ]
 

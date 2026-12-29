@@ -1,11 +1,14 @@
 # Recaps and the book guide
 
-Coming back to a book after a few weeks, or keeping a large cast straight, is easier with a reminder. With an AI service set up, the ebook reader, the PDF reader and the audiobook player each have a **Story so far** button with two tabs:
+Coming back to a book after a few weeks, or keeping a large cast straight, is easier with a reminder. With an AI service set up, the ebook reader, the PDF reader and the audiobook player each have a **Story so far** button with five tabs:
 
 - **Recap**: the story from the beginning up to your place, and what happened most recently.
 - **Who and what**: the characters, places, groups and special terms met so far, with what the book has shown about each.
+- **Map**: lines between the characters and groups that are named together, up to fourteen of them. Choose a name to see only its lines and what was said. It is drawn from the notes in **Who and what**, so nothing more is sent to the AI service.
+- **Ask**: a question of your own, such as "who is she again?". The answer comes from what lies before your place, and says so when the book hasn't told it yet. You can ask on from the last answer.
+- **Quiz**: five questions on what you have read, each with one right answer.
 
-Neither tells you anything from beyond your place in the book.
+None of them tells you anything from beyond your place in the book.
 
 This is off until the server's owner sets up an AI service, because the text of books is sent to it.
 
@@ -22,6 +25,8 @@ It does not rely on asking the AI to keep secrets.
 One limit to know about: a well-known book may be recognised by the AI from its text alone. It is told not to use anything it knows from elsewhere, and models generally follow that, but a model running on your own hardware with the text of a famous novel could still let something slip. Everything else here holds whatever the model does.
 
 The write-ups are kept on your server and shared by everyone who reads that copy, so the second reader of a book costs nothing.
+
+A question or a quiz follows the same rule. Along with it go the story so far, the notes, and for a question the passages before your place that share its words. Each person can have one waiting at a time, questions and answers are not kept, and each one is a request to the AI service. Guest accounts can't use them.
 
 ## Audiobooks
 

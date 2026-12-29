@@ -107,6 +107,8 @@ test('says what a book was like and shows its length in words', async ({ page })
   await page.getByRole('button', { name: 'Cosy' }).click()
   await expect(page.getByRole('button', { name: 'Cosy' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Pace').selectOption('slow')
+  // The list shows the choice once it is saved; a reload before that would drop it.
+  await expect(page.getByLabel('Pace')).toHaveValue('slow')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Cosy' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByLabel('Pace')).toHaveValue('slow')
@@ -294,13 +296,25 @@ test('warms the page, and opens the app at the last book when asked', async ({ p
   await page.goto('about:blank')
   await page.goto('/')
   await expect(page.locator('.reader-title')).toHaveText('Mooring Notes')
-  await page.goto('/#/preferences')
+  const book = new URL(page.url()).hash
+  await page.goto('/#/library')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // Left the moment it opens again, when the book is there but no page of it is drawn.
+  await page.evaluate(async (link) => {
+    location.hash = link
+    const { port1, port2 } = new MessageChannel()
+    await new Promise<void>((done) => {
+      port1.onmessage = () => ((document.querySelector('foliate-view') as unknown as { renderer?: object } | null)?.renderer ? done() : port2.postMessage(0))
+      port2.postMessage(0)
+    })
+    location.hash = '#/preferences'
+  }, book)
   await page.getByLabel('Open the app at the last book I read here').uncheck()
 
   await page.goto('/#/appearance')
   await page.getByLabel('Change theme by the clock').check()
   await page.getByLabel('Theme for these hours').selectOption('claret')
-  await page.getByLabel('From').fill('00:00')
+  await page.getByLabel('From', { exact: true }).fill('00:00')
   await page.getByLabel('Until').fill('23:59')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'claret')
   await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/night.png` : test.info().outputPath('night.png') })
@@ -496,4 +510,181 @@ test('a tap on the page turns it, or shows the bar, as set', async ({ page }) =>
   await page.getByRole('button', { name: 'Show the bar' }).click()
   await page.goto('/#/preferences')
   await page.getByLabel('What a tap on the page does').selectOption('off')
+})
+
+test('opens two books side by side, each in a reader of its own', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'The Drift Net')
+  await page.getByRole('link', { name: 'Beside another book' }).click()
+  const first = page.frameLocator('iframe[title="First book"]')
+  await expect(first.locator('.reader-title')).toHaveText('The Drift Net')
+  await page.getByLabel('Find a book').fill('lantern')
+  await page.getByRole('button', { name: 'The Lantern', exact: true }).click()
+  await page.locator('.side-pick').getByRole('button', { name: /^Ebook/ }).first().click()
+  const second = page.frameLocator('iframe[title="Second book"]')
+  await expect(second.locator('.reader-title')).toHaveText('The Lantern')
+  await expect(second.locator('.reader-status')).toContainText('Chapter')
+  await expect(first.locator('.reader-status')).toContainText('Part')
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/side.png` : test.info().outputPath('side.png') })
+  await page.getByRole('button', { name: 'Swap sides' }).click()
+  await expect(first.locator('.reader-title')).toHaveText('The Lantern')
+  await first.getByRole('link', { name: 'Back to book' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'The Lantern' })).toBeVisible()
+})
+
+test.describe('stories and series', () => {
+  // The service worker would answer in place of the series given below.
+  test.use({ serviceWorkers: 'block' })
+  test('ticks off the stories in a book, and shows the series in a series', async ({ page }) => {
+    await signIn(page, 'reader')
+    await openBook(page, 'The Keeper')
+    await page.getByRole('button', { name: 'List the stories inside' }).click()
+    await page.getByRole('button', { name: 'Start from the table of contents' }).click()
+    const words = page.getByLabel(/One story on each line/)
+    await expect(words).not.toHaveValue('')
+    await words.fill('Fog Signal / Mira Vale\nThe Bell')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('checkbox', { name: /Fog Signal/ }).check()
+    await expect(page.getByText('1 of 2 read')).toBeVisible()
+    await page.getByText('1 of 2 read').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/stories.png` : test.info().outputPath('stories.png') })
+    // Left as it was for the tests after this one.
+    await page.getByRole('button', { name: 'Change the list' }).click()
+    await words.fill('')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'List the stories inside' })).toBeVisible()
+
+    const inside = (id: string, name: string, place: string) => ({ id, name, place, books: 3, covers: [] })
+    await page.route('**/api/v2/series/coast', (r) => r.fulfill({ json: { id: 'coast', name: 'The Coast', works: [], progress: { read: 0, total: 0, next: null, gaps: [] }, parent: { id: 'sea', name: 'The Sea', place: '2' }, within: [inside('a', 'Tides', '1'), inside('b', 'Winds', '2')] } }))
+    await page.goto('/#/series/coast')
+    await expect(page.getByRole('heading', { name: 'Series in this one' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'The Sea' })).toBeVisible()
+    await page.getByText('Part of a bigger series').click()
+    await expect(page.getByLabel('The bigger series')).toHaveValue('The Sea')
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/series-inside.png` : test.info().outputPath('series-inside.png') })
+  })
+})
+
+test('reads a book whose lines run down the page, and turns them across', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'Umi no Asa')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('%')
+  // What of the made-up book is on the page now: the first and last lines, and how they are set.
+  const shown = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('.foliate') as unknown as { lastLocation: { range: Range }; renderer: { getContents(): { doc: Document }[] } }
+      const doc = view.renderer.getContents()[0].doc
+      const text = view.lastLocation.range.toString()
+      const seen = [...text.matchAll(/(\d+)。/g)].map((m) => Number(m[1]))
+      const reading = doc.querySelector('rt')!
+      return { mode: getComputedStyle(doc.body).writingMode, seen, readings: getComputedStyle(reading).display !== 'none' }
+    })
+  await expect.poll(async () => (await shown()).mode).toBe('vertical-rl')
+  const first = await shown()
+  expect(first.readings).toBe(true)
+  expect(first.seen[0]).toBe(1)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/vertical.png` })
+  // The next page of lines that run down is to the left, and starts where this one ended.
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await shown()).seen[0] ?? 0).toBeGreaterThanOrEqual(first.seen.at(-1)!)
+  const second = await shown()
+  expect(second.seen[0]).toBeLessThanOrEqual(first.seen.at(-1)! + 1)
+
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+  await page.getByText('Show the small readings above Japanese and Chinese words').click()
+  await expect.poll(async () => (await shown()).readings).toBe(false)
+  await page.getByLabel('Page turns').selectOption('fade')
+  // Without the readings more fits on a page, so the top of it may be another line now.
+  const top = (await shown()).seen[0]
+  await page.getByLabel('Lines run').selectOption('across')
+  await expect.poll(async () => (await shown().catch(() => null))?.mode, { timeout: 10_000 }).toBe('horizontal-tb')
+  // Opened again at the same place, not at the start.
+  await expect.poll(async () => (await shown()).seen.includes(top)).toBe(true)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/across.png` })
+  await page.getByRole('button', { name: 'Reset page settings' }).click()
+})
+
+test('shows the words of a PDF as text that fits the screen', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'Slip Ledger')
+  await read(page)
+  await page.setViewportSize({ width: 390, height: 780 })
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('Page 1 of 3')
+  await page.getByRole('button', { name: 'As text' }).click()
+  const text = page.getByRole('region', { name: /^Page \d$/ })
+  await expect(text).toContainText('Tally 28 on sheet 1 of the slip ledger, kept in pencil.')
+  const size = () => text.locator('p').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  const before = await size()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(size).toBeGreaterThan(before)
+  // It never needs sideways scrolling, and long pages scroll down.
+  expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight)).toBe(true)
+  await page.keyboard.press('ArrowRight')
+  await expect(text).toContainText('Tally 1 on sheet 2')
+  await expect(status).toContainText('Page 2 of 3')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/pdf-text.png` })
+  await page.getByRole('button', { name: 'As text' }).click()
+  await expect(text).toHaveCount(0)
+  await expect(page.locator('.textLayer')).toContainText('sheet 2')
+})
+
+test('opens a picture book with fixed pages, two at a time, and has it read itself aloud', async ({ page, browserName }) => {
+  const broken: string[] = []
+  page.on('pageerror', (e) => broken.push(e.message))
+  await signIn(page, 'quill')
+  await openBook(page, 'Four Seabirds')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('%')
+  /** The words on the pages in view, and which of them are marked as being read. */
+  const seen = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('.foliate') as unknown as { renderer: { getContents(): { doc: Document }[] } }
+      const docs = view.renderer.getContents().map((c) => c.doc).filter((d) => d?.body?.textContent?.trim())
+      return { words: docs.map((d) => d.body.textContent!.trim()), read: docs.flatMap((d) => [...d.querySelectorAll('.bnx-spoken')].map((e) => e.textContent)) }
+    })
+  await expect.poll(async () => (await seen()).words).toEqual(['One gull sat on the roof.'])
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await seen()).words).toEqual(['Two gulls sat on the boat.', 'Three gulls sat on the wall.'])
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await seen()).words).toEqual(['One gull sat on the roof.'])
+
+  // WebKit on Windows has no sound from inside a book; there the last page is turned to by hand.
+  const plays = !(browserName === 'webkit' && process.platform === 'win32')
+  if (plays) {
+    await page.getByRole('button', { name: 'Read to me' }).click()
+    const bar = page.getByRole('region', { name: 'Narration' })
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['One gull sat on the roof.'])
+    // It turns the pages itself, and reads the left one of two before the right one.
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Two gulls sat on the boat.'])
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/picture-book.png` })
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Three gulls sat on the wall.'])
+    await bar.getByRole('button', { name: 'Pause' }).click()
+    await page.waitForTimeout(2500)
+    expect((await seen()).read).toEqual(['Three gulls sat on the wall.'])
+    await bar.getByRole('button', { name: 'Play' }).click()
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Then they all flew home.'])
+    // At the end it stops, ready to start again.
+    await expect(bar.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 10_000 })
+    await expect(status).toContainText('100%')
+    await bar.getByRole('button', { name: 'Stop' }).click()
+    await expect(bar).toHaveCount(0)
+  } else {
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await seen()).words.length).toBe(2)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await seen()).words).toEqual(['Then they all flew home.'])
+    await page.waitForTimeout(1500)
+  }
+
+  // Held upright, a phone shows one page at a time.
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.reload()
+  await expect.poll(async () => (await seen().catch(() => ({ words: [] }))).words, { timeout: 10_000 }).toEqual(['Then they all flew home.'])
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await seen()).words).toEqual(['Three gulls sat on the wall.'])
+  expect(broken).toEqual([])
 })

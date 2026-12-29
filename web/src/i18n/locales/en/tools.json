@@ -272,5 +272,8 @@
   "storage.biggest": "Biggest books",
   "storage.name": "Name",
   "storage.size": "Size",
-  "storage.files": "Files"
+  "storage.files": "Files",
+  "add.handed": "From another app: {names}",
+  "add.handedAdd": "Add to the library",
+  "add.handedNo": "Not now"
 }

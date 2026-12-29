@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, stat
 import path from 'node:path'
 import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
 import { isbnKey, personKey, titleKey } from '../library/names.js'
+import { mergeParents } from '../library/series-parent.js'
 import { aliasKey } from '../library/people.js'
 import { syncClasses } from '../library/classification.js'
 import { syncGenres } from '../library/genres.js'
@@ -465,6 +466,8 @@ export const WORK_TABLES = [
   'work_contributors',
   'work_series',
   'work_genres',
+  'work_media',
+  'work_parts',
   'work_tags',
   'work_user_states',
   'book_impressions',
@@ -479,6 +482,7 @@ const ONE_PER_BOOK: Record<string, string[]> = {
   reading_group_picks: ['groupId'],
   reading_shelf_items: ['shelfId'],
   work_tags: ['tag'],
+  work_parts: ['title'],
   wanted_items: ['format'],
   work_user_states: ['userId'],
   book_impressions: ['userId'],
@@ -833,6 +837,8 @@ export async function mergeNames(sequelize: Sequelize, kind: 'contributor' | 'se
     if (kind === 'series' && gone.some((g) => g.get('monitored'))) fill.monitored = true
     const ids = { ...gone.reduce<Row>((acc, g) => ({ ...acc, ...((g.get('externalIds') as Row | null) ?? {}) }), {}), ...((kept.get('externalIds') as Row | null) ?? {}) }
     await kept.update({ ...Object.fromEntries(Object.entries(fill).filter(([, v]) => v != null)), externalIds: ids }, { transaction })
+
+    if (kind === 'series') await mergeParents(kept as Series, gone as Series[], transaction)
 
     // Every spelling now points at the kept one, including older aliases of the merged ones.
     await NameAlias.update({ targetId: keep }, { where: { kind, targetId: { [Op.in]: drop } }, transaction })

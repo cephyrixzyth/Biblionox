@@ -40,9 +40,16 @@ export function aiConfig(env = process.env): AiConfig | null {
   }
 }
 
-export type Complete = (input: { system: string; user: string }, signal?: AbortSignal) => Promise<string>
+/** A question for the service. A picture needs a model that can see. */
+export interface Question {
+  system: string
+  user: string
+  image?: { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }
+}
 
-async function openAiStyle(c: AiConfig, input: { system: string; user: string }, signal?: AbortSignal): Promise<string> {
+export type Complete = (input: Question, signal?: AbortSignal) => Promise<string>
+
+async function openAiStyle(c: AiConfig, input: Question, signal?: AbortSignal): Promise<string> {
   const timeout = AbortSignal.timeout(c.timeoutMs)
   const res = await fetch(`${c.url}/chat/completions`, {
     method: 'POST',
@@ -53,7 +60,7 @@ async function openAiStyle(c: AiConfig, input: { system: string; user: string },
       stream: false,
       messages: [
         { role: 'system', content: input.system },
-        { role: 'user', content: input.user }
+        { role: 'user', content: input.image ? [{ type: 'text', text: input.user }, { type: 'image_url', image_url: { url: `data:${input.image.type};base64,${input.image.data}` } }] : input.user }
       ]
     }),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -69,11 +76,11 @@ async function openAiStyle(c: AiConfig, input: { system: string; user: string },
   return text
 }
 
-async function claude(c: AiConfig, input: { system: string; user: string }, signal?: AbortSignal): Promise<string> {
+async function claude(c: AiConfig, input: Question, signal?: AbortSignal): Promise<string> {
   const client = new Anthropic({ ...(c.apiKey ? { apiKey: c.apiKey } : {}), ...(c.url ? { baseURL: c.url.replace(/\/v1$/, '') } : {}) })
   try {
     const message = await client.messages.create(
-      { model: c.model, max_tokens: 16000, system: input.system, messages: [{ role: 'user', content: input.user }] },
+      { model: c.model, max_tokens: 16000, system: input.system, messages: [{ role: 'user', content: input.image ? [{ type: 'image', source: { type: 'base64', media_type: input.image.type, data: input.image.data } }, { type: 'text', text: input.user }] : input.user }] },
       { signal, timeout: c.timeoutMs }
     )
     if (message.stop_reason === 'refusal') throw new Error('The AI service declined to describe this part of the book')

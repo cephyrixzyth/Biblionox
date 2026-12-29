@@ -12,6 +12,14 @@ you already have a printed copy it says so, and only adds another if you ask. Th
 running counts once. **Undo the last one** takes the last book back, along with anything that scan
 created.
 
+## Many from one photo
+
+With an [AI service](./recaps) that can look at pictures, **Scan many in a row** also takes a photo of a whole
+shelf or pile. It lists the titles it could read; put right what it misread, untick what you don't want, and add
+the rest to the chosen shelf at once. Books you have in print already start unticked, and one you have only as an
+ebook gets its print copy. The photo goes to the AI service, made smaller and without the place and time phones
+write into photos, and the server doesn't keep it. A model that can't see pictures answers with an error.
+
 ## Checking a shelf
 
 Under **Check a shelf**, choose the shelf and scan every book on it, then press **Compare with the shelf**.
@@ -40,6 +48,16 @@ taken (of two facing pages, the later one), and you check the number before savi
 `tesseract` on the server: the OCR image (`deploy/ocr`) includes it; elsewhere install it or set
 `TESSERACT_PATH`. Without it the button isn't shown.
 
+## Quotes from a print book
+
+**Quotes** on a book's page keeps a passage you type in, with its page and a note of your own. Quotes
+sit with your highlights, so they can be searched, exported and shared the same way.
+
+**Read it from a photo** fills in the words from a picture of the page. Check them, and to keep only
+part of the page select it and press **Keep only what I selected**. The photo is read on the server
+and not kept. Like the page number, this needs `tesseract`; the OCR image reads English, and other
+languages when their tesseract data is installed.
+
 ## Wishlist
 
 **Want in print** on a book's page (shown when the library has no print copy of it) puts the book
@@ -50,3 +68,14 @@ list. When a print copy of the book is added, it comes off everyone's list.
 
 **What your print books cost**, at the end of the **Physical** page, adds up the prices saved with your
 copies, by currency and by the year each was bought. Guests don't see it.
+
+## Books you borrowed
+
+**Borrowed**, under **Your reading** in the menu, keeps the books you have out from a public library,
+a school or a friend: the title, where it is from, a note, and the day it is due back. The soonest
+due comes first. **Renew** sets a new date and counts the renewals; **Returned** moves a book to the
+list below. Each person has their own list, and nobody else sees it.
+
+You get a notification three days before a book is due and one more if it is late. Turn it off, or
+send it to your phone, under **Notifications**. Biblionox does not sign in to a library's website,
+so you type the dates in yourself.

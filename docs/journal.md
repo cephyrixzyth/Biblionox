@@ -99,7 +99,11 @@ The **Challenges** page has cards of prompts to tick off, such as *Set at sea* o
 Start from a ready-made card, from the alphabet (one title for each letter), or write your own prompts, one
 on each line. Choose a prompt to mark it as done, with one of the books you have finished or without. For a
 one-letter prompt only titles that start with that letter are offered, with or without *The* or *A* in
-front. Challenges are private to you, and removing one leaves your books and journal as they are.
+front. Removing one leaves your books and journal as they are.
+
+A challenge is private until you tick **Let others on this server join**. People who share their reading under
+Community can then take it on with a card of their own, and everyone in it sees each other's names and how many
+prompts they have done, not which books.
 
 ## Filters and shelves
 
@@ -114,7 +118,8 @@ The journal is under `/api/v2/journal`: `works/:workId` (GET and PATCH),
 `X-Incognito: 1` (or `"incognito": true`) with a progress save stores nothing.
 
 Challenges are under `/api/v2/challenges`: GET and POST `{ name, prompts }`, `books` (GET),
-`:id/prompts/:promptId` (PUT `{ done, workId? }`) and `:id` (DELETE).
+`:id/prompts/:promptId` (PUT `{ done, workId? }`), `open` (GET), `open/:id` (POST, to join) and `:id`
+(PATCH `{ open }` and DELETE).
 `GET /api/v2/works/:id/text-facts` gives `{ words, ease, partial }`.
 
 ## Your own details
@@ -140,3 +145,13 @@ A rest day without reading doesn't break your streak, and doesn't add to it.
 
 **Preferences** can show and take ratings as stars, or as points out of 10 or 100. Ratings are kept in
 quarter stars, so changing this never changes a rating.
+
+## Recordings and pictures
+
+A book's page has **Recordings and pictures**, for a voice note, a photo of a page, or the whole book read aloud by you for someone who can't be there at bedtime.
+
+- **Record** uses this device's microphone. Pause as often as you like, then **Finish**, listen back, and save. Give a long reading in parts, one for each chapter; they are listed in the order they were made. Keep the page open while recording: the screen is kept on where the browser allows it.
+- **Add a sound file** and **Add a picture** take ones you have already.
+- Only you see them, until you tick **Share with everyone here who can see this book**. An admin can delete shared ones but doesn't see the ones you keep to yourself in the app.
+
+A microphone only works in a browser when the site is opened over https (or on the server itself at `localhost`). Recordings are turned into MP3s, which every device plays, and need ffmpeg on the server; the Docker image has it. The place and phone a photo was taken with are left out. Everything is kept in the `media` folder beside the database and goes into [backups](./backup).

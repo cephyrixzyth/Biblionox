@@ -11,6 +11,10 @@ import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
 import { ShareLinks } from '../share/ShareLinks'
+import { ot } from '../lib/orderText'
+import type { Piece } from '../readers/setlist'
+import { api } from '../tools/api'
+import { ArrangeShelf } from './ArrangeShelf'
 
 const PAGE = 60
 const FORMATS = ['ebook', 'audiobook', 'comic', 'physical'] as const
@@ -250,6 +254,7 @@ export function Shelf({ id }: { id: string }) {
   const [libraries, setLibraries] = useState<LibrarySummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const [arranging, setArranging] = useState(false)
 
   useEffect(() => {
     client.shelf(id, { limit: PAGE }).then(
@@ -286,6 +291,17 @@ export function Shelf({ id }: { id: string }) {
     try {
       await client.deleteShelf(id)
       navigate(href.page('shelves'))
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  async function play() {
+    setError(null)
+    try {
+      const { pieces } = await api<{ pieces: Piece[] }>(`/shelves/${encodeURIComponent(id)}/setlist`)
+      if (pieces.length) navigate(href.setlist(pieces[0], id))
+      else setError(ot('setlist.none'))
     } catch (err) {
       setError((err as Error).message)
     }
@@ -332,6 +348,16 @@ export function Shelf({ id }: { id: string }) {
             {t(shelf.kind === 'smart' ? 'shelves.edit' : 'shelves.rename')}
           </button>
         )}
+        {shelf.kind === 'manual' && shelf.total > 1 && !arranging && (
+          <button type="button" onClick={() => setArranging(true)}>
+            {ot('arrange')}
+          </button>
+        )}
+        {shelf.total > 0 && (
+          <button type="button" onClick={() => void play()}>
+            {ot('setlist.play')}
+          </button>
+        )}
         <ShareLinks shelfId={id} />
         <button className="danger" onClick={remove}>
           {t('shelves.remove')}
@@ -372,7 +398,17 @@ export function Shelf({ id }: { id: string }) {
         </section>
       )}
       {shelf.total === 0 && inside.length === 0 && <p>{t(shelf.kind === 'smart' ? 'shelves.emptySmart' : 'shelves.emptyManual')}</p>}
-      <ul className="grid">
+      {arranging && (
+        <ArrangeShelf
+          id={id}
+          onDone={() => {
+            setArranging(false)
+            setTick((n) => n + 1)
+          }}
+          onCancel={() => setArranging(false)}
+        />
+      )}
+      <ul className="grid" hidden={arranging}>
         {works.map((w) => (
           <WorkCard key={w.id} work={w}>
             {shelf.kind === 'manual' && (
@@ -383,7 +419,7 @@ export function Shelf({ id }: { id: string }) {
           </WorkCard>
         ))}
       </ul>
-      {works.length < shelf.total && (
+      {!arranging && works.length < shelf.total && (
         <button className="more" onClick={() => client.shelf(id, { limit: PAGE, offset: works.length }).then((s) => setWorks((old) => addPage(old, s.works)), (e: Error) => setError(e.message))}>
           {t('library.loadMore')}
         </button>

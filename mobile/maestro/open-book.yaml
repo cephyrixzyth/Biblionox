@@ -21,11 +21,19 @@ appId: com.biblionox.app
           visible:
             id: search
           timeout: 15000
-- tapOn:
-    id: search
-- eraseText
-- inputText: ${BOOK}
-- hideKeyboard
+# A slow simulator can also lose the typed word, which leaves the whole library listed and the book
+# behind the tab bar; so it is typed again until the list is down to fewer than ten.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          id: search
+      - eraseText
+      - inputText: ${BOOK}
+      - hideKeyboard
+      - extendedWaitUntil:
+          notVisible: "[0-9][0-9]+ books"
+          timeout: 15000
 # The row, not the search field that now holds the same word.
 - tapOn:
     id: "work-.*"

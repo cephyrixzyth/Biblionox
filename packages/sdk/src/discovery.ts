@@ -4,7 +4,7 @@
  */
 
 /** The home page rows a discovery plugin can fill. */
-export const DISCOVERY_SHELVES = ['deals-digital', 'deals-print', 'free'] as const
+export const DISCOVERY_SHELVES = ['deals-digital', 'deals-print', 'free', 'popular'] as const
 export type DiscoveryShelf = (typeof DISCOVERY_SHELVES)[number]
 
 export type DiscoveryFormat = 'ebook' | 'audiobook' | 'print' | 'comic'
@@ -27,7 +27,7 @@ export interface DiscoveryItem {
   coverUrl?: string
   /** Name of the shop or site, as shown on the card. */
   store: string
-  /** What it costs now. Absent or 0 means free. */
+  /** What it costs now. Absent or 0 means free, but on the popular row, where absent says nothing. */
   price?: Money
   /** The normal price, when the shop says what it was before the deal. */
   listPrice?: Money

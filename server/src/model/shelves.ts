@@ -29,6 +29,8 @@ export function initShelfModels(sequelize: Sequelize) {
       id: uuidKey,
       shelfId: { type: DataTypes.UUID, allowNull: false },
       workId: { type: DataTypes.UUID, allowNull: false },
+      /** Where it stands in the order the shelf was given; null for one put on since. */
+      position: DataTypes.INTEGER,
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'reading_shelf_items', updatedAt: false }

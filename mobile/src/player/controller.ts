@@ -161,6 +161,7 @@ export function playBook(c: BiblionoxClient, book: AudioBook, from?: number): Pr
 
 async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   attach(c)
+  reopen = false
   dismissOffer()
   await saver?.flush()
   const playlistId = await ensurePlaylist(c, book)
@@ -318,6 +319,17 @@ export function wake() {
   setLoudness(1)
 }
 
+/** The server's address changed while a book was paused: its files have to be opened again. */
+let reopen = false
+
+/** The app now uses another address of the server. A book that streams goes on from there. */
+export async function addressMoved(c: BiblionoxClient): Promise<void> {
+  const book = state.book
+  if (!book || book.timeline.tracks.every((tr) => localFile(tr.file.id))) return
+  if (state.playing || state.buffering) await playBook(c, book, state.position).catch(() => undefined)
+  else reopen = true
+}
+
 export async function togglePlay() {
   wake()
   if (state.playing) return TrackPlayer.pause()
@@ -328,6 +340,7 @@ export async function togglePlay() {
   }
   pausedAt = null
   dismissOffer()
+  if (reopen && client && state.book) return playBook(client, state.book, state.position)
   await TrackPlayer.play()
 }
 

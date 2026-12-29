@@ -1,6 +1,7 @@
 import QRCode from 'qrcode'
 import { authorProfile } from '../library/author-profile.js'
 import { existsSync } from 'node:fs'
+import { seriesFamily, setParent } from '../library/series-parent.js'
 import { seriesProgress } from '../library/series-progress.js'
 import { letterStarts } from '../library/letters.js'
 import express, { type Router } from 'express'
@@ -16,7 +17,7 @@ import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
-import { publicUrl, wrap } from './util.js'
+import { adminOnly, publicUrl, wrap } from './util.js'
 import {
   Contributor,
   Edition,
@@ -425,9 +426,12 @@ export function libraryRouter(): Router {
       const alias = kind === 'series' ? 'Series' : 'Contributor'
       // Only books this person may see count.
       const visible = visibleWorkSql(await requestAccess(req), `l.${c('workId')}`, `(SELECT w.${c('ageRating')} FROM ${c('works')} w WHERE w.${c('id')} = l.${c('workId')})`)
+      // A series made of others counts their books too, and may have none of its own.
+      const inside = kind === 'series' ? ((await Series.findAll({ attributes: ['id', 'parentId'], where: { parentId: { [Op.ne]: null } } })) as Series[]) : []
+      const within = inside.length ? ` OR l.${c('seriesId')} IN (SELECT k.${c('id')} FROM ${c('series')} k WHERE k.${c('parentId')} = ${c(alias)}.${c('id')})` : ''
       const link =
         (kind === 'series'
-          ? `FROM ${c('work_series')} l WHERE l.${c('seriesId')} = ${c(alias)}.${c('id')}`
+          ? `FROM ${c('work_series')} l WHERE (l.${c('seriesId')} = ${c(alias)}.${c('id')}${within})`
           : `FROM ${c('work_contributors')} l WHERE l.${c('contributorId')} = ${c(alias)}.${c('id')} AND l.${c('role')} IN ('author', 'writer')`) + (visible ? ` AND ${visible}` : '')
       const where = {
         [Op.and]: [
@@ -437,7 +441,7 @@ export function libraryRouter(): Router {
       }
       const total = await (model as typeof Series).count({ where })
       const rows = await (model as typeof Series).findAll({
-        attributes: ['id', 'name', [sequelize.literal(`(SELECT COUNT(*) ${link})`), 'books']],
+        attributes: ['id', 'name', [sequelize.literal(`(SELECT COUNT(DISTINCT l.${c('workId')}) ${link})`), 'books']],
         where,
         order: [['name', 'ASC'], ['id', 'ASC']],
         offset,
@@ -448,7 +452,7 @@ export function libraryRouter(): Router {
       const links = !ids.length
         ? []
         : kind === 'series'
-          ? (await WorkSeries.findAll({ attributes: ['seriesId', 'workId', 'position'], where: { seriesId: { [Op.in]: ids } } })).map((l) => ({ owner: l.get('seriesId') as string, workId: l.get('workId') as string, position: l.get('position') as string | null }))
+          ? (await WorkSeries.findAll({ attributes: ['seriesId', 'workId', 'position'], where: { seriesId: { [Op.in]: [...ids, ...inside.filter((s) => ids.includes(s.get('parentId') as string)).map((s) => s.get('id') as string)] } } })).flatMap((l) => [l.get('seriesId') as string, inside.find((s) => s.get('id') === l.get('seriesId'))?.get('parentId') as string | undefined].filter((o): o is string => !!o).map((owner) => ({ owner, workId: l.get('workId') as string, position: l.get('position') as string | null })))
           : (await WorkContributor.findAll({ attributes: ['contributorId', 'workId'], where: { contributorId: { [Op.in]: ids }, role: { [Op.in]: ['author', 'writer'] } } })).map((l) => ({ owner: l.get('contributorId') as string, workId: l.get('workId') as string, position: null }))
       const access = await requestAccess(req)
       const seen = new Set(await filterVisibleWorkIds(access, [...new Set(links.map((l) => l.workId))]))
@@ -456,10 +460,7 @@ export function libraryRouter(): Router {
       for (const l of links) if (seen.has(l.workId)) (byOwner.get(l.owner) ?? byOwner.set(l.owner, []).get(l.owner)!).push(l)
       const num = (p: string | null) => (p && Number.isFinite(parseFloat(p)) ? parseFloat(p) : Infinity)
       const coversOf = (id: string) =>
-        (byOwner.get(id) ?? [])
-          .sort((a, b) => num(a.position) - num(b.position) || a.workId.localeCompare(b.workId))
-          .slice(0, 3)
-          .map((l) => l.workId)
+        [...new Set((byOwner.get(id) ?? []).sort((a, b) => num(a.position) - num(b.position) || a.workId.localeCompare(b.workId)).map((l) => l.workId))].slice(0, 3)
       // For the letter strip: every name, in the same order, to say where each letter starts.
       const letters = req.query.letters
         ? letterStarts(((await (model as typeof Series).findAll({ attributes: ['id', 'name'], where, order: [['name', 'ASC'], ['id', 'ASC']], limit: 100_000, raw: true })) as unknown as { name: string }[]).map((row) => row.name))
@@ -488,10 +489,21 @@ export function libraryRouter(): Router {
       )
       const userId = req.user!.get('id') as string
       const progress = kind === 'series' ? await seriesProgress(id, links, works, userId, access) : undefined
-      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}), ...(kind === 'authors' ? { profile: await authorProfile(id) } : {}) })
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}), ...(kind === 'series' ? await seriesFamily(row as Series, access) : {}), ...(kind === 'authors' ? { profile: await authorProfile(id) } : {}) })
     })
   authed.get('/series', people('series'))
   authed.get('/series/:id', personWorks('series'))
+  authed.put(
+    '/series/:id/parent',
+    express.json(),
+    adminOnly,
+    wrap(async (req, res) => {
+      const row = UUID.test(String(req.params.id)) ? await Series.findByPk(String(req.params.id)) : null
+      if (!row) return void res.status(404).json({ error: 'Not found' })
+      await setParent(row, req.body?.name, req.body?.place)
+      res.json(await seriesFamily(row, await requestAccess(req)))
+    })
+  )
   authed.get('/authors', people('authors'))
   authed.get('/authors/:id', personWorks('authors'))
 

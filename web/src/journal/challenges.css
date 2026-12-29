@@ -17,3 +17,5 @@
 .challenge-new { display: grid; gap: 12px; max-width: 460px; justify-items: start; }
 .challenge-new label { display: grid; gap: 4px; width: 100%; }
 .challenge :is(button, select), .challenge-new :is(button, select, input) { min-height: 40px; }
+.challenge-others { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.challenge-others progress { width: 140px; vertical-align: middle; }

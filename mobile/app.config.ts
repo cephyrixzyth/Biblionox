@@ -38,11 +38,12 @@ const config: ExpoConfig = {
       monochromeImage: './assets/android-icon-monochrome.png'
     },
     predictiveBackGestureEnabled: true,
-    permissions: ['android.permission.CAMERA']
+    permissions: ['android.permission.CAMERA', 'android.permission.VIBRATE']
   },
   plugins: [
     'expo-router',
-    'expo-secure-store',
+    // The app lock asks for a face or fingerprint through it.
+    ['expo-secure-store', { faceIDPermission: 'Biblionox uses Face ID to unlock the app, if you turn that on.' }],
     // Single sign-on opens in the system browser.
     'expo-web-browser',
     'expo-image',

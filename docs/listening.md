@@ -18,12 +18,36 @@ bookmarks are kept on the server, so they follow you between devices.
 | Speed | each book | Change the speed and that book remembers it. |
 | Volume boost | each book | Up to 3× louder than the recording, for quiet narrators. |
 | Skip silence | each book | Jumps over pauses longer than ¾ of a second. The first time, the server finds the book's pauses, which takes a few minutes for a long book. |
+| Even out loud and quiet | each book | Brings whispers and shouting closer together, for a noisy place or a late evening. In the browser. |
 | Smart rewind | every book | After a pause, goes back a little: 3 seconds after a short pause, up to 30 seconds after an hour or more. |
 | Skip buttons | every book | How far back and forward jump. |
 | Shake to restart (phones) | every book | While the sleep timer runs, shaking the phone starts it again (or moves "end of chapter" to the next chapter). |
 
 **Use my usual settings** clears a book's own settings. **Use this book's … for every book**
 makes them your defaults.
+
+## Your other devices
+
+The player's own page lists what your other open browsers are playing, with buttons to pause them or move
+back and forward from here, so a phone can work the player on a computer. **Play here instead** stops the
+other one and carries on where it was. The phone app isn't part of this yet.
+
+## Listen together
+
+On the player's page, **Start listening together** gives a link to send to people with an account on your
+server. Everyone who opens it hears the same moment of the book. Whoever pauses, moves or changes the speed
+does it for everyone. Skip silence is off meanwhile. Only people who can play the book can join, and it ends
+a few minutes after the last one leaves.
+
+Both keep what is playing in the server's memory only. For developers: `/api/v2/listening/players` and
+`/api/v2/listening/rooms`.
+
+## Playing on a speaker or a TV
+
+When the browser finds a device it can send sound to (Chromecast in Chrome and Edge, AirPlay in Safari),
+the player settings have **Play on a speaker or TV**. The device fetches the book from your server itself,
+so it must be able to reach the address you use. Volume boost and evening out work only on the device you
+are listening with, so they are off while something else plays.
 
 ## Sleep timer
 

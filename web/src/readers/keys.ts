@@ -3,9 +3,12 @@ import { actionFor, readerPrefs, type ReaderAction } from '../lib/prefs'
 
 export type ReaderHandlers = Partial<Record<ReaderAction, () => void>>
 
+/** A box to tick needs only the space bar, so every other key still works the reader. */
+const ticks = (t: EventTarget | null) => (t as HTMLElement | null)?.tagName === 'INPUT' && (t as HTMLInputElement).type === 'checkbox'
+
 export const typing = (t: EventTarget | null) => {
   const el = t as HTMLElement | null
-  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+  return !!el && !ticks(t) && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 }
 
 /**
@@ -16,7 +19,7 @@ export function useReaderKeys(handlers: ReaderHandlers): (e: KeyboardEvent) => v
   const ref = useRef(handlers)
   ref.current = handlers
   const listener = useRef((e: KeyboardEvent) => {
-    if (e.defaultPrevented || typing(e.target)) return
+    if (e.defaultPrevented || typing(e.target) || (e.key === ' ' && ticks(e.target))) return
     const action = actionFor(e, readerPrefs().keys)
     const run = action ? ref.current[action] : undefined
     if (!run) return

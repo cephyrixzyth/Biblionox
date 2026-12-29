@@ -90,6 +90,12 @@ import * as m0220 from './migrations/0220-work-changes.js'
 import * as m0221 from './migrations/0221-group-plans.js'
 import * as m0222 from './migrations/0222-podcast-people.js'
 import * as m0223 from './migrations/0223-share-highlights.js'
+import * as m0224 from './migrations/0224-challenges-together.js'
+import * as m0225 from './migrations/0225-work-parts.js'
+import * as m0226 from './migrations/0226-series-parent.js'
+import * as m0227 from './migrations/0227-library-books.js'
+import * as m0228 from './migrations/0228-work-media.js'
+import * as m0229 from './migrations/0229-shelf-order.js'
 import * as m0300 from './migrations/0300-classification.js'
 import * as m0200 from './migrations/0200-share-links.js'
 import * as m0201 from './migrations/0201-magazine-follows.js'
@@ -192,6 +198,12 @@ const MIGRATIONS = [
   { name: '0221-group-plans', ...m0221 },
   { name: '0222-podcast-people', ...m0222 },
   { name: '0223-share-highlights', ...m0223 },
+  { name: '0224-challenges-together', ...m0224 },
+  { name: '0225-work-parts', ...m0225 },
+  { name: '0226-series-parent', ...m0226 },
+  { name: '0227-library-books', ...m0227 },
+  { name: '0228-work-media', ...m0228 },
+  { name: '0229-shelf-order', ...m0229 },
   { name: '0300-classification', ...m0300 },
   { name: '0301-web-reading', ...m0301 },
   { name: '0302-podcast-sync', ...m0302 },

@@ -1,0 +1,19 @@
+{
+  "choose": "Añadir desde una foto de una estantería",
+  "help": "La foto se envía al servicio de IA, que lee los lomos. Sujeta el teléfono recto y tan cerca que puedas leerlos tú.",
+  "reading": "Leyendo los lomos…",
+  "none": "No se pudo leer ningún título. Prueba más cerca o con más luz.",
+  "found": "Libros de la foto",
+  "title": "Título",
+  "authors": "Autores",
+  "add.named": "Añadir {title}",
+  "add": "Añadir {count} libros",
+  "add_one": "Añadir {count} libro",
+  "adding": "Añadiendo…",
+  "added": "Se han añadido {count} libros.",
+  "added_one": "Se ha añadido {count} libro.",
+  "row.added": "Añadido",
+  "row.here": "Lo tienes, pero no impreso",
+  "row.copies": "Tienes {count} ejemplares",
+  "row.copies_one": "Tienes un ejemplar"
+}

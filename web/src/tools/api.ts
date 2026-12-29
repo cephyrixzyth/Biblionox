@@ -34,11 +34,12 @@ async function fail(res: Response): Promise<never> {
   throw new ToolsError(message, res.status)
 }
 
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`/api/v2${path}`, {
     method,
     headers: headers(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal
   })
   if (!res.ok) await fail(res)
   return (res.status === 204 ? undefined : await res.json()) as T

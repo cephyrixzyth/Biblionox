@@ -9,7 +9,7 @@ interface Device {
   id: string
   kind: Kind
   name: string
-  settings: { address?: string; format?: string }
+  settings: { address?: string; format?: string; small?: boolean }
   lastSeenAt: string | null
 }
 type Setup = Record<string, string | undefined>
@@ -47,6 +47,23 @@ export function DevicesPage() {
               <div>
                 <strong>{d.name}</strong> <span className="muted">{t(`devices.kind.${d.kind}` as StringKey)}</span>
                 <div className="muted">{d.lastSeenAt ? t('devices.lastSeen', { when: new Date(d.lastSeenAt).toLocaleString() }) : t('devices.neverSeen')}</div>
+                {d.kind === 'email' && (
+                  <label className="inline">
+                    <input
+                      type="checkbox"
+                      checked={!!d.settings.small}
+                      disabled={action.busy}
+                      onChange={(e) => {
+                        const small = e.target.checked
+                        void action.run(async () => {
+                          await api(`/devices/${d.id}`, 'PATCH', { settings: { small } })
+                          reload()
+                        })
+                      }}
+                    />{' '}
+                    {t('devices.small')}
+                  </label>
+                )}
               </div>
               <div className="row">
                 {d.kind !== 'email' && (

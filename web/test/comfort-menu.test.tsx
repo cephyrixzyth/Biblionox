@@ -4,6 +4,8 @@ import { readerPrefs, setReaderPrefs } from '../src/lib/prefs'
 import { ComfortMenu } from '../src/readers/ComfortMenu'
 import { PageLookSettings } from '../src/readers/PageLookSettings'
 
+vi.mock('../src/context', () => ({ useApp: () => ({ client: { readingFeatures: async () => null } }) }))
+
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   cleanup()

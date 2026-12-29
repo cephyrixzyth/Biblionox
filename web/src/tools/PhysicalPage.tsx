@@ -7,6 +7,7 @@ import '../journal/own.css'
 import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
 import { ScanMany } from './ScanMany'
+import { ShelfPhoto } from './ShelfPhoto'
 import { rt } from '../lib/readingText'
 import { Stocktake } from './Stocktake'
 import { splitNames } from '../lib/names'
@@ -252,6 +253,7 @@ export function PhysicalPage() {
             </select>
           </label>
           <ScanMany shelfId={shelfId} onChanged={refresh} onByHand={(code) => (setMany(false), void scanned(code))} />
+          <ShelfPhoto shelfId={shelfId} onChanged={refresh} />
         </>
       ) : (
         <Scanner onCode={scanned} busy={action.busy} />

@@ -11,8 +11,8 @@ interface PageInfo {
   photo: boolean
 }
 
-/** Shrinks a phone photo before sending it: page numbers read fine at this size, and it uploads faster. */
-async function shrink(file: File, max = 2400): Promise<Blob> {
+/** Shrinks a phone photo before sending it: the words read fine at this size, and it uploads faster. */
+export async function shrink(file: File, max = 2400): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(file)
     const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
@@ -25,6 +25,17 @@ async function shrink(file: File, max = 2400): Promise<Blob> {
   } catch {
     return file
   }
+}
+
+/** A photo drawn afresh as a JPEG: smaller, and without the place and time a phone writes into its photos. */
+export async function redraw(file: File, max: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The photo could not be read'))), 'image/jpeg', 0.88))
 }
 
 /** Where you are in a print copy: type the page, or snap the page and let the server read the number. */

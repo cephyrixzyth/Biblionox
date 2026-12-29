@@ -1,0 +1,19 @@
+{
+  "choose": "Add from a photo of a shelf",
+  "help": "The photo goes to the AI service, which reads the spines. Hold the phone straight and close enough to read them yourself.",
+  "reading": "Reading the spines…",
+  "none": "No titles could be read. Try closer, or with more light.",
+  "found": "Books in the photo",
+  "title": "Title",
+  "authors": "Authors",
+  "add.named": "Add {title}",
+  "add": "Add {count} books",
+  "add_one": "Add {count} book",
+  "adding": "Adding…",
+  "added": "Added {count} books.",
+  "added_one": "Added {count} book.",
+  "row.added": "Added",
+  "row.here": "You have it, not in print",
+  "row.copies": "You have {count} copies",
+  "row.copies_one": "You have a copy"
+}

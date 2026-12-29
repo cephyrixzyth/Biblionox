@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { confirmRemove } from '../components/ask'
+import { useApp } from '../context'
 import { t } from '../i18n'
 import { rt, type ReadingKey } from '../lib/readingText'
 import { href } from '../router'
@@ -21,6 +22,14 @@ interface Challenge {
   id: string
   name: string
   prompts: Prompt[]
+  open?: boolean
+  others?: { username: string; done: number; total: number }[]
+}
+interface Offered {
+  id: string
+  name: string
+  by: string
+  prompts: string[]
 }
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -38,6 +47,7 @@ function Card({ card, books, onChange, onRemoved }: { card: Challenge; books: Bo
   const [open, setOpen] = useState<string | null>(null)
   const [book, setBook] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const { user } = useApp()
   const done = card.prompts.filter((p) => p.done).length
 
   const set = async (change: { done: boolean; workId?: string | null }) => {
@@ -45,6 +55,14 @@ function Card({ card, books, onChange, onRemoved }: { card: Challenge; books: Bo
     try {
       onChange(await api<Challenge>(`/challenges/${card.id}/prompts/${open}`, 'PUT', change))
       setOpen(null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const offer = async (yes: boolean) => {
+    setError(null)
+    try {
+      onChange(await api<Challenge>(`/challenges/${card.id}`, 'PATCH', { open: yes }))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -117,6 +135,26 @@ function Card({ card, books, onChange, onRemoved }: { card: Challenge; books: Bo
           )
         ])}
       </ul>
+      {!!card.others?.length && (
+        <div>
+          <h3>{rt('ch.others')}</h3>
+          <ul className="challenge-others" aria-label={rt('ch.others')}>
+            {card.others.map((o) => (
+              <li key={o.username}>
+                <strong>{o.username}</strong> <progress value={o.done} max={o.total} aria-label={o.username} /> {rt('ch.progress', { done: o.done, total: o.total })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!user.kidsMode && (
+        <div>
+          <label className="checkbox">
+            <input type="checkbox" checked={!!card.open} onChange={(e) => void offer(e.target.checked)} /> {rt('ch.open')}
+          </label>
+          <p className="muted small">{rt('ch.open.help')}</p>
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -130,6 +168,7 @@ function Card({ card, books, onChange, onRemoved }: { card: Challenge; books: Bo
 export function ChallengesPage() {
   const { data, error, reload } = useLoad(() => api<{ challenges: Challenge[] }>('/challenges'))
   const finished = useLoad(() => api<{ books: BookRef[] }>('/challenges/books'))
+  const offered = useLoad(() => api<{ challenges: Offered[] }>('/challenges/open'))
   const [changed, setChanged] = useState<Record<string, Challenge>>({})
   const [form, setForm] = useState({ name: '', from: 'ideas' as 'ideas' | 'letters' | 'own', own: '' })
   const [problem, setProblem] = useState<string | null>(null)
@@ -148,6 +187,17 @@ export function ChallengesPage() {
     }
   }
 
+  const join = async (id: string) => {
+    setProblem(null)
+    try {
+      await api(`/challenges/open/${id}`, 'POST')
+      offered.reload()
+      reload()
+    } catch (err) {
+      setProblem((err as Error).message)
+    }
+  }
+
   return (
     <div className="challenges">
       <p className="muted">{rt('ch.intro')}</p>
@@ -156,6 +206,30 @@ export function ChallengesPage() {
       {data?.challenges.map((c) => (
         <Card key={c.id} card={changed[c.id] ?? c} books={finished.data?.books ?? []} onChange={(next) => setChanged((all) => ({ ...all, [next.id]: next }))} onRemoved={reload} />
       ))}
+      {!!offered.data?.challenges.length && (
+        <section aria-labelledby="h-open-challenges">
+          <h2 id="h-open-challenges">{rt('ch.open.title')}</h2>
+          <ul className="plain">
+            {offered.data.challenges.map((c) => (
+              <li key={c.id}>
+                <details>
+                  <summary>
+                    {c.name} <span className="muted">{rt('ch.open.by', { name: c.by, total: c.prompts.length })}</span>
+                  </summary>
+                  <ul>
+                    {c.prompts.map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                </details>
+                <button type="button" onClick={() => void join(c.id)}>
+                  {rt('ch.join', { name: c.name })}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <form className="challenge-new" onSubmit={start} aria-labelledby="h-new-challenge">
         <h2 id="h-new-challenge">{rt('ch.new')}</h2>
         <label>

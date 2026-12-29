@@ -1,0 +1,18 @@
+{
+  "title": "Empezar con una etiqueta o un enlace",
+  "help": "Pon este enlace en una etiqueta, una tarjeta o un botón de la pantalla de inicio. Al abrirlo, el libro sigue donde lo dejaste.",
+  "which": "Copia",
+  "link": "Enlace",
+  "copy": "Copiar el enlace",
+  "copied": "Copiado",
+  "write": "Escribirlo en una etiqueta NFC",
+  "hold": "Acerca la etiqueta a la parte de atrás del teléfono…",
+  "written": "Escrita. Toca la etiqueta con el teléfono para empezar el libro.",
+  "cancel": "Cancelar",
+  "failed": "No se pudo escribir la etiqueta. Puede que esté bloqueada, sea muy pequeña o se apartara demasiado pronto.",
+  "refused": "El navegador no tiene permiso para usar NFC. Permítelo para este sitio e inténtalo de nuevo.",
+  "play": "Reproducir",
+  "ready": "Pulsa para seguir con este libro. Los navegadores solo reproducen sonido después de pulsar.",
+  "none": "Ese libro no tiene ninguna copia que puedas abrir aquí.",
+  "loading": "Buscando por dónde ibas…"
+}

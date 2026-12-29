@@ -57,6 +57,8 @@ export function initImpressionModels(sequelize: Sequelize) {
       userId: { type: DataTypes.UUID, allowNull: false },
       name: { type: DataTypes.STRING(120), allowNull: false },
       prompts: jsonColumn('prompts', []),
+      openToOthers: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      groupId: DataTypes.UUID,
       ...stamps
     },
     { sequelize, tableName: 'challenges' }

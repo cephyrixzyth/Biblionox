@@ -96,6 +96,15 @@ export interface PersonDetail {
   progress?: SeriesProgress
   /** For an author: who they are, once looked up. */
   profile?: AuthorProfile | null
+  /** For a series: the bigger one it is part of. */
+  parent?: SeriesFamily['parent']
+  /** For a series: those that are part of it. */
+  within?: SeriesFamily['within']
+}
+
+export interface SeriesFamily {
+  parent: { id: string; name: string; place: string | null } | null
+  within: { id: string; name: string; place: string | null; books: number; covers: string[] }[]
 }
 
 export interface AuthorProfile {
@@ -1380,7 +1389,7 @@ export interface CoverChoice {
 
 export class BiblionoxClient {
   constructor(
-    private readonly baseUrl: string,
+    private baseUrl: string,
     private token?: string,
     private readonly fetchImpl: typeof fetch = (...args) => fetch(...args)
   ) {}
@@ -1388,6 +1397,14 @@ export class BiblionoxClient {
   setToken(token: string | undefined) {
     this.token = token
   }
+
+  /** Uses another address of the same server from now on. */
+  moveTo(baseUrl: string) {
+    this.baseUrl = baseUrl
+  }
+
+  /** While the app finds out which address to use, requests wait for this. */
+  settling?: Promise<unknown>
 
   /** The language the app is showing, such as "es". Error messages come back in it when the server has them. */
   language?: () => string
@@ -1404,6 +1421,7 @@ export class BiblionoxClient {
   onSignedOut?: () => void
 
   private async request<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
+    if (this.settling) await this.settling
     const headers = this.headers()
     // The token this request carries. A request sent before the stored token was read (or with an
     // older sign-in) must not end the session the client holds by the time the answer comes back.
@@ -1516,6 +1534,11 @@ export class BiblionoxClient {
   /** Behind a sign-in portal: turns what it knows into a session. */
   proxySignIn(): Promise<{ token: string; user: SessionUser }> {
     return this.request('POST', '/api/v2/auth/proxy')
+  }
+
+  /** What an app needs to tell this server from another one at a second address. */
+  addressKey(): Promise<{ user: string; key: string }> {
+    return this.request('GET', '/api/v2/auth/address/key')
   }
 
   /** Ends this session on the server. */

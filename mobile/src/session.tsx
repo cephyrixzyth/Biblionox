@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
+import { forgetHomeAddress, keepHomeAddressFor } from './homeAddress'
 import { currentLocale, t } from './i18n'
 import { claimPlaces } from './places'
 import { unregisterPush } from './push'
@@ -147,6 +148,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The device's secure storage refused the sign-in (a build without keychain access, for one).
       throw new Error(t('signin.cantSave'))
     }
+    await keepHomeAddressFor(u.id)
     kv.set(SERVER_KEY, base)
     kv.set(USER_KEY, u)
     claimPlaces(`${base}|${u.id}`)
@@ -226,6 +228,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Ends the session on the server too, when it can be reached.
     await soon(client.logout())
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined)
+    await forgetHomeAddress()
     kv.remove(USER_KEY)
     client.setToken(undefined)
     setUser(null)

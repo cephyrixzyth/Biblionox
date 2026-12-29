@@ -106,7 +106,7 @@ test('edits chapters in the audio tools', async ({ page }) => {
 })
 
 test('keeps a clip and plays it, and plays a sample without starting the book', async ({ page }) => {
-  await openBook(page, 'Echo One')
+  await openBook(page, 'The Keeper')
   await page.getByRole('button', { name: /Listen|Resume/ }).click()
   const player = page.getByRole('region', { name: 'Now playing' })
   await player.getByRole('button', { name: 'Bookmarks' }).click()
@@ -130,4 +130,106 @@ test('keeps a clip and plays it, and plays a sample without starting the book', 
   await expect(sample).toBeVisible()
   await page.reload()
   await expect(sample).toBeVisible()
+})
+
+test('evens out loud and quiet, and offers a speaker the browser found', async ({ page }) => {
+  // No test machine has a speaker to find, so the browser's own answer is given here.
+  await page.addInitScript(() => {
+    const w = window as unknown as { chain: string[]; asked: number }
+    w.chain = []
+    w.asked = 0
+    // WebKit on Windows has no Web Audio.
+    const connect = window.AudioNode?.prototype.connect
+    if (connect) AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+      w.chain.push(`${this.constructor.name}>${(to[0] as object).constructor.name}`)
+      return (connect as (...a: unknown[]) => AudioNode).apply(this, to)
+    } as typeof connect
+    const remote = Object.assign(new EventTarget(), {
+      state: 'disconnected',
+      watchAvailability: async (say: (yes: boolean) => void) => (say(true), 1),
+      cancelWatchAvailability: async () => undefined,
+      prompt: async () => {
+        w.asked++
+        remote.state = 'connected'
+        remote.dispatchEvent(new Event('connect'))
+      }
+    })
+    Object.defineProperty(HTMLMediaElement.prototype, 'remote', { get: () => remote })
+  })
+  await page.reload()
+  await openBook(page, 'The Keeper')
+  await page.getByRole('button', { name: /^(Listen|Resume at .*)$/ }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await player.getByRole('button', { name: 'Settings' }).click()
+  await player.getByRole('button', { name: 'Play on a speaker or TV' }).click()
+  await expect(player.getByRole('button', { name: 'Playing on another device' })).toBeVisible()
+  // Nothing done to the sound here reaches the other device.
+  const even = player.getByRole('checkbox', { name: 'Even out loud and quiet' })
+  await expect(even).toBeDisabled()
+  await page.evaluate(() => {
+    const remote = document.querySelector('audio')!.remote as unknown as { state: string } & EventTarget
+    remote.state = 'disconnected'
+    remote.dispatchEvent(new Event('disconnect'))
+  })
+  await even.check()
+  if (!(await page.evaluate(() => 'AudioContext' in window))) return
+  await expect(player.getByText(/^To play on a speaker or TV/)).toBeVisible()
+  const chain = () => page.evaluate(() => (window as unknown as { chain: string[] }).chain)
+  await expect.poll(chain).toEqual(expect.arrayContaining(['GainNode>AudioDestinationNode', 'DynamicsCompressorNode>GainNode', 'MediaElementAudioSourceNode>DynamicsCompressorNode']))
+  await player.getByRole('button', { name: 'Use my usual settings' }).click()
+  await expect(even).not.toBeChecked()
+  await expect.poll(async () => (await chain()).at(-1)).toBe('MediaElementAudioSourceNode>GainNode')
+})
+
+const sounding = (page: Page) => page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => a.getAttribute('src') && !a.paused))
+const placeIn = (page: Page) => page.evaluate(() => [...document.querySelectorAll('audio')].find((a) => a.getAttribute('src'))?.currentTime ?? -1)
+
+test('works the player on another device', async ({ page, browser }) => {
+  await openBook(page, 'The Keeper')
+  await page.getByRole('button', { name: /^(Listen|Resume at .*)$/ }).click()
+  await expect.poll(() => sounding(page)).toBe(true)
+  const other = await (await browser.newContext()).newPage()
+  await signIn(other)
+  await other.goto('/#/player')
+  const there = other.getByRole('group', { name: /^The Keeper, / })
+  // The pages of the tests before this one are closed, and go from the list.
+  await expect(there).toHaveCount(1, { timeout: 10_000 })
+  await there.getByRole('button', { name: 'Pause' }).click()
+  await expect.poll(() => sounding(page)).toBe(false)
+  await there.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => sounding(page)).toBe(true)
+  await other.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/other-players.png` : test.info().outputPath('other-players.png') })
+  // Taken over here: it stops there.
+  await there.getByRole('button', { name: 'Play here instead' }).click()
+  await expect.poll(() => sounding(other)).toBe(true)
+  await expect.poll(() => sounding(page)).toBe(false)
+  await other.context().close()
+})
+
+test('hears a book together with someone else', async ({ page, browser }) => {
+  await openBook(page, 'The Keeper')
+  await page.getByRole('button', { name: /^(Listen|Resume at .*)$/ }).click()
+  await page.goto('/#/player')
+  await page.getByRole('button', { name: 'Start listening together' }).click()
+  const link = await page.getByLabel(/^Send this link/).inputValue()
+  const other = await (await browser.newContext()).newPage()
+  await other.goto('/')
+  await other.getByLabel('Username').fill('reader')
+  await other.getByLabel('Password').fill('turn the page')
+  await other.getByRole('button', { name: 'Sign in' }).click()
+  await expect(other.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await other.goto(link)
+  await other.getByRole('button', { name: 'Join and play' }).click()
+  await expect(page.getByText('Listening now: listener, reader')).toBeVisible()
+  await expect.poll(() => sounding(other)).toBe(true)
+  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/together.png` : test.info().outputPath('together.png') })
+  // Whoever pauses does it for both, whichever side it is.
+  await other.getByRole('region', { name: 'Now playing' }).getByRole('button', { name: 'Pause' }).click()
+  await expect.poll(() => sounding(page)).toBe(false)
+  await expect.poll(async () => Math.abs((await placeIn(page)) - (await placeIn(other)))).toBeLessThan(2.5)
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await expect.poll(() => sounding(other)).toBe(true)
+  await page.getByRole('button', { name: 'Leave' }).click()
+  await expect(other.getByText('Listening now: reader')).toBeVisible()
+  await other.context().close()
 })

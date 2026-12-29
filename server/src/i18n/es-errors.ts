@@ -71,6 +71,7 @@ export const esErrors: Record<string, string> = {
   'Sign in with single sign-on': 'Entra con el inicio de sesión único',
   'That took too long. Sign in again.': 'Se tardó demasiado. Vuelve a entrar.',
   'Sign in again': 'Vuelve a entrar',
+  'Not a question this server answers': 'Este servidor no responde a esa pregunta',
   'Sign in first': 'Entra primero',
   'That sign-in expired. Try again.': 'Ese inicio de sesión caducó. Vuelve a probar.',
   'The proxy did not say who you are': 'El proxy no dijo quién eres',
@@ -388,7 +389,7 @@ export const esErrors: Record<string, string> = {
   'Choose a physical book CSV': 'Elige un CSV de libros impresos',
   'A physical book CSV needs copy_id, isbn and title columns and at most 500 copies': 'Un CSV de libros impresos necesita las columnas copy_id, isbn y title, y 500 ejemplares como máximo',
   'Choose valid rows from the preview': 'Elige filas válidas de la vista previa',
-  'Reading page numbers from photos needs tesseract on the server (the OCR image includes it)': 'Para leer números de página en fotos hace falta tesseract en el servidor (la imagen con OCR lo incluye)',
+  'Reading photos of pages needs tesseract on the server (the OCR image includes it)': 'Para leer fotos de páginas hace falta tesseract en el servidor (la imagen con OCR lo incluye)',
   "The photo couldn't be read": 'No se pudo leer la foto',
   'Not a physical copy': 'No es un ejemplar impreso',
   'Give the page as a whole number': 'Escribe la página como número entero',
@@ -613,6 +614,23 @@ export const esErrors: Record<string, string> = {
   'Write at least one prompt': 'Escribe al menos una propuesta',
   'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
   'Remove an old challenge first': 'Quita antes un reto antiguo',
+  'Turn on sharing under Community first': 'Activa antes compartir en Comunidad',
+  'A story arc cannot be part of a series': 'Un arco argumental no puede ser parte de una serie',
+  'A series cannot be part of itself': 'Una serie no puede ser parte de sí misma',
+  'Too many players are open': 'Hay demasiados reproductores abiertos',
+  'That player is closed': 'Ese reproductor está cerrado',
+  'Unknown command': 'Orden desconocida',
+  'Give a number': 'Indica un número',
+  'Everyone has left, so this has ended': 'Todos se han ido, así que esto ha terminado',
+  'Too many are listening together right now': 'Hay demasiada gente escuchando junta ahora mismo',
+  'This book is not in your library': 'Este libro no está en tu biblioteca',
+  'parts must be a list': 'parts debe ser una lista',
+  'A due date looks like 2026-03-31': 'Una fecha de devolución se escribe así: 2026-03-31',
+  'A renewal needs the new due date': 'Una renovación necesita la nueva fecha de devolución',
+  'You can keep track of {1} borrowed books at a time': 'Puedes llevar la cuenta de {1} libros prestados a la vez',
+  'A book can list {1} stories at most': 'Un libro puede tener {1} relatos en la lista como máximo',
+  'read must be true or false': 'read debe ser true o false',
+  'open must be true or false': 'open debe ser true o false',
   'Follow this show first': 'Primero sigue este programa',
   'That episode is not in this show': 'Ese episodio no es de este programa',
   'This feed asks for a name and password': 'Este canal pide un nombre y una contraseña',
@@ -763,6 +781,32 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  // The words in a comic page
+  'Choose a language': 'Elige un idioma',
+  'This page is too big, or in a format that cannot be translated': 'Esta página es demasiado grande o está en un formato que no se puede traducir',
+
+  // A photo of a shelf
+  'Send a photo of the shelf': 'Envía una foto de la estantería',
+
+  // The order of a shelf
+  'A smart shelf is ordered by its rules': 'Una estantería inteligente se ordena por sus reglas',
+  'Give the books in order': 'Indica los libros en orden',
+
+  // Asking for a book
+  'Say what you would like to read': 'Di qué te gustaría leer',
+
+  // Questions and quizzes about a book
+  'Ask a question': 'Haz una pregunta',
+  'Nothing before your place has been written up yet. Open the recap first': 'Todavía no se ha escrito nada de lo que hay antes de tu lugar. Abre primero el resumen',
+  'Wait for the answer to your last question': 'Espera la respuesta a tu última pregunta',
+
+  // Recordings and pictures with a book
+  'Send a recording or a picture': 'Envía una grabación o una imagen',
+  'You can keep {1} recordings and pictures': 'Puedes guardar {1} grabaciones e imágenes',
+  'That file is too big': 'Ese archivo es demasiado grande',
+  'That recording could not be read': 'No se pudo leer esa grabación',
+  'That recording is empty': 'Esa grabación está vacía',
+
   'A Dewey number starts with three digits, such as 823.912': 'Un número Dewey empieza por tres cifras, como 823.912',
   'A Library of Congress number starts with letters and a number, such as PR6045': 'Una signatura de la Biblioteca del Congreso empieza por letras y un número, como PR6045',
   'The page took too long to answer': 'La página tardó demasiado en responder',

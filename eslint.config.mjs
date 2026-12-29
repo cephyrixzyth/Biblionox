@@ -11,6 +11,6 @@ export default tseslint.config(
   },
   {
     files: ['web/public/*.js'],
-    languageOptions: { globals: { document: 'readonly', localStorage: 'readonly' } }
+    languageOptions: { globals: { document: 'readonly', localStorage: 'readonly', self: 'readonly', caches: 'readonly', URL: 'readonly', Response: 'readonly' } }
   }
 )

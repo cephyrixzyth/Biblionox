@@ -1,0 +1,10 @@
+{
+  "partOf": "Parte de",
+  "place": "número {n}",
+  "inside": "Series que contiene",
+  "set": "Parte de una serie mayor",
+  "name": "La serie mayor",
+  "nameHelp": "Su nombre. Si no existe, se crea; déjalo vacío para ninguna.",
+  "number": "Número en ella",
+  "save": "Guardar"
+}

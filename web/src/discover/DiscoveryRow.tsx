@@ -45,6 +45,7 @@ export function DiscoveryRow({ shelf, title, hasSources, isAdmin }: { shelf: Dis
   }, [client, shelf, hasSources, isAdmin])
 
   const headingId = `h-${shelf}`
+  const deals = shelf === 'deals-digital' || shelf === 'deals-print'
   const empty = data && data.items.length === 0 && !data.pending
   // People who aren't admins don't need an empty row.
   if (empty && !isAdmin) return null
@@ -52,15 +53,15 @@ export function DiscoveryRow({ shelf, title, hasSources, isAdmin }: { shelf: Dis
     <section aria-labelledby={headingId} className="home-row discovery-row" aria-busy={!data || data.pending}>
       <div className="row-head">
         <h2 id={headingId}>{title}</h2>
-        {shelf !== 'free' && data && data.items.length > 0 && <span className="muted row-note">{t('home.offer.priceNote')}</span>}
+        {deals && data && data.items.length > 0 && <span className="muted row-note">{t('home.offer.priceNote')}</span>}
       </div>
       {!hasSources && <p className="muted">{t('home.offer.noSources')}</p>}
       {hasSources && !data && <p className="muted">{t('home.offer.loading')}</p>}
-      {empty && <p className="muted">{shelf === 'free' ? t('home.offer.noFree') : t('home.offer.noDeals', { n: String(minDiscount ?? 50) })}</p>}
+      {empty && <p className="muted">{!deals ? t('home.offer.noFree') : t('home.offer.noDeals', { n: String(minDiscount ?? 50) })}</p>}
       {data && data.items.length > 0 && (
         <ScrollRow>
           {data.items.map((o) => (
-            <OfferCard key={o.key} offer={o} canAdd={isAdmin} />
+            <OfferCard key={o.key} offer={o} canAdd={isAdmin} popular={shelf === 'popular'} />
           ))}
         </ScrollRow>
       )}
@@ -94,12 +95,13 @@ function OfferCover({ offer }: { offer: DiscoveryOffer }) {
   )
 }
 
-function OfferCard({ offer, canAdd }: { offer: DiscoveryOffer; canAdd: boolean }) {
+function OfferCard({ offer, canAdd, popular }: { offer: DiscoveryOffer; canAdd: boolean; popular: boolean }) {
   const { client } = useApp()
   const [adding, setAdding] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
   const [addedWork, setAddedWork] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const free = !offer.price || offer.price.amount === 0
+  // A chart gives no prices, which doesn't make its books free.
+  const free = popular ? offer.price?.amount === 0 : !offer.price || offer.price.amount === 0
   const was = offer.listPrice ?? offer.wasPrice
 
   const add = async () => {
@@ -152,6 +154,8 @@ function OfferCard({ offer, canAdd }: { offer: DiscoveryOffer; canAdd: boolean }
         <a className="offer-owned" href={href.work(offer.ownedWorkId)}>
           {t('home.offer.owned')}
         </a>
+      ) : popular ? (
+        <AskFor offer={offer} />
       ) : (
         canAdd &&
         offer.download && (
@@ -174,5 +178,42 @@ function OfferCard({ offer, canAdd }: { offer: DiscoveryOffer; canAdd: boolean }
         )
       )}
     </li>
+  )
+}
+
+/** Asks for a book that isn't in the library, as from the Requests page. */
+function AskFor({ offer }: { offer: DiscoveryOffer }) {
+  const { client, user } = useApp()
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  if (user.role === 'guest' || user.kidsMode) return null
+  const ask = async () => {
+    setState('busy')
+    setError(null)
+    try {
+      await client.createRequest({ format: offer.format === 'audiobook' ? 'audiobook' : 'ebook', title: offer.title, author: offer.authors[0], candidate: { title: offer.title, ...(offer.authors.length ? { authors: offer.authors } : {}) } })
+      setState('done')
+    } catch (e) {
+      setError((e as Error).message)
+      setState('idle')
+    }
+  }
+  return (
+    <>
+      {state === 'done' ? (
+        <span className="offer-owned" role="status">
+          {t('series.asked')}
+        </span>
+      ) : (
+        <button type="button" className="offer-add" disabled={state === 'busy'} aria-label={t('home.offer.askNamed', { title: offer.title })} onClick={() => void ask()}>
+          {t('home.offer.ask')}
+        </button>
+      )}
+      {error && (
+        <span className="offer-error" role="alert">
+          {error}
+        </span>
+      )}
+    </>
   )
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { useCoverColour } from '../lib/coverColour'
 import { ls } from '../lib/listeningText'
 import { Board, type PanelDef } from '../panels/Board'
 import { p as text } from '../panels/text'
@@ -11,6 +12,8 @@ import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
 import { BookmarksPanel, NextOffer, QueuePanel, SettingsPanel, SleepPanel, TranscriptPanel, Transport, usePlayer } from './Player'
 import { BigPlayer } from './BigPlayer'
+import { OtherPlayers } from './OtherPlayers'
+import { TogetherPanel } from './Together'
 import { chapterAt, formatTime } from './timeline'
 
 function Chapters() {
@@ -35,6 +38,7 @@ function Chapters() {
 export function PlayerPage() {
   const p = usePlayer()
   const { client } = useApp()
+  const colours = useCoverColour(p.session?.work)
   const [arranging, setArranging] = useState(false)
   const [big, setBig] = useState(false)
   const [hasGuide, setHasGuide] = useState(false)
@@ -60,6 +64,7 @@ export function PlayerPage() {
             {text('player.choose')}
           </a>
         </p>
+        <OtherPlayers />
       </>
     )
   const heading = (title: string, body: React.ReactNode, own: boolean) => (
@@ -76,12 +81,13 @@ export function PlayerPage() {
     def('bookmarks', t('player.bookmarks'), s.work ? <BookmarksPanel key={s.work.id} /> : null),
     def('transcript', t('player.transcript'), s.episode?.transcriptUrl ? <TranscriptPanel key={s.episode.id} episodeId={s.episode.id} /> : null),
     def('guide', t('guide.title'), hasGuide && s.work && s.holdingId ? <GuidePanel key={s.holdingId} source={{ holdingId: s.holdingId, place: guidePlace }} placeKey={String(Math.floor(p.position / 60))} /> : null, true),
+    def('together', ls('together'), s.holdingId ? <TogetherPanel /> : null),
     def('sleep', t('player.sleep'), <SleepPanel onDone={() => undefined} />),
     def('settings', t('player.settings'), <SettingsPanel />)
   ]
   return (
     // Touching anything here, in a panel's own window too, ends a sleep timer's fade as it does in the bar.
-    <div onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
+    <div style={colours} onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
       <section className="now-playing" aria-label={t('player.title')}>
         {s.work && <Cover work={s.work} size="md" />}
         <div>
@@ -111,6 +117,7 @@ export function PlayerPage() {
         </div>
       </section>
       {big && <BigPlayer onClose={() => setBig(false)} />}
+      <OtherPlayers />
       <Board screen="player" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
     </div>
   )

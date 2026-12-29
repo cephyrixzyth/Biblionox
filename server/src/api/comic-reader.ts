@@ -2,13 +2,16 @@ import { existsSync } from 'node:fs'
 import express, { type Request, type Response, type Router } from 'express'
 import { canSeeFile, canSeeHolding, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { pageWords } from '../comics/page-words.js'
 import { comicPage, comicPageCount } from '../comics/pages.js'
 import { COMIC_EXT } from '../library/media-types.js'
 import { File } from '../model/index.js'
 import { UUID } from '../ids.js'
+import { aiConfig, completer } from '../reading/ai.js'
 import { neighboursFor } from '../reading/comic-neighbours.js'
 import { resetView, saveView, viewFor } from '../reading/comic-view.js'
 import { wrap } from './util.js'
+import type { V2Services } from './v2.js'
 
 /** A demo server's guest account can look but not keep anything. */
 function notGuest(req: Request, res: Response): boolean {
@@ -18,7 +21,7 @@ function notGuest(req: Request, res: Response): boolean {
 }
 
 /** What the browser's comic reader needs beyond the file itself. */
-export function comicReaderRouter(): Router {
+export function comicReaderRouter(services: V2Services = {}): Router {
   const r = express.Router()
   const json = express.json({ limit: '50kb' })
   const me = (req: Request) => req.user!.get('id') as string
@@ -70,6 +73,38 @@ export function comicReaderRouter(): Router {
       if (!page) return void res.status(404).json({ error: 'No such page' })
       res.set({ 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' })
       res.type(page.mime).send(Buffer.from(page.data))
+    })
+  )
+
+  // The words in one page, translated by the AI service.
+  const asking = new Set<string>()
+  r.post(
+    '/files/:id/pages/:page/words',
+    requireUser,
+    json,
+    wrap(async (req, res) => {
+      if (!notGuest(req, res)) return
+      const c = (services.ai ?? aiConfig)()
+      if (!c) return void res.status(409).json({ error: 'No AI service is set up on this server' })
+      const { to, rtl } = (req.body ?? {}) as { to?: unknown; rtl?: unknown }
+      if (typeof to !== 'string' || !/^[a-z]{2,3}(-[A-Za-z]{2,8})?$/.test(to)) return void res.status(400).json({ error: 'Choose a language' })
+      const p = await archive(req, res)
+      if (!p) return
+      const n = String(req.params.page)
+      const page = /^\d{1,6}$/.test(n) ? await comicPage(p, Number(n)) : null
+      if (!page) return void res.status(404).json({ error: 'No such page' })
+      if (asking.has(me(req))) return void res.status(429).json({ error: 'Wait for the answer to your last question' })
+      asking.add(me(req))
+      const gone = new AbortController()
+      res.on('close', () => gone.abort())
+      try {
+        const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(to) ?? to
+        res.json({ lines: await pageWords(page.data, language, rtl === true, c, completer(c), gone.signal) })
+      } catch (err) {
+        if (!gone.signal.aborted) throw err
+      } finally {
+        asking.delete(me(req))
+      }
     })
   )
 

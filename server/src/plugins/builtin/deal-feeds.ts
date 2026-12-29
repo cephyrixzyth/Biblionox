@@ -21,7 +21,7 @@ export const manifest: PluginManifest = {
   }
 }
 
-const FIELD: Record<DiscoveryShelf, string> = { 'deals-digital': 'digital', 'deals-print': 'print', free: 'free' }
+const FIELD: Record<DiscoveryShelf, string> = { 'deals-digital': 'digital', 'deals-print': 'print', free: 'free', popular: 'popular' }
 
 export function feedUrls(raw: unknown): string[] {
   return String(raw ?? '')

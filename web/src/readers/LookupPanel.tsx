@@ -4,6 +4,8 @@ import { useApp } from '../context'
 import { currentLocale, t } from '../i18n'
 import { ev } from '../lib/eveningText'
 import { readerPrefs, setReaderPrefs } from '../lib/prefs'
+import { rt } from '../lib/readingText'
+import { PageTranslation } from './PageTranslation'
 import { cleanHtml, htmlText } from '../lib/sanitize'
 
 export interface Selection {
@@ -42,7 +44,7 @@ export function contextOf(range: Range): string {
   return text.slice(0, 400)
 }
 
-export function LookupPanel({ mode, selection, language, workId }: { mode: 'define' | 'translate'; selection: Selection | null; language: string | null; workId: string }) {
+export function LookupPanel({ mode, selection, language, workId, page }: { mode: 'define' | 'translate'; selection: Selection | null; language: string | null; workId: string; /** The part of the book on the screen, where a whole page can be translated. */ page?: Range | null }) {
   const { client, user } = useApp()
   const [features, setFeatures] = useState<ReadingFeatures | null | undefined>(undefined)
   const [entries, setEntries] = useState<DictionaryEntry[] | null>(null)
@@ -51,6 +53,7 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
   const [target, setTarget] = useState(readerPrefs().translateTo ?? currentLocale().split('-')[0])
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [wholePage, setWholePage] = useState(false)
   const word = selection?.text.trim() ?? ''
 
   useEffect(() => {
@@ -62,7 +65,7 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
     setTranslation(null)
     setError(null)
     setSaved(false)
-    if (!word) return
+    if (!word || (mode === 'translate' && wholePage)) return
     let cancelled = false
     if (mode === 'define') {
       // A dictionary looks up one word; a longer selection is looked up by its first word.
@@ -84,7 +87,7 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
     return () => {
       cancelled = true
     }
-  }, [word, mode, target, features?.translate, language])
+  }, [word, mode, target, features?.translate, language, wholePage])
 
   async function save() {
     const first = entries?.[0]
@@ -93,9 +96,47 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
     setSaved(true)
   }
 
-  if (!word) return <p className="muted">{t(mode === 'define' ? 'lookup.selectWord' : 'lookup.selectText')}</p>
+  const into = (
+    <label>
+      {t('lookup.into')}{' '}
+      <select
+        value={target}
+        onChange={(e) => {
+          setTarget(e.target.value)
+          setReaderPrefs({ translateTo: e.target.value })
+        }}
+      >
+        {(features?.translate?.languages.length ? features.translate.languages : [{ code: target, name: target }]).map((l) => (
+          <option key={l.code} value={l.code}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  const whole = mode === 'translate' && !!features?.translate && page !== undefined && (
+    <label className="inline">
+      <input type="checkbox" checked={wholePage} onChange={(e) => setWholePage(e.target.checked)} /> {rt('translate.page')}
+    </label>
+  )
+  if (whole && wholePage)
+    return (
+      <div className="lookup">
+        {whole}
+        {into}
+        <PageTranslation range={page ?? null} target={target} language={language} />
+      </div>
+    )
+  if (!word)
+    return (
+      <div className="lookup">
+        {whole}
+        <p className="muted">{t(mode === 'define' ? 'lookup.selectWord' : 'lookup.selectText')}</p>
+      </div>
+    )
   return (
     <div className="lookup" aria-live="polite">
+      {whole}
       <h2 className="lookup-word">{mode === 'define' ? word.split(/\s+/)[0] : word}</h2>
       {mode === 'define' && !user.kidsMode && word.length <= 100 && (
         <p className="small">
@@ -126,22 +167,7 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
             <p className="muted">{t('lookup.noTranslate')}</p>
           ) : (
             <>
-              <label>
-                {t('lookup.into')}{' '}
-                <select
-                  value={target}
-                  onChange={(e) => {
-                    setTarget(e.target.value)
-                    setReaderPrefs({ translateTo: e.target.value })
-                  }}
-                >
-                  {(features.translate.languages.length ? features.translate.languages : [{ code: target, name: target }]).map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {into}
               {translation === null && !error ? <p aria-busy="true">{t('lookup.translating')}</p> : <p className="lookup-translation">{translation}</p>}
             </>
           )}

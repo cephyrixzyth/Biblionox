@@ -54,6 +54,7 @@ Comics and manga open in the comic reader. A large comic (over 25 MB) opens stra
 - **Magnifier** puts a lens over the page under your pointer or finger. It isn't available in long strip or on a turned page.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
 - **Panel by panel**, or `p`, enlarges one panel at a time and dims the rest; each page turn goes to the next panel, in reading order. Panels are found from the gaps between them. A page where that isn’t clear (one big picture, or panels that run into each other) is shown whole. It works in the phone and tablet apps too, under the comic’s settings.
+- **Translate the page** lists what the balloons and captions on the page say, in the language you choose, with the original under each. It needs an [AI service](./recaps) that can look at pictures, and each page is sent only when you press the button. A page is translated once per language and kept on the server.
 - **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
 - Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
 - A page can be fitted whole, to the width, to the height or shown at its original size. Zoom with two fingers, `Ctrl` and the wheel, or `+`, `-` and `0`. A page taller than the screen is read a screen at a time before turning. `r` rotates a sideways page, and it stays rotated.
@@ -74,6 +75,8 @@ In the phone and tablet app, open a PDF, tap the middle of the page and then the
 
 **Pages** shows every page small, to find one by what is on it. **Trim margins** hides the plain margins, so the words fill more of the screen; it stays on for your PDFs until you turn it off.
 
+**As text** shows the words of each page as running text that fits the screen, which is easier on a phone. The zoom buttons change the size of the letters. Paragraphs and headings are worked out from where the words sit, so tables and formulas may come out jumbled, and pictures are left out; turn it off to see the page as printed. Marking up is for the printed page only. The choice is kept in this browser.
+
 **Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
 
 **Download a copy with notes**, at the top of the **Notes** list, saves a new PDF with your highlights, pinned notes and handwriting written into it, to print, send, or open in another PDF app or on an e-reader. They go in as standard PDF annotations, so other apps show them, open a note when you click it, and can edit or remove them. The book's own file in your library is not changed. The copy holds only your own marks, and needs an account that is allowed to download. A PDF over 300 MB, or one that needs a password to open, can't be copied this way.
@@ -93,6 +96,8 @@ Plural and past forms of English words are tried too, so "lanterns" finds "lante
 
 Select some text and press **Translate** (or `l`). This needs a LibreTranslate-compatible server in `TRANSLATE_URL`, which you can run yourself so nothing leaves your network. Pick the language to translate into under **Preferences**.
 
+Tick **The whole page, as I read** in the same panel to have each paragraph of an ebook's open page with its translation under it. It follows as you turn pages, and only asks for the pages you stop at.
+
 ## Vocabulary and flashcards
 
 From a word's look-up panel, **Save to vocabulary** keeps the word, its definition and the sentence you found it in. The **Vocabulary** page lists them; mark each one new, learning or known, and add a note. Export them as:
@@ -109,11 +114,19 @@ Footnote links open the note in a pop-up instead of jumping to the end of the bo
 
 In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns. **Stronger word starts** makes the first letters of each word stand out and the rest lighter, which some people find easier to follow. Copying, highlights and saved places are not changed. The setting shows only in browsers that can do it.
 
+**Leave out paragraphs with these words** hides what comes back in every chapter, such as a site's name or a translator's note. Write one to a line; `*` stands for anything. Reading aloud and one word at a time skip them too. Paragraphs over 400 letters stay, since those are likely the story itself. The book isn't changed, so your place and highlights stay where they are, and emptying the box brings everything back.
+
+**Point out hard words** puts a dotted line under words you may not know: only the rarest, some, or many. Press one for a hint of a few words, and **More about it** for the full entry. It needs a [dictionary](#dictionaries) on the server, and goes by how seldom a word turns up in your library's own books in that language, so it starts working once there are at least three with their text read. Names are left alone. Nothing leaves your server.
+
 Choose **Your own** as the theme to pick the page and text colours yourself. A warning shows when the two are too close to read easily. You can also set the space between letters, words and paragraphs; left alone, each keeps what the book asks for.
 
 These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
 
 **Page grain** puts a faint paper or linen grain behind the words. E-ink mode leaves it out.
+
+**Page turns** can be at once, a slide or a fade. E-ink mode, and a device set to show less motion, always turn at once.
+
+**Lines run** is for Japanese and Chinese books above all: as the book says, across the page, or down the page from the right. The book opens again at the same place when you change it. **Show the small readings** hides or shows the furigana or pinyin a book has above its words; it can't add them to a book without them.
 
 ## Moving about
 
@@ -174,6 +187,8 @@ into doesn't turn.
 
 The phone has the same choices in the reader's settings, kept on the phone, and uses them for PDFs too.
 
+An Android phone can also give a small vibration when a page turns or a player button is pressed. Switch it on under **Look**.
+
 ## Books saved on the phone
 
 **Save on this device** on a book's page keeps a copy on the phone for when there is no connection. At the bottom
@@ -185,6 +200,12 @@ of **On this device** you can choose:
   highlights stay on the server, and a book you started again is kept.
 - **Save the next book in the series when one is finished**: for books you had saved. It waits for
   Wi-Fi if you chose that.
+
+## Two books side by side
+
+**Beside another book**, on a book's page, opens that copy next to another book or another copy of the same
+one, such as a translation or a newer edition. Each side keeps its own place, tools and marks. On a screen held
+upright they are one above the other.
 
 ## Reading ruler
 
@@ -242,3 +263,9 @@ With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud 
 ## Recaps and the book guide
 
 With an AI service set up, the ebook and PDF readers and the audiobook player can show the story so far and a guide to the book's characters and terms, without giving away anything past your place. See [Recaps and the book guide](./recaps).
+
+## Picture books and other fixed pages
+
+A book whose pages are made to one size, as picture books and some cookbooks are, shows two facing pages side by side in a wide window and one at a time on a phone held upright. The text settings don't change such pages. Highlights in them are kept in the list but are not drawn on the page.
+
+When a book brings its own narration, **Read to me** plays it: the words are marked as they are said and the pages turn by themselves. Turn a page yourself and it goes on from there. The two arrows go to the line before or after, and the speed is the one you use for **Read aloud**. This is for narration inside the ebook; for an audiobook that goes with an ebook, see read-along.

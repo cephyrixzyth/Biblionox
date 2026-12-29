@@ -10,6 +10,7 @@ import { addWork } from '../src/library/catalog.js'
 import { BookGuide, BookGuidePart, BookTextFile, File, Library, Work } from '../src/model/index.js'
 import { aiConfig, completer, type AiConfig } from '../src/reading/ai.js'
 import { defineGuideJobs, matchHref, mergeEntries, parseAnswer, planParts } from '../src/reading/guide.js'
+import { bestPassages } from '../src/reading/guide-ask.js'
 import { indexFile } from '../src/search/indexer.js'
 import { epubSections } from '../src/search/text.js'
 import { makeEpub } from './helpers/epub.js'
@@ -37,6 +38,7 @@ function answerFor(user: string) {
     entries: here.map((p) => ({ name: p, kind: 'character', aliases: [`${p} the Watcher`], note: `${p} guards ${/secret-\d+/.exec(passage)?.[0]}.` }))
   })
 }
+const QUIZ = `Here:\n{"questions":[{"question":"Who guards the wall first?","right":"Dora","wrong":["Bram","Cleo","Bram"],"why":"The first chapter says so."},{"question":"Only one choice?","right":"Yes","wrong":["Yes"]}]}`
 const stand = http.createServer((req, res) => {
   let body = ''
   req.on('data', (d) => (body += d))
@@ -54,7 +56,7 @@ const stand = http.createServer((req, res) => {
       failNext--
       return void res.writeHead(500).end('model crashed')
     }
-    const text = chatter-- > 0 ? 'Sure! Here you go.' : `<think>hmm</think>Here is the JSON:\n\`\`\`json\n${answerFor(user.content)}\n\`\`\``
+    const text = system.content.includes('short quiz') ? QUIZ : system.content.includes('answer a reader') ? '<think>Bram?</think> Bram guards it.' : chatter-- > 0 ? 'Sure! Here you go.' : `<think>hmm</think>Here is the JSON:\n\`\`\`json\n${answerFor(user.content)}\n\`\`\``
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text } }] }))
   })
 })
@@ -152,6 +154,18 @@ describe('helpers', () => {
     expect(() => parseAnswer('no json here')).toThrow(/form asked for/)
   })
 
+  it('picks the passages a question is about', () => {
+    const at = (texts: string[], question: string, room = 1000, earlier = '') => bestPassages(texts.map((text, seq) => ({ seq, text })), question, room, earlier).map((p) => p.seq)
+    const book = ['Bo went to the wall.', 'The ship came to the wall.', 'The wall was cold in the rain.']
+    expect(at(book, 'What did Bo do?')).toEqual([0])
+    expect(at(book, 'The ship?', 30)).toEqual([1])
+    expect(at(book, 'And the ship?', 30, 'Who is Bo?')).toEqual([1])
+    expect(at(book, 'Dragons')).toEqual([])
+    expect(at(['彼女は港へ行った。', '猫は魚を食べた。'], '猫は何を食べた？', 9)).toEqual([1])
+    // One too long for the room is cut rather than left out.
+    expect(bestPassages([{ seq: 0, text: 'ship '.repeat(50) }], 'ship', 40)[0].text).toHaveLength(40)
+  })
+
   it('joins entries by name or alias', () => {
     const merged = mergeEntries([
       { idx: 0, chapter: 'One', entries: [{ name: 'Ada Vane', kind: 'character', aliases: ['the Watcher'], note: 'a' }] },
@@ -219,6 +233,32 @@ describe('recap and guide', () => {
     expect((await get({ fraction: 0.02 })).body.state).toBe('early')
     // A section path the text doesn't have falls back to the fraction.
     expect((await get({ href: 'OEBPS/images/plate.xhtml', within: 0.5, fraction: 0.5 })).body.recap.story).toBe('So far: Ada, Bram.')
+  })
+
+  it('answers questions and sets a quiz from what is behind the reader, and nothing later', async () => {
+    const before = asked.length
+    const at = { href: 'OEBPS/text/c2.xhtml', within: 0 }
+    const send = (what: string, body: object, auth = reader.auth) => request(app).post(`/api/v2/files/${fileId}/guide/${what}`).send(body).set(auth)
+    const res = await send('ask', { ...at, question: 'What was Bram guarding, and where is Cleo?', before: [{ question: 'Who is Ada?', answer: 'A watcher.' }] })
+    expect(res.body).toEqual({ answer: 'Bram guards it.' })
+    const told = asked.at(-1)!
+    expect(told.user).toContain('So far: Ada, Bram.')
+    expect(told.user).toContain('guarding secret-2')
+    expect(told.user).toContain('READER: Who is Ada?')
+    // Chapter 3 is written up, but this reader hasn't finished it.
+    expect(told.user.replace(/QUESTION:[\s\S]*/, '')).not.toMatch(/Cleo|secret-[3-6]/)
+    expect(told.system + told.user).not.toMatch(/Harbor Wall|Quill Marlowe/)
+
+    const quiz = (await send('quiz', at)).body.questions
+    expect(quiz).toEqual([{ question: 'Who guards the wall first?', choices: ['Bram', 'Cleo', 'Dora'], answer: 2, why: 'The first chapter says so.' }])
+    expect(asked.at(-1)!.user).not.toMatch(/Cleo|secret-[3-6]/)
+
+    expect((await send('ask', { ...at, question: '  ' })).status).toBe(400)
+    expect((await send('ask', { href: 'OEBPS/text/c0.xhtml', within: 0.5, question: 'Who?' })).status).toBe(400)
+    expect((await send('ask', { ...at, question: 'Who?' }, guest.auth)).status).toBe(403)
+    const both = await Promise.all([send('ask', { ...at, question: 'Who?' }), send('ask', { ...at, question: 'Who?' })])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 429])
+    asked.length = before
   })
 
   it('carries on from where it stopped when the reader moves forward', async () => {

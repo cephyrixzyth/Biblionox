@@ -28,7 +28,7 @@ export const LIBRARY_ROWS = [
   'finished'
 ] as const
 /** Rows from outside the library, filled by discovery plugins. */
-export const DISCOVERY_ROWS = ['deals-digital', 'free', 'deals-print'] as const
+export const DISCOVERY_ROWS = ['deals-digital', 'free', 'popular', 'deals-print'] as const
 export type HomeRowId = (typeof LIBRARY_ROWS)[number] | (typeof DISCOVERY_ROWS)[number] | 'libraries' | `shelf:${string}`
 
 /** The order a new person sees. Personal shelves are added, hidden, after these. */
@@ -46,6 +46,7 @@ export const DEFAULT_ORDER: HomeRowId[] = [
   'more-by-authors',
   'because',
   'series-gaps',
+  'popular',
   'deals-print',
   'rediscover',
   'quick-listens',

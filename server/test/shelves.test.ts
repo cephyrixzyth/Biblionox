@@ -166,3 +166,43 @@ describe('shelves', () => {
     expect((await get('/api/v2/shelves')).body.shelves.map((s: { name: string }) => s.name)).toEqual(['Ebooks'])
   })
 })
+
+describe('a shelf in order', () => {
+  const as = (token: string) => ({ Authorization: `Bearer ${token}` })
+  // Tests above take books away, so these have their own.
+  const shelved = async (title: string) => {
+    const libraryId = (await Library.findOne())!.get('id') as string
+    ids[title] = (await addWork(sequelize, { title, editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, files: [{ path: `/books/${title}.epub` }] }] }] })).get('id') as string
+  }
+  it('keeps the order it is given, puts later books last, and goes back to newest first', async () => {
+    for (const title of ['One', 'Two', 'Three', 'Four']) await shelved(title)
+    const made = await request(app).post('/api/v2/shelves').set(as(me)).send({ name: 'Set' })
+    const at = `/api/v2/shelves/${made.body.id}`
+    for (const title of ['One', 'Two', 'Three']) await request(app).put(`${at}/works/${ids[title]}`).set(as(me)).expect(201)
+    const titles = async () => (await request(app).get(at).set(as(me))).body.works.map((w: { title: string }) => w.title)
+    const order = (workIds: unknown, token = me) => request(app).put(`${at}/order`).set(as(token)).send({ workIds })
+    expect((await order([ids['Two'], ids['Three'], ids['One']])).status).toBe(204)
+    expect(await titles()).toEqual(['Two', 'Three', 'One'])
+    await request(app).put(`${at}/works/${ids['Four']}`).set(as(me)).expect(201)
+    expect(await titles()).toEqual(['Two', 'Three', 'One', 'Four'])
+    expect((await order('x')).status).toBe(400)
+    expect((await order([], other)).status).toBe(404)
+    await order([])
+    expect((await titles())[0]).toBe('Four')
+    const smart = await request(app).post('/api/v2/shelves').set(as(me)).send({ name: 'Smart', kind: 'smart', rules: {} })
+    expect((await request(app).put(`/api/v2/shelves/${smart.body.id}/order`).set(as(me)).send({ workIds: [] })).status).toBe(400)
+  })
+
+  it('gives the PDFs of a shelf as a setlist', async () => {
+    const libraryId = (await Library.findOne())!.get('id') as string
+    const piece = async (title: string, files: string[]) => (await addWork(sequelize, { title, editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, files: files.map((f) => ({ path: `/books/${title}.${f}` })) }] }] })).get('id') as string
+    const [waltz, both, rag] = [await piece('Waltz', ['pdf']), await piece('Both', ['pdf', 'epub']), await piece('Rag', ['PDF'])]
+    const made = await request(app).post('/api/v2/shelves').set(as(me)).send({ name: 'Gig', workIds: [waltz, both, rag, ids['One']] })
+    await request(app).put(`/api/v2/shelves/${made.body.id}/order`).set(as(me)).send({ workIds: [rag, both, waltz] })
+    const list = (await request(app).get(`/api/v2/shelves/${made.body.id}/setlist`).set(as(me))).body
+    expect(list.name).toBe('Gig')
+    expect(list.pieces.map((p: { title: string }) => p.title)).toEqual(['Rag', 'Waltz'])
+    expect(list.pieces[0]).toMatchObject({ workId: rag, holdingId: expect.any(String) })
+    expect((await request(app).get(`/api/v2/shelves/${made.body.id}/setlist`).set(as(other))).status).toBe(404)
+  })
+})

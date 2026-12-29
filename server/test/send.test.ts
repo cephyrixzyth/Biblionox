@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { unzipSync } from 'fflate'
+import { unzipSync, zipSync } from 'fflate'
 import nodemailer from 'nodemailer'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -12,6 +13,7 @@ import { migrator } from '../src/db/migrate.js'
 import { JobQueue } from '../src/jobs/queue.js'
 import { addWork } from '../src/library/catalog.js'
 import { File, initModels, Job, Library, User } from '../src/model/index.js'
+import { tool } from '../src/acquisition/media.js'
 import { defineDeviceJobs } from '../src/sync/jobs.js'
 import { epubToKepub, kepubifyHtml, splitSentences } from '../src/sync/kepub.js'
 import { setMailTransport } from '../src/sync/send.js'
@@ -99,6 +101,36 @@ describe('send to device', () => {
     expect(Buffer.from(unzipSync(readFileSync(output))['OEBPS/nav.xhtml']).toString()).toContain('encoding="utf-8"')
     expect(readFileSync(file).equals(before)).toBe(true)
   })
+
+  it.skipIf(!tool('ffmpeg'))('sends a copy with smaller pictures when asked', async () => {
+    const auth = { Authorization: `Bearer ${token}` }
+    const file = path.join(dir, 'Atlas.epub')
+    const picture = path.join(dir, 'big.jpg')
+    // Noise doesn't pack well, so this is a big picture.
+    execFileSync(tool('ffmpeg')!, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'nullsrc=s=3000x4000,geq=random(1)*255:128:128', '-frames:v', '1', '-q:v', '2', picture])
+    const plain = unzipSync(makeEpub('Atlas'))
+    writeFileSync(file, zipSync({ mimetype: [plain.mimetype, { level: 0 }], ...plain, 'OEBPS/map.jpg': readFileSync(picture), 'OEBPS/broken.jpg': new Uint8Array(100_000) }))
+    const libraryId = (await Library.findOne())!.get('id') as string
+    await addWork(sequelize, { title: 'Atlas', editions: [{ format: 'ebook', holdings: [{ kind: 'local', libraryId, files: [{ path: file }] }] }] })
+    const atlas = (await File.findOne({ where: { path: file } }))!.get('id') as string
+    const made = await request(app).post('/api/v2/devices').set(auth).send({ kind: 'email', settings: { address: 'reader@example.com' } })
+    expect(made.body.settings.small).toBe(false)
+    const set = await request(app).patch(`/api/v2/devices/${made.body.id}`).set(auth).send({ settings: { small: true } })
+    expect(set.body.settings).toMatchObject({ small: true, address: 'reader@example.com' })
+    const sent = await request(app).post(`/api/v2/devices/${made.body.id}/send`).set(auth).send({ fileId: atlas })
+    const job = await finished(sent.body.jobId)
+    expect(job.get('status')).toBe('done')
+    const { output, name } = job.get('state') as { output: string; name: string }
+    expect(name).toBe('Atlas.epub')
+    const out = readFileSync(output)
+    expect(out.length).toBeLessThan(statSync(file).size / 2)
+    // The first entry is the mimetype, stored as it is, as readers expect.
+    expect(out.subarray(30, 58).toString()).toBe('mimetypeapplication/epub+zip')
+    const inside = unzipSync(out)
+    expect(Object.keys(inside).sort()).toEqual(Object.keys(unzipSync(readFileSync(file))).sort())
+    // A picture that can't be read stays as it was.
+    expect(inside['OEBPS/broken.jpg'].length).toBe(100_000)
+  }, 60_000)
 
   it("says so when a conversion needs a converter that isn't set up", async () => {
     const auth = { Authorization: `Bearer ${token}` }

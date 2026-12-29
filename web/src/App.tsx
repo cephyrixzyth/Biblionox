@@ -15,6 +15,7 @@ import { currentLocale, t, type StringKey } from './i18n'
 import { applyEink, stopSync, syncPrefs } from './lib/prefs'
 import { forgetLayouts, panelCommands } from './panels/store'
 import { PlayerPage } from './player/PlayerPage'
+import { JoinTogether } from './player/Together'
 import { flushQueue } from './lib/progress'
 import { Book } from './pages/Book'
 import { Home } from './pages/Home'
@@ -23,6 +24,7 @@ import { Login } from './pages/Login'
 import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { SideBySide } from './readers/SideBySide'
 import { SittingNote } from './journal/SittingNote'
 import { LimitGate } from './family/LimitGate'
 import { AccountPage } from './account/AccountPage'
@@ -33,6 +35,8 @@ import { AdminPage } from './admin/AdminPage'
 import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
 import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
+import { BorrowedPage } from './library/BorrowedPage'
+import { StartPage } from './library/StartLink'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
@@ -301,7 +305,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     )
   }
 
-  const reading = route.name === 'read'
+  const reading = route.name === 'read' || route.name === 'side'
   // The walkthrough needs the menu's names while it runs.
   const shownLook = touring ? 'full' : look
 
@@ -391,7 +395,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} menu={look} onMenu={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
             </ErrorBoundary>
           </main>
-          <LimitGate reading={reading} />
+          <LimitGate reading={route.name === 'read'} />
           <SittingNote route={route} />
           <MiniPlayer away={route.name === 'page' && route.page === 'player'} />
         </div>
@@ -413,17 +417,24 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
     case 'read':
       return (
         <ReaderPage
-          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.end ? 1 : 0}/${route.on ? 1 : 0}`}
+          key={`${route.workId}/${route.holdingId}/${route.readAlong ? 1 : 0}/${route.find ?? ''}/${route.at ?? ''}/${route.mark ?? ''}/${route.markId ?? ''}/${route.list ?? ''}/${route.setlist ?? ''}/${route.end ? 1 : 0}/${route.on ? 1 : 0}`}
           workId={route.workId}
           holdingId={route.holdingId}
           readAlong={route.readAlong}
           list={route.list}
+          setlist={route.setlist}
           end={route.end}
           on={route.on}
           find={route.find ? { words: route.find, at: route.at } : undefined}
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
       )
+    case 'together':
+      return <JoinTogether key={route.code} code={route.code} />
+    case 'start':
+      return <StartPage key={`${route.workId}/${route.holdingId}`} workId={route.workId} holdingId={route.holdingId} />
+    case 'side':
+      return <SideBySide first={route.first} second={route.second} />
     case 'search':
       return <SearchPage q={route.q} />
     case 'person':
@@ -460,7 +471,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'search') return <SearchPage q="" />
       if (route.page === 'player') return <PlayerPage />
       if (route.page === 'add-books') return <AddBooksPage />
-      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, challenges: ChallengesPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, challenges: ChallengesPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage, borrowed: BorrowedPage }
       // Reached from the highlights page, so it has no menu entry and writes its own heading.
       if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]

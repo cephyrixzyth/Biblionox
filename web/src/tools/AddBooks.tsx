@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context'
+import { forgetIncoming, incoming, onIncoming } from '../lib/incoming'
 import { href } from '../router'
 import { api } from './api'
 import { s } from './strings'
@@ -25,11 +26,17 @@ export function AddBooks({ onAdded, reviewed }: { onAdded?: () => void; reviewed
   const [skipped, setSkipped] = useState<string[]>([])
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [handed, setHanded] = useState<File[]>([])
   const stop = useRef<AbortController | null>(null)
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
 
   useEffect(() => () => stop.current?.abort(), [])
+  useEffect(() => {
+    const look = () => void incoming().then(setHanded, () => undefined)
+    look()
+    return onIncoming(look)
+  }, [])
   useEffect(() => {
     if (!busy) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -89,6 +96,31 @@ export function AddBooks({ onAdded, reviewed }: { onAdded?: () => void; reviewed
 
   return (
     <div className="add-books">
+      {handed.length > 0 && !busy && (
+        <div className="add-handed" role="status">
+          <p>{s('add.handed', { names: handed.map((f) => f.name).join(', ') })}</p>
+          <div className="tools-actions">
+            <button
+              className="tools-primary"
+              onClick={() => {
+                add(handed.map((file) => ({ file, folder: '' })))
+                setHanded([])
+                void forgetIncoming()
+              }}
+            >
+              {s('add.handedAdd')}
+            </button>
+            <button
+              onClick={() => {
+                setHanded([])
+                void forgetIncoming()
+              }}
+            >
+              {s('add.handedNo')}
+            </button>
+          </div>
+        </div>
+      )}
       <div
         className={over ? 'add-drop over' : 'add-drop'}
         onDragOver={(e) => {

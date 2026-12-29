@@ -42,6 +42,7 @@ async function cleanSettings(kind: DeviceKind, raw: unknown): Promise<Record<str
     const format = input.format ?? 'epub'
     if (!(SEND_FORMATS as readonly unknown[]).includes(format)) throw new Error(`format must be one of ${SEND_FORMATS.join(', ')}`)
     out.format = format
+    out.small = input.small === true
   }
   return out
 }

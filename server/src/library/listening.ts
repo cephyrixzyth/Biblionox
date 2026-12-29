@@ -11,6 +11,8 @@ export interface ListeningSettings {
   volumeBoost?: number
   /** Play quiet stretches faster. */
   skipSilence?: boolean
+  /** Bring loud and quiet passages closer together. */
+  evenLoudness?: boolean
   /** Go back a little after a pause, more the longer the pause. */
   smartRewind?: boolean
   /** Shaking the phone while the sleep timer runs down restarts it. */
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Required<ListeningSettings> = {
   speed: 1,
   volumeBoost: 1,
   skipSilence: false,
+  evenLoudness: false,
   smartRewind: true,
   shakeToExtend: true,
   skipBack: 30,
@@ -37,11 +40,11 @@ export const DEFAULT_SETTINGS: Required<ListeningSettings> = {
   autoNextInSeries: false
 }
 
-/** Only speed, loudness and silence skipping make sense per book. */
-export const PER_BOOK_KEYS = ['speed', 'volumeBoost', 'skipSilence'] as const
+/** Only how the sound itself is played makes sense per book. */
+export const PER_BOOK_KEYS = ['speed', 'volumeBoost', 'skipSilence', 'evenLoudness'] as const
 
 const NUMBERS: Record<string, [number, number]> = { speed: [0.5, 3.5], volumeBoost: [1, 3], skipBack: [5, 120], skipForward: [5, 120] }
-const FLAGS = ['skipSilence', 'smartRewind', 'shakeToExtend', 'autoAdvance', 'autoNextInSeries']
+const FLAGS = ['skipSilence', 'evenLoudness', 'smartRewind', 'shakeToExtend', 'autoAdvance', 'autoNextInSeries']
 
 /**
  * Checks a settings patch. A key set to null removes it, so a book goes back to the defaults.

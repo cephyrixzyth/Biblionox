@@ -39,12 +39,12 @@ export function pageFromText(text: string, pages?: number | null): { page: numbe
   return { page: candidates.length ? candidates[candidates.length - 1] : null, candidates }
 }
 
-/** Runs OCR over a photo (never stored) and guesses the page number on it. */
-export async function pageFromPhoto(photo: Buffer, pages?: number | null): Promise<{ page: number | null; candidates: number[] }> {
+/** The words found on a photo, which is never stored. */
+export async function photoText(photo: Buffer, language?: string): Promise<string> {
   const cmd = tesseractPath()
-  if (!cmd) throw new Error('Reading page numbers from photos needs tesseract on the server (the OCR image includes it)')
-  const text = await new Promise<string>((resolve, reject) => {
-    const child = spawn(cmd, ['stdin', 'stdout', '--psm', '3'], { stdio: ['pipe', 'pipe', 'pipe'] })
+  if (!cmd) throw new Error('Reading photos of pages needs tesseract on the server (the OCR image includes it)')
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn(cmd, ['stdin', 'stdout', '--psm', '3', ...(language ? ['-l', language] : [])], { stdio: ['pipe', 'pipe', 'pipe'] })
     let out = ''
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', () => undefined)
@@ -58,7 +58,11 @@ export async function pageFromPhoto(photo: Buffer, pages?: number | null): Promi
     child.stdin.on('error', () => undefined)
     child.stdin.end(photo)
   })
-  return pageFromText(text, pages)
+}
+
+/** Guesses the page number on a photo. */
+export async function pageFromPhoto(photo: Buffer, pages?: number | null): Promise<{ page: number | null; candidates: number[] }> {
+  return pageFromText(await photoText(photo), pages)
 }
 
 /** A physical copy's book and page count, or null when it isn't a physical copy. */

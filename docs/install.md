@@ -137,7 +137,12 @@ Under **Admin**, **Accounts**, add an account for each person:
   in with your account. The Android app is the `.apk` file on the
   [releases page](https://github.com/cephyrixzyth/Biblionox/releases/latest): download it on the
   phone and open it. The iPhone app there has no signature; you sign it yourself with your own
-  Apple account.
+  Apple account. To reach the server directly at home and through its outside address everywhere
+  else, sign in with the outside address, then on your home Wi-Fi enter the other one under
+  **More**, **Address at home**. On Wi-Fi the app asks the server at that address to prove it is
+  yours before it sends your sign-in, and otherwise keeps to the usual address. If the home address
+  starts with `http://`, what the app sends there is not encrypted, so use it only on a network
+  you trust.
 - **Install the web app**: in Chrome, Edge or Safari, use "Install" or "Add to Home Screen".
 - **Read-along**: needs the separate alignment service; see [Read-along](read-along.md).
 - **Getting new books**: see [Getting books](acquisition.md).

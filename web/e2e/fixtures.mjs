@@ -79,6 +79,45 @@ export function ledgerPdf() {
   return Buffer.from(out, 'latin1')
 }
 
+/** A Japanese EPUB whose lines run down the page, with readings above some words. */
+export function verticalEpub() {
+  const para = (i) => `<p id="p${i}">${i}。<ruby>海<rt>うみ</rt></ruby>の<ruby>朝<rt>あさ</rt></ruby>は静かで、船が港を出ていく。灯台の光がまだ残っている。</p>`
+  const page = (title, body) => xhtml(title, body).replace('</head>', '<style>html { writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl; }</style></head>')
+  return zipSync({
+    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+    'META-INF/container.xml': strToU8(
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'OEBPS/content.opf': strToU8(
+      `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000009</dc:identifier><dc:title>海の朝</dc:title><dc:language>ja</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine page-progression-direction="rtl"><itemref idref="c1"/></spine></package>`
+    ),
+    'OEBPS/nav.xhtml': strToU8(xhtml('目次', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">一</a></li></ol></nav>')),
+    'OEBPS/c1.xhtml': strToU8(page('一', `<h1>一</h1>${Array.from({ length: 80 }, (_, i) => para(i + 1)).join('')}`))
+  })
+}
+
+/** A picture book of four fixed pages, 600 by 800, that reads itself aloud: two seconds of sound a page. */
+export function pictureEpub() {
+  const lines = ['One gull sat on the roof.', 'Two gulls sat on the boat.', 'Three gulls sat on the wall.', 'Then they all flew home.']
+  const page = (i) => xhtml(`Page ${i + 1}`, `<p id="w1" style="position:absolute;left:60px;top:600px;margin:0;font-size:40px">${lines[i]}</p>`)
+    .replace('</head>', '<meta name="viewport" content="width=600, height=800"/></head>')
+    .replace('<body>', `<body style="margin:0;background:hsl(${i * 80} 60% 85%)">`)
+  const smil = (i) => `<?xml version="1.0" encoding="utf-8"?><smil xmlns="http://www.w3.org/ns/SMIL" version="3.0"><body><par id="a"><text src="p${i + 1}.xhtml#w1"/><audio src="voice.wav" clipBegin="${i * 2}s" clipEnd="${i * 2 + 2}s"/></par></body></smil>`
+  const each = (f) => lines.map((_, i) => f(i)).join('')
+  return zipSync({
+    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+    'META-INF/container.xml': strToU8(
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'OEBPS/content.opf': strToU8(
+      `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" prefix="rendition: http://www.idpf.org/vocab/rendition/#"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000010</dc:identifier><dc:title>Four Gulls</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta><meta property="rendition:layout">pre-paginated</meta><meta property="media:duration">8s</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="v" href="voice.wav" media-type="audio/wav"/>${each((i) => `<item id="p${i + 1}" href="p${i + 1}.xhtml" media-type="application/xhtml+xml" media-overlay="s${i + 1}"/><item id="s${i + 1}" href="s${i + 1}.smil" media-type="application/smil+xml"/>`)}</manifest><spine>${each((i) => `<itemref idref="p${i + 1}"/>`)}</spine></package>`
+    ),
+    'OEBPS/nav.xhtml': strToU8(xhtml('Contents', `<nav epub:type="toc"><ol>${each((i) => `<li><a href="p${i + 1}.xhtml">Page ${i + 1}</a></li>`)}</ol></nav>`)),
+    'OEBPS/voice.wav': wav(8),
+    ...Object.fromEntries(lines.flatMap((_, i) => [[`OEBPS/p${i + 1}.xhtml`, strToU8(page(i))], [`OEBPS/s${i + 1}.smil`, strToU8(smil(i))]]))
+  })
+}
+
 /** A two-chapter EPUB of its own, for the audiobook that has an ebook but no read-along. */
 export function driftEpub() {
   const para = (c) => Array.from({ length: 60 }, (_, i) => `<p>Marlow mended row ${i + 1} of the drift nets in part ${c}.</p>`).join('')
@@ -282,6 +321,8 @@ export function writeFixtures(dir) {
     keeper2: path.join(dir, 'keeper-02.wav'),
     ledger: path.join(dir, 'ledger.pdf'),
     drift: path.join(dir, 'drift.epub'),
+    picture: path.join(dir, 'gulls.epub'),
+    vertical: path.join(dir, 'umi.epub'),
     driftAudio: path.join(dir, 'drift.wav'),
     echo1: path.join(dir, 'echo-one.wav'),
     echo2: path.join(dir, 'echo-two.wav'),
@@ -296,6 +337,8 @@ export function writeFixtures(dir) {
   writeFileSync(files.track2, wav(6))
   writeFileSync(files.ledger, ledgerPdf())
   writeFileSync(files.drift, driftEpub())
+  writeFileSync(files.picture, pictureEpub())
+  writeFileSync(files.vertical, verticalEpub())
   writeFileSync(files.driftAudio, wav(60))
   writeFileSync(files.keeper, keeperEpub())
   writeFileSync(files.keeper1, wav(150))

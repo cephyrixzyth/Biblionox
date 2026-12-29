@@ -1,0 +1,10 @@
+{
+  "wish.button": "Pedir un libro",
+  "wish.title": "Pedir un libro",
+  "wish.label": "¿Qué te apetece leer?",
+  "wish.hint": "Un misterio corto y divertido que no haya leído",
+  "wish.find": "Buscar libros",
+  "wish.looking": "Mirando en tus estanterías…",
+  "wish.none": "Nada de tu biblioteca encaja con eso. Prueba a decirlo de otra manera.",
+  "wish.privacy": "Tus palabras se envían al servicio de IA con los títulos, autores y descripciones de tus libros, y cuáles has leído. Puede equivocarse en los detalles."
+}

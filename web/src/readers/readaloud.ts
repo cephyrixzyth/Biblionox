@@ -1,4 +1,5 @@
 import { TTS } from 'foliate-js/tts.js'
+import { cleanedAway } from './cleanUp'
 import type { View } from 'foliate-js/view.js'
 
 export const READALOUD_HIGHLIGHT = 'bnx-readaloud'
@@ -43,8 +44,9 @@ export interface Voice {
   lang: string | null
 }
 
-/** Marks in a book's own text that are not read: note numbers, page numbers and tables. */
+/** Marks in a book's own text that are not read: note numbers, page numbers and tables, and what the person had left out. */
 export function skippedAloud(el: Element): boolean {
+  if (cleanedAway(el)) return true
   const type = el.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || el.getAttribute('epub:type') || ''
   const role = el.getAttribute('role') ?? ''
   if (/\b(noteref|pagebreak)\b/.test(type) || /\bdoc-(noteref|pagebreak)\b/.test(role)) return true

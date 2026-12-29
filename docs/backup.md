@@ -21,6 +21,8 @@ Backups are kept in `backups` beside the database (`/data/backups` in Docker). E
 - `biblionox.db`: books, accounts, progress, highlights, ratings and every setting made in the app.
   This is a SQLite file, also when the server uses PostgreSQL, MySQL, MariaDB or SQL Server
 - `covers/`: the covers people uploaded
+- `media/`: the recordings and pictures people keep with their books. Long readings add up: an hour of
+  speech is about 43 MB, in every backup that is kept
 
 **Not included:** your book files, plugins, searchable PDFs, environment settings and the Compose file,
 and `SECRETS_KEY`. Keep those yourself. Without the same `SECRETS_KEY`, saved passwords for
@@ -32,10 +34,10 @@ everyone's accounts and sessions.
 
 1. Check the backup in the app if you still can, and have the file at hand.
 2. Stop Biblionox: `docker compose down`.
-3. Go to the folder mounted at `/data`. Move `biblionox.db` and `covers` aside, and any
+3. Go to the folder mounted at `/data`. Move `biblionox.db`, `covers` and `media` aside, and any
    `biblionox.db-journal` beside them. Don't delete them until all is well.
 4. Unpack the backup there: `tar -xzf biblionox-20260101-030000.tar.gz`.
-5. Give the files to the user the container runs as, for example `chown -R 1000:1000 biblionox.db covers`.
+5. Give the files to the user the container runs as, for example `chown -R 1000:1000 biblionox.db covers media`.
 6. Start Biblionox with the same version as before or a newer one, never an older one, and the same
    `SECRETS_KEY`: `docker compose up -d`.
 7. Sign in and look at a few books. Under **Admin → Accounts**, sign people out everywhere if the
@@ -49,9 +51,9 @@ Moving to a new server goes the same way: install it, stop it, and unpack the ba
 2. Stop Biblionox: `docker compose stop biblionox`. The database server keeps running.
 3. Make a new, empty database on it, and point `DB_NAME` (or `DATABASE_URL`) at that one. Keep the old
    database until all is well.
-4. Go to the folder mounted at `/data`. Move `covers` aside, and unpack the backup there:
+4. Go to the folder mounted at `/data`. Move `covers` and `media` aside, and unpack the backup there:
    `tar -xzf biblionox-20260101-030000.tar.gz`. Give the files to the user the container runs as, for
-   example `chown -R 1000:1000 biblionox.db covers`.
+   example `chown -R 1000:1000 biblionox.db covers media`.
 5. Copy the backup into the new database, with the same version of Biblionox that made it:
 
    ```sh
@@ -78,7 +80,7 @@ or note being added or deleted during the backup may be missing from it.
 ## Other databases
 
 You can also use the tools that come with the database server: `pg_dump`, `mysqldump`, `mariadb-dump`
-or `BACKUP DATABASE`. Copy the data folder (uploaded covers) at the same time.
+or `BACKUP DATABASE`. Copy the data folder (uploaded covers, recordings and pictures) at the same time.
 
 ## PostgreSQL
 

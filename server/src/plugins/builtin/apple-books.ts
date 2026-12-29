@@ -7,10 +7,10 @@ export const manifest: PluginManifest = {
   version: '1.0.0',
   sdk: 1,
   description:
-    "Apple Books' chart of top free ebooks for the Free books row, and ebook prices for authors in your library. Biblionox remembers each price, so a big drop shows up in the Digital deals row.",
+    "Apple Books' charts of best-selling and top free ebooks for the Popular right now and Free books rows, and ebook prices for authors in your library. Biblionox remembers each price, so a big drop shows up in the Digital deals row.",
   provides: ['discovery'],
   permissions: ['network'],
-  discoveryShelves: ['free', 'deals-digital'],
+  discoveryShelves: ['free', 'deals-digital', 'popular'],
   settings: {
     type: 'object',
     properties: {
@@ -45,7 +45,7 @@ interface SearchResult {
 /** Chart covers come at 100 px; the same address gives a larger one. */
 const bigger = (u: string | undefined) => u?.replace(/\/\d+x\d+bb\.(png|jpg)$/, '/400x600bb.$1')
 
-export function chartItem(e: ChartEntry): DiscoveryItem {
+export function chartItem(e: ChartEntry, free = true): DiscoveryItem {
   return {
     id: e.id,
     title: e.name,
@@ -54,7 +54,7 @@ export function chartItem(e: ChartEntry): DiscoveryItem {
     url: e.url ?? `https://books.apple.com/book/id${e.id}`,
     coverUrl: bigger(e.artworkUrl100),
     store: 'Apple Books',
-    price: { amount: 0, currency: 'USD' },
+    ...(free ? { price: { amount: 0, currency: 'USD' } } : {}),
     // Apple spells it both ways.
     adult: /explict|explicit/i.test(e.contentAdvisoryRating ?? '')
   }
@@ -83,13 +83,14 @@ const plugin: Plugin = {
     api.register('discovery', {
       async items(q: DiscoveryQuery): Promise<DiscoveryItem[]> {
         const country = q.country.toLowerCase()
-        if (q.shelf === 'free') {
+        if (q.shelf === 'free' || q.shelf === 'popular') {
+          const free = q.shelf === 'free'
           const body = await getJson<{ feed?: { results?: ChartEntry[] } }>(
-            `https://rss.marketingtools.apple.com/api/v2/${country}/books/top-free/${Math.min(50, Math.max(10, q.limit))}/books.json`,
+            `https://rss.marketingtools.apple.com/api/v2/${country}/books/${free ? 'top-free' : 'top-paid'}/${Math.min(50, Math.max(10, q.limit))}/books.json`,
             {},
             'Apple Books'
           )
-          return tidy((body.feed?.results ?? []).map(chartItem)).slice(0, q.limit)
+          return tidy((body.feed?.results ?? []).map((e) => chartItem(e, free))).slice(0, q.limit)
         }
         if (q.shelf !== 'deals-digital') return []
         // Prices for books by the library's authors. The server keeps each price it has seen and

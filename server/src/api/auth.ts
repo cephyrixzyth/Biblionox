@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type Router } from 'express'
 import { isChild } from '../family/limits.js'
 import { accessFor } from '../auth/access.js'
+import { addressKey, answerAddress } from '../auth/address.js'
 import { getAuthConfig } from '../auth/config.js'
 import { signInFrom } from '../auth/devices.js'
 import { authenticate, checkPassword, hashPassword, hasTwoFactor, readTicket, signTicket, type SessionContext } from '../auth/index.js'
@@ -292,6 +293,27 @@ export function authRouter(): Router {
       const user = await proxyUser(req)
       if (!user) return void res.status(401).json({ error: 'The proxy did not say who you are' })
       await signedIn(res, user, { method: 'proxy', req })
+    })
+  )
+
+  // A second address for this server, for the phone app: see auth/address.ts.
+  r.get(
+    '/auth/address/key',
+    wrap(async (req, res) => {
+      const who = await authenticate(req)
+      if (!who?.session) return void res.status(401).json({ error: 'Sign in again' })
+      const user = who.user.get('id') as string
+      res.setHeader('Cache-Control', 'no-store')
+      res.json({ user, key: await addressKey(user) })
+    })
+  )
+
+  r.post(
+    '/auth/address/answer',
+    wrap(async (req, res) => {
+      const { user, question } = (req.body ?? {}) as { user?: unknown; question?: unknown }
+      if (typeof user !== 'string' || user.length > 64 || typeof question !== 'string' || !/^[0-9a-f]{32}$/.test(question)) return void res.status(400).json({ error: 'Not a question this server answers' })
+      res.json({ answer: await answerAddress(user, question) })
     })
   )
 

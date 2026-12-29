@@ -26,6 +26,7 @@ import { manifest as myAnimeList } from './myanimelist.js'
 import { manifest as mangaUpdatesSync } from './mangaupdates-sync.js'
 import { manifest as readwise } from './readwise.js'
 import { manifest as gutenberg } from './gutenberg.js'
+import { manifest as openLibraryTrending } from './open-library-trending.js'
 import { manifest as standardEbooks } from './standard-ebooks.js'
 import { manifest as librivox } from './librivox.js'
 import { manifest as appleBooks } from './apple-books.js'
@@ -51,6 +52,7 @@ export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
   { manifest: mangaUpdatesSync, entry: compiled(here, 'mangaupdates-sync') },
   { manifest: readwise, entry: compiled(here, 'readwise') },
   { manifest: gutenberg, entry: compiled(here, 'gutenberg') },
+  { manifest: openLibraryTrending, entry: compiled(here, 'open-library-trending') },
   { manifest: standardEbooks, entry: compiled(here, 'standard-ebooks') },
   { manifest: librivox, entry: compiled(here, 'librivox') },
   { manifest: appleBooks, entry: compiled(here, 'apple-books') },

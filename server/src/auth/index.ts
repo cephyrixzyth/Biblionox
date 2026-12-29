@@ -15,7 +15,7 @@ let secret: Promise<Uint8Array> | null = null
  * together wait for the same key: if each made one, all but the last would sign people in with
  * a key that was already replaced.
  */
-function signingKey(): Promise<Uint8Array> {
+export function signingKey(): Promise<Uint8Array> {
   secret ??= loadSigningKey().catch((err: unknown) => {
     secret = null
     throw err

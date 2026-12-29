@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response, type Router } from 'express'
+import express, { type Request, type Router } from 'express'
 import { requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
 import { UUID } from '../ids.js'
@@ -12,7 +12,7 @@ import { addPick, removePick, savePlan, startPick, vote } from '../social/club.j
 import { passages } from '../social/passages.js'
 import { taste } from '../social/taste.js'
 import { addNote, endGroup, groupDetail, groups, inviteMore, join, leave, removeNote, startGroup } from '../social/together.js'
-import { adminOnly, memberOnly, wrap } from './util.js'
+import { adminOnly, memberOnly, notKids, wrap } from './util.js'
 
 const bad = (message: string) => Object.assign(new Error(message), { name: 'BadInput' })
 const me = (req: Request) => req.user!.get('id') as string
@@ -25,12 +25,6 @@ const ids = (v: unknown): string[] => {
   const list = Array.isArray(v) ? v : v === undefined ? [] : [v]
   if (!list.every((x) => typeof x === 'string' && UUID.test(x))) throw bad('userIds must be a list of account ids')
   return list as string[]
-}
-
-/** Kids mode keeps to a person's own reading: no feed, no groups, nothing sent. */
-function notKids(req: Request, res: Response, next: NextFunction) {
-  if (req.user!.get('kidsMode')) return void res.status(403).json({ error: 'Turn off kids mode first' })
-  next()
 }
 
 /**

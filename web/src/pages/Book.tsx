@@ -5,14 +5,24 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { useCoverColour } from '../lib/coverColour'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
+import { pt } from '../lib/partsText'
+import { rt } from '../lib/readingText'
+import { Parts } from '../library/Parts'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { Board, type PanelDef } from '../panels/Board'
 import { p } from '../panels/text'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
 import { BookHistory } from '../tools/ActivityPage'
+import { mt } from '../lib/mediaText'
+import { tg } from '../lib/tagsText'
+import { qt } from '../lib/quotesText'
+import { KeptMedia } from '../library/KeptMedia'
+import { Quotes } from '../library/Quotes'
+import { StartLink } from '../library/StartLink'
 import { PrintProgress } from '../tools/PrintProgress'
 import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
@@ -118,6 +128,11 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.read')}
         </a>
       )}
+      {edition.format !== 'audiobook' && (
+        <a className="button" href={href.side({ workId: work.id, holdingId: holding.id })}>
+          {rt('side.open')}
+        </a>
+      )}
       {further && edition.format === 'audiobook' && (
         <button onClick={() => player.start(work, holding.id, holding.files!, Math.round(further.fraction * (holding.files ?? []).reduce((n, f) => n + (f.durationSec ?? 0), 0)))}>
           {t('work.listenFrom', { percent: String(Math.round(further.fraction * 100)), format: t(`format.${further.format}` as StringKey).toLowerCase() })}
@@ -203,6 +218,7 @@ export function Book({ id }: { id: string }) {
     []
   )
   useCrumb(work?.title)
+  const colours = useCoverColour(work)
 
   const request = useRef(0)
   const reload = useCallback(async () => {
@@ -255,6 +271,10 @@ export function Book({ id }: { id: string }) {
           ))
         : null
     },
+    { id: 'parts', title: pt('title'), content: <Parts key={work.id} workId={work.id} admin={admin} /> },
+    { id: 'quotes', title: qt('title'), content: <Quotes key={work.id} workId={work.id} /> },
+    { id: 'media', title: mt('title'), content: <KeptMedia key={work.id} workId={work.id} admin={admin} /> },
+    { id: 'start', title: tg('title'), content: <StartLink key={work.id} work={work} /> },
     { id: 'elsewhere', title: p('book.elsewhere'), content: <HeldElsewhere workId={work.id} onAdded={reload} /> },
     { id: 'readalong', title: p('book.readalong'), content: <ReadAlongPanel work={work} /> },
     { id: 'journal', title: t('journal.title'), content: <JournalPanel work={work} /> },
@@ -267,7 +287,7 @@ export function Book({ id }: { id: string }) {
   ]
 
   return (
-    <article className="book">
+    <article className="book" style={colours}>
       <CoverBackdrop key={`b${work.coverUrl}`} work={work} />
       <div className="book-cover">
         <Cover key={work.coverUrl} work={work} size="lg" />

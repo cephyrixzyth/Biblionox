@@ -10,6 +10,8 @@ import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { useTimeLeft } from '../lib/timeLeft'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
+import { useSetlist } from './setlist'
+import { href, navigate } from '../router'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { usePageFilter } from './ComfortMenu'
 import { ReaderChrome } from './ReaderChrome'
@@ -22,6 +24,7 @@ import { readingFeatures } from './LookupPanel'
 import { ColorPicker } from './ColorPicker'
 import { contentBox, type Box } from './comic'
 import { PageGrid } from './PageGrid'
+import { PdfFlow } from './PdfFlow'
 import { MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
 import { MARKER_WIDTHS, MARK_COLORS, PEN_WIDTHS, hitRects, inkKey, marksOnPage, mergeRects, pageFromLocator, strokesOf, type MarkTool, type Rect } from './pdf-marks'
 
@@ -57,6 +60,16 @@ async function insideMargins(page: PDFPageProxy): Promise<Box> {
   return { x, y, width: Math.min(width, (b.x + b.width) * by + air) - x, height: Math.min(height, (b.y + b.height) * by + air) - y }
 }
 
+/** Kept with the browser: a phone wants its PDFs as text more often than a large screen does. */
+const FLOW_KEY = 'bnx-pdf-flow'
+const flowKept = () => {
+  try {
+    return localStorage.getItem(FLOW_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** A page drawn small, as a blob address. */
 async function smallPage(doc: PDFDocumentProxy, n: number): Promise<string> {
   const canvas = await drawSmall(await doc.getPage(n), 200)
@@ -65,14 +78,16 @@ async function smallPage(doc: PDFDocumentProxy, n: number): Promise<string> {
   return URL.createObjectURL(blob)
 }
 
-export default function PdfReader({ work, holding, file, start, find, mark }: ReaderProps) {
+export default function PdfReader({ work, holding, file, start, find, mark, setlist }: ReaderProps) {
   const { client } = useApp()
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [page, setPage] = useState(1)
   const timeLeft = useTimeLeft(work.id, holding.id, doc ? page / doc.numPages : undefined)
+  const list = useSetlist(setlist, work.id)
   const [zoom, setZoom] = useState(1)
+  const [flow, setFlow] = useState(flowKept)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState(find?.words ?? '')
   const [hits, setHits] = useState<number[] | null>(null)
@@ -138,7 +153,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   }, [file.id])
 
   useEffect(() => {
-    if (!doc || !canvas.current || !box.current) return
+    if (!doc || flow || !canvas.current || !box.current) return
     let task: RenderTask | null = null
     let text: TextLayer | null = null
     let cancelled = false
@@ -170,13 +185,16 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       text = new TextLayer({ textContentSource: p.streamTextContent(), container: textDiv.current, viewport: p.getViewport({ scale }) })
       await text.render().catch(() => undefined)
     })()
-    saver.update({ fraction: doc.numPages ? page / doc.numPages : 0, locator: `page:${page}`, finished: page === doc.numPages })
     return () => {
       cancelled = true
       task?.cancel()
       text?.cancel()
     }
-  }, [doc, page, zoom, saver, pdfTrim])
+  }, [doc, page, zoom, flow, pdfTrim])
+
+  useEffect(() => {
+    if (doc) saver.update({ fraction: doc.numPages ? page / doc.numPages : 0, locator: `page:${page}`, finished: page === doc.numPages })
+  }, [doc, page, saver])
 
   useEffect(() => {
     let current = true
@@ -392,7 +410,11 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   useEffect(() => setBack((b) => (b && (page === b.from || Math.abs(page - b.landed) >= 3) ? null : b)), [page])
 
   function go(d: number) {
-    if (doc) setPage((p) => Math.min(doc.numPages, Math.max(1, p + d)))
+    if (!doc) return
+    // Past either end of a piece, a setlist goes on to its neighbour.
+    if (d > 0 && page >= doc.numPages && list.next) return navigate(href.setlist(list.next, setlist!))
+    if (d < 0 && page <= 1 && list.prev) return navigate(href.setlist(list.prev, setlist!, true))
+    setPage((p) => Math.min(doc.numPages, Math.max(1, p + d)))
   }
 
   async function search() {
@@ -424,18 +446,34 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), timeLeft].filter(Boolean).join(' · ') : null}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), setlist ? list.status : timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('reader.zoomOut')}>
           −
         </button>
         <button onClick={() => setZoom((z) => Math.min(4, z + 0.25))} aria-label={t('reader.zoomIn')}>
           +
         </button>
-        <button aria-pressed={pdfTrim} onClick={() => setReaderPrefs({ pdfTrim: !pdfTrim })}>
+        <button
+          aria-pressed={flow}
+          onClick={() => {
+            const next = !flow
+            setFlow(next)
+            localStorage.setItem(FLOW_KEY, next ? '1' : '0')
+            if (next) {
+              // Marks sit on the picture of the page.
+              setMarkup(false)
+              setTool('none')
+            }
+          }}
+        >
+          {rt('pdf.flow')}
+        </button>
+        <button aria-pressed={pdfTrim} disabled={flow} onClick={() => setReaderPrefs({ pdfTrim: !pdfTrim })}>
           {rt('pdf.trim')}
         </button>
         <button
           aria-pressed={markup}
+          disabled={flow}
           onClick={() => {
             setMarkup(!markup)
             if (markup) setTool('none')
@@ -498,7 +536,8 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       <div className="reader-body">
         <button className="page-turn prev" disabled={!doc} onClick={() => go(-1)} aria-label={t('reader.prev')} />
         <div className="reader-stage">
-          <div className="reader-host pdf" ref={box}>
+          {flow && doc && <PdfFlow doc={doc} page={page} zoom={zoom} language={work.language} />}
+          <div className="reader-host pdf" ref={box} style={flow ? { visibility: 'hidden' } : undefined}>
             <div className="pdf-trim" style={shown?.trim ? { width: shown.trim.width * shown.scale, height: shown.trim.height * shown.scale, ['--trim-x' as string]: `${-shown.trim.x * shown.scale}px`, ['--trim-y' as string]: `${-shown.trim.y * shown.scale}px` } : undefined} data-trimmed={shown?.trim ? '' : undefined}>
               <div
                 className={`pdf-page tool-${tool}`}

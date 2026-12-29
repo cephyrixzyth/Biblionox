@@ -22,7 +22,7 @@ async function audit(page: Page) {
 }
 
 test('a book’s page can be arranged by button and by dragging, and stays that way', async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 2400 })
+  await page.setViewportSize({ width: 1400, height: 3400 })
   await signIn(page)
   await openBook(page, 'The Keeper')
   await page.getByRole('button', { name: 'Arrange page' }).click()
@@ -79,7 +79,7 @@ test('layouts are saved by name, exported, imported and refused when damaged', a
   await signIn(page)
   await openBook(page, 'The Keeper')
   await page.keyboard.press('Control+k')
-  await page.getByRole('combobox').fill('Just the book')
+  await page.getByRole('combobox', { name: 'Search books, pages and actions' }).fill('Just the book')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-panel="details"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Arrange page' }).click()
@@ -245,4 +245,36 @@ test('hidden labels leave names where there is nothing else to go by, and spacin
     expect(sizes[0], `${width} ${density}: ${sizes}`).toBeLessThan(sizes[1]!)
     expect(sizes[2], `${width} ${density}: ${sizes}`).toBeGreaterThan(sizes[1]!)
   }
+})
+
+test.describe('a page coloured from the cover', () => {
+  // The service worker would fetch the cover itself, past the picture given here.
+  test.use({ serviceWorkers: 'block' })
+  test('takes its accent from the cover when asked to, and not in e-ink mode', async ({ page }) => {
+    await signIn(page)
+    const red = await page.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 20, height: 30 })
+      const x = c.getContext('2d')!
+      x.fillStyle = '#ff5050'
+      x.fillRect(0, 0, 20, 30)
+      return c.toDataURL('image/png').split(',')[1]
+    })
+    await page.route(/\/cover/, (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(red, 'base64') }))
+    const accent = () => page.locator('article.book').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--accent'))
+    await openBook(page, 'The Keeper')
+    expect(await accent()).toBe('')
+    const book = page.url()
+    await page.goto('/#/appearance')
+    await page.locator('.look-page label', { hasText: 'Night study' }).click()
+    await page.getByRole('radio', { name: "From the book's cover" }).check()
+    await page.goto(book)
+    await expect.poll(accent).toBe('#ff5050')
+    await expect(page.locator('article.book .primary').first()).toHaveCSS('background-color', 'rgb(255, 80, 80)')
+    await audit(page)
+    await page.goto('/#/preferences')
+    await page.getByRole('checkbox', { name: 'E-ink mode' }).check()
+    await page.goto(book)
+    await expect(page.locator('article.book')).toBeVisible()
+    expect(await accent()).toBe('')
+  })
 })

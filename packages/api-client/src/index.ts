@@ -970,11 +970,18 @@ export interface NarrationChapter {
 /** Roughly how long a synthetic voice takes to say this many characters, in seconds. */
 export const narrationSeconds = (characters: number, speed = 1) => characters / (15 * (speed || 1))
 
+/** Voices for what characters say, and one for everyone else who speaks. */
+export interface NarrationCast {
+  people: { name: string; voice: string }[]
+  others: string | null
+}
+
 export interface NarrationInfo {
   id: string
   workId: string
   textFileId: string
   voice: string
+  voices?: NarrationCast | null
   speed: number
   state: 'queued' | 'running' | 'paused' | 'ready' | 'failed' | 'cancelled'
   stage: string | null
@@ -2503,7 +2510,12 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations/chapters`)
   }
 
-  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number; chapters?: number[] } = {}): Promise<NarrationInfo> {
+  /** Who speaks in the book, the most talkative first, as far as it can be told. */
+  narrationSpeakers(workId: string): Promise<{ people: { name: string; lines: number }[] }> {
+    return this.request('GET', `/api/v2/works/${encodeURIComponent(workId)}/narrations/speakers`)
+  }
+
+  startNarration(workId: string, input: { textFileId?: string; voice?: string; speed?: number; chapters?: number[]; voices?: NarrationCast } = {}): Promise<NarrationInfo> {
     return this.request('POST', `/api/v2/works/${encodeURIComponent(workId)}/narrations`, input)
   }
 

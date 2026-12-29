@@ -16,6 +16,7 @@ import { pronunciationsFor } from '../library/pronunciations.js'
 import { publish } from '../notify/index.js'
 import { Edition, File, Holding, Library, Narration, Work } from '../model/index.js'
 import { epubChapters, narrationPieces, PAUSE_MS, type Chapter, type Piece } from './epub-text.js'
+import { scriptOf, type Part } from './speakers.js'
 import { speechConfig, synthesize, type SpeechConfig } from './speech.js'
 
 export const NARRATE_JOB = 'reading.narrate'
@@ -41,11 +42,47 @@ export function chosenChapters(chapters: Chapter[], picked: number[] | null): Ch
   return body.length ? body : chapters
 }
 
+/** Voices for what characters say: by name, and one for everyone else who speaks. The narrator has the narration's own. */
+export interface Cast {
+  people: { name: string; voice: string }[]
+  others: string | null
+}
+
+/** A chapter with its characters' words cut out and given their voices. */
+function castPieces(chapter: Chapter, lines: Part[][], cast: Cast, language: string, max: number): Piece[] {
+  // Someone is called by less of their name when the chapter with all of it isn't read.
+  const isWho = (whole: string, name: string) => whole === name || ` ${whole} `.includes(` ${name} `)
+  const voiceFor = (name: string) => (cast.people.find((p) => p.name === name) ?? cast.people.find((p) => isWho(p.name, name)))?.voice
+  const voiceOf = (p: Part) => (p.speaker === undefined ? undefined : ((p.speaker && voiceFor(p.speaker)) || cast.others || undefined))
+  const out: Piece[] = []
+  let run: { voice?: string; text: string } | null = null
+  const flush = (within: boolean) => {
+    if (!run) return
+    const pieces = narrationPieces({ text: run.text, headings: chapter.headings }, language, max)
+    if (within && pieces.length) pieces[pieces.length - 1].pause = PAUSE_MS.turn
+    out.push(...pieces.map((p) => (run!.voice ? { ...p, voice: run!.voice } : p)))
+    run = null
+  }
+  for (const parts of lines) {
+    parts.forEach((part, i) => {
+      // A full stop left alone between two quotes is nothing to say.
+      if (!/[\p{L}\p{N}]/u.test(part.text)) return
+      const voice = voiceOf(part)
+      if (run && run.voice !== voice) flush(i > 0)
+      if (run) run.text += (i > 0 ? ' ' : '\n') + part.text
+      else run = { voice, text: part.text }
+    })
+  }
+  flush(false)
+  return out
+}
+
 /** The chapters and the pieces each is spoken in, with the quiet after each. */
-export function planOf(chapters: Chapter[], language: string, rules: PronunciationRule[] = [], max = Number(process.env.TTS_CHUNK_CHARS ?? 1500)): Plan {
+export function planOf(chapters: Chapter[], language: string, rules: PronunciationRule[] = [], max = Number(process.env.TTS_CHUNK_CHARS ?? 1500), cast: Cast | null = null): Plan {
+  const script = cast ? scriptOf(chapters) : null
   // Pronunciations go in after the pieces are cut, so headings are still found by their own words.
-  const spoken = (c: Chapter) => narrationPieces(c, language, max).map((p) => ({ ...p, text: applyPronunciations(p.text, rules) }))
-  const list = chapters.map((c) => ({ title: c.title, pieces: spoken(c) })).filter((c) => c.pieces.length)
+  const spoken = (c: Chapter, i: number) => (cast && script ? castPieces(c, script.chapters[i], cast, language, max) : narrationPieces(c, language, max)).map((p) => ({ ...p, text: applyPronunciations(p.text, rules) }))
+  const list = chapters.map((c, i) => ({ title: c.title, pieces: spoken(c, i) })).filter((c) => c.pieces.length)
   // A longer breath between chapters, and none after the last word of the book.
   for (const [i, c] of list.entries()) c.pieces[c.pieces.length - 1].pause = i < list.length - 1 ? PAUSE_MS.chapter : 0
   return { chapters: list, total: list.reduce((n, c) => n + c.pieces.length, 0) }
@@ -74,6 +111,12 @@ function silence(dir: string, like: string, ms: number, format: string): string 
   const source = `anullsrc=r=${Number(s.sample_rate)}:cl=${s.channels === 2 ? 'stereo' : 'mono'}`
   const made = spawnSync(ffmpeg, ['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', source, '-t', String(ms / 1000), '-c:a', SILENCE_CODECS[s.codec_name] ?? s.codec_name, out], { timeout: 60_000 })
   return made.status === 0 && existsSync(out) ? out : null
+}
+
+/** The voices heard in it, always said to be synthetic. */
+export function narratorOf(voice: string, plan: Plan): string {
+  const all = [...new Set([voice, ...plan.chapters.flatMap((c) => c.pieces.flatMap((p) => p.voice ?? []))])]
+  return all.length > 1 ? `${all.join(', ')} (synthetic voices)` : `${voice} (synthetic voice)`
 }
 
 async function load(id: string) {
@@ -128,7 +171,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           const dir = dirOf(row.get('id') as string)
           let plan = savedPlan(dir)
           if (!plan) {
-            plan = planOf(chosenChapters(epubChapters(filePath, language), row.get('chapters') as number[] | null), language, row.get('createdBy') ? await pronunciationsFor(row.get('createdBy') as string, row.get('workId') as string) : [])
+            plan = planOf(chosenChapters(epubChapters(filePath, language), row.get('chapters') as number[] | null), language, row.get('createdBy') ? await pronunciationsFor(row.get('createdBy') as string, row.get('workId') as string) : [], undefined, row.get('voices') as Cast | null)
             if (!plan.total) throw new Error('This book has no text to read')
             // Pieces from an earlier try may not match these.
             rmSync(dir, { recursive: true, force: true })
@@ -141,7 +184,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
               if (ctx.signal.aborted) return
               const out = pieceFile(dir, ci, ki, c.format)
               if (!existsSync(out) || statSync(out).size === 0) {
-                const audio = await speakWithRetry(c, piece.text, row.get('voice') as string, row.get('speed') as number, ctx.signal)
+                const audio = await speakWithRetry(c, piece.text, piece.voice ?? (row.get('voice') as string), row.get('speed') as number, ctx.signal)
                 writeFileSync(`${out}.part`, audio)
                 renameSync(`${out}.part`, out)
               }
@@ -192,7 +235,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
           if (!work) throw new Error('The book was removed from the library')
           const book = bookOf(work)
           const out = path.join(dir, 'book.m4b')
-          await toM4b({ files, out, title: book.title, authors: book.authors, narrator: `${row.get('voice')} (synthetic voice)`, year: book.year ? String(book.year) : undefined, chapters, bitrate: process.env.TTS_BITRATE || '64k' })
+          await toM4b({ files, out, title: book.title, authors: book.authors, narrator: narratorOf(row.get('voice') as string, plan), year: book.year ? String(book.year) : undefined, chapters, bitrate: process.env.TTS_BITRATE || '64k' })
           await ctx.progress(1)
         }
       },
@@ -241,7 +284,7 @@ export function defineNarrationJobs(queue: JobQueue, sequelize: Sequelize) {
 }
 
 /** Starts a narration of one EPUB file. */
-export async function startNarration(queue: JobQueue, input: { workId: string; textFileId: string; voice: string; speed: number; userId: string; chapters: number[] | null }) {
+export async function startNarration(queue: JobQueue, input: { workId: string; textFileId: string; voice: string; speed: number; userId: string; chapters: number[] | null; voices?: Cast | null }) {
   const row = await Narration.create({ ...input, status: 'queued', progress: 0, createdBy: input.userId })
   const job = await queue.enqueue(NARRATE_JOB, { narrationId: row.get('id') })
   await row.update({ jobId: job.get('id') })

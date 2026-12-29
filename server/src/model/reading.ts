@@ -102,6 +102,7 @@ export function initReadingModels(sequelize: Sequelize) {
       holdingId: DataTypes.UUID,
       createdBy: DataTypes.UUID,
       chapters: jsonColumn('chapters'),
+      voices: jsonColumn('voices'),
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },

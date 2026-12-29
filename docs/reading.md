@@ -270,6 +270,12 @@ they were spoken.
 
 With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. **Chapters to read** lists the book's chapters: front matter and reference lists start unticked. The page says about how long the audiobook will be, and **Hear a sample** plays a few lines in the chosen voice first. There is a short pause between paragraphs and a longer one after headings and between chapters, and you get a notification when it is ready. Biblionox reads the chosen chapters with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
 
+### A voice for each character
+
+If the speech server has more than one voice, tick **A different voice for each character**. Biblionox lists who speaks in the book, the most talkative first, and gives each a voice you can change. The narrator keeps the voice picked above, and **Everyone else who speaks** covers the rest.
+
+It works out who speaks from quotation marks, or the dashes of Spanish and French dialogue, and from words such as "said Ann". When two people talk in turns without names, it follows the turns. It does this on your server without an AI service, and it gets a line wrong now and then. The words it looks for are English, Spanish, French, German, Italian and Portuguese. Making the audiobook takes more requests this way.
+
 ## Recaps and the book guide
 
 With an AI service set up, the ebook and PDF readers and the audiobook player can show the story so far and a guide to the book's characters and terms, without giving away anything past your place. See [Recaps and the book guide](./recaps).

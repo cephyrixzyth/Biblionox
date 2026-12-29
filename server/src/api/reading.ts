@@ -10,7 +10,8 @@ import { applyPronunciations } from '@biblionox/api-client'
 import { pronunciationsFor } from '../library/pronunciations.js'
 import { chunkText, epubChapters, type Chapter } from '../reading/epub-text.js'
 import { countsFor, enough, hardWords, WORDS_AT_ONCE } from '../reading/hard-words.js'
-import { chosenChapters, removeNarrationFiles, startNarration } from '../reading/narrate.js'
+import { chosenChapters, removeNarrationFiles, startNarration, type Cast } from '../reading/narrate.js'
+import { scriptOf } from '../reading/speakers.js'
 import { SPEECH_MIME, speechConfig, speechVoices, synthesize } from '../reading/speech.js'
 import { aiConfig } from '../reading/ai.js'
 import { translate, translateConfig, translateLanguages } from '../reading/translate.js'
@@ -72,6 +73,22 @@ async function titlesOf(words: VocabularyWord[]) {
   return new Map(works.map((w) => [w.get('id') as string, w.get('title') as string]))
 }
 
+/** The most characters that can have a voice of their own. */
+const MAX_CAST = 40
+
+/** Which voice each character was given, as far as it makes sense. */
+function castFrom(input: unknown): Cast | null {
+  if (!input || typeof input !== 'object') return null
+  const raw = input as { people?: unknown; others?: unknown }
+  const voice = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 100) : null)
+  const people = (Array.isArray(raw.people) ? raw.people : []).slice(0, MAX_CAST).flatMap((p: { name?: unknown; voice?: unknown } | null) => {
+    const v = voice(p?.voice)
+    return v && typeof p?.name === 'string' && p.name ? [{ name: p.name.slice(0, 200), voice: v }] : []
+  })
+  const others = voice(raw.others)
+  return people.length || others ? { people, others } : null
+}
+
 async function narrationJson(row: Narration) {
   const job = row.get('jobId') ? await Job.findByPk(row.get('jobId') as string) : null
   const jobStatus = job?.get('status') as string | undefined
@@ -84,6 +101,7 @@ async function narrationJson(row: Narration) {
     workId: row.get('workId') as string,
     textFileId: row.get('textFileId') as string,
     voice: row.get('voice') as string,
+    voices: (row.get('voices') as Cast | null) ?? null,
     speed: row.get('speed') as number,
     state,
     stage: state === 'running' ? (row.get('stage') as string | null) : null,
@@ -478,6 +496,24 @@ export function readingRouter(services: V2Services): Router {
     })
   )
 
+  // Who speaks in the book, so that each can be given a voice.
+  r.get(
+    '/works/:id/narrations/speakers',
+    requireUser,
+    memberOnly,
+    wrap(async (req, res) => {
+      const workId = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!UUID.test(workId) || !(await canSeeWork(access, workId))) return void res.status(404).json({ error: 'Not found' })
+      const files = await epubFilesOf(workId, access)
+      const file = typeof req.query.textFileId === 'string' ? files.find((f) => f.get('id') === req.query.textFileId) : files[0]
+      if (!file || !existsSync(file.get('path') as string)) return void res.status(404).json({ error: 'This book has no EPUB to read aloud' })
+      const language = ((await Work.findByPk(workId))?.get('language') as string | null) || 'en'
+      // Someone with a single line keeps the voice of the others.
+      res.json({ people: scriptOf(chosenChapters(epubChapters(file.get('path') as string, language), null)).people.filter((p) => p.lines > 1).slice(0, MAX_CAST) })
+    })
+  )
+
   r.post(
     '/works/:id/narrations',
     json,
@@ -489,7 +525,7 @@ export function readingRouter(services: V2Services): Router {
       if (!speech) return void res.status(501).json({ error: 'Read-aloud voices are not set up on this server: set TTS_URL' })
       const workId = String(req.params.id)
       if (!UUID.test(workId) || !(await canSeeWork(await requestAccess(req), workId))) return void res.status(404).json({ error: 'Not found' })
-      const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown; chapters?: unknown }
+      const b = (req.body ?? {}) as { textFileId?: unknown; voice?: unknown; speed?: unknown; chapters?: unknown; voices?: unknown }
       const chapters = b.chapters === undefined ? null : Array.isArray(b.chapters) ? [...new Set(b.chapters.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < 10_000))] : []
       if (chapters && !chapters.length) throw new Error('Choose at least one chapter')
       const files = await epubFilesOf(workId, await requestAccess(req))
@@ -502,7 +538,7 @@ export function readingRouter(services: V2Services): Router {
       }
       const voice = typeof b.voice === 'string' && b.voice.trim() ? b.voice.trim().slice(0, 100) : speech.voices[0]
       const speed = typeof b.speed === 'number' && b.speed >= 0.5 && b.speed <= 2 ? b.speed : 1
-      const row = await startNarration(services.queue, { workId, textFileId: file.get('id') as string, voice, speed, chapters, userId: req.user!.get('id') as string })
+      const row = await startNarration(services.queue, { workId, textFileId: file.get('id') as string, voice, speed, chapters, voices: castFrom(b.voices), userId: req.user!.get('id') as string })
       res.status(202).json(await narrationJson(row))
     })
   )

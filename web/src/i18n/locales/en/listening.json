@@ -1,0 +1,11 @@
+{
+  "undo": "Back to {time}",
+  "bed": "Set it by itself at bedtime",
+  "bed.after": "Stop after",
+  "bed.minutes": "{count} minutes",
+  "bed.hint": "It starts whenever something plays in these hours. Switched off by hand, it stays off until the next night.",
+  "big": "Big buttons",
+  "big.close": "Close",
+  "chapter.next": "Next chapter",
+  "chapter.previous": "Previous chapter"
+}

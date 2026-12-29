@@ -1,0 +1,11 @@
+.big-player { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 16px; border: 0; background: var(--bg); color: var(--text); }
+.big-player[open] { display: grid; grid-template-rows: auto 2fr 1fr; grid-auto-rows: 1fr; gap: 16px; }
+.big-player header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.big-player header p { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+.big-player header .big-title { font-size: 1.6rem; font-weight: 600; }
+.big-player header button { min-height: 56px; padding: 0 20px; }
+.big-player .big-play { font-size: 5rem; }
+.big-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.big-row button { font-size: 2.6rem; }
+.bedtime { display: grid; gap: 8px; margin-top: 12px; }
+@media (orientation: landscape) and (max-height: 560px) { .big-player[open] { grid-template-rows: auto 1fr; grid-template-columns: 1fr 1fr; } .big-player header { grid-column: 1 / -1; } .big-player .big-play { grid-row: 2 / span 2; } }

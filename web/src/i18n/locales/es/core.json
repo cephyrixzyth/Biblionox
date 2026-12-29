@@ -1507,5 +1507,7 @@
   "row.on": "Más en esta fila",
   "home.continueWith": "Continuar con {title}",
   "podcasts.deleteFilesYes": "Eliminar episodios",
-  "podcasts.deleteFilesNo": "Conservar episodios"
+  "podcasts.deleteFilesNo": "Conservar episodios",
+  "notify.event.serial.new-chapters": "Capítulos nuevos de las historias web que lees",
+  "nav.fromWeb": "Desde la web"
 }

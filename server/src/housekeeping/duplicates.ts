@@ -467,7 +467,9 @@ export const WORK_TABLES = [
   'work_tags',
   'work_user_states',
   'book_impressions',
-  'book_details'
+  'book_details',
+  'web_articles',
+  'serials'
 ] as const
 
 /** Rows that may only be there once per book: the merged book's own row wins. */

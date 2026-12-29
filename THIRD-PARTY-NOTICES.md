@@ -21,6 +21,8 @@ packages below, under their own licences.
 | @cantoo/pdf-lib (writing notes into a PDF copy) | MIT |
 | fflate (zip reading and writing) | MIT |
 | libarchive-wasm (reading CBR, CB7 and CBT comics; a WebAssembly build of libarchive with zlib, bzip2 and xz) | MIT; libarchive BSD-2-Clause, zlib Zlib, bzip2 bzip2-1.0.6, xz 0BSD |
+| @mozilla/readability (finding the article in a web page) | Apache-2.0 |
+| linkedom (reading web pages) | ISC |
 | nodemailer | MIT-0 |
 | qrcode | MIT |
 | @simplewebauthn/server, @simplewebauthn/browser (passkeys) | MIT |

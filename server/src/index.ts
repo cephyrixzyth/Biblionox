@@ -26,6 +26,8 @@ import { defineNoctifluxJobs } from './noctiflux/index.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
+import { defineArticleJobs } from './articles/save.js'
+import { defineSerialJobs, scheduleSerialChecks } from './serials/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
 import { defineGuideJobs } from './reading/guide.js'
 import { configureNotifications, defineNotifyJobs, watchFailedJobs } from './notify/index.js'
@@ -66,6 +68,8 @@ defineAcquisitionJobs(queue, sequelize, plugins, providerOrder)
 defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
 definePodcastJobs(queue, sequelize, plugins)
+defineArticleJobs(queue, sequelize)
+defineSerialJobs(queue, sequelize)
 defineNarrationJobs(queue, sequelize)
 defineGuideJobs(queue)
 defineNotifyJobs(queue)
@@ -93,6 +97,7 @@ await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
 await schedulePodcastChecks(queue)
+await scheduleSerialChecks(queue)
 await scheduleSearchIndex(queue)
 await scheduleTrackerSync(queue)
 await scheduleDiscovery(queue)

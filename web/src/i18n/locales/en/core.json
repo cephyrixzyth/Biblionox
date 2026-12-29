@@ -1506,5 +1506,7 @@
   "row.on": "More in this row",
   "home.continueWith": "Continue {title}",
   "podcasts.deleteFilesYes": "Delete episodes",
-  "podcasts.deleteFilesNo": "Keep episodes"
+  "podcasts.deleteFilesNo": "Keep episodes",
+  "notify.event.serial.new-chapters": "New chapters in web serials you read",
+  "nav.fromWeb": "From the web"
 }

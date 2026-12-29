@@ -934,6 +934,7 @@ export type NotifyEvent =
   | 'request.declined'
   | 'library.added'
   | 'comics.new-chapters'
+  | 'serial.new-chapters'
   | 'loan.due'
   | 'store.added'
   | 'store.attention'

@@ -22,6 +22,7 @@ import { initDiscoveryModels } from './discovery.js'
 import { initNoctifluxModels } from './noctiflux.js'
 import { initListeningModels } from './listening.js'
 import { initPodcastModels } from './podcasts.js'
+import { initWebModels } from './web.js'
 import { initTrackerModels } from './trackers.js'
 import { Read, ReadingSession, WorkUserState, initJournalModels } from './journal.js'
 import { initReadingModels } from './reading.js'
@@ -373,6 +374,7 @@ export function initModels(sequelize: Sequelize) {
   initListeningModels(sequelize)
   initAuthModels(sequelize)
   initPodcastModels(sequelize)
+  initWebModels(sequelize)
   initTrackerModels(sequelize)
   initJournalModels(sequelize)
   WorkUserState.belongsTo(User, { foreignKey: 'userId', as: 'user' })
@@ -408,6 +410,7 @@ export * from './noctiflux.js'
 export * from './listening.js'
 export * from './auth.js'
 export * from './podcasts.js'
+export * from './web.js'
 export * from './trackers.js'
 export * from './journal.js'
 export * from './impressions.js'

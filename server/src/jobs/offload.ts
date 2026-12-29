@@ -65,6 +65,29 @@ export async function offload<T>(module: string, fn: string, args: unknown[]): P
   })
 }
 
+/**
+ * The same, on a thread of its own that ends with the work: for a job that takes minutes, which
+ * would keep covers and scans waiting behind it. Aborting stops it at once.
+ */
+export async function offloadAlone<T>(module: string, fn: string, args: unknown[], signal?: AbortSignal): Promise<T> {
+  if (!existsSync(WORKER)) return offload<T>(module, fn, args)
+  if (signal?.aborted) throw new Error('Stopped')
+  const w = new Worker(WORKER)
+  const stop = () => void w.terminate()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      w.on('message', (msg: { ok: boolean; result?: unknown; error?: string }) => (msg.ok ? resolve(msg.result as T) : reject(new Error(msg.error))))
+      w.on('error', (err) => reject(new Error(`The file helper stopped: ${err.message}`)))
+      w.on('exit', () => reject(new Error(signal?.aborted ? 'Stopped' : 'The file helper stopped')))
+      w.postMessage({ id: 0, module, fn, args })
+    })
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    await w.terminate()
+  }
+}
+
 /** Stops the helper thread (shutdown and tests). */
 export async function stopOffload() {
   const w = worker

@@ -628,11 +628,12 @@ describe('the Noctiflux bridge', () => {
     expect((await File.findByPk(b.fileIds[0]))!.get('path')).toBe(path.join(b.folder, 'Stop Me.mobi'))
   })
 
-  it('refuses everything while Noctiflux is turned off', async () => {
+  it('does without Noctiflux while it is turned off', async () => {
     await request(app).put('/api/v2/noctiflux/settings').set(admin).send({ enabled: false }).expect(200)
-    const b = await book('Off', 'ebook', ['Off.mobi'])
+    // Only Noctiflux can do a PDF; a MOBI is no trouble here.
+    const b = await book('Off', 'ebook', ['Off.pdf', 'Off.mobi'])
     await request(app).post('/api/v2/noctiflux/runs').set(member).send({ action: 'ebook-epub', fileId: b.fileIds[0] }).expect(400)
     const offer = await request(app).get(`/api/v2/noctiflux/holdings/${b.holdingId}`).set(member).expect(200)
-    expect(offer.body).toMatchObject({ enabled: false, files: [] })
+    expect(offer.body).toMatchObject({ custom: false, files: [{ actions: [] }, { actions: ['ebook-epub'] }] })
   })
 })

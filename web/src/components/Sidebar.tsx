@@ -46,6 +46,7 @@ import {
   Stethoscope,
   Package,
   Palette,
+  FileCog,
   Flame,
   Trophy,
   HeartHandshake,
@@ -122,6 +123,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'duplicates', label: 'nav.duplicates', icon: CopyMinus, adminOnly: true },
       { id: 'health', label: 'nav.health', icon: HeartPulse, adminOnly: true },
       { id: 'family', label: 'nav.family', icon: Baby, adminOnly: true },
+      { id: 'file-tools', label: 'nav.fileTools', icon: FileCog, adminOnly: true },
       { id: 'storage', label: 'nav.storage', icon: HardDrive, adminOnly: true },
       { id: 'activity', label: 'nav.activity', icon: History, adminOnly: true },
       { id: 'doctor', label: 'nav.doctor', icon: Stethoscope, adminOnly: true }

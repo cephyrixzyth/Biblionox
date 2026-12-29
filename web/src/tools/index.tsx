@@ -3,6 +3,7 @@ import { ACQUIRE_PAGES } from '../acquire'
 import { COMIC_PAGES } from '../comics'
 import { StoresPage } from '../stores/StoresPage'
 import { TrackersPage } from '../trackers/TrackersPage'
+import { FileToolsPage } from '../noctiflux/FileToolsPage'
 import { NoctifluxPage } from '../noctiflux/NoctifluxPage'
 import { CataloguesPage } from '../web/CataloguesPage'
 import { FromWebPage } from '../web/FromWebPage'
@@ -32,6 +33,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   topics: TopicsPage,
   stores: StoresPage,
   trackers: TrackersPage,
+  'file-tools': FileToolsPage,
   noctiflux: NoctifluxPage,
   'from-web': FromWebPage,
   catalogues: CataloguesPage,

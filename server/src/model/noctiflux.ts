@@ -11,7 +11,7 @@ export function initNoctifluxModels(sequelize: Sequelize) {
   NoctifluxRun.init(
     {
       id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
-      kind: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [['flow', 'forge']] } },
+      kind: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [['flow', 'forge', 'own']] } },
       action: { type: DataTypes.STRING(40), allowNull: false },
       status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'queued', validate: { isIn: [NOCTIFLUX_RUN_STATUSES as unknown as string[]] } },
       workId: DataTypes.UUID,

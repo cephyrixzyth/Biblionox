@@ -1,14 +1,12 @@
 # Noctiflux
 
-Biblionox can hand book files to a [Noctiflux](#what-noctiflux-is) server and take the results back. Use it to:
+Biblionox [converts comics and ebooks, shrinks pages and unpacks downloads by itself](file-tools.md). A [Noctiflux](#what-noctiflux-is) server is optional. Connect one to:
 
-- turn MOBI and PDF ebooks into EPUB, so they open in the reader and sync to e-readers;
-- turn CBR, CB7 and PDF comics into CBZ for good, instead of converting them on every read;
-- shrink comic pages (WebP, with a height limit) to save space and load faster on phones;
-- unpack zip, 7z and RAR downloads that land in the inbox, and convert comics (CBR, CB7) and ebooks (MOBI) in the inbox before they are added;
+- turn PDF books into EPUB and PDF comics into CBZ;
+- let another computer do the converting, shrinking and unpacking;
 - with Noctiflux' Forge service: make searchable transcripts of audiobooks, find the spoken language, and even out the volume.
 
-Noctiflux never works on the library itself. Biblionox copies each file into a staging folder first, checks what comes back (it must be a non-empty file of the expected type), and only then puts it in the book's place. The old file goes to the book's `.biblionox-originals` folder, like the audio tools do, unless you turn that off. The book keeps its details, progress, highlights and shelves.
+Noctiflux never works on the library itself. Biblionox copies each file into a staging folder first, checks what comes back (it must be a non-empty file of the expected type), and only then puts it in the book's place. The old file goes to the book's `.biblionox-originals` folder, like the audio tools do, unless you turn that off under File tools. The book keeps its details, progress, highlights and shelves.
 
 ## What Noctiflux is
 
@@ -31,7 +29,7 @@ Noctiflux is a separate file-processing server with a flow editor. A flow is a c
 5. Press **Set up flows in Noctiflux**. This adds four flows of Biblionox's own to Noctiflux and leaves every other flow there as it is:
    - **Biblionox: Book to EPUB** converts MOBI and PDF books. It needs Calibre's `ebook-convert` on the Noctiflux server; Noctiflux' Docker image doesn't include it.
    - **Biblionox: Comic to CBZ** converts CBR, CB7 and PDF comics.
-   - **Biblionox: Shrink comic pages** rewrites pages as WebP at the quality and height you set. Change those settings, then press **Build Biblionox's flows again**.
+   - **Biblionox: Shrink comic pages** rewrites pages as WebP at the quality and height you set. Change those settings under **Manage → File tools**, then press **Build Biblionox's flows again**.
    - **Biblionox: Unpack archive** unpacks into the folder Biblionox names in the `BiblionoxUnpackTo` variable. For this, Noctiflux must see the inbox folder (add a path mapping for it if the path differs) and be allowed to write there: list the folder, as Noctiflux sees it, in `NOCTIFLUX_NATIVE_PATH_MAP` on the Noctiflux server, for example `{"/inbox":"/inbox"}`.
 
    You can pick another flow for any action with **List Noctiflux flows**. A flow you pick must leave its result in Noctiflux' work folder, where Biblionox fetches it; a flow that ends by delivering to a Noctiflux library fails for files sent this way.
@@ -39,10 +37,8 @@ Noctiflux is a separate file-processing server with a flow editor. A flow is a c
 
 ## Use it
 
-- On a book, open **Noctiflux** under the copy's buttons. Each file shows the actions that fit it. Members can run them; admins can also run any other Noctiflux flow. The list below shows how earlier runs went, and a running one can be stopped.
-- **Settings → Noctiflux → Run on a whole library** sends every fitting file in a library, up to 1,000 at a time.
-- **Inbox rules** send new inbox files to Noctiflux before they are added. Each file comes back into the inbox under its new name (or unpacked into a folder named after the archive) and the inbox is scanned again. The originals wait in the inbox's `.biblionox-originals` folder.
-- **Recent work** lists every run, with the space saved so far.
+- On a book, open **File tools** under the copy's buttons. Each file shows the actions that fit it. Members can run them; admins can also run any other Noctiflux flow. The list below shows how earlier runs went, and a running one can be stopped.
+- **Manage → File tools** has the inbox rules, runs on a whole library, and recent work. Under **Who does the work**, choose which actions Biblionox does even though Noctiflux has a flow for them. See [File tools](file-tools.md).
 
 ### Forge actions
 

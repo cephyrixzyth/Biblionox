@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { decrypt, encrypt, MASK } from '../acquisition/secrets.js'
 import { Setting } from '../model/index.js'
-import { ACTION_IDS, type ActionId } from './actions.js'
+import { ACTION_IDS, ACTIONS, extOf, type ActionId } from './actions.js'
 import { FileDropClient, ForgeClient, NoctifluxClient, type FetchLike } from './client.js'
 
 export const NOCTIFLUX_SETTING = 'noctiflux.settings'
@@ -16,7 +16,12 @@ export interface PathMapping {
   to: string
 }
 
+/** Who does an action: Biblionox itself, or a Noctiflux flow. */
+export type Worker = 'own' | 'noctiflux'
+
 export interface ActionSetting {
+  /** The admin's choice of who does it. Without one, Noctiflux does it where a flow is set, else Biblionox. */
+  by?: Worker | null
   /** The Noctiflux flow that does this action (shared folders). */
   flowUid?: string | null
   flowName?: string | null
@@ -25,7 +30,7 @@ export interface ActionSetting {
 }
 
 export interface InboxRules {
-  /** Unpack zip, 7z and RAR files that land in the inbox (shared folders only). */
+  /** Unpack zip, 7z and RAR files that land in the inbox. */
   unpack: boolean
   /** Turn CBR and CB7 in the inbox into CBZ before they are added. */
   comics: boolean
@@ -166,7 +171,7 @@ export async function saveSettings(input: Record<string, unknown>): Promise<Noct
       if (!ACTION_IDS.includes(id as ActionId)) continue
       const flowUid = str(a?.flowUid, 36)
       if (flowUid && !/^[0-9a-f-]{36}$/i.test(flowUid)) throw new Error('A flow id must be a Noctiflux flow uid')
-      next.actions[id as ActionId] = { flowUid: flowUid || null, flowName: str(a?.flowName, 255) || null, dropFlow: num(a?.dropFlow, 1, 2 ** 31 - 1) ?? null }
+      next.actions[id as ActionId] = { by: a?.by === 'own' || a?.by === 'noctiflux' ? a.by : null, flowUid: flowUid || null, flowName: str(a?.flowName, 255) || null, dropFlow: num(a?.dropFlow, 1, 2 ** 31 - 1) ?? null }
     }
   }
   const height = num(input.comicMaxHeight, 0, 20000)
@@ -194,6 +199,22 @@ export async function saveSettings(input: Record<string, unknown>): Promise<Noct
 export async function storeSettings(s: NoctifluxSettings) {
   const stored = { ...s, token: s.token ? await encrypt(s.token) : '', forgeKey: s.forgeKey ? await encrypt(s.forgeKey) : '' }
   await Setting.upsert({ key: NOCTIFLUX_SETTING, value: JSON.stringify(stored) })
+}
+
+/**
+ * Who does an action for a file, or null when nobody here can. The other one steps in where the
+ * first can't: a PDF needs Noctiflux even when Biblionox does the rest, and Biblionox does the
+ * work while Noctiflux is turned off.
+ */
+export function workerFor(s: NoctifluxSettings, id: ActionId, file: string): Worker | null {
+  const action = ACTIONS[id]
+  const ext = extOf(file)
+  const own = action.own.includes(ext)
+  const a = s.actions[id]
+  const flow = action.kind === 'forge' ? !!s.forgeUrl : !!(s.transport === 'shared' ? a?.flowUid : a?.dropFlow && !action.inboxOnly)
+  const theirs = s.enabled && flow && (!action.inputs.length || action.inputs.includes(ext))
+  if (own && (a?.by === 'own' || !theirs)) return 'own'
+  return theirs ? 'noctiflux' : null
 }
 
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')

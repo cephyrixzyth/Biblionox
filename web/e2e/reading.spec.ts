@@ -36,10 +36,13 @@ test('library shows format chips and the shelf location', async ({ page }) => {
 
 test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => {
   await openBook(page, 'The Lantern')
-  await page.getByRole('link', { name: 'Read', exact: true }).click()
+  // Another test may have this book open already, so start from its first chapter by name.
+  await page.getByRole('link', { name: /^(Read|Resume at \d+%)$/ }).click()
   const status = page.locator('.reader-status')
-  await expect(status).toContainText('Chapter One')
   await page.getByRole('button', { name: 'Contents' }).click()
+  await page.getByRole('button', { name: 'Chapter One' }).click()
+  await expect(status).toContainText('Chapter One')
+  if (!(await page.getByRole('button', { name: 'Chapter Two' }).isVisible())) await page.getByRole('button', { name: 'Contents' }).click()
   await page.getByRole('button', { name: 'Chapter Two' }).click()
   await expect(status).toContainText('Chapter Two')
   await page.getByRole('button', { name: 'Search in book' }).click()

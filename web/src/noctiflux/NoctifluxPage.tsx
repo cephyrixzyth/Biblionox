@@ -3,15 +3,15 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
-import { RunLine } from './NoctifluxPanel'
-import { bytes, hf, type NoctifluxKey, type Run } from './strings'
+import { hf, type NoctifluxKey } from './strings'
 
-interface ActionSetting {
+export interface ActionSetting {
+  by?: 'own' | 'noctiflux' | null
   flowUid?: string | null
   flowName?: string | null
   dropFlow?: number | null
 }
-interface Settings {
+export interface FileSettings {
   enabled: boolean
   url: string
   token: string
@@ -30,7 +30,7 @@ interface Settings {
   keepOriginals: boolean
   pollSec: number
 }
-interface ActionInfo {
+export interface ActionInfo {
   id: string
   kind: 'flow' | 'forge'
   inboxOnly?: boolean
@@ -40,11 +40,11 @@ interface Flow {
   name: string
 }
 
-/** Admin page for the Noctiflux bridge: connection, flows, inbox rules, bulk runs and recent work. */
+/** Admin page for the Noctiflux bridge: connection, flows and Forge. What is done with it is on the File tools page. */
 export function NoctifluxPage() {
   const { user } = useApp()
-  const loaded = useLoad(() => api<{ settings: Settings; actions: ActionInfo[] }>('/noctiflux/settings'))
-  const [form, setForm] = useState<Settings | null>(null)
+  const loaded = useLoad(() => api<{ settings: FileSettings; actions: ActionInfo[] }>('/noctiflux/settings'))
+  const [form, setForm] = useState<FileSettings | null>(null)
   const [flows, setFlows] = useState<Flow[] | null>(null)
   const save = useAction()
   const tools = useAction()
@@ -56,13 +56,13 @@ export function NoctifluxPage() {
   if (user?.role !== 'admin') return <p>{t('admin.adminsOnly')}</p>
   if (loaded.error) return <p role="alert">{loaded.error}</p>
   if (!form || !loaded.data) return null
-  const set = (patch: Partial<Settings>) => setForm({ ...form, ...patch })
+  const set = (patch: Partial<FileSettings>) => setForm({ ...form, ...patch })
   const flowActions = loaded.data.actions.filter((a) => a.kind === 'flow' && a.id !== 'custom')
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void save.run(async () => {
-      const res = await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)
+      const res = await api<{ settings: FileSettings }>('/noctiflux/settings', 'PUT', form)
       setForm(res.settings)
       return hf('saved')
     })
@@ -136,8 +136,8 @@ export function NoctifluxPage() {
               onClick={() =>
                 void tools.run(async () => {
                   // What is typed is saved first: the server works from the saved address and token.
-                  const saved = (await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings
-                  const res = await api<{ report: { flowName: string; outcome: string; note?: string }[]; settings: Settings }>('/noctiflux/install-flows', 'POST', {})
+                  const saved = (await api<{ settings: FileSettings }>('/noctiflux/settings', 'PUT', form)).settings
+                  const res = await api<{ report: { flowName: string; outcome: string; note?: string }[]; settings: FileSettings }>('/noctiflux/install-flows', 'POST', {})
                   setForm({ ...saved, actions: res.settings.actions })
                   const ok = res.report.filter((r) => r.outcome !== 'missing').map((r) => r.flowName)
                   const missing = res.report.filter((r) => r.outcome === 'missing').map((r) => `${r.flowName} (${r.note ?? ''})`)
@@ -152,8 +152,8 @@ export function NoctifluxPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  const saved = (await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings
-                  const res = await api<{ settings: Settings }>('/noctiflux/install-flows', 'POST', { rebuild: true })
+                  const saved = (await api<{ settings: FileSettings }>('/noctiflux/settings', 'PUT', form)).settings
+                  const res = await api<{ settings: FileSettings }>('/noctiflux/install-flows', 'POST', { rebuild: true })
                   setForm({ ...saved, actions: res.settings.actions })
                   return hf('saved')
                 })
@@ -203,24 +203,6 @@ export function NoctifluxPage() {
               })}
             </tbody>
           </table>
-          <label>
-            {hf('comicMaxHeight')}
-            <input type="number" min={0} max={20000} value={form.comicMaxHeight} onChange={(e) => set({ comicMaxHeight: Number(e.target.value) })} />
-          </label>
-          <label>
-            {hf('comicQuality')}
-            <input type="number" min={1} max={100} value={form.comicQuality} onChange={(e) => set({ comicQuality: Number(e.target.value) })} />
-          </label>
-
-          <h3>{hf('inbox')}</h3>
-          <p className="muted">{hf('inboxHelp')}</p>
-          {(['unpack', 'comics', 'ebooks'] as const).map((k) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={form.inbox[k]} onChange={(e) => set({ inbox: { ...form.inbox, [k]: e.target.checked } })} />
-              {hf(`inbox.${k}`)}
-            </label>
-          ))}
-
           <h3>{hf('forge')}</h3>
           <label>
             {hf('forgeUrl')}
@@ -238,10 +220,6 @@ export function NoctifluxPage() {
             {hf('loudnessTarget')}
             <input type="number" min={-40} max={-5} step={0.5} value={form.loudnessTarget} onChange={(e) => set({ loudnessTarget: Number(e.target.value) })} />
           </label>
-          <label className="check">
-            <input type="checkbox" checked={form.keepOriginals} onChange={(e) => set({ keepOriginals: e.target.checked })} />
-            {hf('keepOriginals')}
-          </label>
           <label>
             {hf('pollSec')}
             <input type="number" min={2} max={600} value={form.pollSec} onChange={(e) => set({ pollSec: Number(e.target.value) })} />
@@ -255,7 +233,7 @@ export function NoctifluxPage() {
               disabled={tools.busy}
               onClick={() =>
                 void tools.run(async () => {
-                  setForm((await api<{ settings: Settings }>('/noctiflux/settings', 'PUT', form)).settings)
+                  setForm((await api<{ settings: FileSettings }>('/noctiflux/settings', 'PUT', form)).settings)
                   const res = await api<{ desk: string | null; forge: string | null; flows: number }>('/noctiflux/test', 'POST')
                   return [res.desk ? hf('testOk', { count: res.flows }) : '', res.forge ? hf('testForgeOk') : ''].join(' ').trim()
                 })
@@ -268,84 +246,6 @@ export function NoctifluxPage() {
           <Notice message={tools.message} />
         </form>
       </Section>
-      <Bulk actions={loaded.data.actions.filter((a) => !a.inboxOnly && a.id !== 'custom')} />
-      <Runs />
     </>
-  )
-}
-
-function Bulk({ actions }: { actions: ActionInfo[] }) {
-  const libraries = useLoad(() => api<{ libraries: { id: string; name: string }[] }>('/admin/libraries'))
-  const [libraryId, setLibraryId] = useState('')
-  const [action, setAction] = useState(actions[0]?.id ?? '')
-  const run = useAction()
-  return (
-    <Section title={hf('bulk')}>
-      <form
-        className="row wrap"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run.run(async () => {
-            const res = await api<{ matched: number; started: number }>('/noctiflux/bulk', 'POST', { libraryId, action })
-            return hf('bulkStarted', { started: res.started, matched: res.matched })
-          })
-        }}
-      >
-        <label>
-          {hf('bulkLibrary')}{' '}
-          <select value={libraryId} onChange={(e) => setLibraryId(e.target.value)} required>
-            <option value="" />
-            {libraries.data?.libraries.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {hf('bulkAction')}{' '}
-          <select value={action} onChange={(e) => setAction(e.target.value)}>
-            {actions.map((a) => (
-              <option key={a.id} value={a.id}>
-                {hf(`action.${a.id}` as NoctifluxKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary" disabled={run.busy || !libraryId}>
-          {hf('bulkRun')}
-        </button>
-      </form>
-      <Notice message={run.message} />
-    </Section>
-  )
-}
-
-function Runs() {
-  const runs = useLoad(() => api<{ runs: Run[]; saved: { runs: number; saved: number } }>('/noctiflux/runs'))
-  const action = useAction()
-  return (
-    <Section title={hf('runs')}>
-      {runs.data && runs.data.saved.runs > 0 && <p>{hf('saved.total', { size: bytes(runs.data.saved.saved), count: runs.data.saved.runs })}</p>}
-      <button type="button" onClick={() => runs.reload()}>
-        {hf('refresh')}
-      </button>
-      {runs.data && !runs.data.runs.length && <p className="muted">{hf('noRuns')}</p>}
-      <ul className="noctiflux-runs">
-        {runs.data?.runs.map((r) => (
-          <RunLine
-            key={r.id}
-            run={r}
-            onCancel={() =>
-              void action.run(async () => {
-                await api(`/noctiflux/runs/${r.id}/cancel`, 'POST')
-                runs.reload()
-              })
-            }
-          />
-        ))}
-      </ul>
-      <Notice message={action.message} />
-    </Section>
   )
 }

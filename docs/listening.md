@@ -26,6 +26,22 @@ bookmarks are kept on the server, so they follow you between devices.
 **Use my usual settings** clears a book's own settings. **Use this book's … for every book**
 makes them your defaults.
 
+## Your other devices
+
+The player's own page lists what your other open browsers are playing, with buttons to pause them or move
+back and forward from here, so a phone can work the player on a computer. **Play here instead** stops the
+other one and carries on where it was. The phone app isn't part of this yet.
+
+## Listen together
+
+On the player's page, **Start listening together** gives a link to send to people with an account on your
+server. Everyone who opens it hears the same moment of the book. Whoever pauses, moves or changes the speed
+does it for everyone. Skip silence is off meanwhile. Only people who can play the book can join, and it ends
+a few minutes after the last one leaves.
+
+Both keep what is playing in the server's memory only. For developers: `/api/v2/listening/players` and
+`/api/v2/listening/rooms`.
+
 ## Playing on a speaker or a TV
 
 When the browser finds a device it can send sound to (Chromecast in Chrome and Edge, AirPlay in Safari),

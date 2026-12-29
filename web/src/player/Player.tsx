@@ -45,6 +45,7 @@ import './big-player.css'
 import '../readers/evening.css'
 import { NextBookCard } from './NextBookCard'
 import { useCast, type Cast } from './cast'
+import { LiveLink } from './LiveLink'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
 interface Session {
@@ -76,7 +77,7 @@ interface PlayerApi {
   startEpisode: (episode: PodcastEpisode, at?: number) => void
   start: (work: WorkSummary, holdingId: string, files: FileInfo[], at?: number) => void
   /** Loads a book by id and plays its audiobook from where it was left. */
-  playWork: (workId: string, holdingId?: string | null) => Promise<void>
+  playWork: (workId: string, holdingId?: string | null, at?: number) => Promise<void>
   toggle: () => void
   seek: (position: number) => void
   /** Plays a stretch of the book and stops at its end. */
@@ -105,6 +106,19 @@ interface PlayerApi {
   /** Where the last long jump left from, and the way back there. */
   jumpedFrom: number | null
   undoJump: () => void
+  /** Counts what the person did, as against what followed from it or came from elsewhere. */
+  acts: number
+  /** A file is on its way, so the place isn't known yet. */
+  loading: boolean
+  /** Falls in with others: no way back is offered and nothing is saved as a setting. */
+  go: (to: { playing: boolean; position?: number; rate: number }) => void
+  /** The room this player keeps in step with. */
+  room: string | null
+  setRoom: (code: string | null, ended?: boolean) => void
+  /** The room was left because it is over. */
+  roomEnded: boolean
+  people: string[]
+  setPeople: (names: string[], by: string) => void
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -160,6 +174,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   /** Where what is playing was started from. */
   const startedAt = useRef(0)
   const cast = useCast(audio, playing)
+  const [acts, setActs] = useState(0)
+  const act = () => setActs((n) => n + 1)
+  const [room, setRoomCode] = useState<string | null>(null)
+  const [roomEnded, setRoomEnded] = useState(false)
+  const [people, setPeople] = useState<string[]>([])
   const rate = settings.speed
   const pendingOffset = useRef(0)
   const pausedAt = useRef<number | null>(null)
@@ -268,10 +287,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const duration = session ? session.timeline.duration || mediaDuration : 0
 
   const playWork = useCallback(
-    async (workId: string, holdingId?: string | null) => {
+    async (workId: string, holdingId?: string | null, at?: number) => {
       const work = await client.work(workId)
       const pick = playable(work, holdingId)
-      if (pick) start(work, pick.holding.id, pick.files, pick.at)
+      if (pick) start(work, pick.holding.id, pick.files, at ?? pick.at)
     },
     [client, start]
   )
@@ -479,11 +498,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     startEpisode,
     playWork,
     seek: (to) => {
+      act()
       setJumps((list) => noteJump(list, position, to, Date.now()))
       partEnd.current = null
       seek(to)
     },
     playPart: (from, to) => {
+      act()
       setJumps((list) => noteJump(list, position, from, Date.now()))
       seek(from)
       partEnd.current = to
@@ -493,6 +514,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     toggle: () => {
       const el = audio.current
       if (!el) return
+      act()
       if (!el.paused) return el.pause()
       // Back a little after a pause, so you pick up the thread.
       if (settings.smartRewind && pausedAt.current) {
@@ -504,10 +526,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       void el.play().catch(() => setPlaying(false))
     },
     skip: (d) => {
+      act()
       partEnd.current = null
       seek(position + d)
     },
-    setRate: (r) => void saveSettings({ speed: r }, 'book'),
+    setRate: (r) => {
+      act()
+      void saveSettings({ speed: r }, 'book')
+    },
     close: () => {
       audio.current?.pause()
       void saver?.flush()
@@ -515,6 +541,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       turn.current++
       setOffer(null)
       setSession(null)
+      setRoomCode(null)
     },
     settings,
     saveSettings,
@@ -531,9 +558,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     undoJump: () => {
       const last = jumps.at(-1)
       if (!last) return
+      act()
       setJumps(jumps.slice(0, -1))
       seek(last.from)
-    }
+    },
+    acts,
+    get loading() {
+      return switching.current
+    },
+    go: (to) => {
+      const el = audio.current
+      if (!el) return
+      if (to.rate !== rate) setSettings((s) => ({ ...s, speed: to.rate }))
+      if (to.position !== undefined) seek(to.position)
+      if (to.playing && el.paused) void el.play().catch(() => setPlaying(false))
+      else if (!to.playing && !el.paused) el.pause()
+    },
+    room,
+    setRoom: (code, ended = false) => {
+      setRoomEnded(ended)
+      setPeople([])
+      setRoomCode(code)
+    },
+    roomEnded,
+    people,
+    setPeople
   }
 
   // Lock-screen and headset controls. The handlers are set once per book and reach the newest
@@ -547,7 +596,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (mediaTitle === undefined || !('mediaSession' in navigator)) return
     navigator.mediaSession.metadata = new MediaMetadata({ title: mediaTitle, artist: mediaArtist, ...(mediaArt ? { artwork: [{ src: mediaArt }] } : {}) })
     navigator.mediaSession.setActionHandler('play', () => (controls.current.api.wake(), controls.current.api.toggle()))
-    navigator.mediaSession.setActionHandler('pause', () => (controls.current.api.wake(), audio.current?.pause()))
+    navigator.mediaSession.setActionHandler('pause', () => (controls.current.api.wake(), audio.current?.paused || controls.current.api.toggle()))
     navigator.mediaSession.setActionHandler('seekbackward', () => (controls.current.api.wake(), controls.current.api.skip(-controls.current.back)))
     navigator.mediaSession.setActionHandler('seekforward', () => (controls.current.api.wake(), controls.current.api.skip(controls.current.forward)))
   }, [mediaTitle, mediaArtist, mediaArt])
@@ -602,7 +651,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
     }
-    if (settings.skipSilence && pauses && !audio.current.paused) {
+    // Everyone in a room hears the same moment, pauses and all.
+    if (settings.skipSilence && !room && pauses && !audio.current.paused) {
       const to = pauseSkip(pauses, pos)
       if (to !== null) seek(to)
     }
@@ -640,6 +690,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <PlayerContext.Provider value={api}>
       {children}
+      <LiveLink />
       {[local, direct].map((ref, i) => (
         <audio
           key={i}

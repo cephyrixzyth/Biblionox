@@ -17,6 +17,7 @@ export type Route =
   | { name: 'link'; kind: 'reset' | 'invite'; code: string }
   | { name: 'shared'; token: string }
   | { name: 'session'; id: string }
+  | { name: 'together'; code: string }
   | { name: 'page'; page: string }
 
 /** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
@@ -70,6 +71,9 @@ export function parseRoute(hash: string): Route {
       return { name: 'side', first: { workId: parts[1], holdingId: parts[2] }, second: parts[3] && parts[4] ? { workId: parts[3], holdingId: parts[4] } : null }
     case 'search':
       return { name: 'search', q: parts.slice(1).join('/') }
+    case 'together':
+      // A link to listen to a book at the same time as others.
+      return parts[1] ? { name: 'together', code: parts[1] } : { name: 'home' }
     case 'shelves':
       return parts[1] ? { name: 'shelf', id: parts[1] } : { name: 'page', page: 'shelves' }
     case 'podcasts':

@@ -15,6 +15,7 @@ import { currentLocale, t, type StringKey } from './i18n'
 import { applyEink, stopSync, syncPrefs } from './lib/prefs'
 import { forgetLayouts, panelCommands } from './panels/store'
 import { PlayerPage } from './player/PlayerPage'
+import { JoinTogether } from './player/Together'
 import { flushQueue } from './lib/progress'
 import { Book } from './pages/Book'
 import { Home } from './pages/Home'
@@ -424,6 +425,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
       )
+    case 'together':
+      return <JoinTogether key={route.code} code={route.code} />
     case 'side':
       return <SideBySide first={route.first} second={route.second} />
     case 'search':

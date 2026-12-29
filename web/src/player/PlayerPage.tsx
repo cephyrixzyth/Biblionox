@@ -12,6 +12,8 @@ import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
 import { BookmarksPanel, NextOffer, QueuePanel, SettingsPanel, SleepPanel, TranscriptPanel, Transport, usePlayer } from './Player'
 import { BigPlayer } from './BigPlayer'
+import { OtherPlayers } from './OtherPlayers'
+import { TogetherPanel } from './Together'
 import { chapterAt, formatTime } from './timeline'
 
 function Chapters() {
@@ -62,6 +64,7 @@ export function PlayerPage() {
             {text('player.choose')}
           </a>
         </p>
+        <OtherPlayers />
       </>
     )
   const heading = (title: string, body: React.ReactNode, own: boolean) => (
@@ -78,6 +81,7 @@ export function PlayerPage() {
     def('bookmarks', t('player.bookmarks'), s.work ? <BookmarksPanel key={s.work.id} /> : null),
     def('transcript', t('player.transcript'), s.episode?.transcriptUrl ? <TranscriptPanel key={s.episode.id} episodeId={s.episode.id} /> : null),
     def('guide', t('guide.title'), hasGuide && s.work && s.holdingId ? <GuidePanel key={s.holdingId} source={{ holdingId: s.holdingId, place: guidePlace }} placeKey={String(Math.floor(p.position / 60))} /> : null, true),
+    def('together', ls('together'), s.holdingId ? <TogetherPanel /> : null),
     def('sleep', t('player.sleep'), <SleepPanel onDone={() => undefined} />),
     def('settings', t('player.settings'), <SettingsPanel />)
   ]
@@ -113,6 +117,7 @@ export function PlayerPage() {
         </div>
       </section>
       {big && <BigPlayer onClose={() => setBig(false)} />}
+      <OtherPlayers />
       <Board screen="player" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
     </div>
   )

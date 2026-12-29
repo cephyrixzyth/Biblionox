@@ -4,6 +4,7 @@ import { COMIC_PAGES } from '../comics'
 import { StoresPage } from '../stores/StoresPage'
 import { TrackersPage } from '../trackers/TrackersPage'
 import { NoctifluxPage } from '../noctiflux/NoctifluxPage'
+import { CataloguesPage } from '../web/CataloguesPage'
 import { FromWebPage } from '../web/FromWebPage'
 import { ActivityPage } from './ActivityPage'
 import { AnnotationsPage } from './AnnotationsPage'
@@ -29,6 +30,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   trackers: TrackersPage,
   noctiflux: NoctifluxPage,
   'from-web': FromWebPage,
+  catalogues: CataloguesPage,
   ...ACQUIRE_PAGES,
   ...COMIC_PAGES
 }

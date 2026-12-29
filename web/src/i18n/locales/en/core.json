@@ -1510,5 +1510,6 @@
   "notify.event.serial.new-chapters": "New chapters in web serials you read",
   "nav.fromWeb": "From the web",
   "admin.outside.podcasts": "Podcast apps",
-  "admin.outside.podcastsHelp": "A podcast app that can sync with gpodder.net, such as AntennaPod, follows the same shows and keeps the same place as the person who connects it. They sign in with their name and password, or an API key as the password. Server address:"
+  "admin.outside.podcastsHelp": "A podcast app that can sync with gpodder.net, such as AntennaPod, follows the same shows and keeps the same place as the person who connects it. They sign in with their name and password, or an API key as the password. Server address:",
+  "nav.catalogues": "Catalogues"
 }

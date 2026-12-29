@@ -784,5 +784,17 @@ export const esErrors: Record<string, string> = {
   'Give the address of the podcast sync server': 'Escribe la dirección del servidor de sincronización de podcasts',
   'That is as many podcast sync accounts as one person can have': 'No puedes tener más cuentas de sincronización de podcasts',
   'That account was removed': 'Esa cuenta se ha eliminado',
+  'Give the address of the catalogue': 'Escribe la dirección del catálogo',
+  'The catalogue sent too much': 'El catálogo envió demasiados datos',
+  'Could not reach the catalogue: {1}': 'No se pudo contactar con el catálogo: {1}',
+  'The catalogue asks for a name and password, or refused the ones it got': 'El catálogo pide un nombre y una contraseña, o rechazó los que recibió',
+  'The catalogue answered with an error ({1})': 'El catálogo respondió con un error ({1})',
+  'There is no book catalogue at that address. Look for an OPDS address on the site.': 'No hay ningún catálogo de libros en esa dirección. Busca una dirección OPDS en el sitio.',
+  "This catalogue can't be searched": 'En este catálogo no se puede buscar',
+  'Type the password again, since the address of the catalogue changed': 'Escribe de nuevo la contraseña, porque ha cambiado la dirección del catálogo',
+  "That kind of file can't be added": 'Ese tipo de archivo no se puede añadir',
+  'The book needs a title': 'El libro necesita un título',
+  'That catalogue was removed': 'Ese catálogo se ha eliminado',
+  'The catalogue sent something else in place of the book': 'El catálogo envió otra cosa en lugar del libro',
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

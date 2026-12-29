@@ -5,6 +5,7 @@ import { uuidKey } from './columns.js'
 export class WebArticle extends Model<any, any> {}
 export class Serial extends Model<any, any> {}
 export class SerialChapter extends Model<any, any> {}
+export class Catalogue extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /**
@@ -21,6 +22,10 @@ const stamps = { createdAt: DataTypes.DATE(3), updatedAt: DataTypes.DATE(3) }
 
 /** Called from initModels. */
 export function initWebModels(sequelize: Sequelize) {
+  Catalogue.init(
+    { id: uuidKey, name: { type: DataTypes.STRING(200), allowNull: false }, url: { type: DataTypes.TEXT, allowNull: false }, username: DataTypes.STRING(200), password: DataTypes.TEXT, ...stamps },
+    { sequelize, tableName: 'catalogues' }
+  )
   WebArticle.init(
     { id: uuidKey, workId: { type: DataTypes.UUID, allowNull: false }, url: { type: DataTypes.TEXT, allowNull: false }, urlHash: { type: DataTypes.STRING(64), allowNull: false }, site: DataTypes.STRING(200), savedBy: DataTypes.UUID, ...stamps },
     { sequelize, tableName: 'web_articles' }

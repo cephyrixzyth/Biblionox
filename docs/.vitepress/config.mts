@@ -54,6 +54,7 @@ export default defineConfig({
           { text: 'Reading extras', link: '/reading' },
           { text: 'Recaps and the book guide', link: '/recaps' },
           { text: 'Read-along', link: '/read-along' },
+          { text: 'Other book catalogues', link: '/catalogues' },
           { text: 'Books from the web', link: '/from-the-web' },
           { text: 'Podcasts', link: '/podcasts' },
           { text: 'Periodicals and magazines', link: '/periodicals' },

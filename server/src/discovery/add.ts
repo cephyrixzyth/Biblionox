@@ -12,7 +12,7 @@ import { freeName, targetLibrary } from '../acquisition/import.js'
 import { findOrCreateWork } from '../acquisition/wanted.js'
 import { pathHash } from '../library/paths.js'
 import { MIME_TYPES } from '../library/media-types.js'
-import { Edition, File, Holding, type Library, type Work } from '../model/index.js'
+import { Edition, File, Holding, type Format, type Library, type Work } from '../model/index.js'
 import { cacheDir } from '../sync/kepub.js'
 import { guardedFetch } from '../net/guard.js'
 
@@ -20,9 +20,9 @@ const LIMITS = { epub: 150 * 1024 * 1024, pdf: 300 * 1024 * 1024, 'zip-mp3': 2 *
 const AUDIO = /\.(mp3|m4a|m4b|ogg|opus|flac)$/i
 
 /** Downloads a URL into a file, stopping past the size limit. */
-export async function download(url: string, to: string, limit: number) {
+export async function download(url: string, to: string, limit: number, options: Parameters<typeof guardedFetch>[2] = {}) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Only web addresses can be downloaded')
-  const res = await guardedFetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } })
+  const res = await guardedFetch(url, { headers: { 'User-Agent': 'Biblionox (self-hosted library)' } }, options)
   if (!res.ok || !res.body) throw new Error(`The site answered ${res.status}`)
   const declared = Number(res.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > limit) throw new Error('The file is larger than allowed')
@@ -89,7 +89,7 @@ export async function unpackAudio(zip: string, folder: string): Promise<{ path: 
 }
 
 /** The folder a new book goes in by the library's naming template, made ready. */
-export function bookFolder(library: Library, root: string, book: { title: string; authors: string[]; format: 'ebook' | 'audiobook' }): string {
+export function bookFolder(library: Library, root: string, book: { title: string; authors: string[]; format: Format }): string {
   const template = ((library.get('settings') as { template?: string })?.template || DEFAULT_TEMPLATE).trim()
   const folder = path.join(root, ...renderTemplate(template, { author: book.authors[0], authors: book.authors.join(', '), title: book.title, format: book.format }))
   // A template can't climb out of the library folder.
@@ -99,7 +99,7 @@ export function bookFolder(library: Library, root: string, book: { title: string
 }
 
 /** Records files already in place as a copy of a book. */
-export async function recordCopy(sequelize: Sequelize, work: Work, library: Library, copy: { folder: string; format: 'ebook' | 'audiobook'; language?: string | null; publisher?: string | null; releaseDate?: string | null; files: { path: string; size: number; trackIndex?: number }[] }) {
+export async function recordCopy(sequelize: Sequelize, work: Work, library: Library, copy: { folder: string; format: Format; language?: string | null; publisher?: string | null; releaseDate?: string | null; files: { path: string; size: number; trackIndex?: number }[] }) {
   return sequelize.transaction(async (transaction) => {
     const edition = await Edition.create({ workId: work.get('id'), format: copy.format, language: copy.language ?? null, publisher: copy.publisher?.slice(0, 255) ?? null, releaseDate: copy.releaseDate ?? null }, { transaction })
     const holding = await Holding.create({ kind: 'local', libraryId: library.get('id'), folder: copy.folder, editionId: edition.get('id') }, { transaction })
@@ -114,10 +114,10 @@ export async function recordCopy(sequelize: Sequelize, work: Work, library: Libr
 }
 
 /** The library a new book goes into, with its folder; throws when there is none. */
-export async function libraryFor(libraryId: string | null, format: 'ebook' | 'audiobook'): Promise<{ library: Library; root: string }> {
+export async function libraryFor(libraryId: string | null, format: 'ebook' | 'audiobook' | 'comic'): Promise<{ library: Library; root: string }> {
   const library = await targetLibrary(libraryId, format)
   const root = library ? ((library.get('folders') as string[]) ?? [])[0] : null
-  if (!library || !root) throw new Error(`There's no ${format === 'audiobook' ? 'audiobook' : 'book'} library with a folder to put it in`)
+  if (!library || !root) throw new Error(`There's no ${format === 'audiobook' ? 'audiobook' : format === 'comic' ? 'comic' : 'book'} library with a folder to put it in`)
   return { library, root }
 }
 

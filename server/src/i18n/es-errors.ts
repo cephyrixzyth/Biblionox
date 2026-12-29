@@ -597,6 +597,9 @@ export const esErrors: Record<string, string> = {
   // Share links
   'Share links are turned off on this server': 'Los enlaces para compartir están desactivados en este servidor',
   'Share one book or one shelf': 'Comparte un libro o una estantería',
+  'Give the name to show, in 60 characters or fewer': 'Indica el nombre que se verá, con 60 caracteres como máximo',
+  'Choose what the page shows': 'Elige qué muestra la página',
+  "A child's reading can't be shared with a link": 'Las lecturas de un niño no se pueden compartir con un enlace',
   'A link can last from 1 to {1} days': 'Un enlace puede durar de 1 a {1} días',
   'Only a link to one book can offer its files': 'Solo un enlace a un libro puede ofrecer sus archivos',
   'Share links on this server cannot offer files': 'Los enlaces de este servidor no pueden ofrecer archivos',

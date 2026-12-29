@@ -1,0 +1,18 @@
+{
+  "button": "Página sobre mis lecturas",
+  "help": "Cualquiera que tenga el enlace ve las partes que marques, ahora y según cambien, sin una cuenta. Los libros que marcaste como privados nunca aparecen. Puedes detener un enlace cuando quieras.",
+  "name": "Nombre que se verá",
+  "parts": "Mostrar",
+  "part.reading": "Lo que estoy leyendo",
+  "part.finished": "Los libros que he terminado y cuántos son",
+  "part.favourites": "Mis favoritos",
+  "part.ratings": "Mis estrellas junto a estos libros",
+  "reading": "Leyendo ahora",
+  "favourites": "Favoritos",
+  "finished": "Terminados",
+  "heading": "Lo que lee {name}",
+  "count_one": "{count} libro terminado, {year} este año",
+  "count": "{count} libros terminados, {year} este año",
+  "stars": "{stars} de 5 estrellas",
+  "empty": "Aún no hay nada aquí."
+}

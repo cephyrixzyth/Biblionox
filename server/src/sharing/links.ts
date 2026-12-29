@@ -8,14 +8,16 @@ import { shelfQuery } from '../api/shelves.js'
 import { adminOnly, memberOnly, publicUrl, wrap } from '../api/util.js'
 import { accessFor, canSeeHolding, canSeeWork, requestAccess, type Access } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { isChild } from '../family/limits.js'
 import { UUID } from '../ids.js'
 import { sizedCover, workCover } from '../library/covers.js'
 import { Contributor, Edition, File, Holding, ReadingShelf, Setting, ShareLink, User, Work, WorkContributor } from '../model/index.js'
 import { sha256 } from '../sync/devices.js'
 import { sendFile } from '../sync/opds.js'
+import { profileBooks, profileOf, profileShows, readProfile, type Profile, type ProfileBooks } from './profile.js'
 
 /**
- * Links that show a book or a shelf to people without an account. Nothing is public until an admin
+ * Links that show a book, a shelf or someone's own reading to people without an account. Nothing is public until an admin
  * allows links and someone makes one. A link shows only what the person who made it may see, asked
  * again on every visit, so it ends when they lose the book, their account, or the permission.
  */
@@ -48,6 +50,7 @@ const linkJson = (l: ShareLink) => ({
   id: l.get('id') as string,
   workId: l.get('workId') as string | null,
   shelfId: l.get('shelfId') as string | null,
+  profile: profileOf(l.get('profile')),
   downloads: !!l.get('downloads'),
   expiresAt: l.get('expiresAt') as Date | null,
   lastUsedAt: l.get('lastUsedAt') as Date | null,
@@ -70,9 +73,10 @@ export function shareLinksRouter(): Router {
       const settings = await shareSettings()
       const may = settings.enabled && ['admin', 'user'].includes(req.user!.get('role') as string) && !req.user!.get('kidsMode')
       await tidy()
-      const target = typeof req.query.workId === 'string' ? { workId: req.query.workId } : typeof req.query.shelfId === 'string' ? { shelfId: req.query.shelfId } : {}
-      if (Object.values(target).some((id) => !UUID.test(id))) throw missing()
+      const target = typeof req.query.workId === 'string' ? { workId: req.query.workId } : typeof req.query.shelfId === 'string' ? { shelfId: req.query.shelfId } : req.query.profile ? { profile: { [Op.ne]: null } } : {}
+      if (Object.values(target).some((id) => typeof id === 'string' && !UUID.test(id))) throw missing()
       const links = may ? await ShareLink.findAll({ where: { userId: me(req), ...target }, order: [['createdAt', 'DESC']] }) : []
+      if (req.query.profile && isChild(req.user!)) return void res.json({ allowed: false, downloads: false, links: [] })
       res.json({ allowed: may, downloads: may && settings.downloads && (await requestAccess(req)).canDownload, links: links.map(linkJson) })
     })
   )
@@ -86,12 +90,14 @@ export function shareLinksRouter(): Router {
       const settings = await shareSettings()
       if (!settings.enabled) throw Object.assign(new Error('Share links are turned off on this server'), { name: 'Forbidden' })
       const access = await requestAccess(req)
-      const { workId, shelfId, downloads, days } = (req.body ?? {}) as Record<string, unknown>
-      if (!!workId === !!shelfId) throw bad('Share one book or one shelf')
+      const { workId, shelfId, downloads, days, profile } = (req.body ?? {}) as Record<string, unknown>
+      if ([workId, shelfId, profile].filter(Boolean).length !== 1) throw bad('Share one book or one shelf')
+      const shown = profile ? readProfile(profile) : null
+      if (shown && isChild(req.user!)) throw Object.assign(new Error("A child's reading can't be shared with a link"), { name: 'Forbidden' })
       if (workId && !(UUID.test(String(workId)) && (await canSeeWork(access, String(workId))))) throw missing()
       if (shelfId && !(UUID.test(String(shelfId)) && (await ReadingShelf.count({ where: { id: String(shelfId), userId: me(req) } })))) throw missing()
       if (days != null && !(Number.isInteger(days) && (days as number) >= 1 && (days as number) <= MOST_DAYS)) throw bad(`A link can last from 1 to ${MOST_DAYS} days`)
-      if (downloads && shelfId) throw bad('Only a link to one book can offer its files')
+      if (downloads && !workId) throw bad('Only a link to one book can offer its files')
       if (downloads && !settings.downloads) throw Object.assign(new Error('Share links on this server cannot offer files'), { name: 'Forbidden' })
       if (downloads && !access.canDownload) throw Object.assign(new Error('Downloads are turned off for this account'), { name: 'Forbidden' })
       await tidy()
@@ -101,6 +107,7 @@ export function shareLinksRouter(): Router {
         userId: me(req),
         workId: workId ? String(workId) : null,
         shelfId: shelfId ? String(shelfId) : null,
+        profile: shown && JSON.stringify(shown),
         downloads: !!downloads,
         expiresAt: days ? new Date(Date.now() + (days as number) * 86_400_000) : null
       })
@@ -133,7 +140,7 @@ export function shareLinksRouter(): Router {
     const [works, shelves, users] = await Promise.all([named(Work, 'workId', 'title'), named(ReadingShelf, 'shelfId', 'name'), named(User, 'userId', 'username')])
     return {
       ...(await shareSettings()),
-      links: links.map((l) => ({ ...linkJson(l), username: users.get(l.get('userId') as string) ?? '', title: works.get(l.get('workId') as string) ?? shelves.get(l.get('shelfId') as string) ?? null }))
+      links: links.map((l) => ({ ...linkJson(l), username: users.get(l.get('userId') as string) ?? '', title: works.get(l.get('workId') as string) ?? shelves.get(l.get('shelfId') as string) ?? profileOf(l.get('profile'))?.name ?? null }))
     }
   }
   r.get(
@@ -165,6 +172,7 @@ interface Open {
   link: ShareLink
   access: Access
   shelf: ReadingShelf | null
+  profile: Profile | null
   downloads: boolean
 }
 
@@ -181,17 +189,36 @@ async function open(token: string): Promise<Open | null> {
   const workId = link.get('workId') as string | null
   if (workId) {
     if (!(await canSeeWork(access, workId))) return null
-    return { link, access, shelf: null, downloads: !!link.get('downloads') && settings.downloads && access.canDownload }
+    return { link, access, shelf: null, profile: null, downloads: !!link.get('downloads') && settings.downloads && access.canDownload }
   }
+  const profile = profileOf(link.get('profile'))
+  if (profile) return isChild(owner) ? null : { link, access, shelf: null, profile, downloads: false }
   const shelf = await ReadingShelf.findOne({ where: { id: link.get('shelfId') as string, userId: access.userId } })
-  return shelf ? { link, access, shelf, downloads: false } : null
+  return shelf ? { link, access, shelf, profile: null, downloads: false } : null
 }
 
 /** Whether a link shows this book. */
 async function shows(o: Open, workId: string): Promise<boolean> {
+  if (o.profile) return profileShows(o.profile, o.access, workId)
   if (!o.shelf) return o.link.get('workId') === workId
   const { where } = shelfQuery(o.shelf, o.access.userId, o.access)
   return (await Work.count({ where: { [Op.and]: [{ id: workId }, where] } })) > 0
+}
+
+/** What a visitor sees of someone's reading. */
+async function profileJson(profile: Profile, books: ProfileBooks) {
+  const ids = [...new Set([...books.reading, ...books.finished, ...books.favourites])]
+  const [works, authors] = await Promise.all([ids.length ? Work.findAll({ attributes: ['id', 'title'], where: { id: { [Op.in]: ids } } }) : [], authorsOf(ids)])
+  const titles = new Map(works.map((w) => [w.get('id') as string, w.get('title') as string]))
+  const list = (from: string[]) => from.filter((id) => titles.has(id)).map((id) => ({ id, title: titles.get(id), authors: authors.get(id) ?? [], rating: books.ratings.get(id) ?? null }))
+  return {
+    kind: 'profile',
+    name: profile.name,
+    ...(profile.parts.includes('finished') ? { finishedCount: books.finishedCount, thisYear: books.thisYear } : {}),
+    reading: list(books.reading),
+    favourites: list(books.favourites),
+    finished: list(books.finished)
+  }
 }
 
 async function authorsOf(ids: string[]): Promise<Map<string, string[]>> {
@@ -242,6 +269,7 @@ export function publicShareRouter(): Router {
     '/shared/:token',
     opened(async (o, req, res) => {
       await o.link.update({ lastUsedAt: new Date() })
+      if (o.profile) return void res.json(await profileJson(o.profile, await profileBooks(o.profile, o.access)))
       if (o.shelf) {
         const { where, order } = shelfQuery(o.shelf, o.access.userId, o.access)
         const offset = Math.min(1_000_000, Math.max(0, Math.trunc(Number(req.query.offset)) || 0))

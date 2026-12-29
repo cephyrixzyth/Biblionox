@@ -53,6 +53,8 @@ interface Effective {
   series?: { name: string; position?: string }
   isbn?: string
   asin?: string
+  ddc?: string
+  lcc?: string
   sources: Record<string, string>
 }
 interface Candidate {
@@ -70,7 +72,7 @@ interface Candidate {
 }
 
 const LIST_FIELDS = ['authors', 'narrators', 'subjects'] as const
-const TEXT_FIELDS = ['title', 'subtitle', 'publisher', 'publishedDate', 'language', 'isbn', 'asin'] as const
+const TEXT_FIELDS = ['title', 'subtitle', 'publisher', 'publishedDate', 'language', 'isbn', 'asin', 'ddc', 'lcc'] as const
 
 const sourceLabel = (s: string | undefined) => {
   if (!s) return ''
@@ -141,7 +143,7 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
     <div>
       {!editing ? (
         <dl className="meta-list">
-          {(['title', 'subtitle', 'authors', 'narrators', 'publisher', 'publishedDate', 'language', 'isbn', 'asin'] as const).map((k) => {
+          {(['title', 'subtitle', 'authors', 'narrators', 'publisher', 'publishedDate', 'language', 'isbn', 'asin', 'ddc', 'lcc'] as const).map((k) => {
             const v = e[k]
             const text = Array.isArray(v) ? v.join(', ') : v
             if (!text) return null

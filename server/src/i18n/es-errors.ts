@@ -746,5 +746,7 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  'A Dewey number starts with three digits, such as 823.912': 'Un número Dewey empieza por tres cifras, como 823.912',
+  'A Library of Congress number starts with letters and a number, such as PR6045': 'Una signatura de la Biblioteca del Congreso empieza por letras y un número, como PR6045',
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

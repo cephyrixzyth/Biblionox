@@ -5,6 +5,7 @@ import path from 'node:path'
 import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
 import { isbnKey, personKey, titleKey } from '../library/names.js'
 import { aliasKey } from '../library/people.js'
+import { syncClasses } from '../library/classification.js'
 import { syncGenres } from '../library/genres.js'
 import { pathHash } from '../library/paths.js'
 import {
@@ -564,6 +565,7 @@ export async function mergeWorks(sequelize: Sequelize, keep: string, others: str
     }
     await MetadataValue.destroy({ where: { entityType: 'work', entityId: { [Op.in]: drop } }, transaction })
     await syncGenres(keep, transaction)
+    await syncClasses(keep, transaction)
     await HealthIgnore.destroy({ where: { issue: { [Op.in]: drop.map((id) => `missing-metadata:${id}`) } }, transaction })
     await Work.destroy({ where: { id: { [Op.in]: drop } }, transaction })
     return { merged: drop.length }

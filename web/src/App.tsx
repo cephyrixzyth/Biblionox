@@ -52,6 +52,7 @@ import { useThemeNow } from './appearance/themeHours'
 import { lastBookLink } from './lib/lastBook'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
+import { ClassesPage } from './library/ClassesPage'
 import { offerTour, useTourStep } from './tour/state'
 import { partsFor } from './tour/steps'
 import { w } from './tour/strings'
@@ -451,6 +452,7 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'stats') return <StatsPage />
       if (route.page === 'own-lists') return <OwnListsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
+      if (route.page === 'classes') return <ClassesPage />
       if (route.page === 'search') return <SearchPage q="" />
       if (route.page === 'player') return <PlayerPage />
       if (route.page === 'add-books') return <AddBooksPage />

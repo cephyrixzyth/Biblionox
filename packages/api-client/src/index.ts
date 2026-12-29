@@ -87,7 +87,10 @@ export interface WorkRules {
   favourite?: boolean
   /** Only books you rated at least this. */
   minRating?: number
-  sort?: 'title' | 'author' | 'added' | 'rating'
+  /** The start of a Dewey number (82, 823.9), and a Library of Congress class (Q, QA, QA76). */
+  ddc?: string
+  lcc?: string
+  sort?: 'title' | 'author' | 'added' | 'rating' | 'ddc' | 'lcc'
 }
 
 export interface LibraryFacet {
@@ -360,6 +363,9 @@ export interface SimilarWork extends WorkSummary {
 export interface WorkDetail extends WorkSummary {
   description: string | null
   editions: EditionInfo[]
+  /** Dewey and Library of Congress numbers. */
+  ddc?: string | null
+  lcc?: string | null
 }
 
 export interface TimeEstimate {
@@ -1445,6 +1451,11 @@ export class BiblionoxClient {
   /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
   libraryFacets(): Promise<LibraryFacets> {
     return this.request('GET', '/api/v2/library/facets')
+  }
+
+  /** One level of the Dewey or Library of Congress classes, below the class given, with the books in each. */
+  libraryClasses(scheme: 'ddc' | 'lcc', at = ''): Promise<{ classes: { code: string; books: number }[]; books: number }> {
+    return this.request('GET', `/api/v2/library/classes${query({ scheme, at })}`)
   }
 
   /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */

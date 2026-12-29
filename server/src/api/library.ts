@@ -195,6 +195,7 @@ export async function workJson(work: Work, userId?: string, full = false, preloa
     editions: full ? editions : undefined,
     progress: preloaded ? Object.fromEntries(holdingIds.filter((h) => preloaded[h]).map((h) => [h, preloaded[h]])) : userId ? await progressFor(userId, holdingIds) : undefined,
     ageRating: work.get('ageRating') ?? null,
+    ...(full ? { ddc: work.get('ddc') ?? null, lcc: work.get('lcc') ?? null } : {}),
     // Always given: the address answers 404 when no cover is found, and the apps then draw one.
     // The version changes when the work does, so a new cover isn't hidden by the browser's cache.
     coverUrl: `/api/v2/works/${work.get('id')}/cover?v=${new Date((work.get('updatedAt') as Date | undefined) ?? 0).getTime().toString(36)}`,

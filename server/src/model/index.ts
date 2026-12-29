@@ -128,6 +128,10 @@ export function initModels(sequelize: Sequelize) {
       description: DataTypes.TEXT,
       language: DataTypes.STRING(35),
       externalIds: json('externalIds', {}),
+      // Dewey and Library of Congress (see library/classification.ts).
+      ddc: DataTypes.STRING(24),
+      lcc: DataTypes.STRING(60),
+      lccSort: DataTypes.STRING(80),
       ageRating: { type: DataTypes.INTEGER, allowNull: true, validate: { min: 0, max: 21 } },
       missingSince: DataTypes.DATE,
       missingChecks: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },

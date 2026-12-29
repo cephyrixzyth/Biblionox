@@ -363,7 +363,7 @@ async function acceptClaimed(sequelize: Sequelize, item: InboxItem, library: Lib
   const workId = work.get('id') as string
   // Noted straight away, so a server that stops mid-way knows which book to take back out.
   await InboxItem.update({ workId }, { where: { id } })
-  if (c?.provider) for (const field of ['coverUrl', 'subjects', 'description'] as const) if (c[field] !== undefined) await recordProvider('work', workId, c.provider, field, c[field])
+  if (c?.provider) for (const field of ['coverUrl', 'subjects', 'description', 'ddc', 'lcc'] as const) if (c[field] !== undefined) await recordProvider('work', workId, c.provider, field, c[field])
 
   let batchId: string | null = null
   if (input.move !== false) {

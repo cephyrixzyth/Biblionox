@@ -82,6 +82,7 @@ import * as m0212 from './migrations/0212-podcast-skips.js'
 import * as m0213 from './migrations/0213-reading-tracking.js'
 import * as m0214 from './migrations/0214-podcast-shows.js'
 import * as m0215 from './migrations/0215-own-details.js'
+import * as m0300 from './migrations/0300-classification.js'
 import * as m0200 from './migrations/0200-share-links.js'
 import * as m0201 from './migrations/0201-magazine-follows.js'
 
@@ -170,7 +171,8 @@ const MIGRATIONS = [
   { name: '0212-podcast-skips', ...m0212 },
   { name: '0213-reading-tracking', ...m0213 },
   { name: '0214-podcast-shows', ...m0214 },
-  { name: '0215-own-details', ...m0215 }
+  { name: '0215-own-details', ...m0215 },
+  { name: '0300-classification', ...m0300 }
 ]
 
 /**

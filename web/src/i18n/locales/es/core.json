@@ -1509,5 +1509,7 @@
   "podcasts.deleteFilesYes": "Eliminar episodios",
   "podcasts.deleteFilesNo": "Conservar episodios",
   "notify.event.serial.new-chapters": "Capítulos nuevos de las historias web que lees",
-  "nav.fromWeb": "Desde la web"
+  "nav.fromWeb": "Desde la web",
+  "admin.outside.podcasts": "Aplicaciones de podcasts",
+  "admin.outside.podcastsHelp": "Una aplicación de podcasts que sepa sincronizarse con gpodder.net, como AntennaPod, sigue los mismos programas y guarda el mismo punto que la persona que la conecta. Se entra con el nombre y la contraseña, o con una clave de API como contraseña. Dirección del servidor:"
 }

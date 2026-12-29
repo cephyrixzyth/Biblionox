@@ -25,6 +25,7 @@ import { defineAudioJobs } from './audio/jobs.js'
 import { defineNoctifluxJobs } from './noctiflux/index.js'
 import { defineStoreJobs, scheduleStoreSync } from './stores/jobs.js'
 import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
+import { definePodcastSyncJob, PODCAST_SYNC_JOB } from './podcasts/accounts.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineArticleJobs } from './articles/save.js'
 import { defineSerialJobs, scheduleSerialChecks } from './serials/jobs.js'
@@ -68,6 +69,7 @@ defineAcquisitionJobs(queue, sequelize, plugins, providerOrder)
 defineStoreJobs(queue, sequelize, plugins)
 defineComicJobs(queue, sequelize, plugins)
 definePodcastJobs(queue, sequelize, plugins)
+definePodcastSyncJob(queue, sequelize)
 defineArticleJobs(queue, sequelize)
 defineSerialJobs(queue, sequelize)
 defineNarrationJobs(queue, sequelize)
@@ -97,6 +99,7 @@ await scheduleAcquisition(queue)
 await scheduleStoreSync(queue)
 await scheduleComicChecks(queue)
 await schedulePodcastChecks(queue)
+await queue.schedule(PODCAST_SYNC_JOB, 5 * 60_000)
 await scheduleSerialChecks(queue)
 await scheduleSearchIndex(queue)
 await scheduleTrackerSync(queue)

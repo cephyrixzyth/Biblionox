@@ -97,6 +97,21 @@ plain text.
 The server fetches both from the show's site when someone plays the episode or opens the
 transcript, and keeps a copy in its cache folder for a day.
 
+## Keeping other podcast apps in step
+
+There are two ways to share the shows you follow, and your place in each episode, with a podcast app:
+
+- **The app syncs with Biblionox.** See [Other apps](other-apps.md#podcast-apps).
+- **Biblionox syncs with an account you have elsewhere.** At the bottom of the Podcasts page, connect
+  gpodder.net, a server like it, or a Nextcloud that has the GPodder Sync app (with an app password,
+  made in Nextcloud under **Settings → Security**). It syncs every half hour, and when you press
+  **Sync now**.
+
+The first sync joins both lists. After that, following or unfollowing a show on one side does the same
+on the other, and the newest place in an episode wins. Private shows stay here. What went wrong at the
+last sync is shown beside the account. Your password there is stored encrypted and only sent to that
+server. Only admins can connect a server on your home network, unless `ALLOW_PRIVATE_FETCH` is on.
+
 ## Search directory
 
 Admins choose where search looks with `PUT /api/v2/podcasts/settings`:

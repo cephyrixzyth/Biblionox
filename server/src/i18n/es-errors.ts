@@ -773,5 +773,16 @@ export const esErrors: Record<string, string> = {
   'Say where in the directory people are, such as ou=people,dc=example,dc=com': 'Indica en qué parte del directorio están las personas, como ou=people,dc=example,dc=com',
   'The filter that finds a person must contain {username}': 'El filtro que busca a una persona debe contener {username}',
   'Name the attribute that holds the username': 'Indica el atributo que contiene el nombre de usuario',
+  'Could not reach the podcast sync server: {1}': 'No se pudo contactar con el servidor de sincronización de podcasts: {1}',
+  'The podcast sync server refused the name or password': 'El servidor de sincronización de podcasts rechazó el nombre o la contraseña',
+  'That Nextcloud has no podcast sync. Install the GPodder Sync app on it first.': 'Ese Nextcloud no tiene sincronización de podcasts. Instala antes en él la aplicación GPodder Sync.',
+  'There is no podcast sync server at that address': 'No hay ningún servidor de sincronización de podcasts en esa dirección',
+  'The podcast sync server answered with an error ({1})': 'El servidor de sincronización de podcasts respondió con un error ({1})',
+  'The podcast sync server sent too much': 'El servidor de sincronización de podcasts envió demasiados datos',
+  'Choose what kind of podcast sync server it is': 'Elige qué tipo de servidor de sincronización de podcasts es',
+  'Give the name and password of your account there': 'Escribe el nombre y la contraseña de tu cuenta allí',
+  'Give the address of the podcast sync server': 'Escribe la dirección del servidor de sincronización de podcasts',
+  'That is as many podcast sync accounts as one person can have': 'No puedes tener más cuentas de sincronización de podcasts',
+  'That account was removed': 'Esa cuenta se ha eliminado',
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

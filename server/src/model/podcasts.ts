@@ -7,6 +7,10 @@ export class PodcastEpisode extends Model<any, any> {}
 export class PodcastSubscription extends Model<any, any> {}
 export class PodcastProgress extends Model<any, any> {}
 export class PodcastPreference extends Model<any, any> {}
+export class PodcastUnfollow extends Model<any, any> {}
+export class PodcastWaitingPlace extends Model<any, any> {}
+export class PodcastApp extends Model<any, any> {}
+export class PodcastSyncAccount extends Model<any, any> {}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /**
@@ -16,6 +20,10 @@ export class PodcastPreference extends Model<any, any> {}
  */
 export const EPISODE_STATUSES = ['new', 'queued', 'downloading', 'downloaded', 'failed', 'removed', 'ignored'] as const
 export type EpisodeStatus = (typeof EPISODE_STATUSES)[number]
+
+/** The kinds of account a person's podcasts can be kept in step with. */
+export const PODCAST_SYNC_KINDS = ['gpodder', 'nextcloud'] as const
+export type PodcastSyncKind = (typeof PODCAST_SYNC_KINDS)[number]
 
 const oneOf = (values: readonly string[]) => ({ isIn: [values as string[]] })
 const stamps = { createdAt: DataTypes.DATE(3), updatedAt: DataTypes.DATE(3) }
@@ -113,9 +121,70 @@ export function initPodcastModels(sequelize: Sequelize) {
       durationSec: DataTypes.DOUBLE,
       finished: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       device: DataTypes.STRING(120),
-      updatedAt: DataTypes.DATE(3)
+      updatedAt: DataTypes.DATE(3),
+      // When it was saved here; an app that was offline sends places it reached much earlier.
+      storedAt: DataTypes.DATE(3)
     },
-    { sequelize, tableName: 'podcast_progress', createdAt: false }
+    {
+      sequelize,
+      tableName: 'podcast_progress',
+      createdAt: false,
+      hooks: {
+        beforeSave: (row) => void row.set('storedAt', new Date()),
+        beforeBulkCreate: (rows) => rows.forEach((row) => row.set('storedAt', new Date())),
+        beforeBulkUpdate: (options) => {
+          ;(options as unknown as { attributes: Record<string, unknown> }).attributes.storedAt = new Date()
+          options.fields?.push('storedAt')
+        }
+      }
+    }
+  )
+
+  const plain = { sequelize, timestamps: false }
+  PodcastUnfollow.init(
+    { id: uuidKey, userId: { type: DataTypes.UUID, allowNull: false }, feedUrl: { type: DataTypes.TEXT, allowNull: false }, feedHash: { type: DataTypes.STRING(64), allowNull: false }, at: { type: DataTypes.DATE(3), allowNull: false } },
+    { ...plain, tableName: 'podcast_unfollows' }
+  )
+  PodcastWaitingPlace.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      podcastId: { type: DataTypes.UUID, allowNull: false },
+      episodeHash: { type: DataTypes.STRING(64), allowNull: false },
+      action: jsonColumn('action', {}),
+      at: { type: DataTypes.DATE(3), allowNull: false },
+      createdAt: { type: DataTypes.DATE(3), allowNull: false }
+    },
+    { ...plain, tableName: 'podcast_waiting_places' }
+  )
+  PodcastApp.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      deviceId: { type: DataTypes.STRING(100), allowNull: false },
+      caption: { type: DataTypes.STRING(200), allowNull: false },
+      type: { type: DataTypes.STRING(20), allowNull: false },
+      lastSeenAt: { type: DataTypes.DATE(3), allowNull: false }
+    },
+    { ...plain, tableName: 'podcast_apps' }
+  )
+  PodcastSyncAccount.init(
+    {
+      id: uuidKey,
+      userId: { type: DataTypes.UUID, allowNull: false },
+      kind: { type: DataTypes.STRING(20), allowNull: false, validate: oneOf(PODCAST_SYNC_KINDS) },
+      server: { type: DataTypes.STRING(500), allowNull: false },
+      username: { type: DataTypes.STRING(200), allowNull: false },
+      password: { type: DataTypes.TEXT, allowNull: false },
+      deviceId: { type: DataTypes.STRING(100), allowNull: false },
+      subscriptionsSince: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      episodesSince: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      sentAt: DataTypes.DATE(3),
+      lastSyncedAt: DataTypes.DATE(3),
+      lastError: DataTypes.TEXT,
+      createdAt: { type: DataTypes.DATE(3), allowNull: false }
+    },
+    { ...plain, tableName: 'podcast_sync_accounts' }
   )
 
   PodcastPreference.init(

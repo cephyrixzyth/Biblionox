@@ -412,7 +412,7 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
   // Which ways in for other apps are on, and the address of each.
   const outsideJson = async (req: Request) => ({
     ...(await outsideSettings()),
-    addresses: { comics: `${publicUrl(req)}/komga`, managers: `${publicUrl(req)}/arr`, assistants: `${publicUrl(req)}/mcp` } // leak-scan:allow
+    addresses: { comics: `${publicUrl(req)}/komga`, managers: `${publicUrl(req)}/arr`, assistants: `${publicUrl(req)}/mcp`, podcasts: publicUrl(req) } // leak-scan:allow
   })
   r.get('/admin/outside', ...guard, wrap(async (req, res) => res.json(await outsideJson(req))))
   r.put(

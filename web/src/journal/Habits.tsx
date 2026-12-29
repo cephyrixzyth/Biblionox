@@ -38,10 +38,13 @@ export function Habits({ onChange }: { onChange?: () => void }) {
   if (!habits) return null
   const save = async (change: Partial<HabitsInfo>) => {
     setError(null)
+    const before = habits
+    setHabits({ ...habits, ...change })
     try {
       setHabits(await api<HabitsInfo>('/journal/habits', 'PUT', { ...change, tz: localZone() }))
       onChange?.()
     } catch (e) {
+      setHabits(before)
       setError((e as Error).message)
     }
   }

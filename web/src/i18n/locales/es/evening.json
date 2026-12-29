@@ -1,0 +1,17 @@
+{
+  "warmth": "Tono cálido",
+  "warmth.evening": "Solo por la noche, aumentando durante media hora",
+  "from": "Desde",
+  "to": "Hasta",
+  "night": "Cambiar de tema según la hora",
+  "night.theme": "Tema para estas horas",
+  "picture": "Imagen del libro",
+  "zoom.in": "Acercar",
+  "zoom.out": "Alejar",
+  "close": "Cerrar",
+  "wikipedia": "Buscar en Wikipedia",
+  "wikipedia.hint": "Abre Wikipedia en una pestaña nueva y le envía estas palabras.",
+  "page.save": "Guardar esta página como imagen",
+  "opening": "Al abrir la aplicación",
+  "openLast": "Abrir la aplicación en el último libro que leí aquí"
+}

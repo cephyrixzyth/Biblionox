@@ -4,6 +4,7 @@ import { mk } from '../lib/marksText'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { breakDue, cleanFilter, filterCss, padTurn, PAGE_TINTS, turnDue, TURN_SECONDS, type PageTint } from './comfort'
 import { useKeepAwake } from './keepAwake'
+import { WarmthSettings } from './Warmth'
 import './comfort.css'
 
 export type Turn = (to: 'next' | 'prev') => void
@@ -148,6 +149,7 @@ export function ComfortMenu({ onTurn, place, pictures = false }: { onTurn: Turn;
               <input type="checkbox" checked={keepAwake} onChange={(e) => setReaderPrefs({ keepAwake: e.target.checked })} /> {mk('awake')}
             </label>
           )}
+          <WarmthSettings />
           {pictures && (
             <>
               <label>

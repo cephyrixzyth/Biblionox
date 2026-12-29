@@ -2,6 +2,7 @@ import type { DictionaryEntry, ReadingFeatures } from '@biblionox/api-client'
 import { useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { currentLocale, t } from '../i18n'
+import { ev } from '../lib/eveningText'
 import { readerPrefs, setReaderPrefs } from '../lib/prefs'
 import { cleanHtml, htmlText } from '../lib/sanitize'
 
@@ -19,6 +20,9 @@ export function readingFeatures(client: ReturnType<typeof useApp>['client']) {
   featureCache ??= client.readingFeatures().catch(() => ((featureCache = null), null))
   return featureCache
 }
+
+/** Wikipedia's search for the words, which opens the article itself when one is called that. */
+export const wikipediaUrl = (words: string, language: string | null) => `https://${/^[a-z]{2,3}(?=$|[-_])/i.exec(language ?? '')?.[0].toLowerCase() ?? 'en'}.wikipedia.org/w/index.php?search=${encodeURIComponent(words)}`
 
 /** The sentence a selection sits in. */
 export function contextOf(range: Range): string {
@@ -39,7 +43,7 @@ export function contextOf(range: Range): string {
 }
 
 export function LookupPanel({ mode, selection, language, workId }: { mode: 'define' | 'translate'; selection: Selection | null; language: string | null; workId: string }) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   const [features, setFeatures] = useState<ReadingFeatures | null | undefined>(undefined)
   const [entries, setEntries] = useState<DictionaryEntry[] | null>(null)
   const [online, setOnline] = useState(false)
@@ -93,6 +97,13 @@ export function LookupPanel({ mode, selection, language, workId }: { mode: 'defi
   return (
     <div className="lookup" aria-live="polite">
       <h2 className="lookup-word">{mode === 'define' ? word.split(/\s+/)[0] : word}</h2>
+      {mode === 'define' && !user.kidsMode && word.length <= 100 && (
+        <p className="small">
+          <a href={wikipediaUrl(word, language)} target="_blank" rel="noreferrer noopener" title={ev('wikipedia.hint')}>
+            {ev('wikipedia')}
+          </a>
+        </p>
+      )}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {mode === 'define' && (
         <>

@@ -20,6 +20,7 @@ import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { usePageFilter } from './ComfortMenu'
 import { Magnifier } from './Magnifier'
+import { ev } from '../lib/eveningText'
 import { mk } from '../lib/marksText'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
@@ -89,7 +90,7 @@ async function cropped(url: string): Promise<string> {
 }
 
 export default function ComicReader({ work, holding, file, start, list, end }: ReaderProps) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   const [empty, setEmpty] = useState(false)
   const [pages, setPages] = useState<string[]>([])
   const [wide, setWide] = useState<Set<number>>(new Set())
@@ -594,6 +595,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                   <button onClick={rotatePage} aria-keyshortcuts="r">
                     {t('reader.rotate')}
                   </button>
+                  {pages[page] && user.canDownload !== false && (
+                    <a className="button" href={pages[page]} download={`${work.title} ${page + 1}`}>
+                      {ev('page.save')}
+                    </a>
+                  )}
                 </div>
               </>
             )}

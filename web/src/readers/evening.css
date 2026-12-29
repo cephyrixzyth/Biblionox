@@ -1,0 +1,11 @@
+.warmth { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: #ff9329; mix-blend-mode: multiply; }
+.evening-hours { display: flex; flex-wrap: wrap; gap: 12px; }
+.evening-hours label { display: grid; gap: 4px; }
+.evening-hours :is(input, select) { min-height: 40px; }
+.picture-zoom { width: min(96vw, 1400px); max-width: none; height: 94vh; max-height: none; padding: 0; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.picture-zoom[open] { display: grid; grid-template-rows: auto 1fr; }
+.picture-zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.picture-zoom-bar p { margin: 0; flex: 1 1 120px; min-width: 0; }
+.picture-zoom-bar button { min-height: 40px; min-width: 40px; }
+.picture-zoom-page { overflow: auto; background: #fff; }
+.picture-zoom-page img { display: block; height: auto; max-width: none; margin: auto; }

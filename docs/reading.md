@@ -21,6 +21,19 @@ itself isn't changed.
 - A read-me, or a note or web page kept in the same folder as an audiobook, isn't taken for a book.
   Neither is a web page or Markdown file beside an ebook or comic.
 
+## Evenings, pictures and small extras
+
+- **Comfort → Warm tint** lays a warm colour over the page. Tick **Only in the evening** to have it
+  come on by itself, growing over half an hour. It isn't shown in e-ink mode.
+- **Appearance → Change theme by the clock** uses a second theme for the hours you set. Both follow
+  the clock of the device you read on, and the theme is kept in that browser.
+- Click or tap a picture in an ebook to enlarge it. Pictures that are links still work as links.
+- **Define** has a link that looks the selected words up in Wikipedia, in the book's language. It opens
+  a new tab, and nothing is sent until you press it. Kids mode leaves it out.
+- A comic's settings can save the page you are on as a picture, if your account may download.
+- **Preferences → When the app opens** can take you straight to the last book you read in that browser.
+  Books read incognito aren't remembered.
+
 ## Topics on highlights
 
 Add short topics to a highlight or note, on the **Highlights and notes** page or in the ebook reader’s highlights panel. Separate several with commas. Spelling that differs only in capitals or accents counts as the same topic.

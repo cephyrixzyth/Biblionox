@@ -1,3 +1,4 @@
+import { isTime } from './evening'
 import type { BiblionoxClient, MarkStyleName } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
@@ -60,7 +61,14 @@ export interface ReaderPrefs extends LookPrefs {
   clock: boolean
   /** The screen stays on while a book is open. */
   keepAwake: boolean
+  /** A warm tint over the page, in percent; with `evening`, only in those hours. */
+  warmth: { level: number; evening: boolean; from: string; to: string }
+  /** The app opens at the last book read in this browser. */
+  openLast: boolean
 }
+
+/** The strongest warm tint, in percent: any more and the words are hard to see. */
+export const WARMEST = 70
 
 export const DEFAULT_PREFS: ReaderPrefs = {
   keys: DEFAULT_KEYS,
@@ -82,7 +90,9 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   ratingScale: 'stars',
   mark: { color: '#f5c542', style: 'highlight' },
   clock: false,
-  keepAwake: false
+  keepAwake: false,
+  warmth: { level: 0, evening: false, from: '20:00', to: '07:00' },
+  openLast: false
 }
 
 const KEY = 'biblionox.reader'
@@ -106,7 +116,13 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     turnSeconds: Math.min(TURN_SECONDS.max, Math.max(TURN_SECONDS.min, Number(s.turnSeconds) || DEFAULT_PREFS.turnSeconds)),
     pageFilter: cleanFilter(s.pageFilter),
     ratingScale: RATING_SCALES.includes(s.ratingScale as RatingScale) ? s.ratingScale! : 'stars',
-    mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) }
+    mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) },
+    warmth: {
+      level: Math.min(WARMEST, Math.max(0, Number(s.warmth?.level) || 0)),
+      evening: s.warmth?.evening === true,
+      from: isTime(s.warmth?.from) ? s.warmth.from : DEFAULT_PREFS.warmth.from,
+      to: isTime(s.warmth?.to) ? s.warmth.to : DEFAULT_PREFS.warmth.to
+    }
   }
 }
 

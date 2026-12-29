@@ -48,6 +48,8 @@ import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyLook, initialLook, LOOKS, saveLook as saveAppLook, type Look } from './looks/looks'
+import { useThemeNow } from './appearance/themeHours'
+import { lastBookLink } from './lib/lastBook'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
 import { offerTour, useTourStep } from './tour/state'
@@ -58,6 +60,7 @@ import { TourHost, useTourMenu } from './tour/Tour'
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  const shownTheme = useThemeNow(theme)
   // How the app is built up, above its colours. (`look` below is only how wide the menu is.)
   const [appLook, setAppLook] = useState<Look>(initialLook)
   const [user, setUser] = useState<SessionUser | null>(storedUser)
@@ -80,6 +83,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const tourMenu = useTourMenu()
   const touring = !!useTourStep()
   const route = useRoute()
+  // Opened without an address of its own, the app can go straight to the last book.
+  useEffect(() => {
+    const last = user && /^#?\/?$/.test(window.location.hash) ? lastBookLink(user.id) : null
+    if (last) navigate(last)
+  }, [])
 
   useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
 
@@ -140,12 +148,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }, [])
 
   useEffect(() => {
-    applyTheme(theme)
-    applyAppearance(appearance, theme)
+    applyTheme(shownTheme)
+    applyAppearance(appearance, shownTheme)
     localStorage.setItem('theme', theme)
     // For public/first-paint.js, the next time the app opens.
-    localStorage.setItem('theme.ground', color[theme].bg)
-  }, [theme, appearance])
+    localStorage.setItem('theme.ground', color[shownTheme].bg)
+  }, [theme, shownTheme, appearance])
 
   useEffect(() => {
     applyLook(appLook)

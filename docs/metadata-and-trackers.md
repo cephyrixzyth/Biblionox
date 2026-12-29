@@ -58,6 +58,15 @@ changes to each book are kept. A picture uploaded as the cover is not part of th
 To keep a library on folder and file names only, turn off **Take titles, authors and series from
 inside the files** for it under **Admin**, **Libraries**.
 
+### Folders of pictures
+
+Some comics come as a folder of loose pictures. For a comics or manga library, turn on **make a CBZ
+beside each folder of loose pictures** under **Admin**, **Libraries**, and the next scan makes a
+comic from every folder with three pictures or more and nothing else to read in it. A
+`ComicInfo.xml` among the pictures goes in too. The pictures stay where they are, so this takes as
+much room again. A folder changed in the last two minutes waits for the next scan, in case it is
+still being copied. To make a comic again after changing its pictures, delete its CBZ and scan.
+
 ### Covers
 
 A picture next to the book comes first, then the cover inside the file (EPUB, MOBI, AZW3, audiobook)

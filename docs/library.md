@@ -67,3 +67,10 @@ left alone), and anyone who can send a [request](acquisition.md) can ask for one
 A list in order of title or author (the Library page, Series and Authors) has a row of letters that
 starts it at that letter; **Show earlier** goes back. The three buttons by the view switch set how
 large the covers are, and the choice follows you between devices.
+
+## Tags with levels
+
+A slash in a tag makes a level: `history/rome` sits under `history`. Picking `history` in the
+filters or in a smart shelf also finds everything tagged with a level below it, and the levels above
+a tag are listed as choices by themselves. A tag hidden from an account hides the levels below it
+too. Every part has to start with a letter and be two or more long, so `24/7` stays one tag.

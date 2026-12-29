@@ -8,9 +8,10 @@ export interface LookSettings {
   fontSize: number
   flow: 'paginated' | 'scrolled'
   rtl: boolean
+  panels: boolean
 }
 
-export const loadLook = (): LookSettings => ({ fontSize: 100, flow: 'paginated', rtl: false, ...kv.get<Partial<LookSettings>>(KEY, {}) })
+export const loadLook = (): LookSettings => ({ fontSize: 100, flow: 'paginated', rtl: false, panels: false, ...kv.get<Partial<LookSettings>>(KEY, {}) })
 export const saveLook = (l: LookSettings) => kv.set(KEY, l)
 
 export function readerLook(settings: LookSettings, p: Palette): ReaderLook {

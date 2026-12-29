@@ -60,6 +60,7 @@ export async function addPeriodicalIssue(sequelize: Sequelize, input: WorkInput,
     const seriesId = series.get('id') as string
     await WorkSeries.create({ workId, seriesId, position: issue.issueLabel?.slice(0, 20) ?? null }, { transaction })
     await PeriodicalIssue.create({ workId, seriesId, issueDate: issue.issueDate, volume: issue.volume, issueLabel: issue.issueLabel }, { transaction })
+    return workId
   })
 }
 

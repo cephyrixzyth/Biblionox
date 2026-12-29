@@ -1,6 +1,7 @@
 import type { Release } from '@biblionox/sdk'
 import { readRange } from '../comics/numbers.js'
 import type { AcquireFormat } from '../model/index.js'
+import { fitsIssue, type WantedIssue } from './issues.js'
 
 /** File types a release name can announce, and the media kind each belongs to. */
 export const FILE_TYPES: Record<string, AcquireFormat> = {
@@ -117,6 +118,8 @@ export interface WantedBook {
   year?: number
   /** Other titles in the series or by the author, so a release naming one of them is passed over. */
   siblings?: string[]
+  /** Set for a magazine: the issue is told by its date, not by title and author. */
+  issue?: WantedIssue
 }
 
 /**
@@ -139,6 +142,11 @@ export function matchScore(releaseName: string, book: WantedBook): number {
     if (year && Math.abs(year - book.year) > 1 && found === 1) score -= 0.05
   }
   return Math.max(0, Math.min(1, score))
+}
+
+/** How well a release name fits what is wanted: a book by its words, a magazine by the issue it names. */
+export function bookFit(releaseName: string, book: WantedBook): number {
+  return book.issue ? Number(fitsIssue(releaseName, book.issue)) : matchScore(releaseName, book)
 }
 
 /** "Title: Subtitle" and "Title (Series #2)" without what follows. */
@@ -363,7 +371,7 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
   const parsed = parseRelease(release.title)
   const rejections: string[] = []
   const breakdown: Record<string, number> = {}
-  const match = matchScore(release.title, book)
+  const match = bookFit(release.title, book)
 
   if (blocked.has(release.guid)) rejections.push('On the blocklist')
   if (parsed.kind && parsed.kind !== kind) rejections.push(`Looks like ${parsed.kind === 'audiobook' ? 'an audiobook' : `a ${parsed.kind}`}`)
@@ -385,8 +393,8 @@ export function decide(release: Release, book: WantedBook, kind: AcquireFormat, 
       breakdown.pack = -5 // A single issue is a closer fit when there is one.
     }
   }
-  if (effective < 0.6) rejections.push('Name does not match the book')
-  else rejections.push(...identityProblems(release.title, book, kind, parsed))
+  if (effective < 0.6) rejections.push(book.issue ? 'Not this issue of the magazine' : 'Name does not match the book')
+  else if (!book.issue) rejections.push(...identityProblems(release.title, book, kind, parsed))
   breakdown.match = Math.round(effective * 50)
 
   const mb = release.size ? release.size / 1_048_576 : undefined

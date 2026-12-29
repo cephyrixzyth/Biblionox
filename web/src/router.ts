@@ -14,6 +14,7 @@ export type Route =
   | { name: 'month'; month: string }
   | { name: 'connect'; ticket: string }
   | { name: 'link'; kind: 'reset' | 'invite'; code: string }
+  | { name: 'shared'; token: string }
   | { name: 'session'; id: string }
   | { name: 'page'; page: string }
 
@@ -44,6 +45,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'library', id: parts[1], ...(query ? { query } : {}) }
     case 'work':
       return parts[1] ? { name: 'work', id: parts[1] } : { name: 'home' }
+    case 'shared':
+      return parts[1] ? { name: 'shared', token: parts[1] } : { name: 'home' }
     case 'playlists':
       return parts[1] ? { name: 'playlist', id: parts[1] } : { name: 'page', page: 'playlists' }
     case 'read':

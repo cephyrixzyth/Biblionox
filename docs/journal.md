@@ -79,7 +79,7 @@ went. **Save as a picture** makes an image of the month and its covers to share.
 ### Goals
 
 Set a number of books to finish this year and a number of minutes a day. Home shows how far you
-are with both, along with your streak.
+are with both, along with your streak, and can show the year's goal as a [wall of covers](./home).
 
 Under **More goals** you can count books, minutes, pages or days with reading, over a day, a week, a
 month or a year, and keep several at once. Weeks start on Monday.
@@ -112,3 +112,27 @@ The journal is under `/api/v2/journal`: `works/:workId` (GET and PATCH),
 Challenges are under `/api/v2/challenges`: GET and POST `{ name, prompts }`, `books` (GET),
 `:id/prompts/:promptId` (PUT `{ done, workId? }`) and `:id` (DELETE).
 `GET /api/v2/works/:id/text-facts` gives `{ words, ease, partial }`.
+
+## Your own details
+
+**Your own details**, in the journal on a book's page, holds notes that only you see: a status in your own
+words, who gave or recommended the book, tropes, how much heat there is, and fields you name yourself.
+**Your lists** gathers every value you have used, with the books under it. **Questions to think about**
+has room for a few thoughts once you've finished.
+
+## Cite or share a book
+
+**Cite or share this book** writes the book in APA, MLA, Chicago, BibTeX or RIS, from the details saved
+here. It also makes a QR code that opens the book for anyone with an account on your server. The code
+uses the server's `PUBLIC_URL` when that is set.
+
+## Reminders and rest days
+
+Under **Reading habits** on the **Stats** page, choose a time and days for a reminder. It is left out on a
+day you've already read. Where it arrives, in the app or on your phone, is set under **Notifications**.
+A rest day without reading doesn't break your streak, and doesn't add to it.
+
+## Ratings in points
+
+**Preferences** can show and take ratings as stars, or as points out of 10 or 100. Ratings are kept in
+quarter stars, so changing this never changes a rating.

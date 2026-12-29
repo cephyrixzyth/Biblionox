@@ -13,7 +13,9 @@ import { useComicView } from './comic-view'
 import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
 import { ComicScrubber } from './ComicScrubber'
 import { ReleaseSlider } from './ReleaseSlider'
+import { ComicPanel } from './ComicPanel'
 import { ComicSpread } from './ComicSpread'
+import { usePanels } from './usePanels'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
 import { usePageFilter } from './ComfortMenu'
@@ -94,7 +96,9 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const [page, setPage] = useState(0)
   const timeLeft = useTimeLeft(work.id, holding.id, pages.length ? (page + 1) / pages.length : undefined)
   const { info, settings, change, keepForSeries, reset } = useComicView(holding.id)
-  const layout = settings?.layout ?? 'single'
+  // Panels are read one page at a time, whatever layout the book otherwise has.
+  const byPanel = !!settings?.panels && settings.layout !== 'webtoon'
+  const layout = byPanel ? 'single' : (settings?.layout ?? 'single')
   const rtl = settings?.rtl ?? false
   const crop = settings?.crop ?? false
   const prefs = useReaderPrefs()
@@ -233,6 +237,9 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   /** Forgets the way back once a few pages have been read where the jump landed. */
   const readOn = useCallback((to: number) => setBack((b) => (b && Math.abs(to - b.landed) >= 3 ? null : b)), [])
 
+  const shownSrc = (i: number) => (crop && cropUrls[i]) || pages[i]
+  const guide = usePanels(byPanel && ready, page, shownSrc(page), shownSrc(page + 1), rtl)
+
   const go = useCallback(
     (d: number) => {
       if (!ready) return
@@ -242,12 +249,13 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       const to = groups[current + d]
       if (to) {
         heldBack.current = false
+        guide.enter(to[0], d)
         setPage(to[0])
         readOn(to[0])
       } else if (offer === way) openIssue(way)
       else if (neighbours?.[way]) setOffer(way)
     },
-    [ready, offer, groups, current, neighbours, openIssue]
+    [ready, offer, groups, current, neighbours, openIssue, guide.enter]
   )
 
   const jumpTo = useCallback(
@@ -273,14 +281,15 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
     if (ready) marks.toggle(layout === 'webtoon' ? [page] : (groups[current] ?? [page]))
   }, [ready, marks.toggle, layout, page, groups, current])
 
-  /** Turns the page, after first moving down (or up) a page too tall for the screen. */
+  /** Turns the page, after first going through its panels, or moving down (or up) a page too tall for the screen. */
   const turn = useCallback(
     (d: number) => {
+      if (guide.step(d)) return setOffer(null)
       const el = spreadBox.current
       if (el && (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 2 : el.scrollTop > 0)) el.scrollBy({ top: d * el.clientHeight * 0.9 })
       else go(d)
     },
-    [go]
+    [go, guide.step]
   )
 
   /** Turns the page on screen (the first of a pair) a quarter further round. */
@@ -306,12 +315,13 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       else if (e.key === '-') setZoom((z) => clampZoom(z / 1.25))
       else if (e.key === '0') setZoom(1)
       else if (e.key === 'r' && !e.repeat) rotatePage()
+      else if (e.key === 'p' && !e.repeat) change({ panels: !byPanel })
       else return
       e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openIssue, offer, toggleMark, jumpTo, pages.length, layout, rotatePage])
+  }, [openIssue, offer, toggleMark, jumpTo, pages.length, layout, rotatePage, change, byPanel])
 
   /** Moves the long strip by most of a screen; at either end it turns to the issues around. */
   const scrollStrip = useCallback(
@@ -450,19 +460,27 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         ) : (
           <>
             <button className="page-turn prev" onClick={left} aria-label={rtl ? t('reader.next') : t('reader.prev')} />
-            <Magnifier on={magnify}>
-              <ComicSpread
-                box={spreadBox}
-                pages={ordered.map((i) => ({ index: i, src: (crop && cropUrls[i]) || pages[i] }))}
-                total={pages.length}
-                fit={fit}
-                zoom={zoom}
-                onZoom={setZoom}
-                rotate={rotate}
-                onImage={onImg}
-                onError={() => whole.current?.()}
+            {guide.panel && !rotate[String(page)] ? (
+              <ComicPanel
+                src={shownSrc(page)}
+                panel={guide.panel}
+                label={t('reader.panelOf', { panel: String(guide.at + 1), panels: String(guide.count), page: String(page + 1), total: String(pages.length) })}
               />
-            </Magnifier>
+            ) : (
+              <Magnifier on={magnify}>
+                <ComicSpread
+                  box={spreadBox}
+                  pages={ordered.map((i) => ({ index: i, src: shownSrc(i) }))}
+                  total={pages.length}
+                  fit={fit}
+                  zoom={zoom}
+                  onZoom={setZoom}
+                  rotate={rotate}
+                  onImage={onImg}
+                  onError={() => whole.current?.()}
+                />
+              </Magnifier>
+            )}
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
         )}
@@ -506,7 +524,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                 ] as const
               ).map(([v, label]) => (
                 <label key={v}>
-                  <input type="radio" name="layout" checked={layout === v} onChange={() => change({ layout: v })} />
+                  <input type="radio" name="layout" checked={settings.layout === v} onChange={() => change({ layout: v })} />
                   {t(label)}
                 </label>
               ))}
@@ -583,6 +601,17 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
               <input type="checkbox" checked={rtl} onChange={(e) => change({ rtl: e.target.checked })} />
               {t('reader.rtl')}
             </label>
+            {settings.layout !== 'webtoon' && (
+              <label>
+                <input type="checkbox" checked={byPanel} aria-keyshortcuts="p" aria-describedby="comic-panels-hint" onChange={(e) => change({ panels: e.target.checked })} />
+                {t('reader.panels')}
+              </label>
+            )}
+            {byPanel && (
+              <p id="comic-panels-hint" className="muted">
+                {t('reader.panelsHint')}
+              </p>
+            )}
             <label>
               <input type="checkbox" checked={crop} onChange={(e) => change({ crop: e.target.checked })} />
               {t('reader.crop')}

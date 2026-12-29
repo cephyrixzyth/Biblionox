@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import { href } from '../router'
 import { api } from '../tools/api'
 import { Notice, useLoad } from '../tools/ui'
+import { storedUser } from '../session'
 
 interface Issue {
   id: string
@@ -33,6 +34,11 @@ export function Periodicals({ libraryId, name }: { libraryId: string; name: stri
     <>
       <a href={href.library()}>{t('library.all')}</a>
       <h1>{name}</h1>
+      {['admin', 'user'].includes(storedUser()?.role ?? '') && (
+        <p>
+          <a href={href.page('wanted')}>{t('periodicals.follow')}</a> <span className="muted">{t('periodicals.followHelp')}</span>
+        </p>
+      )}
       <form className="toolbar" role="search" onSubmit={(event) => { event.preventDefault(); setOffset(0); setQ(search.trim()) }}>
         <input type="search" aria-label={t('periodicals.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
         <button type="submit">{t('nav.search')}</button>

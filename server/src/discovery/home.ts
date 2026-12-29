@@ -1,11 +1,12 @@
 import { Op, type WhereOptions } from 'sequelize'
 import type { Access } from '../auth/access.js'
 import { continueWorkIds } from '../api/library.js'
+import { readLately, seriesWithGaps } from '../journal/cards.js'
 import { hasHighlights } from '../library/daily-highlight.js'
 import { shelfQuery } from '../api/shelves.js'
 import { similarTo } from '../library/similar.js'
 import { workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
-import { Edition, Holding, Read, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkUserState } from '../model/index.js'
+import { Edition, Holding, Read, ReadingGoal, ReadingShelf, Series, Work, WorkContributor, WorkSeries, WorkUserState } from '../model/index.js'
 import { UUID } from '../ids.js'
 
 /** Rows built from the library itself. */
@@ -13,11 +14,14 @@ export const LIBRARY_ROWS = [
   'continue',
   'up-next',
   'time-to-read',
+  'week',
+  'goal',
   'highlight',
   'recent',
   'want',
   'more-by-authors',
   'because',
+  'series-gaps',
   'rediscover',
   'quick-listens',
   'favourites',
@@ -32,6 +36,8 @@ export const DEFAULT_ORDER: HomeRowId[] = [
   'continue',
   'up-next',
   'time-to-read',
+  'week',
+  'goal',
   'highlight',
   'recent',
   'deals-digital',
@@ -39,6 +45,7 @@ export const DEFAULT_ORDER: HomeRowId[] = [
   'want',
   'more-by-authors',
   'because',
+  'series-gaps',
   'deals-print',
   'rediscover',
   'quick-listens',
@@ -171,6 +178,13 @@ export class HomeRows {
       // One highlight rather than a row of books; the web app asks for it with its own time zone.
       case 'highlight':
         return (await hasHighlights(this.userId)) ? { id, workIds: [] } : null
+      // Cards of their own too, asked for with the person's time zone.
+      case 'week':
+        return (await readLately(this.userId)) ? { id, workIds: [] } : null
+      case 'goal':
+        return (await ReadingGoal.count({ where: { userId: this.userId, metric: 'books', year: { [Op.gte]: new Date().getUTCFullYear() - 1 } } })) ? { id, workIds: [] } : null
+      case 'series-gaps':
+        return (await seriesWithGaps(this.userId, this.access)).length ? { id, workIds: [] } : null
       case 'recent':
         r = { id, link: { rules: { sort: 'added' } }, workIds: await this.ids({ sort: 'added' }) }
         break

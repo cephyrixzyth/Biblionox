@@ -15,6 +15,8 @@ Magazines/
 
 The leading date controls the display order. Volume and number are optional. A named special issue can have a date and title alone. Issues use Biblionox's normal readers and save progress independently.
 
+To have new issues fetched for you, [follow the magazine](./acquisition#magazines).
+
 To supply a cover, place a JPG, PNG, or WebP image beside the issue with the same basename. A PDF issue without one shows its first page, and an EPUB issue the cover inside it. Anything else uses Biblionox's generated artwork.
 
 For an issue that needs different metadata, add a JSON file with the same basename followed by `.issue.json`. You can supply any of these fields:

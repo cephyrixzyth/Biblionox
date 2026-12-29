@@ -121,6 +121,24 @@ Such a book goes by the library it is meant for. People always see what they ask
 unless its rating or a tag hides it. Comic sources carry no age ratings, so an account that only
 sees rated books can't browse them.
 
+### Share links
+
+A share link shows one book or one shelf to anyone who has it, without an account. They are off:
+an admin turns them on under **Admin → Share links**, and separately decides whether a link may
+offer a book's files. Then members and admins get a **Share link** button on a book's page and on
+their own shelves. Guests, people who can only request, and accounts in kids mode don't.
+
+- A book's link shows its title, authors, cover and description. A shelf's link lists the books on
+  it as it is now, with covers. Neither names you or shows anything else in the library.
+- Choose how long it works: from a day to 90 days, or until you stop it. The link is shown once,
+  when made; Biblionox keeps only a scrambled form of its key.
+- A link shows only what the person who made it may see, checked at every visit. It stops when
+  they lose access to the book, when their account goes, or when share links are turned off.
+- The same panel lists your links with when each was last opened, and stops any of them. Admins see
+  and can stop everyone's.
+
+Set `PUBLIC_URL` so the links carry an address that works outside your home.
+
 ### Kids mode
 
 Anyone, an admin included, can turn on kids mode from their Account page, optionally with a PIN.

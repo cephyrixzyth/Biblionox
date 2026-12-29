@@ -24,6 +24,7 @@ Comics and manga open in the comic reader. A large comic (over 25 MB) opens stra
 - The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
 - **Magnifier** puts a lens over the page under your pointer or finger. It isn't available in long strip or on a turned page.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
+- **Panel by panel**, or `p`, enlarges one panel at a time and dims the rest; each page turn goes to the next panel, in reading order. Panels are found from the gaps between them. A page where that isn’t clear (one big picture, or panels that run into each other) is shown whole. It works in the phone and tablet apps too, under the comic’s settings.
 - **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
 - Closing a comic in its last tenth, with five pages or fewer left, counts it as finished. This can be switched off in the settings.
 - A page can be fitted whole, to the width, to the height or shown at its original size. Zoom with two fingers, `Ctrl` and the wheel, or `+`, `-` and `0`. A page taller than the screen is read a screen at a time before turning. `r` rotates a sideways page, and it stays rotated.

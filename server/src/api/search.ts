@@ -30,7 +30,8 @@ async function findWorks(terms: string[], limit: number, access: Access, fields:
     Work.sequelize!.literal(
       `(${lowerLike(`${q('Work')}.${q('title')}`, t)} OR ${lowerLike(`${q('Work')}.${q('subtitle')}`, t)}` +
         ` OR ${id} IN (SELECT l.${q('workId')} FROM ${q('work_contributors')} l JOIN ${q('contributors')} p ON p.${q('id')} = l.${q('contributorId')} WHERE ${lowerLike(`p.${q('name')}`, t)})` +
-        ` OR ${id} IN (SELECT l.${q('workId')} FROM ${q('work_series')} l JOIN ${q('series')} s ON s.${q('id')} = l.${q('seriesId')} WHERE ${lowerLike(`s.${q('name')}`, t)}))`
+        ` OR ${id} IN (SELECT l.${q('workId')} FROM ${q('work_series')} l JOIN ${q('series')} s ON s.${q('id')} = l.${q('seriesId')} WHERE ${lowerLike(`s.${q('name')}`, t)})` +
+        ` OR ${id} IN (SELECT a.${q('workId')} FROM ${q('work_parts')} a WHERE ${lowerLike(`a.${q('title')}`, t)} OR ${lowerLike(`a.${q('authors')}`, t)}))`
     )
   )
   const where: WhereOptions = {

@@ -68,6 +68,15 @@ A list in order of title or author (the Library page, Series and Authors) has a 
 starts it at that letter; **Show earlier** goes back. The three buttons by the view switch set how
 large the covers are, and the choice follows you between devices.
 
+## Stories inside a book
+
+For an anthology or a collection, an admin can write down the **Stories inside** on the book's page: one on
+each line, with who wrote it after ` / `, or taken from the ebook's table of contents. Everyone then ticks off the
+ones they have read, and a search for a story or its writer finds the book it is in.
+
+For developers: `/api/v2/works/:id/parts` (GET, and PUT `{ parts: [{ title, authors }] }` for admins),
+`/api/v2/works/:id/parts/found` and `/api/v2/parts/:id/read` (PUT `{ read }`).
+
 ## Tags with levels
 
 A slash in a tag makes a level: `history/rome` sits under `history`. Picking `history` in the

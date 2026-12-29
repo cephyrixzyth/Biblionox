@@ -1,0 +1,12 @@
+{
+  "title": "Stories inside",
+  "progress": "{done} of {total} read",
+  "by": "by {names}",
+  "list": "List the stories inside",
+  "change": "Change the list",
+  "one": "One story on each line. Add a tab or “ / ” before who wrote it.",
+  "found": "Start from the table of contents",
+  "none": "The book has no table of contents to read.",
+  "save": "Save",
+  "cancel": "Cancel"
+}

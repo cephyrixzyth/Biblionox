@@ -7,7 +7,9 @@ import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
+import { pt } from '../lib/partsText'
 import { rt } from '../lib/readingText'
+import { Parts } from '../library/Parts'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { Board, type PanelDef } from '../panels/Board'
 import { p } from '../panels/text'
@@ -257,6 +259,7 @@ export function Book({ id }: { id: string }) {
           ))
         : null
     },
+    { id: 'parts', title: pt('title'), content: <Parts key={work.id} workId={work.id} admin={admin} /> },
     { id: 'elsewhere', title: p('book.elsewhere'), content: <HeldElsewhere workId={work.id} onAdded={reload} /> },
     { id: 'readalong', title: p('book.readalong'), content: <ReadAlongPanel work={work} /> },
     { id: 'journal', title: t('journal.title'), content: <JournalPanel work={work} /> },

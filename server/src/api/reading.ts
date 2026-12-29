@@ -98,7 +98,7 @@ async function narrationJson(row: Narration) {
 const LAYOUT_PAGES = ['home', 'book', 'player']
 
 /** EPUB files of a work this person may use, for read-aloud audiobooks. */
-async function epubFilesOf(workId: string, access: Access) {
+export async function epubFilesOf(workId: string, access: Access) {
   const editions = await Edition.findAll({ where: { workId, format: 'ebook' }, include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }] })
   return editions.flatMap((e) =>
     ((e.get('holdings') as Holding[]) ?? [])

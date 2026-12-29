@@ -1,0 +1,12 @@
+{
+  "title": "Relatos que contiene",
+  "progress": "{done} de {total} leídos",
+  "by": "de {names}",
+  "list": "Hacer la lista de relatos",
+  "change": "Cambiar la lista",
+  "one": "Un relato por línea. Pon un tabulador o « / » antes de quién lo escribió.",
+  "found": "Empezar con el índice del libro",
+  "none": "El libro no tiene un índice que se pueda leer.",
+  "save": "Guardar",
+  "cancel": "Cancelar"
+}

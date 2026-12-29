@@ -40,3 +40,17 @@ test('another catalogue is added, browsed and searched, and a book comes from it
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByText('There are no catalogues yet.', { exact: false })).toBeVisible()
 })
+
+test('a book is turned into another format and kept beside the first', async ({ page }) => {
+  await page.goto('/#/library')
+  await page.getByRole('link', { name: /The Keeper/ }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'The Keeper' })).toBeVisible()
+  await page.getByText('Convert the EPUB').click()
+  const box = page.locator('.convert-book').first()
+  await box.getByLabel('Format').selectOption('mobi')
+  const saved = page.waitForEvent('download')
+  await box.getByRole('button', { name: 'Download a copy' }).click()
+  expect((await saved).suggestedFilename()).toMatch(/\.mobi$/)
+  await box.getByRole('button', { name: 'Add it to the library' }).click()
+  await expect(page.getByText('Convert the MOBI')).toBeVisible({ timeout: 20_000 })
+})

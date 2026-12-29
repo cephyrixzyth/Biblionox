@@ -25,6 +25,7 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 - [Podcasts](podcasts.md): following shows, auto-download, keep rules and OPML
 - [Periodicals and magazines](periodicals.md)
 - [Searchable copies of scanned PDFs](pdf-ocr.md)
+- [Books in another format](converting-books.md): EPUB, KEPUB, MOBI and text from Kindle books, FB2 and documents
 - [Noctiflux](noctiflux.md): converting ebooks and comics, unpacking downloads, transcripts and loudness
 - [Your reading journal and stats](journal.md)
 - [Search](search.md)

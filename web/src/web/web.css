@@ -59,7 +59,7 @@
   align-self: start;
   aspect-ratio: 2 / 3;
   border-radius: 0.25rem;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface));
   overflow: hidden;
 }
 .catalogue-cover img {

@@ -796,5 +796,17 @@ export const esErrors: Record<string, string> = {
   'The book needs a title': 'El libro necesita un título',
   'That catalogue was removed': 'Ese catálogo se ha eliminado',
   'The catalogue sent something else in place of the book': 'El catálogo envió otra cosa en lugar del libro',
+  "This Kindle book is locked, so it can't be converted": 'Este libro de Kindle está bloqueado, así que no se puede convertir',
+  'The Kindle book is damaged': 'El libro de Kindle está dañado',
+  "This isn't a Kindle book that can be read": 'Este no es un libro de Kindle que se pueda leer',
+  'The Kindle book is too big to convert': 'El libro de Kindle es demasiado grande para convertirlo',
+  'There is no text in the book': 'El libro no tiene texto',
+  'The FictionBook is too big to convert': 'El FictionBook es demasiado grande para convertirlo',
+  'The FictionBook is damaged': 'El FictionBook está dañado',
+  'The book is too big to convert': 'El libro es demasiado grande para convertirlo',
+  'The EPUB is damaged': 'El EPUB está dañado',
+  "This EPUB is locked, so it can't be converted": 'Este EPUB está bloqueado, así que no se puede convertir',
+  "This file can't be turned into that format": 'Este archivo no se puede convertir a ese formato',
+  'The library already has this book as {1}': 'La biblioteca ya tiene este libro en {1}',
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

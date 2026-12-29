@@ -59,6 +59,10 @@ export interface EpubBook {
   id: string
   title: string
   author?: string
+  /** In place of `author`, when there can be more than one. */
+  authors?: string[]
+  isbn?: string
+  subjects?: string[]
   language?: string
   description?: string
   publisher?: string
@@ -72,29 +76,69 @@ export interface EpubBook {
   images?: ReadonlyMap<string, Uint8Array>
   /** Which of the pictures is the cover. */
   cover?: string
+  /** The contents, when the book has its own; otherwise they are made from the pages' titles. */
+  contents?: Entry[]
+}
+
+/** A name in the contents, with what is under it. */
+export interface Entry {
+  title: string
+  href: string
+  children?: Entry[]
+}
+
+/** Any file inside an EPUB, named by its place beside the package file. */
+export interface Item {
+  href: string
+  type: string
+  data: Uint8Array
+  /** Its place in the reading order counts: these are read one after another. */
+  page?: boolean
+  properties?: string
+}
+
+export type EpubDetails = Pick<EpubBook, 'id' | 'title' | 'language' | 'description' | 'publisher' | 'source' | 'date' | 'modified'> & {
+  authors: string[]
+  isbn?: string
+  subjects?: string[]
+  /** Pages turn from right to left. */
+  rightToLeft?: boolean
+}
+
+const navList = (entries: Entry[]): string => `<ol>${entries.map((e) => `<li><a href="${esc(e.href)}">${esc(e.title)}</a>${e.children?.length ? navList(e.children) : ''}</li>`).join('')}</ol>`
+
+/** Packs finished files into an EPUB: writes its package file and its contents. */
+export function packItems(book: EpubDetails, items: Item[], contents: Entry[]): Uint8Array {
+  const { title } = book
+  const optional = (name: string, value: string | undefined) => (value ? `<dc:${name}>${esc(value)}</dc:${name}>` : '')
+  const manifest = items.map((it, i) => `<item id="i${i + 1}" href="${esc(it.href)}" media-type="${it.type}"${it.properties ? ` properties="${it.properties}"` : ''}/>`).join('')
+  const spine = items.map((it, i) => (it.page ? `<itemref idref="i${i + 1}"/>` : '')).join('')
+  const out: Zippable = {
+    // First and not compressed: that is how a file is known to be an EPUB.
+    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+    'META-INF/container.xml': strToU8('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
+    'OEBPS/content.opf': strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">\n<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:biblionox:${book.id}</dc:identifier>${optional('identifier', book.isbn && `urn:isbn:${book.isbn}`)}<dc:title>${esc(title)}</dc:title>${book.authors.map((a) => optional('creator', a)).join('')}<dc:language>${esc(book.language || 'und')}</dc:language>${optional('description', book.description)}${optional('publisher', book.publisher)}${optional('date', book.date)}${optional('source', book.source)}${(book.subjects ?? []).map((s) => optional('subject', s)).join('')}<meta property="dcterms:modified">${book.modified.toISOString().slice(0, 19)}Z</meta></metadata>\n` +
+        `<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${manifest}</manifest>\n` +
+        `<spine${book.rightToLeft ? ' page-progression-direction="rtl"' : ''}>${spine}</spine>\n</package>\n`
+    ),
+    'OEBPS/nav.xhtml': page(title, `<nav epub:type="toc">${navList(contents)}</nav>`, ' xmlns:epub="http://www.idpf.org/2007/ops"')
+  }
+  // Pictures are packed small already.
+  for (const it of items) out[`OEBPS/${it.href}`] = /^image\/(?!svg)/.test(it.type) ? [it.data, { level: 0 }] : it.data
+  return zipSync(out)
 }
 
 /** Packs cleaned pages into an EPUB. */
 export function packEpub(book: EpubBook): Uint8Array {
   const { title, pages } = book
   const images = book.images ?? new Map<string, Uint8Array>()
-  const contents = pages.filter((p, i) => p.title || !i)
-  const optional = (name: string, value: string | undefined) => (value ? `<dc:${name}>${esc(value)}</dc:${name}>` : '')
-  const cover = book.cover && images.has(book.cover) ? book.cover : undefined
-  const out: Zippable = {
-    // First and not compressed: that is how a file is known to be an EPUB.
-    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
-    'META-INF/container.xml': strToU8('<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
-    'OEBPS/content.opf': strToU8(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">\n<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:biblionox:${book.id}</dc:identifier><dc:title>${esc(title)}</dc:title>${optional('creator', book.author)}<dc:language>${esc(book.language || 'und')}</dc:language>${optional('description', book.description)}${optional('publisher', book.publisher)}${optional('date', book.date)}${optional('source', book.source)}<meta property="dcterms:modified">${book.modified.toISOString().slice(0, 19)}Z</meta></metadata>\n` +
-        `<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${pages.map((p, i) => `<item id="p${i + 1}" href="${p.href}" media-type="application/xhtml+xml"/>`).join('')}${[...images.keys()].map((n, i) => `<item id="i${i + 1}" href="${n}" media-type="${IMAGE_TYPES[extensionOf(n)]}"${n === cover ? ' properties="cover-image"' : ''}/>`).join('')}</manifest>\n` +
-        `<spine>${pages.map((_, i) => `<itemref idref="p${i + 1}"/>`).join('')}</spine>\n</package>\n`
-    ),
-    'OEBPS/nav.xhtml': page(title, `<nav epub:type="toc"><ol>${contents.map((p) => `<li><a href="${p.href}">${esc(p.title ?? title)}</a></li>`).join('')}</ol></nav>`, ' xmlns:epub="http://www.idpf.org/2007/ops"')
-  }
-  for (const p of pages) out[`OEBPS/${p.href}`] = page(p.title ?? title, p.blocks.join('\n'))
-  for (const [name, bytes] of images) out[`OEBPS/${name}`] = [bytes, { level: 0 }]
-  return zipSync(out)
+  const items: Item[] = [
+    ...pages.map((p) => ({ href: p.href, type: 'application/xhtml+xml', data: page(p.title ?? title, p.blocks.join('\n')), page: true })),
+    ...[...images].map(([name, data]) => ({ href: name, type: IMAGE_TYPES[extensionOf(name)], data, properties: name === book.cover ? 'cover-image' : undefined }))
+  ]
+  const contents = book.contents ?? pages.filter((p, i) => p.title || !i).map((p) => ({ title: p.title ?? title, href: p.href }))
+  return packItems({ ...book, authors: book.authors ?? (book.author ? [book.author] : []) }, items, contents)
 }
 
 export function documentEpub(file: string): Uint8Array {

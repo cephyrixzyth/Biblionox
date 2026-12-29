@@ -183,5 +183,12 @@
   "cat.adding": "Adding it to your library…",
   "cat.added": "Added to your library.",
   "cat.elsewhere": "See it on its site",
-  "cat.noFile": "No file to add"
+  "cat.noFile": "No file to add",
+  "conv.title": "Convert the {format}",
+  "conv.to": "Format",
+  "conv.text": "Plain text",
+  "conv.download": "Download a copy",
+  "conv.keep": "Add it to the library",
+  "conv.busy": "Converting. A long book can take a minute.",
+  "conv.kept": "The {format} is in the library now."
 }

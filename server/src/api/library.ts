@@ -8,6 +8,7 @@ import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAll
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
+import { targetsFor } from '../convert/index.js'
 import { isDocument, readableEpub } from '../documents/cache.js'
 import { cleanRules, forgiving, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { similarFor } from '../library/similar.js'
@@ -82,7 +83,8 @@ function fileJson(f: File) {
     url: `/api/v2/files/${f.get('id')}`,
     // CBR, CB7 and CBT open in the readers as a CBZ the server repacks on first read.
     // Text, web pages and office documents open as an EPUB made from them.
-    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : isDocument(p) ? `/api/v2/files/${f.get('id')}/epub` : undefined
+    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : isDocument(p) ? `/api/v2/files/${f.get('id')}/epub` : undefined,
+    convertsTo: targetsFor(p)
   }
 }
 

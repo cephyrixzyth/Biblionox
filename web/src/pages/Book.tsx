@@ -29,6 +29,7 @@ import { BookTimeLeft } from '../journal/BookTimeLeft'
 import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
+import { ConvertBook } from '../library/ConvertBook'
 import { rulesToQuery } from '../library/address'
 import { ways } from '../lib/waysText'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
@@ -130,6 +131,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
         </>
       )}
+      {user.canDownload !== false && holding.files.map((f) => <ConvertBook key={f.id} file={f} onSaved={onChange} />)}
       <NoctifluxPanel holdingId={holding.id} onChanged={onChange} />
     </div>
   )

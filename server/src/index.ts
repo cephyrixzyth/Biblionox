@@ -28,6 +28,7 @@ import { defineComicJobs, scheduleComicChecks } from './comics/jobs.js'
 import { definePodcastSyncJob, PODCAST_SYNC_JOB } from './podcasts/accounts.js'
 import { definePodcastJobs, schedulePodcastChecks } from './podcasts/jobs.js'
 import { defineCatalogueJobs } from './catalogues/service.js'
+import { defineConvertJobs } from './convert/save.js'
 import { defineArticleJobs } from './articles/save.js'
 import { defineSerialJobs, scheduleSerialChecks } from './serials/jobs.js'
 import { defineNarrationJobs } from './reading/narrate.js'
@@ -73,6 +74,7 @@ definePodcastJobs(queue, sequelize, plugins)
 definePodcastSyncJob(queue, sequelize)
 defineArticleJobs(queue, sequelize)
 defineCatalogueJobs(queue, sequelize)
+defineConvertJobs(queue, sequelize)
 defineSerialJobs(queue, sequelize)
 defineNarrationJobs(queue, sequelize)
 defineGuideJobs(queue)

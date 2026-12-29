@@ -291,6 +291,8 @@ export interface FileInfo {
   url: string
   /** Set when the readers open another form of the file: CBR, CB7 and CBT come as a CBZ from here, documents as an EPUB. */
   readUrl?: string
+  /** The formats the server can turn the file into. */
+  convertsTo?: string[]
 }
 
 /** Formats the server repacks as CBZ for reading. */

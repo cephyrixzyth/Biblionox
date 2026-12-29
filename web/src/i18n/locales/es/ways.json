@@ -183,5 +183,12 @@
   "cat.adding": "Añadiéndolo a tu biblioteca…",
   "cat.added": "Añadido a tu biblioteca.",
   "cat.elsewhere": "Verlo en su sitio",
-  "cat.noFile": "No hay archivo que añadir"
+  "cat.noFile": "No hay archivo que añadir",
+  "conv.title": "Convertir el {format}",
+  "conv.to": "Formato",
+  "conv.text": "Texto sin formato",
+  "conv.download": "Descargar una copia",
+  "conv.keep": "Añadirlo a la biblioteca",
+  "conv.busy": "Convirtiendo. Un libro largo puede tardar un minuto.",
+  "conv.kept": "El {format} ya está en la biblioteca."
 }

@@ -6,6 +6,8 @@ app="$1"
 out="${2:-$here/../maestro-results}"
 mkdir -p "$out"
 export PATH="$HOME/.maestro/bin:$PATH"
+# A busy Mac in CI can take longer than the usual two minutes to start the test runner.
+export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-360000}"
 
 # On a failed flow, print what was on screen: CI can't show screenshots.
 on_fail() {

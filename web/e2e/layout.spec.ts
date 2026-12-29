@@ -15,6 +15,7 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 
 for (const [name, viewport] of [
   ['a desktop', { width: 1280, height: 800 }],
+  ['a tablet', { width: 820, height: 1180 }],
   ['a phone', { width: 390, height: 844 }]
 ] as const) {
   test(`no page is wider than the screen on ${name}, and the menu stays in view`, async ({ page }) => {
@@ -99,6 +100,36 @@ test('the menu shrinks to icons, hides, and stays that way', async ({ page }) =>
   await page.keyboard.press('Control+Shift+Backslash')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(menu).toBeInViewport()
+})
+
+test('up to 900 pixels wide the menu is a drawer, and wider it stays beside the page', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1100 })
+  await signIn(page)
+  const menu = page.getByRole('navigation', { name: 'Main' })
+  const series = menu.getByRole('link', { name: 'Series' })
+  const page0 = async () => (await page.locator('main').boundingBox())!.x
+  await expect(series).toBeHidden()
+  expect(await page0()).toBe(0)
+  await menu.getByRole('button', { name: 'Menu' }).click()
+  await expect(series).toBeInViewport()
+  // A tap beside it shuts it, and so does picking a page.
+  await page.mouse.click(800, 500)
+  await expect(series).toBeHidden()
+  await menu.getByRole('button', { name: 'Menu' }).click()
+  await series.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Series' })).toBeVisible()
+  await expect(series).toBeHidden()
+
+  await page.setViewportSize({ width: 901, height: 1100 })
+  await expect(series).toBeInViewport()
+  expect(await page0()).toBeGreaterThan(200)
+
+  // Folded sections can still be opened in the drawer when a wide screen shows icons only.
+  await page.getByRole('button', { name: 'Show icons only' }).click()
+  await page.setViewportSize({ width: 900, height: 1100 })
+  await menu.getByRole('button', { name: 'Menu' }).click()
+  await menu.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(menu.getByRole('link', { name: 'Look and spacing' })).toBeVisible()
 })
 
 test('a question box can be cancelled from the keyboard', async ({ page }) => {

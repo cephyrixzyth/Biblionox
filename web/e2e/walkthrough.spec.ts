@@ -72,8 +72,11 @@ test('someone who has seen it is not asked again', async ({ page }) => {
   await expect(card(page)).toHaveCount(0)
 })
 
-test('on a phone the menu slides in for the steps about it', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+for (const [name, viewport] of [
+  ['a phone', { width: 390, height: 844 }],
+  ['a tablet', { width: 820, height: 1180 }]
+] as const) test(`on ${name} the menu slides in for the steps about it`, async ({ page }) => {
+  await page.setViewportSize(viewport)
   await signIn(page)
   await card(page).getByRole('button', { name: 'Everyday use only' }).click()
   for (let i = 1; i <= 4; i++) await card(page).getByRole('button', { name: 'Next', exact: true }).click()

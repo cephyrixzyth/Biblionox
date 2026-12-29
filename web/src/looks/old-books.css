@@ -84,12 +84,16 @@
   & .edition { border-top: 3px double var(--rule); }
   & .edition h2 { font-size: 21px; }
 }
+@media (max-width: 900px) {
+  :root[data-look='old-books']:not(.eink) {
+    & .rail { border-right: 0; border-top: 3px double var(--rule); }
+    & .tabbar .navlink { font-size: 13px; }
+  }
+}
 @media (max-width: 720px) {
   :root[data-look='old-books']:not(.eink) {
     & .shell:not(.reading) main { padding: 26px 24px 40px; box-shadow: inset 0 0 0 6px var(--bg), inset 0 0 0 7px var(--rule), inset 0 0 0 10px var(--bg), inset 0 0 0 11px var(--rule); }
     & h1 { font-size: 34px; }
-    & .rail { border-right: 0; border-top: 3px double var(--rule); }
-    & .tabbar .navlink { font-size: 13px; }
     & .grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 26px 20px; }
     & .home-row h2 { font-size: 20px; }
     & .description { text-align: start; }

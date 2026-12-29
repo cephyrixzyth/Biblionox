@@ -70,11 +70,15 @@
 @media (min-width: 721px) {
   :root[data-look='comic']:not(.eink) .grid > .card:nth-child(9n + 1) { grid-column: span 2; & .cover { aspect-ratio: auto; } & .cover img { object-position: 50% 22%; } }
 }
+@media (max-width: 900px) {
+  :root[data-look='comic']:not(.eink) {
+    & .rail { border-right: 0; border-top: 4px solid var(--line); }
+  }
+}
 @media (max-width: 720px) {
   :root[data-look='comic']:not(.eink) {
     & h1 { font-size: 36px; }
     & main > :is(h1, .page-head):first-child { min-height: 104px; padding: 14px 16px; border-width: 3px; }
-    & .rail { border-right: 0; border-top: 4px solid var(--line); }
     & .grid:has(> .card) { gap: 9px; grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--cover-scale, 1)), 1fr)); }
     & .shelf { grid-auto-columns: 140px; }
   }

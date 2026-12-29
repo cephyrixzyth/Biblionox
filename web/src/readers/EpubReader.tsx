@@ -90,6 +90,9 @@ function pageLook(workId: string): PageLook {
   return readerPrefs().eink ? { ...look, theme: 'app', texture: 'none' } : look
 }
 
+/** Whether pages may move as they turn: not on e-paper, nor for someone who asked for less motion. */
+const movesPages = () => !readerPrefs().eink && !matchMedia('(prefers-reduced-motion: reduce)').matches
+
 function themeColors(look: PageLook) {
   if (readerPrefs().eink) return { bg: '#ffffff', text: '#000000', accent: '#000000' }
   if (look.theme !== 'app') return pageColours({ ...look, theme: look.theme })
@@ -140,6 +143,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
+  const writing = lookFor(prefs, work.id).writing
+  /** Where the reader was when the way the lines run was changed, which opens the book again. */
+  const reopenAt = useRef<{ file: string; cfi: string } | null>(null)
   const ownLook = lookFor(prefs, work.id)
   const stage = prefs.eink ? undefined : { backgroundColor: ownLook.theme === 'app' ? undefined : pageColours({ ...ownLook, theme: ownLook.theme }).bg, backgroundImage: grainImage(ownLook.texture) }
   const [fonts, setFonts] = useState<LoadedFont[]>([])
@@ -239,7 +245,13 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       await view.open(new File([blob], file.name))
       if (cancelled) return
       setToc(view.book.toc ?? [])
+      // Pages of lines that run down go from right to left.
+      if (writing === 'down') view.book.dir = 'rtl'
       applySettings(view, settings)
+      view.renderer.addEventListener('relocate', (e) => {
+        if ((e as CustomEvent<{ reason?: string }>).detail.reason !== 'page' || !movesPages() || pageLook(work.id).turn !== 'fade') return
+        host.current?.animate([{ opacity: 0.1 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
+      })
       view.addEventListener('relocate', (e) => {
         const d = (e as CustomEvent<RelocateDetail>).detail
         // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
@@ -318,7 +330,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         })
       })
       // Opened from a search hit: go to that part of the book and show the matches there.
-      if (find?.at) await view.goTo(find.at).catch(() => view!.init({ showTextStart: true }))
+      const back = reopenAt.current?.file === file.id ? reopenAt.current.cfi : null
+      if (back) await view.init({ lastLocation: back })
+      else if (find?.at) await view.goTo(find.at).catch(() => view!.init({ showTextStart: true }))
       // A place saved by a reader that writes it another way (an e-reader, say) can't be opened here: go by how far through it was.
       else if (start.locator?.startsWith('epubcfi(') && !find) await view.init({ lastLocation: start.locator })
       else if (start.fraction > 0 && !find) await view.goToFraction(start.fraction)
@@ -326,7 +340,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       if (cancelled) return
       setReady(true)
       jumps.current = watchJumps(view, setJumped)
-      if (find) {
+      if (find && !back) {
         setPanel('search')
         void runSearch(find.words, !find.at)
       }
@@ -337,14 +351,16 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {
       cancelled = true
+      const cfi = view?.lastLocation?.cfi
+      reopenAt.current = cfi ? { file: file.id, cfi } : null
       void saver.flush()
       view?.close()
       view?.remove()
       viewRef.current = null
       controller.current = null
     }
-    // Opening the book again only when the file changes.
-  }, [file.id])
+    // Opening the book again only when the file changes, or the way its lines run: pages are laid out for one or the other.
+  }, [file.id, writing])
 
   // Read-along: fetch the sync map the first time it's switched on, and place it on the player's timeline.
   const audioFiles = readAlong?.audioHolding.files
@@ -413,8 +429,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   function applySettings(view: View, s: EpubSettings) {
     // E-ink pages turn without motion and never scroll: partial refreshes smear moving text.
     view.renderer.setAttribute('flow', readerPrefs().eink ? 'paginated' : s.flow)
-    if (readerPrefs().eink) view.renderer.removeAttribute('animated')
     const page = pageLook(work.id)
+    view.renderer.toggleAttribute('animated', page.turn === 'slide' && movesPages())
     const layout = MARGIN_LAYOUT[page.margins]
     view.renderer.setAttribute('gap', layout.gap)
     view.renderer.setAttribute('margin', layout.margin)

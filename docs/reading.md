@@ -115,6 +115,10 @@ These apply to every book. Tick **Only for this book** to give one book its own 
 
 **Page grain** puts a faint paper or linen grain behind the words. E-ink mode leaves it out.
 
+**Page turns** can be at once, a slide or a fade. E-ink mode, and a device set to show less motion, always turn at once.
+
+**Lines run** is for Japanese and Chinese books above all: as the book says, across the page, or down the page from the right. The book opens again at the same place when you change it. **Show the small readings** hides or shows the furigana or pinyin a book has above its words; it can't add them to a book without them.
+
 ## Moving about
 
 After a jump, by the contents, a search result, a link or a small picture of a page, **Back to** returns you to where you were. It goes away once you have read on for a few pages.

@@ -12,7 +12,19 @@ export type PageMargins = (typeof PAGE_MARGINS)[number]
 export const PAGE_TEXTURES = ['none', 'paper', 'linen'] as const
 export type PageTexture = (typeof PAGE_TEXTURES)[number]
 
+/** How one page gives way to the next. */
+export const PAGE_TURNS = ['none', 'slide', 'fade'] as const
+export type PageTurn = (typeof PAGE_TURNS)[number]
+
+/** Which way the lines run: as the book says, or always across or always down the page. */
+export const WRITING = ['book', 'across', 'down'] as const
+export type Writing = (typeof WRITING)[number]
+
 export interface PageLook {
+  turn: PageTurn
+  writing: Writing
+  /** The small readings above Japanese and Chinese words. */
+  readings: boolean
   /** A faint grain behind the words. */
   texture: PageTexture
   theme: PageTheme
@@ -33,7 +45,7 @@ export interface PageLook {
   paragraphs: number | null
 }
 
-export const DEFAULT_LOOK: PageLook = { texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
+export const DEFAULT_LOOK: PageLook = { turn: 'none', writing: 'book', readings: true, texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
 
 /** Colours of the book page itself, so they stay the same whatever the app's theme is. */
 export const PAGE_COLOURS: Record<Exclude<PageTheme, 'app' | 'own'>, { bg: string; text: string; accent: string; scheme: 'light' | 'dark' }> = {
@@ -83,6 +95,9 @@ export function cleanLook(input: unknown): Partial<PageLook> {
   if ((PAGE_THEMES as readonly unknown[]).includes(raw.theme)) out.theme = raw.theme as PageTheme
   if ((PAGE_TEXTURES as readonly unknown[]).includes(raw.texture)) out.texture = raw.texture as PageTexture
   if ((PAGE_MARGINS as readonly unknown[]).includes(raw.margins)) out.margins = raw.margins as PageMargins
+  if ((PAGE_TURNS as readonly unknown[]).includes(raw.turn)) out.turn = raw.turn as PageTurn
+  if ((WRITING as readonly unknown[]).includes(raw.writing)) out.writing = raw.writing as Writing
+  if (typeof raw.readings === 'boolean') out.readings = raw.readings
   if (typeof raw.justify === 'boolean') out.justify = raw.justify
   if (typeof raw.hyphenate === 'boolean') out.hyphenate = raw.hyphenate
   if (typeof raw.starts === 'boolean') out.starts = raw.starts
@@ -133,6 +148,12 @@ export function lookCss(look: PageLook): string {
   if (look.letters) rules.push(`${text} { letter-spacing: ${look.letters}em !important; }`)
   if (look.words) rules.push(`${text} { word-spacing: ${look.words}em !important; }`)
   if (look.paragraphs !== null) rules.push(`p { margin-block: 0 ${look.paragraphs}em !important; }`)
+  if (look.writing !== 'book') {
+    const mode = look.writing === 'down' ? 'vertical-rl' : 'horizontal-tb'
+    rules.push(`html, body { -webkit-writing-mode: ${mode} !important; writing-mode: ${mode} !important; }`)
+  }
+  // Left in the page, only not shown, so saved places and highlights stay where they are.
+  if (!look.readings) rules.push('rt, rp { display: none !important; }')
   if (look.starts) rules.push(WORD_STARTS_CSS)
   if (look.texture !== 'none') {
     rules.push(`html { background-image: ${grainImage(look.texture)} !important; }`)

@@ -31,5 +31,14 @@
   "texture": "Textura de la página",
   "texture.none": "Ninguna",
   "texture.paper": "Papel",
-  "texture.linen": "Lino"
+  "texture.linen": "Lino",
+  "turn": "Paso de página",
+  "turn.none": "Al instante",
+  "turn.slide": "Deslizar",
+  "turn.fade": "Fundido",
+  "writing": "Dirección de las líneas",
+  "writing.book": "Como indica el libro",
+  "writing.across": "A lo ancho de la página",
+  "writing.down": "De arriba abajo, desde la derecha",
+  "readings": "Mostrar las lecturas pequeñas sobre las palabras japonesas y chinas"
 }

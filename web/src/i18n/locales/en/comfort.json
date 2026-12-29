@@ -31,5 +31,14 @@
   "texture": "Page grain",
   "texture.none": "None",
   "texture.paper": "Paper",
-  "texture.linen": "Linen"
+  "texture.linen": "Linen",
+  "turn": "Page turns",
+  "turn.none": "At once",
+  "turn.slide": "Slide",
+  "turn.fade": "Fade",
+  "writing": "Lines run",
+  "writing.book": "As the book says",
+  "writing.across": "Across the page",
+  "writing.down": "Down the page, from the right",
+  "readings": "Show the small readings above Japanese and Chinese words"
 }

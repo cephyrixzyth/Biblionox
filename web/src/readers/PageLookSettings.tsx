@@ -3,7 +3,7 @@ import { cft } from '../lib/comfortText'
 import { rt } from '../lib/readingText'
 import { canPaintStarts } from './wordStarts'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
-import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_TEXTURES, PAGE_THEMES, pageColours, readable, SPACING, withBookLook, type PageLook } from './pageLook'
+import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_TEXTURES, PAGE_THEMES, PAGE_TURNS, pageColours, readable, SPACING, withBookLook, WRITING, type PageLook } from './pageLook'
 import './pageLook.css'
 import './comfort.css'
 
@@ -108,6 +108,30 @@ export function PageLookSettings({ workId }: { workId: string }) {
       <label className="page-look-check">
         <input type="checkbox" checked={value.hyphenate} onChange={(e) => change({ hyphenate: e.target.checked })} />
         {t('pageLook.hyphenate')}
+      </label>
+      <label>
+        {cft('turn')}
+        <select value={value.turn} onChange={(e) => change({ turn: e.target.value as PageLook['turn'] })}>
+          {PAGE_TURNS.map((x) => (
+            <option key={x} value={x}>
+              {cft(`turn.${x}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {cft('writing')}
+        <select value={value.writing} onChange={(e) => change({ writing: e.target.value as PageLook['writing'] })}>
+          {WRITING.map((x) => (
+            <option key={x} value={x}>
+              {cft(`writing.${x}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="page-look-check">
+        <input type="checkbox" checked={value.readings} onChange={(e) => change({ readings: e.target.checked })} />
+        {cft('readings')}
       </label>
       {canPaintStarts() && (
         <label className="page-look-check" title={rt('starts.help')}>

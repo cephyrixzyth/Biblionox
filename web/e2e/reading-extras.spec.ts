@@ -300,7 +300,7 @@ test('warms the page, and opens the app at the last book when asked', async ({ p
   await page.goto('/#/appearance')
   await page.getByLabel('Change theme by the clock').check()
   await page.getByLabel('Theme for these hours').selectOption('claret')
-  await page.getByLabel('From').fill('00:00')
+  await page.getByLabel('From', { exact: true }).fill('00:00')
   await page.getByLabel('Until').fill('23:59')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'claret')
   await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/night.png` : test.info().outputPath('night.png') })
@@ -549,4 +549,45 @@ test.describe('stories and series', () => {
     await expect(page.getByLabel('The bigger series')).toHaveValue('The Sea')
     await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/series-inside.png` : test.info().outputPath('series-inside.png') })
   })
+})
+
+test('reads a book whose lines run down the page, and turns them across', async ({ page }) => {
+  await signIn(page, 'quill')
+  await openBook(page, 'Umi no Asa')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('%')
+  // What of the made-up book is on the page now: the first and last lines, and how they are set.
+  const shown = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('.foliate') as unknown as { lastLocation: { range: Range }; renderer: { getContents(): { doc: Document }[] } }
+      const doc = view.renderer.getContents()[0].doc
+      const text = view.lastLocation.range.toString()
+      const seen = [...text.matchAll(/(\d+)。/g)].map((m) => Number(m[1]))
+      const reading = doc.querySelector('rt')!
+      return { mode: getComputedStyle(doc.body).writingMode, seen, readings: getComputedStyle(reading).display !== 'none' }
+    })
+  await expect.poll(async () => (await shown()).mode).toBe('vertical-rl')
+  const first = await shown()
+  expect(first.readings).toBe(true)
+  expect(first.seen[0]).toBe(1)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/vertical.png` })
+  // The next page of lines that run down is to the left, and starts where this one ended.
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await shown()).seen[0] ?? 0).toBeGreaterThanOrEqual(first.seen.at(-1)!)
+  const second = await shown()
+  expect(second.seen[0]).toBeLessThanOrEqual(first.seen.at(-1)! + 1)
+
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+  await page.getByText('Show the small readings above Japanese and Chinese words').click()
+  await expect.poll(async () => (await shown()).readings).toBe(false)
+  await page.getByLabel('Page turns').selectOption('fade')
+  // Without the readings more fits on a page, so the top of it may be another line now.
+  const top = (await shown()).seen[0]
+  await page.getByLabel('Lines run').selectOption('across')
+  await expect.poll(async () => (await shown().catch(() => null))?.mode, { timeout: 10_000 }).toBe('horizontal-tb')
+  // Opened again at the same place, not at the start.
+  await expect.poll(async () => (await shown()).seen.includes(top)).toBe(true)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/across.png` })
+  await page.getByRole('button', { name: 'Reset page settings' }).click()
 })

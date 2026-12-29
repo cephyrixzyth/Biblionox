@@ -46,6 +46,14 @@ describe('page look', () => {
     expect(books).not.toHaveProperty('b0')
   })
 
+  it('sets which way lines run, and hides readings without taking them away', () => {
+    const look = { ...DEFAULT_LOOK, ...cleanLook({ writing: 'down', readings: false, turn: 'fade' }) }
+    expect(look).toMatchObject({ writing: 'down', readings: false, turn: 'fade' })
+    expect(lookCss(look)).toContain('writing-mode: vertical-rl !important')
+    expect(lookCss(look)).toContain('rt, rp { display: none !important; }')
+    expect(cleanLook({ writing: 'up', turn: 'curl', readings: 1 })).toEqual({})
+  })
+
   it('adds rules only for what was asked', () => {
     expect(lookCss(DEFAULT_LOOK)).toBe('')
     const css = lookCss({ ...DEFAULT_LOOK, theme: 'night', justify: true, hyphenate: true })

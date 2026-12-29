@@ -84,6 +84,7 @@ await addWork(sequelize, {
     { format: 'audiobook', holdings: local([files.driftAudio], { audio: 60 }) }
   ]
 })
+await addWork(sequelize, { title: 'Umi no Asa', editions: [{ format: 'ebook', holdings: local([files.vertical]) }] })
 // A book with a finished read-along, as if the alignment service had made it.
 const keeper = await addWork(sequelize, {
   title: 'The Keeper',

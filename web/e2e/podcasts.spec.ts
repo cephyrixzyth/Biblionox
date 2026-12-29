@@ -77,7 +77,9 @@ test('a show goes in a folder, is listed from the start, and is marked played', 
   await page.locator('form', { has: page.getByLabel('Folder') }).getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved.')).toBeVisible()
   const titles = page.locator('.episode strong')
-  const order = await titles.allTextContents()
+  // The list is put in its new order a moment after the save.
+  const order = ['Keeping watch', 'Fog report 1', 'Fog report 2', 'Fog report 3']
+  await expect(titles).toHaveText(order)
 
   await titles.first().waitFor()
   await page.locator('.episode').nth(1).getByRole('button', { name: 'Mark this and older as played' }).click()

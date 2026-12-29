@@ -176,5 +176,10 @@
   "pdf.flow.none": "No hay palabras en esta página. Puede que sea una imagen; desactiva Como texto para verla.",
   "narrator.open": "Léemelo",
   "narrator.title": "Narración",
-  "fixed.note": "Las páginas de este libro están hechas a un tamaño fijo, así que los ajustes de texto no las cambian."
+  "fixed.note": "Las páginas de este libro están hechas a un tamaño fijo, así que los ajustes de texto no las cambian.",
+  "map.title": "Mapa",
+  "map.help": "Las líneas unen a quienes aparecen juntos. Cuanto más gruesa, más a menudo. Elige un nombre para ver solo las suyas.",
+  "map.none": "Todavía no aparecen dos personas juntas.",
+  "map.names": "Nombres del mapa",
+  "map.pair": "{a} y {b}"
 }

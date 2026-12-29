@@ -1,0 +1,40 @@
+.guide-map svg {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  margin: 0 auto;
+}
+.guide-map path {
+  fill: none;
+  stroke: var(--muted);
+  opacity: 0.55;
+}
+.guide-map path.on {
+  stroke: var(--accent);
+  opacity: 1;
+}
+.guide-map g {
+  cursor: pointer;
+}
+.guide-map circle {
+  fill: var(--accent);
+}
+.guide-map text {
+  fill: var(--text);
+  font-size: 12px;
+}
+.guide-map g.on text {
+  font-weight: 700;
+}
+.guide-map .off {
+  opacity: 0.2;
+}
+.guide-map-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 1rem;
+}
+.guide-map li p {
+  margin: 0.15rem 0 0.6rem;
+}

@@ -1,11 +1,12 @@
 # Recaps and the book guide
 
-Coming back to a book after a few weeks, or keeping a large cast straight, is easier with a reminder. With an AI service set up, the ebook reader, the PDF reader and the audiobook player each have a **Story so far** button with two tabs:
+Coming back to a book after a few weeks, or keeping a large cast straight, is easier with a reminder. With an AI service set up, the ebook reader, the PDF reader and the audiobook player each have a **Story so far** button with three tabs:
 
 - **Recap**: the story from the beginning up to your place, and what happened most recently.
 - **Who and what**: the characters, places, groups and special terms met so far, with what the book has shown about each.
+- **Map**: lines between the characters and groups that are named together, up to fourteen of them. Choose a name to see only its lines and what was said. It is drawn from the notes in **Who and what**, so nothing more is sent to the AI service.
 
-Neither tells you anything from beyond your place in the book.
+None of them tells you anything from beyond your place in the book.
 
 This is off until the server's owner sets up an AI service, because the text of books is sent to it.
 

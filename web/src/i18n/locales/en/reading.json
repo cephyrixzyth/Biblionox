@@ -175,5 +175,10 @@
   "pdf.flow.none": "There are no words on this page. It may be a picture; turn As text off to see it.",
   "narrator.open": "Read to me",
   "narrator.title": "Narration",
-  "fixed.note": "The pages of this book are made to one size, so the text settings do not change them."
+  "fixed.note": "The pages of this book are made to one size, so the text settings do not change them.",
+  "map.title": "Map",
+  "map.help": "Lines join those who are named together. A thicker line means more often. Choose a name to see only theirs.",
+  "map.none": "No two people have been named together yet.",
+  "map.names": "Names on the map",
+  "map.pair": "{a} and {b}"
 }

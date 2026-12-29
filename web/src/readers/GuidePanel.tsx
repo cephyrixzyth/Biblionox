@@ -2,6 +2,8 @@ import type { AudioGuidePlace, BookGuideInfo, GuideEntryInfo, GuidePlace } from 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { rt } from '../lib/readingText'
+import { GuideMap } from './GuideMap'
 
 const KINDS: { kind: GuideEntryInfo['kind']; label: StringKey }[] = [
   { kind: 'character', label: 'guide.characters' },
@@ -47,7 +49,7 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
   }, [client])
   const [guide, setGuide] = useState<BookGuideInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'recap' | 'guide'>('recap')
+  const [tab, setTab] = useState<'recap' | 'guide' | 'map'>('recap')
   const [filter, setFilter] = useState('')
   // Once the reader has asked for this book's guide, it is kept up to date without asking again.
   const started = useRef(false)
@@ -157,6 +159,9 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
             <button role="tab" aria-selected={tab === 'guide'} onClick={() => setTab('guide')}>
               {t('guide.who')}
             </button>
+            <button role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}>
+              {rt('map.title')}
+            </button>
           </div>
           {tab === 'recap' && (
             <div role="tabpanel">
@@ -170,6 +175,11 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {tab === 'map' && (
+            <div role="tabpanel">
+              <GuideMap entries={guide.entries ?? []} />
             </div>
           )}
           {tab === 'guide' && (

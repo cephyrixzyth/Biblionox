@@ -81,3 +81,49 @@ test('an audiobook with an ebook but no read-along gets the recap by estimate, o
   expect(Number(/(\d+)%/.exec(covers ?? '')?.[1])).toBeLessThanOrEqual(40)
   await expect(panel.getByText('Nothing you have not heard yet is included.')).toBeVisible()
 })
+
+test.describe('the map of who is who', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('draws those who are named together, and one person alone', async ({ page }) => {
+    const who = (name: string, note: string, kind = 'character') => ({ name, kind, aliases: [], notes: [{ chapter: 'One', note }], earlierNotes: 0 })
+    await page.route('**/api/v2/files/*/guide*', (route) =>
+      route.fulfill({
+        json: {
+          configured: true,
+          available: true,
+          state: 'ready',
+          waiting: 0,
+          error: null,
+          covers: { chapter: 'One', fraction: 0.5 },
+          recap: { story: 'A story.', recent: [] },
+          entries: [
+            who('Mira Vale', 'Keeps the light, and is the sister of Tomas.'),
+            who('Tomas Vale', 'Mends nets for Captain Orrin.'),
+            who('Captain Orrin', 'Runs the ferry, and owes Ines money.'),
+            who('Ines Quill', 'Keeps the shop where Mira buys oil.'),
+            who('The Net Menders', 'A guild that Tomas belongs to.', 'group'),
+            who('Harbour', 'Where they all live.', 'place')
+          ]
+        }
+      })
+    )
+    await openLantern(page, 'Chapter One')
+    await page.getByRole('button', { name: 'Story so far' }).click()
+    const panel = page.locator('.guide')
+    await panel.getByRole('tab', { name: 'Map' }).click()
+    await expect(panel.locator('svg circle')).toHaveCount(5)
+    await expect(panel.getByRole('listitem')).toHaveCount(5)
+    // Every name is inside the drawing.
+    const cut = await panel.locator('svg').evaluate((svg) => {
+      const box = svg.getBoundingClientRect()
+      return [...svg.querySelectorAll('text')].filter((t) => t.getBoundingClientRect().left < box.left || t.getBoundingClientRect().right > box.right).map((t) => t.textContent)
+    })
+    expect(cut).toEqual([])
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/map.png` })
+    await panel.getByRole('button', { name: 'Ines Quill' }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(2)
+    await expect(panel.getByText('Ines Quill and Mira Vale')).toBeVisible()
+    await panel.getByRole('button', { name: 'Ines Quill' }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(5)
+  })
+})

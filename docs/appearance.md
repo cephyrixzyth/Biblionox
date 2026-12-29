@@ -31,6 +31,7 @@ choices stay in the browser you make them in, so each screen can have its own.
 | Setting | What it does |
 | --- | --- |
 | Accent colour | A colour of your own for links and buttons. If it would be hard to read in your theme, the nearest shade that can be read is used |
+| Colour of a book's page and the player | The same accent as everywhere, or the strongest colour of the book's cover |
 | Text size | Small, normal, large or larger, for everything but the page of a book, which has its own size |
 | Spacing | Compact, normal or roomy |
 | Labels | Titles under covers and words on the top bar's buttons: shown, shown when pointed at, or hidden. Lists, book spines and the card catalogue keep their names. Screen readers always get them |

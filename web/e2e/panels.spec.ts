@@ -246,3 +246,35 @@ test('hidden labels leave names where there is nothing else to go by, and spacin
     expect(sizes[2], `${width} ${density}: ${sizes}`).toBeGreaterThan(sizes[1]!)
   }
 })
+
+test.describe('a page coloured from the cover', () => {
+  // The service worker would fetch the cover itself, past the picture given here.
+  test.use({ serviceWorkers: 'block' })
+  test('takes its accent from the cover when asked to, and not in e-ink mode', async ({ page }) => {
+    await signIn(page)
+    const red = await page.evaluate(() => {
+      const c = Object.assign(document.createElement('canvas'), { width: 20, height: 30 })
+      const x = c.getContext('2d')!
+      x.fillStyle = '#ff5050'
+      x.fillRect(0, 0, 20, 30)
+      return c.toDataURL('image/png').split(',')[1]
+    })
+    await page.route(/\/cover/, (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(red, 'base64') }))
+    const accent = () => page.locator('article.book').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--accent'))
+    await openBook(page, 'The Keeper')
+    expect(await accent()).toBe('')
+    const book = page.url()
+    await page.goto('/#/appearance')
+    await page.locator('.look-page label', { hasText: 'Night study' }).click()
+    await page.getByRole('radio', { name: "From the book's cover" }).check()
+    await page.goto(book)
+    await expect.poll(accent).toBe('#ff5050')
+    await page.screenshot({ path: 'test-results/cover-colour.png' })
+    await audit(page)
+    await page.goto('/#/preferences')
+    await page.getByRole('checkbox', { name: 'E-ink mode' }).check()
+    await page.goto(book)
+    await expect(page.locator('article.book')).toBeVisible()
+    expect(await accent()).toBe('')
+  })
+})

@@ -67,6 +67,7 @@ export function AppearancePage({ theme, onTheme, look, onLook, menu, onMenu }: P
             {a(adjusted ? 'accent.adjusted' : 'accent.help', { theme: t(`theme.${theme}` as StringKey) })}
           </p>
         </section>
+        <Choice of="accentFrom" value={now.accentFrom} />
         <Choice of="text" value={now.text} />
         <Choice of="density" value={now.density} />
         <Choice of="labels" value={now.labels} />

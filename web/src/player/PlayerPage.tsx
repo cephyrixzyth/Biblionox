@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { useCoverColour } from '../lib/coverColour'
 import { ls } from '../lib/listeningText'
 import { Board, type PanelDef } from '../panels/Board'
 import { p as text } from '../panels/text'
@@ -35,6 +36,7 @@ function Chapters() {
 export function PlayerPage() {
   const p = usePlayer()
   const { client } = useApp()
+  const colours = useCoverColour(p.session?.work)
   const [arranging, setArranging] = useState(false)
   const [big, setBig] = useState(false)
   const [hasGuide, setHasGuide] = useState(false)
@@ -81,7 +83,7 @@ export function PlayerPage() {
   ]
   return (
     // Touching anything here, in a panel's own window too, ends a sleep timer's fade as it does in the bar.
-    <div onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
+    <div style={colours} onPointerDownCapture={p.wake} onKeyDownCapture={p.wake}>
       <section className="now-playing" aria-label={t('player.title')}>
         {s.work && <Cover work={s.work} size="md" />}
         <div>

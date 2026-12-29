@@ -5,6 +5,8 @@ import { useSyncExternalStore } from 'react'
 export interface Appearance {
   /** A colour of the person's own in place of the theme's accent. */
   accent: string | null
+  /** Pages about one book can take their accent from its cover instead. */
+  accentFrom: 'theme' | 'cover'
   text: 'small' | 'normal' | 'large' | 'larger'
   density: 'compact' | 'normal' | 'roomy'
   /** "system" follows the device's reduced-motion setting. */
@@ -12,12 +14,13 @@ export interface Appearance {
   labels: 'shown' | 'hover' | 'hidden'
 }
 export const CHOICES = {
+  accentFrom: ['theme', 'cover'],
   text: ['small', 'normal', 'large', 'larger'],
   density: ['compact', 'normal', 'roomy'],
   motion: ['system', 'none'],
   labels: ['shown', 'hover', 'hidden']
 } as const
-export const USUAL: Appearance = { accent: null, text: 'normal', density: 'normal', motion: 'system', labels: 'shown' }
+export const USUAL: Appearance = { accent: null, accentFrom: 'theme', text: 'normal', density: 'normal', motion: 'system', labels: 'shown' }
 
 const KEY = 'biblionox.appearance'
 const HEX = /^#[0-9a-f]{6}$/i
@@ -26,7 +29,7 @@ const listeners = new Set<() => void>()
 function clean(input: unknown): Appearance {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const pick = <K extends keyof typeof CHOICES>(k: K) => ((CHOICES[k] as readonly unknown[]).includes(raw[k]) ? raw[k] : USUAL[k]) as Appearance[K]
-  return { accent: typeof raw.accent === 'string' && HEX.test(raw.accent) ? raw.accent : null, text: pick('text'), density: pick('density'), motion: pick('motion'), labels: pick('labels') }
+  return { accent: typeof raw.accent === 'string' && HEX.test(raw.accent) ? raw.accent : null, accentFrom: pick('accentFrom'), text: pick('text'), density: pick('density'), motion: pick('motion'), labels: pick('labels') }
 }
 function load(): Appearance {
   try {

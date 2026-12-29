@@ -5,6 +5,7 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { useCoverColour } from '../lib/coverColour'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
 import { pt } from '../lib/partsText'
@@ -207,6 +208,7 @@ export function Book({ id }: { id: string }) {
     []
   )
   useCrumb(work?.title)
+  const colours = useCoverColour(work)
 
   const request = useRef(0)
   const reload = useCallback(async () => {
@@ -272,7 +274,7 @@ export function Book({ id }: { id: string }) {
   ]
 
   return (
-    <article className="book">
+    <article className="book" style={colours}>
       <CoverBackdrop key={`b${work.coverUrl}`} work={work} />
       <div className="book-cover">
         <Cover key={work.coverUrl} work={work} size="lg" />

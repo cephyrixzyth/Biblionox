@@ -616,3 +616,61 @@ test('shows the words of a PDF as text that fits the screen', async ({ page }) =
   await expect(text).toHaveCount(0)
   await expect(page.locator('.textLayer')).toContainText('sheet 2')
 })
+
+test('opens a picture book with fixed pages, two at a time, and has it read itself aloud', async ({ page, browserName }) => {
+  const broken: string[] = []
+  page.on('pageerror', (e) => broken.push(e.message))
+  await signIn(page, 'quill')
+  await openBook(page, 'Four Seabirds')
+  await read(page)
+  const status = page.locator('.reader-status')
+  await expect(status).toContainText('%')
+  /** The words on the pages in view, and which of them are marked as being read. */
+  const seen = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('.foliate') as unknown as { renderer: { getContents(): { doc: Document }[] } }
+      const docs = view.renderer.getContents().map((c) => c.doc).filter((d) => d?.body?.textContent?.trim())
+      return { words: docs.map((d) => d.body.textContent!.trim()), read: docs.flatMap((d) => [...d.querySelectorAll('.bnx-spoken')].map((e) => e.textContent)) }
+    })
+  await expect.poll(async () => (await seen()).words).toEqual(['One gull sat on the roof.'])
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await seen()).words).toEqual(['Two gulls sat on the boat.', 'Three gulls sat on the wall.'])
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await seen()).words).toEqual(['One gull sat on the roof.'])
+
+  // WebKit on Windows has no sound from inside a book; there the last page is turned to by hand.
+  const plays = !(browserName === 'webkit' && process.platform === 'win32')
+  if (plays) {
+    await page.getByRole('button', { name: 'Read to me' }).click()
+    const bar = page.getByRole('region', { name: 'Narration' })
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['One gull sat on the roof.'])
+    // It turns the pages itself, and reads the left one of two before the right one.
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Two gulls sat on the boat.'])
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/picture-book.png` })
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Three gulls sat on the wall.'])
+    await bar.getByRole('button', { name: 'Pause' }).click()
+    await page.waitForTimeout(2500)
+    expect((await seen()).read).toEqual(['Three gulls sat on the wall.'])
+    await bar.getByRole('button', { name: 'Play' }).click()
+    await expect.poll(async () => (await seen()).read, { timeout: 10_000 }).toEqual(['Then they all flew home.'])
+    // At the end it stops, ready to start again.
+    await expect(bar.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 10_000 })
+    await expect(status).toContainText('100%')
+    await bar.getByRole('button', { name: 'Stop' }).click()
+    await expect(bar).toHaveCount(0)
+  } else {
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await seen()).words.length).toBe(2)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await seen()).words).toEqual(['Then they all flew home.'])
+    await page.waitForTimeout(1500)
+  }
+
+  // Held upright, a phone shows one page at a time.
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.reload()
+  await expect.poll(async () => (await seen().catch(() => ({ words: [] }))).words, { timeout: 10_000 }).toEqual(['Then they all flew home.'])
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await seen()).words).toEqual(['Three gulls sat on the wall.'])
+  expect(broken).toEqual([])
+})

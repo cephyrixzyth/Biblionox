@@ -173,5 +173,8 @@
   "pace.pages_one": "{count} página por hora",
   "pace.from": "Una estimación a partir de {hours} horas con libros de extensión conocida.",
   "pdf.flow": "Como texto",
-  "pdf.flow.none": "No hay palabras en esta página. Puede que sea una imagen; desactiva Como texto para verla."
+  "pdf.flow.none": "No hay palabras en esta página. Puede que sea una imagen; desactiva Como texto para verla.",
+  "narrator.open": "Léemelo",
+  "narrator.title": "Narración",
+  "fixed.note": "Las páginas de este libro están hechas a un tamaño fijo, así que los ajustes de texto no las cambian."
 }

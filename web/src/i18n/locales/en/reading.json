@@ -172,5 +172,8 @@
   "pace.pages_one": "{count} page an hour",
   "pace.from": "An estimate from {hours} hours with ebooks of a known length.",
   "pdf.flow": "As text",
-  "pdf.flow.none": "There are no words on this page. It may be a picture; turn As text off to see it."
+  "pdf.flow.none": "There are no words on this page. It may be a picture; turn As text off to see it.",
+  "narrator.open": "Read to me",
+  "narrator.title": "Narration",
+  "fixed.note": "The pages of this book are made to one size, so the text settings do not change them."
 }

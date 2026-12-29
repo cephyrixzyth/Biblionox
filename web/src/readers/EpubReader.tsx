@@ -29,6 +29,8 @@ import { hasPictureFiles } from './pictureList'
 import { Pictures } from './Pictures'
 import { pictureAt, PictureZoom, type OpenPicture } from './PictureZoom'
 import { SpeedReader } from './SpeedReader'
+import { hasNarration } from './narrator'
+import { NarratorBar } from './NarratorBar'
 import { paintWordStarts } from './wordStarts'
 import { rt } from '../lib/readingText'
 import { mk } from '../lib/marksText'
@@ -116,6 +118,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View | null>(null)
   const [settings, setSettings] = useState(loadSettings)
+  const [fixed, setFixed] = useState(false)
+  const [narrated, setNarrated] = useState(false)
+  const [narrating, setNarrating] = useState(false)
+  const openPages = useRef<{ doc: Document; index: number }[]>([])
   const [jumped, setJumped] = useState<RelocateDetail | null>(null)
   const jumps = useRef<ReturnType<typeof watchJumps> | null>(null)
   const [loc, setLoc] = useState<RelocateDetail | null>(null)
@@ -235,15 +241,23 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     let cancelled = false
     let view: View | null = null
     ;(async () => {
-      await import('foliate-js/view.js')
+      const { makeBook } = await import('foliate-js/view.js')
       const blob = await loadFile(client, file)
       if (cancelled || !host.current) return
       view = document.createElement('foliate-view') as View
       view.className = 'foliate'
       host.current.append(view)
       viewRef.current = view
-      await view.open(new File([blob], file.name))
+      const book = await makeBook(new File([blob], file.name))
       if (cancelled) return
+      // Facing pages need a wide window; on a phone held upright each page has the screen to itself.
+      if (book.rendition?.layout === 'pre-paginated' && host.current.clientHeight > host.current.clientWidth) book.rendition.spread = 'none'
+      await view.open(book)
+      if (cancelled) return
+      setFixed(view.isFixedLayout)
+      setNarrated(hasNarration(view))
+      // The bar for it knows which page each document is.
+      openPages.current = []
       setToc(view.book.toc ?? [])
       // Pages of lines that run down go from right to left.
       if (writing === 'down') view.book.dir = 'rtl'
@@ -279,7 +293,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         d.view.renderer.setAttribute('flow', 'scrolled')
         d.view.renderer.setAttribute('margin', '0px')
         const look = pageLook(work.id)
-        d.view.renderer.setStyles(bookCss(loadSettings(), themeColors(look), '', look))
+        d.view.renderer.setStyles?.(bookCss(loadSettings(), themeColors(look), '', look))
       })
       view.addEventListener('link', (e) => {
         noteHref = (e as CustomEvent<{ href: string }>).detail.href
@@ -296,6 +310,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
+        openPages.current = [...openPages.current.filter((p) => p.doc.defaultView), { doc, index }]
         // Hyphenation goes by the page's language, which not every book states.
         if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
@@ -304,7 +319,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
           if (found) return setPicture(found)
           const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
           const page = host.current?.getBoundingClientRect()
-          if (frame && page) tapPage(ev, ev.clientX + frame.left, ev.clientY + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
+          // Fixed pages are drawn at their own size and then shrunk or stretched.
+          const drawn = frame && doc.documentElement.clientWidth ? frame.width / (doc.defaultView!.innerWidth || frame.width) : 1
+          if (frame && page) tapPage(ev, ev.clientX * drawn + frame.left, ev.clientY * drawn + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
         })
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
@@ -326,7 +343,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         // The ruler follows the pointer over the page too.
         doc.addEventListener('pointermove', (ev) => {
           const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
-          if (frame) ruler.current?.moveTo(ev.clientY + frame.top)
+          if (frame) ruler.current?.moveTo(ev.clientY * (frame.height / (doc.defaultView!.innerHeight || frame.height)) + frame.top)
         })
       })
       // Opened from a search hit: go to that part of the book and show the matches there.
@@ -427,6 +444,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   }, [settings, fonts, prefs.eink, look])
 
   function applySettings(view: View, s: EpubSettings) {
+    // Pages made to one size keep their own look.
+    if (view.isFixedLayout) return
     // E-ink pages turn without motion and never scroll: partial refreshes smear moving text.
     view.renderer.setAttribute('flow', readerPrefs().eink ? 'paginated' : s.flow)
     const page = pageLook(work.id)
@@ -436,7 +455,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     view.renderer.setAttribute('margin', layout.margin)
     view.renderer.setAttribute('max-inline-size', layout.inline)
     view.renderer.setAttribute('max-column-count', String(page.columns))
-    view.renderer.setStyles(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
+    view.renderer.setStyles?.(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
     for (const { doc } of view.renderer.getContents()) paintWordStarts(doc, page.starts)
   }
 
@@ -560,6 +579,19 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button onClick={() => setPanel(panel === 'translate' ? null : 'translate')} aria-pressed={panel === 'translate'}>
           {t('reader.translate')}
         </button>
+        {narrated && (
+          <button
+            disabled={!ready}
+            aria-pressed={narrating}
+            onClick={() => {
+              ra.stop()
+              setReadingAloud(false)
+              setNarrating(!narrating)
+            }}
+          >
+            {rt('narrator.open')}
+          </button>
+        )}
         <button onClick={startReadAloud} aria-pressed={readingAloud}>
           {t('readaloud.toggle')}
         </button>
@@ -580,6 +612,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
           </button>
         )}
       </ReaderChrome>
+      {narrating && viewRef.current && <NarratorBar view={viewRef.current} pages={openPages.current} onClose={() => setNarrating(false)} />}
       {readingAloud && <ReadAloudBar ra={ra} onClose={() => setReadingAloud(false)} />}
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {readAlong && raOn && (
@@ -735,6 +768,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
             )}
             {panel === 'settings' && (
               <>
+                {fixed && <p className="muted">{rt('fixed.note')}</p>}
                 <EpubSettingsForm value={settings} onChange={setSettings} fonts={fonts} />
                 <PageLookSettings workId={work.id} />
               </>

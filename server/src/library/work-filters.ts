@@ -2,6 +2,7 @@ import { tagSql } from './tags.js'
 import { Op, type Order, type WhereOptions } from 'sequelize'
 import { FORMATS, Work, type Format } from '../model/index.js'
 import { visibleWorks, type Access } from '../auth/access.js'
+import { ddcPrefix, lccPrefix } from './classification.js'
 import { inLibrary } from './in-library.js'
 import { hasFields, parseQuery } from '../search/fields.js'
 import { correctQuery } from '../search/forgive.js'
@@ -13,7 +14,7 @@ import { UUID } from '../ids.js'
 // want, paused and dnf are only ever set by hand.
 export const READ_STATES = ['unread', 'want', 'reading', 'paused', 'finished', 'dnf'] as const
 export type ReadState = (typeof READ_STATES)[number]
-export const WORK_SORTS = ['title', 'author', 'added', 'rating'] as const
+export const WORK_SORTS = ['title', 'author', 'added', 'rating', 'ddc', 'lcc'] as const
 export type WorkSort = (typeof WORK_SORTS)[number]
 
 /** A filter over the library: what a smart shelf saves, and what the library list accepts. */
@@ -38,6 +39,9 @@ export interface WorkRules {
   favourite?: boolean
   /** Only books the person rated at least this (0.25 to 5). */
   minRating?: number
+  /** Books whose Dewey number starts with this, and those in this Library of Congress class. */
+  ddc?: string
+  lcc?: string
   sort?: WorkSort
 }
 
@@ -87,6 +91,16 @@ export function cleanRules(input: unknown): WorkRules {
     const min = Number(raw.minRating)
     if (!Number.isFinite(min) || min < 0.25 || min > 5) throw new Error('minRating must be between 0.25 and 5')
     rules.minRating = min
+  }
+  const ddc = text(raw.ddc)
+  if (ddc) {
+    rules.ddc = ddcPrefix(ddc)
+    if (!rules.ddc) throw new Error('ddc must be the start of a Dewey number, such as 82 or 823.9')
+  }
+  const lcc = text(raw.lcc)
+  if (lcc) {
+    if (!lccPrefix(lcc)) throw new Error('lcc must be a Library of Congress class, such as Q, QA or QA76')
+    rules.lcc = lcc.toUpperCase().replace(/\s+/g, '')
   }
   const sort = text(raw.sort)
   if (sort) {
@@ -145,6 +159,8 @@ export function workWhere(rules: WorkRules, userId: string, access?: Access): Wh
     if (rules.yearTo && rules.yearTo < 9999) ends.push(`e.${c('releaseDate')} < ${year(rules.yearTo + 1)}`)
     parts.push(sequelize.literal(`${id} IN (SELECT e.${c('workId')} FROM ${c('editions')} e WHERE ${ends.join(' AND ')})`))
   }
+  if (rules.ddc) parts.push({ ddc: { [Op.like]: `${rules.ddc}%` } })
+  if (rules.lcc) parts.push({ lccSort: { [Op.like]: `${lccPrefix(rules.lcc)}%` } })
   if (rules.addedWithinDays) parts.push({ createdAt: { [Op.gte]: new Date(Date.now() - rules.addedWithinDays * 86_400_000) } })
   const user = sequelize.escape(userId)
   const states = (cond: string) => `SELECT s.${c('workId')} FROM ${c('work_user_states')} s WHERE s.${c('userId')} = ${user} AND ${cond}`
@@ -201,6 +217,18 @@ export function workOrder(sort: WorkSort | undefined, userId?: string): Order {
     return [
       [sequelize.literal(`CASE WHEN ${rating} IS NULL THEN 1 ELSE 0 END`), 'ASC'],
       [sequelize.literal(rating), 'DESC'],
+      ['sortTitle', 'ASC'],
+      ['id', 'ASC']
+    ] as Order
+  }
+  if (sort === 'ddc' || sort === 'lcc') {
+    const sequelize = Work.sequelize!
+    const q = (n: string) => sequelize.getQueryInterface().quoteIdentifier(n)
+    const column = sort === 'ddc' ? 'ddc' : 'lccSort'
+    // As they stand on the shelf; books with no number last.
+    return [
+      [sequelize.literal(`CASE WHEN ${q('Work')}.${q(column)} IS NULL THEN 1 ELSE 0 END`), 'ASC'],
+      [column, 'ASC'],
       ['sortTitle', 'ASC'],
       ['id', 'ASC']
     ] as Order

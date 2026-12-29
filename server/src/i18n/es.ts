@@ -16,6 +16,8 @@ export const es: Record<string, string> = {
   '{added} {count} more issues from the same pack too.': '{added} También otros {count} números del mismo paquete.',
   'New chapters': 'Capítulos nuevos',
   '{title}: {count} new': '{title}: {count} nuevos',
+  'Save a web article': 'Guardar un artículo web',
+  'Check web serials': 'Revisar historias web',
   'New podcast episodes': 'Episodios de podcast nuevos',
   'Store purchase added': 'Compra de la tienda añadida',
   '{title} from {account} is now in {library}.': '{title}, de {account}, ya está en {library}.',

@@ -52,6 +52,13 @@ export async function apiText(path: string): Promise<string> {
   return res.text()
 }
 
+/** Fetches a picture that needs the person's sign-in, as an address an <img> can show. */
+export async function apiPicture(path: string): Promise<string> {
+  const res = await fetch(`/api/v2${path}`, { headers: headers() })
+  if (!res.ok) await fail(res)
+  return URL.createObjectURL(await res.blob())
+}
+
 /** Sends a file as the request body. */
 export async function upload<T>(path: string, file: Blob): Promise<T> {
   const res = await fetch(`/api/v2${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/octet-stream' }), body: file })

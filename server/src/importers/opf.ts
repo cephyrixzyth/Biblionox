@@ -56,7 +56,7 @@ export function parseOpf(xml: string): OpfData {
     if (!value) continue
     let scheme = (attr(i, 'scheme') ?? '').toLowerCase()
     let v = value
-    const prefixed = /^urn:(isbn|uuid):(.+)$/i.exec(value) ?? /^(isbn|asin|amazon|goodreads|google|uuid):(.+)$/i.exec(value)
+    const prefixed = /^urn:(isbn|uuid):(.+)$/i.exec(value) ?? /^(isbn|asin|amazon|goodreads|google|uuid|ddc|dewey|lcc):(.+)$/i.exec(value)
     if (!scheme && prefixed) [scheme, v] = [prefixed[1].toLowerCase(), prefixed[2]]
     if (scheme && !identifiers[scheme]) identifiers[scheme] = v
   }

@@ -58,12 +58,12 @@ export default defineConfig({
         scope: '.',
         // "Open with" on a computer, once the app is installed there.
         file_handlers: [{ action: '.', accept: BOOK_FILES }],
-        // The share menu of a phone.
+        // The share menu of a phone, for books and for web articles: an app has one entry there.
         share_target: {
           action: 'share-books',
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'books', accept: Object.entries(BOOK_FILES).flat(2) }] }
+          params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'books', accept: Object.entries(BOOK_FILES).flat(2) }] }
         },
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },

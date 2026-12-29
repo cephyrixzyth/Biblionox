@@ -1,7 +1,7 @@
 import type { WorkRules } from '@biblionox/api-client'
 
 const LISTS = ['genres', 'tags', 'publishers', 'languages'] as const
-const WORDS = ['q', 'format', 'status', 'authorId', 'seriesId'] as const
+const WORDS = ['q', 'format', 'status', 'authorId', 'seriesId', 'ddc', 'lcc'] as const
 const NUMBERS = ['addedWithinDays', 'minRating', 'yearFrom', 'yearTo'] as const
 
 /** The filters as the part of the page address after "?", so a filtered view can be kept or shared. */
@@ -33,6 +33,6 @@ export function rulesFromQuery(query: string | undefined): WorkRules {
   }
   if (given.get('favourite') === '1') rules.favourite = true
   const sort = given.get('sort')
-  if (sort === 'author' || sort === 'added' || sort === 'rating') rules.sort = sort
+  if (sort && ['author', 'added', 'rating', 'ddc', 'lcc'].includes(sort)) rules.sort = sort as WorkRules['sort']
   return rules
 }

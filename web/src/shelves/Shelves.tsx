@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
+import { ways } from '../lib/waysText'
 import { MoreFilters } from '../library/MoreFilters'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
@@ -106,6 +107,8 @@ export function SortField({ value, onChange }: { value: WorkRules['sort']; onCha
         <option value="author">{t('shelves.sort.author')}</option>
         <option value="added">{t('shelves.sort.added')}</option>
         <option value="rating">{t('shelves.sort.rating')}</option>
+        <option value="ddc">{ways('classes.byDdc')}</option>
+        <option value="lcc">{ways('classes.byLcc')}</option>
       </select>
     </label>
   )

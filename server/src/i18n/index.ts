@@ -66,6 +66,8 @@ const JOBS: Record<string, string> = {
   'reading.guide': 'Story so far',
   'reading.narrate': 'Make an audiobook',
   'search.index': 'Search index',
+  'articles.save': 'Save a web article',
+  'serials.check': 'Check web serials',
   'stores.download': 'Download a purchase',
   'stores.sync': 'Check store accounts',
   'trackers.sync': 'Tracker sync'

@@ -51,10 +51,19 @@ function attribute(tag: string, name: string): string | null {
   return m ? decodeEntities(m[1] ?? m[2] ?? m[3]) : null
 }
 
-/** `images` names the pictures the book holds; any other picture is left out. */
-export function cleanHtml(html: string, images: ReadonlySet<string> = new Set()): string {
+/**
+ * `images` names the pictures the book holds; any other picture is left out. With `links`, links
+ * to places in the same text ("#name") stay, and the places they lead to are kept as marks.
+ */
+export function cleanHtml(html: string, images: ReadonlySet<string> = new Set(), links = false): string {
   const out: string[] = []
   const open: string[] = []
+  // Names met since the last text; they are put down just before the next, where a mark is allowed.
+  let marks: string[] = []
+  const setMarks = () => {
+    for (const m of marks) out.push(`<span id="${esc(m)}"></span>`)
+    marks = []
+  }
   const closeTo = (depth: number) => {
     while (open.length > depth) out.push(`</${open.pop()}>`)
   }
@@ -68,6 +77,10 @@ export function cleanHtml(html: string, images: ReadonlySet<string> = new Set())
     out.push(`<${name}${attrs}>`)
     open.push(name)
   }
+  const noteMark = (tag: string) => {
+    const id = links && (attribute(tag, 'id') ?? attribute(tag, 'name'))
+    if (id && !marks.includes(id)) marks.push(id)
+  }
   const lower = html.toLowerCase()
   let at = 0
   while (at < html.length) {
@@ -75,7 +88,10 @@ export function cleanHtml(html: string, images: ReadonlySet<string> = new Set())
     const text = html.slice(at, lt < 0 ? undefined : lt)
     if (text) {
       if (!open.length && text.trim()) start('p')
-      if (open.length) out.push(esc(decodeEntities(text)))
+      if (open.length) {
+        if (text.trim()) setMarks()
+        out.push(esc(decodeEntities(text)))
+      }
     }
     if (lt < 0) break
     if (html.startsWith('<!--', lt)) {
@@ -105,8 +121,10 @@ export function cleanHtml(html: string, images: ReadonlySet<string> = new Set())
     }
     if (GROUPS.has(name)) {
       endText()
+      if (!closing) noteMark(html.slice(lt, gt + 1))
       continue
     }
+    if (!closing && name === 'span') noteMark(html.slice(lt, gt + 1))
     if (!BLOCK.has(name) && !INSIDE.has(name) && !INLINE.has(name)) continue
     if (closing) {
       const i = open.lastIndexOf(name)
@@ -116,6 +134,7 @@ export function cleanHtml(html: string, images: ReadonlySet<string> = new Set())
     }
     const tag = html.slice(lt, gt + 1)
     if (BLOCK.has(name)) endText()
+    noteMark(tag)
     const rule = ENDS[name]
     if (rule) {
       const holder = open.findLastIndex((n) => rule.within.includes(n))
@@ -130,14 +149,16 @@ export function cleanHtml(html: string, images: ReadonlySet<string> = new Set())
     if (INLINE.has(name) && !open.length && name !== 'br') start('p')
     if (name === 'img') {
       const src = attribute(tag, 'src')
+      if (src && images.has(src)) setMarks()
       if (src && images.has(src)) out.push(`<img src="${esc(src)}" alt="${esc(attribute(tag, 'alt') ?? '')}"/>`)
     } else if (ALONE.has(name)) {
       if (name === 'hr' || open.length) out.push(`<${name}/>`)
     } else if (name === 'a') {
       const href = attribute(tag, 'href')?.trim() ?? ''
-      if (/^(https?:\/\/|mailto:)/i.test(href)) start('a', ` href="${esc(href)}"`)
+      if (/^(https?:\/\/|mailto:)/i.test(href) || (links && /^#./.test(href))) start('a', ` href="${esc(href)}"`)
     } else start(name)
   }
+  if (marks.length && open.length) setMarks()
   closeTo(0)
   return out.join('')
 }

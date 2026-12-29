@@ -1,3 +1,4 @@
+import { syncClasses } from './classification.js'
 import { syncGenres } from './genres.js'
 import { addWorkTags } from './tags.js'
 import { MetadataValue, type MetadataEntity } from '../model/index.js'
@@ -22,7 +23,13 @@ export async function recordSource(entityType: MetadataEntity, entityId: string,
 
 export async function clearOverride(entityType: MetadataEntity, entityId: string, field: string) {
   await MetadataValue.destroy({ where: { entityType, entityId, field, source: USER_SOURCE } })
-  if (entityType === 'work' && field === 'genres') await syncGenres(entityId)
+  if (entityType === 'work') await follow(entityId, field)
+}
+
+/** Brings the rows the library filters go by up to date with a changed value. */
+async function follow(workId: string, field: string) {
+  if (field === 'genres') await syncGenres(workId)
+  if (field === 'ddc' || field === 'lcc') await syncClasses(workId)
 }
 
 export interface EffectiveValue {
@@ -62,6 +69,6 @@ async function upsert(entityType: MetadataEntity, entityId: string, source: stri
     existing.set('value', value)
     row = await existing.save()
   } else row = await MetadataValue.create({ entityType, entityId, field, source, value })
-  if (entityType === 'work' && field === 'genres') await syncGenres(entityId)
+  if (entityType === 'work') await follow(entityId, field)
   return row
 }

@@ -40,6 +40,9 @@ import { BookSocial } from '../social/BookSocial'
 import { ShelfPicker } from '../shelves/Shelves'
 import { HeldElsewhere, StoreHolding } from '../stores/HeldElsewhere'
 import { Sample } from '../player/Sample'
+import { ConvertBook } from '../library/ConvertBook'
+import { rulesToQuery } from '../library/address'
+import { ways } from '../lib/waysText'
 import { BookDetailsPanel, BookTrackers } from '../trackers/BookExtras'
 import { NoctifluxPanel } from '../noctiflux/NoctifluxPanel'
 
@@ -145,6 +148,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
           <AudioTools holdingId={holding.id} files={holding.files.filter((f) => f.mime.startsWith('audio/')).length} onChanged={onChange} />
         </>
       )}
+      {user.canDownload !== false && holding.files.map((f) => <ConvertBook key={f.id} file={f} onSaved={onChange} />)}
       <NoctifluxPanel holdingId={holding.id} onChanged={onChange} />
     </div>
   )
@@ -298,6 +302,13 @@ export function Book({ id }: { id: string }) {
             <a href={href.person('series', s.id)}>{s.position ? t('work.seriesPosition', { name: s.name, n: s.position }) : s.name}</a>
           </p>
         ))}
+        {(work.ddc || work.lcc) && (
+          <p className="muted">
+            {work.ddc && <a href={`${href.library()}?${rulesToQuery({ ddc: work.ddc.slice(0, 3), sort: 'ddc' })}`}>{ways('classes.deweyIs', { number: work.ddc })}</a>}
+            {work.ddc && work.lcc && ' · '}
+            {work.lcc && <a href={`${href.library()}?${rulesToQuery({ lcc: /^[A-Z]+\d+/.exec(work.lcc)?.[0], sort: 'lcc' })}`}>{ways('classes.congressIs', { number: work.lcc })}</a>}
+          </p>
+        )}
         <FormatChips formats={work.formats} />
         <TextFacts workId={work.id} />
         <ShelfPicker workId={work.id} />

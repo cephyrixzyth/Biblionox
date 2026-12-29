@@ -7,6 +7,7 @@ import { Notice, Section, useAction, useLoad } from '../tools/ui'
 import { AccessEditor, limited, type ManagedAccount } from './AccessEditor'
 import { SignInSettings } from './SignInSettings'
 import { AudiobookshelfMigration } from './AudiobookshelfMigration'
+import { RemoteFolders } from './RemoteFolders'
 import { ReferenceImports } from './ReferenceImports'
 import { DiscoverySources } from './DiscoverySources'
 import { OutsideApps } from './OutsideApps'
@@ -45,6 +46,7 @@ export function AdminPage() {
   return (
     <>
       <Libraries />
+      <RemoteFolders />
       <ReferenceImports />
       <Accounts />
       <Invites />

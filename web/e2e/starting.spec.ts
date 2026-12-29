@@ -81,3 +81,26 @@ test('books shared from another app wait to be added', async ({ page, browserNam
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByText('From another app')).toHaveCount(0)
 })
+
+test('an article shared from another app waits to be saved', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium lets an installed app be shared to')
+  await openBook(page, 'Four Seabirds', 'reader')
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await page.evaluate(() => {
+    const form = document.createElement('form')
+    form.method = 'post'
+    form.action = 'share-books'
+    form.enctype = 'multipart/form-data'
+    for (const [name, value] of [['title', 'On Tides'], ['text', 'Worth reading: https://example.com/tides?a=1&b=2']]) {
+      const input = document.createElement('input')
+      input.name = name
+      input.value = value
+      form.append(input)
+    }
+    document.body.append(form)
+    form.submit()
+  })
+  await expect(page.locator('input[value="https://example.com/tides?a=1&b=2"]')).toBeVisible()
+})

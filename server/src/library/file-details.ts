@@ -4,6 +4,7 @@ import { archiveComicInfo } from '../comics/archive-peek.js'
 import { parseComicInfo } from '../comics/comicinfo.js'
 import { parseOpf } from '../importers/opf.js'
 import type { ContributorRole } from '../model/index.js'
+import { cleanDdc, cleanLcc } from './classification.js'
 import { TAGGED_AUDIO } from './media-types.js'
 import { mobiDetails } from './mobi.js'
 import { peopleIn } from './names.js'
@@ -29,6 +30,9 @@ export interface FileDetails {
   /** People other than the authors: a comic's artists, colourists and so on. */
   credits?: { name: string; role: ContributorRole }[]
   rightToLeft?: boolean
+  /** Its Dewey and Library of Congress numbers. */
+  ddc?: string
+  lcc?: string
 }
 
 // Converters fill empty fields with these.
@@ -98,6 +102,8 @@ function fromEpub(file: string): FileDetails | null {
       publisher: real(d.publisher),
       language: language && language.toLowerCase() !== 'und' ? language : undefined,
       publishedDate: dateOf(d.date),
+      ddc: cleanDdc(d.identifiers.ddc ?? d.identifiers.dewey),
+      lcc: cleanLcc(d.identifiers.lcc),
       subjects: d.subjects.map((s) => real(s)).filter((s): s is string => !!s)
     })
   })

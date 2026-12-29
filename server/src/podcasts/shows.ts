@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { Op, type Sequelize } from 'sequelize'
-import { Library, LIBRARY_FORMATS, Podcast, PodcastEpisode, PodcastProgress, PodcastSubscription, type LibraryType } from '../model/index.js'
+import { Library, LIBRARY_FORMATS, Podcast, PodcastEpisode, PodcastProgress, PodcastSubscription, PodcastUnfollow, PodcastWaitingPlace, type LibraryType } from '../model/index.js'
+import { applyWaiting } from './exchange.js'
 import { sealLogin, signFor, signOf, splitLogin } from './login.js'
 import { matchesRules, type EpisodeRules } from './rules.js'
 import { cleanFeedUrl, feedKey, fetchFeed, parseFeed, sha256, type FeedEpisode, type ParsedFeed } from './feed.js'
@@ -77,6 +78,25 @@ export async function podcastLibrary(libraryId: string | null) {
   return all.find(usable) ?? null
 }
 
+/** Follows a show for someone. False when they already did. */
+export async function follow(userId: string, podcast: Podcast): Promise<boolean> {
+  const [, created] = await PodcastSubscription.findOrCreate({ where: { userId, podcastId: podcast.get('id') }, defaults: { userId, podcastId: podcast.get('id') } })
+  await PodcastUnfollow.destroy({ where: { userId, feedHash: podcast.get('feedHash') } })
+  return created
+}
+
+/** Unfollows a show, and remembers when, so podcast apps kept in step drop it too. */
+export async function unfollow(userId: string, podcast: Podcast): Promise<boolean> {
+  const gone = await PodcastSubscription.destroy({ where: { userId, podcastId: podcast.get('id') } })
+  // A private show's address may be a secret, and is never handed to other apps.
+  if (!gone || podcast.get('ownerId')) return !!gone
+  const feedHash = podcast.get('feedHash') as string
+  const at = new Date()
+  const [row, created] = await PodcastUnfollow.findOrCreate({ where: { userId, feedHash }, defaults: { userId, feedHash, feedUrl: podcast.get('feedUrl'), at } })
+  if (!created) await row.update({ at })
+  return true
+}
+
 /** Saves what a feed says. New episodes are added; known ones are updated in place. */
 async function store(sequelize: Sequelize, podcast: Podcast, feed: ParsedFeed, firstCheck: boolean): Promise<RefreshResult> {
   return oneAtATime(() =>
@@ -147,6 +167,7 @@ export async function refreshPodcast(sequelize: Sequelize, podcastId: string, op
       const feed = parseFeed(fetched.xml, fetched.url)
       if (feed.show.newFeedUrl && feed.show.newFeedUrl !== feedUrl) feedUrl = feed.show.newFeedUrl
       result = await store(sequelize, podcast, feed, firstCheck)
+      await applyWaiting(podcastId)
     }
     await movedTo(podcast, feedUrl)
     podcast.set({
@@ -224,7 +245,7 @@ export async function subscribe(
   }
   // A new password for a feed already here.
   if (!created && mine.login) await podcast.update({ login: mine.login, nextCheckAt: new Date() })
-  await PodcastSubscription.findOrCreate({ where: { userId, podcastId: podcast.get('id') }, defaults: { userId, podcastId: podcast.get('id') } })
+  await follow(userId, podcast)
   return { podcast, created, result }
 }
 
@@ -293,7 +314,8 @@ export async function deletePodcast(podcastId: string, options: { files?: boolea
   const episodeIds = (await PodcastEpisode.findAll({ attributes: ['id'], where: { podcastId } })).map((e) => e.get('id') as string)
   for (let i = 0; i < episodeIds.length; i += 500) await PodcastProgress.destroy({ where: { episodeId: { [Op.in]: episodeIds.slice(i, i + 500) } } })
   await PodcastEpisode.destroy({ where: { podcastId } })
-  await PodcastSubscription.destroy({ where: { podcastId } })
+  await PodcastWaitingPlace.destroy({ where: { podcastId } })
+  for (const s of await PodcastSubscription.findAll({ where: { podcastId } })) await unfollow(s.get('userId') as string, podcast)
   await podcast.destroy()
   return true
 }

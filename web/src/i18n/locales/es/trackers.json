@@ -81,5 +81,7 @@
   "meta.confidence": "{percent} % de certeza",
   "meta.write": "Escribir los datos en los archivos",
   "meta.writeQueued": "Escribiendo los datos en los archivos.",
-  "meta.errors": "No se pudo buscar en {provider}: {error}"
+  "meta.errors": "No se pudo buscar en {provider}: {error}",
+  "meta.field.ddc": "Número Dewey",
+  "meta.field.lcc": "Signatura de la Biblioteca del Congreso"
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
+import { ways } from '../lib/waysText'
 import { api } from '../tools/api'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
 
@@ -24,6 +25,51 @@ interface AuthSettings {
     requireGroup: boolean
   }
   proxy: { enabled: boolean; header: string; groupsHeader: string; trustedProxies: string[]; roleGroups: RoleGroups; autoCreate: boolean }
+  ldap: {
+    enabled: boolean
+    url: string
+    startTls: boolean
+    checkCertificate: boolean
+    bindDn: string
+    bindPassword: string
+    baseDn: string
+    userFilter: string
+    usernameAttribute: string
+    emailAttribute: string
+    groupsAttribute: string
+    groupBaseDn: string
+    groupFilter: string
+    roleGroups: RoleGroups
+    autoCreate: boolean
+    requireGroup: boolean
+  }
+}
+
+/** Asks the directory with the saved settings, and shows what it says about someone. */
+function DirectoryCheck() {
+  const [username, setUsername] = useState('')
+  const action = useAction()
+  const check = () =>
+    action.run(async () => {
+      const { person } = await api<{ person: { dn: string; groups: string[]; role: string | null } | null }>('/admin/auth/directory/test', 'POST', { username })
+      if (!username.trim()) return ways('ldap.checkOk')
+      if (!person) return ways('ldap.checkNobody', { name: username })
+      return ways('ldap.checkFound', { dn: person.dn, groups: person.groups.join(', ') || ways('ldap.checkNoGroups') })
+    })
+  return (
+    <fieldset>
+      <legend>{ways('ldap.check')}</legend>
+      <p className="muted">{ways('ldap.checkHelp')}</p>
+      <label>
+        {ways('ldap.checkName')}
+        <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+      </label>
+      <button type="button" disabled={action.busy} onClick={() => void check()}>
+        {ways('ldap.checkRun')}
+      </button>
+      <Notice message={action.message} />
+    </fieldset>
+  )
 }
 
 function RoleGroupFields({ value, onChange }: { value: RoleGroups; onChange: (v: RoleGroups) => void }) {
@@ -55,6 +101,13 @@ export function SignInSettings() {
   if (!form) return null
   const oidc = (patch: Partial<AuthSettings['oidc']>) => setForm({ ...form, oidc: { ...form.oidc, ...patch } })
   const proxy = (patch: Partial<AuthSettings['proxy']>) => setForm({ ...form, proxy: { ...form.proxy, ...patch } })
+  const ldap = (patch: Partial<AuthSettings['ldap']>) => setForm({ ...form, ldap: { ...form.ldap, ...patch } })
+  const ldapText = (key: 'baseDn' | 'bindDn' | 'userFilter' | 'usernameAttribute' | 'emailAttribute' | 'groupsAttribute' | 'groupBaseDn' | 'groupFilter', placeholder?: string) => (
+    <label>
+      {ways(`ldap.${key}`)}
+      <input value={form.ldap[key]} onChange={(e) => ldap({ [key]: e.target.value })} placeholder={placeholder} autoComplete="off" spellCheck={false} />
+    </label>
+  )
   const save = (e: FormEvent) => {
     e.preventDefault()
     void action.run(async () => {
@@ -127,6 +180,32 @@ export function SignInSettings() {
         {check(t('admin.ssoAutoCreate'), form.oidc.autoCreate, (v) => oidc({ autoCreate: v }))}
         {check(t('admin.ssoRequireGroup'), form.oidc.requireGroup, (v) => oidc({ requireGroup: v }))}
         <RoleGroupFields value={form.oidc.roleGroups} onChange={(v) => oidc({ roleGroups: v })} />
+
+        <h3>{ways('ldap.title')}</h3>
+        <p className="muted">{ways('ldap.help')}</p>
+        {check(ways('ldap.enabled'), form.ldap.enabled, (v) => ldap({ enabled: v }))}
+        <label>
+          {ways('ldap.url')}
+          <input value={form.ldap.url} onChange={(e) => ldap({ url: e.target.value })} placeholder="ldaps://" autoComplete="off" />
+        </label>
+        {form.ldap.url.startsWith('ldap:') && check(ways('ldap.startTls'), form.ldap.startTls, (v) => ldap({ startTls: v }))}
+        {check(ways('ldap.checkCertificate'), form.ldap.checkCertificate, (v) => ldap({ checkCertificate: v }))}
+        {ldapText('bindDn', 'cn=reader,dc=example,dc=com')}
+        <label>
+          {ways('ldap.bindPassword')}
+          <input type="password" value={form.ldap.bindPassword} onChange={(e) => ldap({ bindPassword: e.target.value })} autoComplete="new-password" />
+        </label>
+        {ldapText('baseDn', 'ou=people,dc=example,dc=com')}
+        {ldapText('userFilter')}
+        {ldapText('usernameAttribute')}
+        {ldapText('emailAttribute')}
+        {ldapText('groupsAttribute')}
+        {ldapText('groupBaseDn', 'ou=groups,dc=example,dc=com')}
+        {form.ldap.groupBaseDn && ldapText('groupFilter')}
+        {check(t('admin.ssoAutoCreate'), form.ldap.autoCreate, (v) => ldap({ autoCreate: v }))}
+        {check(t('admin.ssoRequireGroup'), form.ldap.requireGroup, (v) => ldap({ requireGroup: v }))}
+        <RoleGroupFields value={form.ldap.roleGroups} onChange={(v) => ldap({ roleGroups: v })} />
+        {data!.ldap.url && data!.ldap.baseDn && <DirectoryCheck />}
 
         <h3>{t('admin.proxy')}</h3>
         <p className="muted">{t('admin.proxyHelp')}</p>

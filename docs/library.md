@@ -59,6 +59,18 @@ piece comes next. A page-turning pedal that sends arrow keys works too.
 **Storage**, for admins, says how much room the books take up by library and by kind, and lists the 25
 biggest. It counts the sizes the last scan read, without covers or saved copies.
 
+## Dewey and Library of Congress numbers
+
+A book can carry the numbers libraries shelve by: Dewey (823.912) and Library of Congress (PR6045
+.O72). They come from Open Library when a book is matched, from inside EPUB files that name them, and
+from an admin, who can type them in under **Book details**. Books matched before this existed get
+theirs the next time their details are looked up; select them and choose **Look details up again**.
+
+**Browse by class**, under **Filters**, goes through the library one level at a time. The filters
+also take the start of a number: `82` is all of English literature, `QA76` is computing. Order the
+list by either number to see it as it would stand on the shelves; books with no number come last.
+Printed labels for physical copies show the number too.
+
 ## Pick for me
 
 **Pick for me** offers one book you haven't finished (and haven't given up on) from whatever the page
@@ -114,7 +126,7 @@ too. Every part has to start with a letter and be two or more long, so `24/7` st
 Install the web app first (**Install** or **Add to home screen** in the browser's menu). Then, in browsers that allow it:
 
 - On a computer, **Open with → Biblionox** hands over an EPUB, PDF, comic, Kindle or audiobook file. Chrome and Edge do this.
-- On an Android phone, choose **Biblionox** in another app's share menu.
+- On an Android phone, choose **Biblionox** in another app's share menu. Web articles go the same way: see [From the web](./from-the-web).
 
 The **Add books** page opens with the names of the files. Nothing is sent to the server until you press **Add to the library**; then they go to the inbox like any others. Safari and Firefox don't offer this, so there, choose or drop the files on that page.
 

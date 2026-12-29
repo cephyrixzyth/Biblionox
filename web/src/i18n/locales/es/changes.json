@@ -18,6 +18,8 @@
   "series": "serie",
   "isbn": "ISBN",
   "asin": "ASIN",
+  "ddc": "número Dewey",
+  "lcc": "signatura de la Biblioteca del Congreso",
   "issueNumber": "número",
   "volume": "volumen",
   "credits": "personas",

@@ -105,7 +105,7 @@ back. To copy from a database server, give its address in place of the file, suc
 | --- | --- | --- |
 | `SMTP_URL` | none | Mail server for sending books to e-readers, as a URL such as `smtps://mail.example.org:465`, with the username and password before the host (`smtps://name:password` then `@` then the host) |
 | `SMTP_FROM` | none | Sending address. Add it to the e-reader's approved senders |
-| `EBOOK_CONVERT_PATH` | none | A converter command for formats an e-reader can't open (it is given the input and output file) |
+| `EBOOK_CONVERT_PATH` | none | A converter command for formats Biblionox doesn't [convert by itself](converting-books.md), such as PDF (it is given the input and output file) |
 | `TESSERACT_PATH` | `tesseract` | The OCR command used to read page numbers from photos of print books. Without it, that button is hidden |
 | `KOBO_STORE_URL` | Kobo's store | Where Kobo requests that Biblionox doesn't answer are passed on, so store books keep working |
 

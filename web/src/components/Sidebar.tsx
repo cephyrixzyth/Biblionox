@@ -13,6 +13,7 @@ import {
   Download,
   Gauge,
   GitBranch,
+  Globe,
   Headphones,
   Highlighter,
   House,
@@ -96,7 +97,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: 'wanted', label: 'nav.wanted', icon: Star },
       { id: 'requests', label: 'nav.requests', icon: ListTodo },
       { id: 'downloads', label: 'nav.downloads', icon: Download },
-      { id: 'stores', label: 'nav.stores', icon: ShoppingBag }
+      { id: 'stores', label: 'nav.stores', icon: ShoppingBag },
+      { id: 'catalogues', label: 'nav.catalogues', icon: LibraryBig },
+      { id: 'from-web', label: 'nav.fromWeb', icon: Globe }
     ]
   },
   {

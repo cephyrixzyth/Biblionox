@@ -1,6 +1,7 @@
 import express, { type Router } from 'express'
 import { requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { classLevel } from '../library/classification.js'
 import { libraryFacets } from '../library/facets.js'
 import { letterStarts } from '../library/letters.js'
 import { pickWork } from '../library/pick.js'
@@ -54,6 +55,16 @@ export function browseRouter(services: V2Services = {}): Router {
     wrap(async (req, res) => void res.json(await libraryFacets(await requestAccess(req))))
   )
 
+  // One level of the Dewey or Library of Congress classes, below the class given.
+  r.get(
+    '/library/classes',
+    requireUser,
+    wrap(async (req, res) => {
+      const scheme = req.query.scheme === 'lcc' ? 'lcc' : 'ddc'
+      res.json(await classLevel(scheme, typeof req.query.at === 'string' ? req.query.at.toUpperCase() : '', await requestAccess(req)))
+    })
+  )
+
   r.get(
     '/library/pick',
     requireUser,
@@ -85,7 +96,7 @@ export function browseRouter(services: V2Services = {}): Router {
       } catch (err) {
         return void res.status(400).json({ error: (err as Error).message })
       }
-      if (rules.sort === 'added' || rules.sort === 'rating') return void res.json({ letters: [] })
+      if (rules.sort && !['title', 'author'].includes(rules.sort)) return void res.json({ letters: [] })
       const userId = req.user!.get('id') as string
       const key = rules.sort === 'author' ? Work.sequelize!.literal(authorKey()) : 'sortTitle'
       const { where } = await forgiving(rules, userId, await requestAccess(req))

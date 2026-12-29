@@ -6,6 +6,7 @@ import { Op, QueryTypes, type Sequelize, type Transaction } from 'sequelize'
 import { isbnKey, personKey, titleKey } from '../library/names.js'
 import { mergeParents } from '../library/series-parent.js'
 import { aliasKey } from '../library/people.js'
+import { syncClasses } from '../library/classification.js'
 import { syncGenres } from '../library/genres.js'
 import { pathHash } from '../library/paths.js'
 import {
@@ -470,7 +471,9 @@ export const WORK_TABLES = [
   'work_tags',
   'work_user_states',
   'book_impressions',
-  'book_details'
+  'book_details',
+  'web_articles',
+  'serials'
 ] as const
 
 /** Rows that may only be there once per book: the merged book's own row wins. */
@@ -570,6 +573,7 @@ export async function mergeWorks(sequelize: Sequelize, keep: string, others: str
     }
     await MetadataValue.destroy({ where: { entityType: 'work', entityId: { [Op.in]: drop } }, transaction })
     await syncGenres(keep, transaction)
+    await syncClasses(keep, transaction)
     await HealthIgnore.destroy({ where: { issue: { [Op.in]: drop.map((id) => `missing-metadata:${id}`) } }, transaction })
     await Work.destroy({ where: { id: { [Op.in]: drop } }, transaction })
     return { merged: drop.length }

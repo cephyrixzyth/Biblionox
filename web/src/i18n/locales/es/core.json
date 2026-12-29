@@ -1507,5 +1507,11 @@
   "row.on": "Más en esta fila",
   "home.continueWith": "Continuar con {title}",
   "podcasts.deleteFilesYes": "Eliminar episodios",
-  "podcasts.deleteFilesNo": "Conservar episodios"
+  "podcasts.deleteFilesNo": "Conservar episodios",
+  "nav.storage": "Espacio",
+  "shelves.inside": "Dentro de",
+  "shelves.insideNone": "Ninguna otra estantería",
+  "shelves.insideList": "Estanterías dentro",
+  "shelves.insideCount": "{count} estanterías dentro",
+  "shelves.insideCount_one": "{count} estantería dentro"
 }

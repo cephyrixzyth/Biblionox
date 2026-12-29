@@ -134,6 +134,30 @@ describe('shelves', () => {
     expect((await request(app).delete(`/api/v2/shelves/${manual}`).set('Authorization', `Bearer ${other}`)).status).toBe(404)
   })
 
+  it('keeps shelves inside shelves', async () => {
+    const auth = { Authorization: `Bearer ${me}` }
+    const make = async (name: string, parentId?: string) => request(app).post('/api/v2/shelves').set(auth).send({ name, kind: 'manual', parentId })
+    const top = (await make('Places')).body
+    expect(top.parentId).toBeNull()
+    const mid = (await make('Coasts', top.id)).body
+    const low = (await make('Harbours', mid.id)).body
+    expect(mid.parentId).toBe(top.id)
+    const move = (id: string, parentId: string | null) => request(app).patch(`/api/v2/shelves/${id}`).set(auth).send({ parentId })
+    // Not inside itself, nor inside one of its own.
+    expect((await move(top.id, top.id)).status).toBe(400)
+    expect((await move(top.id, low.id)).status).toBe(400)
+    // Nor inside someone else's.
+    const theirs = (await request(app).post('/api/v2/shelves').set('Authorization', `Bearer ${other}`).send({ name: 'Theirs', kind: 'manual' })).body
+    expect((await move(low.id, theirs.id)).status).toBe(400)
+    expect((await make('Lost', theirs.id)).status).toBe(400)
+    // Removing the one between moves what it held up to where it was.
+    await request(app).delete(`/api/v2/shelves/${mid.id}`).set(auth).expect(204)
+    expect((await get('/api/v2/shelves')).body.shelves.find((s: { id: string }) => s.id === low.id).parentId).toBe(top.id)
+    expect((await move(low.id, null)).body.parentId).toBeNull()
+    for (const id of [top.id, low.id]) await request(app).delete(`/api/v2/shelves/${id}`).set(auth).expect(204)
+    await request(app).delete(`/api/v2/shelves/${theirs.id}`).set('Authorization', `Bearer ${other}`).expect(204)
+  })
+
   it('takes books off, and drops removed books', async () => {
     expect((await request(app).delete(`/api/v2/shelves/${manual}/works/${ids['Orbit Notes']}`).set('Authorization', `Bearer ${me}`)).status).toBe(204)
     await Work.destroy({ where: { id: ids['Quiet Fields'] } })

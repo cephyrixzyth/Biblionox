@@ -11,6 +11,7 @@ import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
 import { PhysicalPage } from './PhysicalPage'
+import { StoragePage } from './StoragePage'
 import { TopicsPage } from './TopicsPage'
 import './tools.css'
 
@@ -19,6 +20,7 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   inbox: InboxPage,
   health: HealthPage,
   duplicates: DuplicatesPage,
+  storage: StoragePage,
   activity: ActivityPage,
   doctor: DoctorPage,
   physical: PhysicalPage,

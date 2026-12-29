@@ -26,6 +26,19 @@ function rulesOf(input: unknown): WorkRules {
   }
 }
 
+/** The shelf another is to stand in: one of the person's own, and not the shelf itself or one inside it. */
+async function parentOf(input: unknown, userId: string, shelfId?: string): Promise<string | null> {
+  if (input === undefined || input === null || input === '') return null
+  const parents = new Map((await ReadingShelf.findAll({ attributes: ['id', 'parentId'], where: { userId } })).map((s) => [s.get('id') as string, s.get('parentId') as string | null]))
+  if (typeof input !== 'string' || !parents.has(input)) throw bad('Shelf not found')
+  const seen = new Set<string>()
+  for (let at: string | null | undefined = input; at && !seen.has(at); at = parents.get(at)) {
+    if (at === shelfId) throw bad('A shelf cannot stand inside itself')
+    seen.add(at)
+  }
+  return input
+}
+
 /** A manual shelf's books, newest first; a smart shelf's books, by its rules. */
 export function shelfQuery(shelf: ReadingShelf, userId: string, access: Access) {
   const sequelize = Work.sequelize!
@@ -51,6 +64,7 @@ const shelfJson = (s: ReadingShelf, books: number, contains?: boolean) => ({
   id: s.get('id'),
   name: s.get('name'),
   kind: s.get('kind'),
+  parentId: s.get('parentId') ?? null,
   rules: s.get('kind') === 'smart' ? (s.get('rules') ?? {}) : null,
   books,
   ...(contains === undefined ? {} : { contains })
@@ -103,13 +117,14 @@ export function shelvesRouter(): Router {
   r.post(
     '/shelves',
     wrap(async (req, res) => {
-      const body = (req.body ?? {}) as { name?: unknown; kind?: unknown; rules?: unknown; workIds?: unknown }
+      const body = (req.body ?? {}) as { name?: unknown; kind?: unknown; rules?: unknown; workIds?: unknown; parentId?: unknown }
       const kind = (body.kind ?? 'manual') as ShelfKind
       if (!(SHELF_KINDS as readonly string[]).includes(kind)) throw bad(`kind must be one of ${SHELF_KINDS.join(', ')}`)
       const shelf = await ReadingShelf.create({
         userId: req.user!.get('id'),
         name: cleanName(body.name),
         kind,
+        parentId: await parentOf(body.parentId, req.user!.get('id') as string),
         rules: kind === 'smart' ? rulesOf(body.rules) : null
       })
       // A manual shelf can start with books on it, such as the book it was made from.
@@ -142,12 +157,13 @@ export function shelvesRouter(): Router {
     wrap(async (req, res) => {
       const shelf = await own(req)
       if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
-      const body = (req.body ?? {}) as { name?: unknown; rules?: unknown }
+      const body = (req.body ?? {}) as { name?: unknown; rules?: unknown; parentId?: unknown }
       if (body.name !== undefined) shelf.set('name', cleanName(body.name))
       if (body.rules !== undefined) {
         if (shelf.get('kind') !== 'smart') throw bad('Only smart shelves have rules')
         shelf.set('rules', rulesOf(body.rules))
       }
+      if (body.parentId !== undefined) shelf.set('parentId', await parentOf(body.parentId, req.user!.get('id') as string, shelf.get('id') as string))
       await shelf.save()
       const books = await Work.count({ where: shelfQuery(shelf, req.user!.get('id') as string, await requestAccess(req)).where })
       res.json(shelfJson(shelf, books))
@@ -160,6 +176,7 @@ export function shelvesRouter(): Router {
       const shelf = await own(req)
       if (!shelf) return void res.status(404).json({ error: 'Shelf not found' })
       await ReadingShelfItem.destroy({ where: { shelfId: shelf.get('id') } })
+      await ReadingShelf.update({ parentId: shelf.get('parentId') ?? null }, { where: { parentId: shelf.get('id'), userId: shelf.get('userId') } })
       await shelf.destroy()
       res.status(204).end()
     })

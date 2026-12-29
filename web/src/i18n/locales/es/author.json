@@ -1,0 +1,13 @@
+{
+  "about": "Sobre el autor",
+  "awards": "{count} premios",
+  "awards_one": "{count} premio",
+  "source": "Fuente:",
+  "wrong": "Es otra persona",
+  "find": "Buscar su foto y su vida",
+  "finding": "Buscando…",
+  "none": "No consta nadie con este nombre que haya escrito los libros de aquí.",
+  "all": "Buscar fotos y biografías",
+  "all.hint": "Pregunta a Open Library y Wikidata por cada autor que aún no se ha buscado. Solo se envían los nombres.",
+  "all.started": "Buscando en segundo plano. Tarda unos segundos por autor."
+}

@@ -1506,5 +1506,11 @@
   "row.on": "More in this row",
   "home.continueWith": "Continue {title}",
   "podcasts.deleteFilesYes": "Delete episodes",
-  "podcasts.deleteFilesNo": "Keep episodes"
+  "podcasts.deleteFilesNo": "Keep episodes",
+  "nav.storage": "Storage",
+  "shelves.inside": "Inside",
+  "shelves.insideNone": "No other shelf",
+  "shelves.insideList": "Shelves inside",
+  "shelves.insideCount": "{count} shelves inside",
+  "shelves.insideCount_one": "{count} shelf inside"
 }

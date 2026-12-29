@@ -107,6 +107,60 @@ export function SortField({ value, onChange }: { value: WorkRules['sort']; onCha
   )
 }
 
+/** Shelves as piles of covers. */
+function ShelfGrid({ shelves, all }: { shelves: ShelfSummary[]; all: ShelfSummary[] }) {
+  return (
+    <ul className="people-grid">
+      {shelves.map((s) => {
+        const inside = all.filter((x) => x.parentId === s.id).length
+        return (
+          <li key={s.id}>
+            <a href={href.shelf(s.id)}>
+              <span className={`stack stack-${Math.max(1, s.covers?.length ?? 0)}`} aria-hidden="true">
+                {(s.covers?.length ? s.covers : [s.id]).map((id) => (
+                  <Cover key={id} work={{ id, title: s.name }} size="sm" />
+                ))}
+              </span>
+              <span className="card-title">
+                {s.kind === 'smart' && <Sparkles className="inline-icon" size={14} aria-hidden="true" />}
+                {s.name}
+              </span>
+              <span className="card-by">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: s.books })}</span>
+              {inside > 0 && <span className="card-by">{t('shelves.insideCount', { count: inside })}</span>}
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** A shelf's own shelves, however deep: it can't stand in one of them. */
+function below(id: string, all: ShelfSummary[]): Set<string> {
+  const out = new Set([id])
+  for (let before = 0; before < out.size; ) {
+    before = out.size
+    for (const s of all) if (s.parentId && out.has(s.parentId)) out.add(s.id)
+  }
+  return out
+}
+
+function InsideField({ value, onChange, choices }: { value: string | null; onChange: (id: string | null) => void; choices: ShelfSummary[] }) {
+  return (
+    <label>
+      {t('shelves.inside')}
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">{t('shelves.insideNone')}</option>
+        {[...choices].sort((a, b) => a.name.localeCompare(b.name)).map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 /** Every shelf, and a form for a new one. */
 export function ShelvesPage() {
   const { client } = useApp()
@@ -115,6 +169,7 @@ export function ShelvesPage() {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'manual' | 'smart'>('manual')
   const [rules, setRules] = useState<WorkRules>({})
+  const [parentId, setParentId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -126,7 +181,7 @@ export function ShelvesPage() {
     e.preventDefault()
     setError(null)
     try {
-      const shelf = await client.createShelf(kind === 'smart' ? { name, kind, rules } : { name, kind })
+      const shelf = await client.createShelf({ ...(kind === 'smart' ? { name, kind, rules } : { name, kind }), ...(parentId ? { parentId } : {}) })
       navigate(href.shelf(shelf.id))
     } catch (err) {
       setError((err as Error).message)
@@ -140,24 +195,7 @@ export function ShelvesPage() {
       {shelves === null && !error && <p className="muted">{t('common.loading')}</p>}
       {shelves?.length === 0 && <p>{t('shelves.none')}</p>}
       {!!shelves?.length && (
-        <ul className="people-grid">
-          {shelves.map((s) => (
-            <li key={s.id}>
-              <a href={href.shelf(s.id)}>
-                <span className={`stack stack-${Math.max(1, s.covers?.length ?? 0)}`} aria-hidden="true">
-                  {(s.covers?.length ? s.covers : [s.id]).map((id) => (
-                    <Cover key={id} work={{ id, title: s.name }} size="sm" />
-                  ))}
-                </span>
-                <span className="card-title">
-                  {s.kind === 'smart' && <Sparkles className="inline-icon" size={14} aria-hidden="true" />}
-                  {s.name}
-                </span>
-                <span className="card-by">{t(s.kind === 'smart' ? 'shelves.smartCount' : 'library.count', { count: s.books })}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <ShelfGrid shelves={shelves.filter((s) => !s.parentId)} all={shelves} />
       )}
       <form className="admin-form" onSubmit={create}>
         <h2>{t('shelves.new')}</h2>
@@ -165,6 +203,7 @@ export function ShelvesPage() {
           {t('shelves.name')}
           <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        {!!shelves?.length && <InsideField value={parentId} onChange={setParentId} choices={shelves} />}
         <fieldset>
           <legend>{t('shelves.kind')}</legend>
           <label className="inline">
@@ -199,6 +238,8 @@ export function Shelf({ id }: { id: string }) {
   const [shelf, setShelf] = useState<ShelfPage | null>(null)
   useCrumb(shelf?.name)
   const [works, setWorks] = useState<WorkSummary[]>([])
+  const [all, setAll] = useState<ShelfSummary[]>([])
+  const [parentId, setParentId] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
@@ -215,6 +256,7 @@ export function Shelf({ id }: { id: string }) {
       },
       () => setMissing(true)
     )
+    client.shelves().then((r) => setAll(r.shelves), () => setAll([]))
   }, [client, id, tick])
   useEffect(() => {
     client.libraries().then((r) => setLibraries(r.libraries), () => setLibraries([]))
@@ -227,7 +269,7 @@ export function Shelf({ id }: { id: string }) {
     e.preventDefault()
     setError(null)
     try {
-      await client.updateShelf(id, shelf!.kind === 'smart' ? { name, rules } : { name })
+      await client.updateShelf(id, { name, parentId, ...(shelf!.kind === 'smart' ? { rules } : {}) })
       setEditing(false)
       setTick((n) => n + 1)
     } catch (err) {
@@ -257,12 +299,20 @@ export function Shelf({ id }: { id: string }) {
     }
   }
 
+  const parent = all.find((s) => s.id === shelf.parentId)
+  const own = below(id, all)
+  const inside = all.filter((s) => s.parentId === id)
   return (
     <>
       <p className="crumbs">
         <a href={href.page('shelves')}>{t('nav.shelves')}</a>
       </p>
       <h1>{shelf.name}</h1>
+      {parent && (
+        <p className="muted">
+          {t('shelves.inside')} <a href={href.shelf(parent.id)}>{parent.name}</a>
+        </p>
+      )}
       <div className="toolbar">
         <span className="muted">
           {t(shelf.kind === 'smart' ? 'shelves.kind.smart' : 'shelves.kind.manual')} · {t('library.count', { count: shelf.total })}
@@ -272,6 +322,7 @@ export function Shelf({ id }: { id: string }) {
             onClick={() => {
               setName(shelf.name)
               setRules(shelf.rules ?? {})
+              setParentId(shelf.parentId ?? null)
               setEditing(true)
             }}
           >
@@ -289,6 +340,7 @@ export function Shelf({ id }: { id: string }) {
             {t('shelves.name')}
             <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
+          {(all.length > own.size || parentId) && <InsideField value={parentId} onChange={setParentId} choices={all.filter((s) => !own.has(s.id))} />}
           {shelf.kind === 'smart' && (
             <fieldset>
               <legend>{t('shelves.rules')}</legend>
@@ -310,7 +362,13 @@ export function Shelf({ id }: { id: string }) {
           </div>
         </form>
       )}
-      {shelf.total === 0 && <p>{t(shelf.kind === 'smart' ? 'shelves.emptySmart' : 'shelves.emptyManual')}</p>}
+      {inside.length > 0 && (
+        <section aria-label={t('shelves.insideList')}>
+          <h2>{t('shelves.insideList')}</h2>
+          <ShelfGrid shelves={inside} all={all} />
+        </section>
+      )}
+      {shelf.total === 0 && inside.length === 0 && <p>{t(shelf.kind === 'smart' ? 'shelves.emptySmart' : 'shelves.emptyManual')}</p>}
       <ul className="grid">
         {works.map((w) => (
           <WorkCard key={w.id} work={w}>

@@ -7,6 +7,7 @@ import { exclusions, findDuplicatePeople, findDuplicates, mergeNames, mergeWorks
 import { applyHealthFix, healthReport, HEALTH_KINDS, unignore, type HealthFix, type HealthKind } from '../housekeeping/health.js'
 import { acceptInboxItem, INBOX_SCAN_JOB, INBOX_SETTING, inboxFolder, inboxJson, matchInboxItem, rejectInboxItem } from '../housekeeping/inbox.js'
 import { batchJson, planRename, undoHistory, undoLatest } from '../housekeeping/rename.js'
+import { storageUsed } from '../housekeeping/storage.js'
 import { DEFAULT_TEMPLATE, TEMPLATE_TOKENS } from '../housekeeping/template.js'
 import { CALIBRE_IMPORT_JOB, RENAME_APPLY_JOB } from '../housekeeping/jobs.js'
 import { writeOpfForWork } from '../importers/calibre.js'
@@ -155,6 +156,8 @@ export function housekeepingRouter(services: V2Services): Router {
       res.json(batchJson(await undoLatest(sequelize(), req.body?.batchId)))
     })
   )
+
+  r.get('/storage', ...guard, wrap(async (_req, res) => void res.json(await storageUsed(sequelize()))))
 
   // Health
   r.get(

@@ -1,0 +1,5 @@
+.author-about { display: flex; flex-wrap: wrap; gap: 20px; margin: 12px 0 24px; }
+.author-about > img { width: 160px; max-height: 240px; object-fit: cover; border-radius: 8px; align-self: flex-start; }
+.author-about > div { flex: 1 1 280px; max-width: 70ch; }
+.author-about > .actions { flex-basis: 100%; max-width: none; }
+.author-about summary { min-height: 40px; display: list-item; align-content: center; cursor: pointer; }

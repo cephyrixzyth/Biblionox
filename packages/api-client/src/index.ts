@@ -54,6 +54,18 @@ export interface PersonDetail {
   works: WorkSummary[]
   /** For a series: how far you are through it. */
   progress?: SeriesProgress
+  /** For an author: who they are, once looked up. */
+  profile?: AuthorProfile | null
+}
+
+export interface AuthorProfile {
+  life: string | null
+  born: string | null
+  died: string | null
+  awards: { en: string | null; es: string | null; year: number | null }[]
+  picture: boolean
+  /** The page it came from. */
+  source: string
 }
 
 export interface SeriesProgress {
@@ -248,6 +260,8 @@ export interface ShelfSummary {
   id: string
   name: string
   kind: 'manual' | 'smart'
+  /** The shelf this one stands in. */
+  parentId: string | null
   /** A smart shelf's filter; null on a manual shelf. */
   rules: WorkRules | null
   books: number
@@ -1405,6 +1419,24 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/authors/${encodeURIComponent(id)}`)
   }
 
+  authorPictureUrl(id: string): string {
+    return this.fileUrl({ url: `/api/v2/authors/${encodeURIComponent(id)}/picture` })
+  }
+
+  /** Admins: finds out who an author is. Null when no one of that name wrote a book here. */
+  lookUpAuthor(id: string): Promise<{ profile: AuthorProfile | null }> {
+    return this.request('POST', `/api/v2/authors/${encodeURIComponent(id)}/profile`)
+  }
+
+  forgetAuthor(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/authors/${encodeURIComponent(id)}/profile`)
+  }
+
+  /** Admins: looks up every author not looked up yet, in the background. */
+  lookUpAuthors(): Promise<{ jobId: string }> {
+    return this.request('POST', '/api/v2/authors/look-up')
+  }
+
   me(): Promise<SessionUser> {
     return this.request('GET', '/api/v2/me')
   }
@@ -1466,11 +1498,11 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/shelves/${encodeURIComponent(id)}${query(params)}`)
   }
 
-  createShelf(input: { name: string; kind: 'manual'; workIds?: string[] } | { name: string; kind: 'smart'; rules: WorkRules }): Promise<ShelfSummary> {
+  createShelf(input: ({ name: string; kind: 'manual'; workIds?: string[] } | { name: string; kind: 'smart'; rules: WorkRules }) & { parentId?: string | null }): Promise<ShelfSummary> {
     return this.request('POST', '/api/v2/shelves', input)
   }
 
-  updateShelf(id: string, input: { name?: string; rules?: WorkRules }): Promise<ShelfSummary> {
+  updateShelf(id: string, input: { name?: string; rules?: WorkRules; parentId?: string | null }): Promise<ShelfSummary> {
     return this.request('PATCH', `/api/v2/shelves/${encodeURIComponent(id)}`, input)
   }
 

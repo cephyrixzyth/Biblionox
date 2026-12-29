@@ -616,5 +616,6 @@ export const esErrors: Record<string, string> = {
   'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
   'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
   'The episode could not be reached': 'No se pudo acceder al episodio',
+  'A shelf cannot stand inside itself': 'Una estantería no puede estar dentro de sí misma',
   '{1} can hold {2} at most': '{1}: {2} como máximo'
 }

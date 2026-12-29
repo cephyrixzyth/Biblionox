@@ -11,7 +11,7 @@ import { setOverride } from '../library/metadata.js'
 import { providerOrder } from '../library/providers.js'
 import { addWorkTags, cleanTags } from '../library/tags.js'
 import { cleanRules, forgiving, workOrder, type WorkRules } from '../library/work-filters.js'
-import { Edition, HealthIgnore, Holding, MetadataValue, ReadingShelf, ReadingShelfItem, Work, WorkSeries, WorkTag } from '../model/index.js'
+import { Edition, HealthIgnore, Holding, MetadataValue, ReadingShelf, ReadingShelfItem, Work, WorkTag } from '../model/index.js'
 import type { V2Services } from './v2.js'
 import { wrap } from './util.js'
 
@@ -151,10 +151,8 @@ export function selectionRouter(services: V2Services): Router {
         if (!Number.isInteger(start) || start < 0 || start > 100_000) throw bad('Numbering starts at a whole number from 0 to 100000')
         step = async (w, index) => {
           const workId = w.get('id') as string
-          await rememberFileValues(workId)
-          // The series given replaces the ones the book was in; the number follows the order chosen.
-          await WorkSeries.destroy({ where: { workId } })
-          await editBook(workId, { series: { name, position: String(start + index) } }, providerOrder())
+          // The number follows the order chosen.
+          await editBook(workId, { series: { name, position: String(start + index) } }, providerOrder(), req.user!.get('username') as string, { onlySeries: true })
           await writeFiles(workId)
         }
       } else {

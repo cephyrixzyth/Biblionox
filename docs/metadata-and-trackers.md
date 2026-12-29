@@ -48,6 +48,13 @@ no hand edit and no match from a metadata source, and it still reads as the scan
 details are filled in. Clearing a hand edit goes back to what the file says. Books you accepted from
 the inbox, downloaded or imported keep the title, authors and series they were added with.
 
+### Undoing a change
+
+**Book details** on a book's page lists what was changed in its details: hand edits, matches picked
+by someone, and matches made on their own. **Undo** puts the newest one back as it was, title,
+people, series, genres and tags included, and then the one before it can be undone too. The last 20
+changes to each book are kept. A picture uploaded as the cover is not part of this list.
+
 To keep a library on folder and file names only, turn off **Take titles, authors and series from
 inside the files** for it under **Admin**, **Libraries**.
 

@@ -624,5 +624,7 @@ export const esErrors: Record<string, string> = {
   'No child has this account. Give it an age limit first.': 'Esta cuenta no es de un niño. Ponle antes un límite de edad.',
   'Choose one of the stickers': 'Elige una de las pegatinas',
   'A shelf cannot stand inside itself': 'Una estantería no puede estar dentro de sí misma',
+  'There is nothing to undo': 'No hay nada que deshacer',
+  'These details have changed since. Look again before undoing': 'Estos datos han cambiado después. Vuelve a mirarlos antes de deshacer',
   '{1} can hold {2} at most': '{1}: {2} como máximo'
 }

@@ -8,6 +8,7 @@ import { TAGGED_AUDIO } from './media-types.js'
 import { mobiDetails } from './mobi.js'
 import { peopleIn } from './names.js'
 import { withPdf } from './pdf.js'
+import { officeDetails } from '../documents/office.js'
 import { peekZip } from './zip-read.js'
 
 /** What a book file says about itself: an EPUB's package document, a comic's ComicInfo.xml, an audiobook's tags. */
@@ -203,6 +204,15 @@ async function fromPdf(file: string): Promise<FileDetails | null> {
   return compact<FileDetails>({ title: found.title, authors, publisher: found.publisher, isbn: isbnOf(found.isbn) })
 }
 
+/** A Word or OpenDocument file's own title and writer, under the same rule as a PDF's. */
+function fromOffice(file: string, properties: string): FileDetails | null {
+  const core = peekZip(file, (z) => z.read(properties))
+  const found = core && officeDetails(core)
+  const title = real(found?.title)
+  const authors = people([found?.author])
+  return title && authors.length && !NOT_A_TITLE.test(title) ? { title, authors } : null
+}
+
 /** What an album is called apart from which copy or disc of it this is. */
 const bookName = (s: string | undefined) =>
   real(s)
@@ -253,7 +263,7 @@ async function fromAudio(files: string[]): Promise<FileDetails | null> {
 /** Whether a file is of a kind that carries details the scan can read. */
 export const hasFileDetails = (file: string) => {
   const ext = path.extname(file).slice(1).toLowerCase()
-  return ['epub', 'cbz', 'cbr', 'cb7', 'cbt', 'pdf', 'mobi', 'azw3'].includes(ext) || TAGGED_AUDIO.has(ext)
+  return ['epub', 'cbz', 'cbr', 'cb7', 'cbt', 'pdf', 'mobi', 'azw3', 'docx', 'odt'].includes(ext) || TAGGED_AUDIO.has(ext)
 }
 
 /** Whether the scan can look inside a book: one file of a kind it knows, or the tracks of an audiobook. */
@@ -271,6 +281,7 @@ export async function readFileDetails(files: string | string[]): Promise<FileDet
     if (ext === 'cbz') return fromCbz(file)
     if (ext === 'pdf') return fromPdf(file)
     if (ext === 'mobi' || ext === 'azw3') return fromMobi(file)
+    if (ext === 'docx' || ext === 'odt') return fromOffice(file, ext === 'docx' ? 'docProps/core.xml' : 'meta.xml')
     if (TAGGED_AUDIO.has(ext)) return fromAudio([files].flat())
     const xml = ['cbr', 'cb7', 'cbt'].includes(ext) ? await archiveComicInfo(file) : null
     return xml ? fromComicInfo(xml) : null

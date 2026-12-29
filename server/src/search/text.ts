@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { XMLParser } from 'fast-xml-parser'
 import { strFromU8, unzipSync } from 'fflate'
+import { isDocument, readableEpub } from '../documents/cache.js'
 import { offload } from '../jobs/offload.js'
+import { DOCUMENT_EXT } from '../library/media-types.js'
 
 /** Lower case without accents, with runs of space made one, so a plain LIKE matches on every database. */
 export function normalise(text: string): string {
@@ -111,7 +113,7 @@ export function fb2Sections(source: string): Section[] {
   return out
 }
 
-export const TEXT_FORMATS = ['epub', 'kepub', 'fb2', 'txt', 'md', 'html', 'htm', 'xhtml']
+export const TEXT_FORMATS = ['epub', 'kepub', 'fb2', ...DOCUMENT_EXT]
 export const extOf = (p: string) => {
   const name = p.toLowerCase()
   if (name.endsWith('.kepub.epub')) return 'kepub'
@@ -131,13 +133,10 @@ const storable = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u00
 export async function readSections(file: string): Promise<Section[]> {
   const ext = extOf(file)
   if (ext === 'epub' || ext === 'kepub') return offload<Section[]>('search/text', 'epubSectionsOf', [file])
-  const data = await readFile(file)
-  const source = decodeText(data)
+  // Read from the book the reader opens, so a match leads to the right chapter.
+  if (isDocument(file)) return offload<Section[]>('search/text', 'epubSectionsOf', [await readableEpub(file)])
+  const source = decodeText(await readFile(file))
   if (ext === 'fb2') return fb2Sections(source)
-  if (ext === 'html' || ext === 'htm' || ext === 'xhtml') {
-    const { text, heading } = htmlToText(source)
-    return text ? [{ href: null, chapter: heading, text }] : []
-  }
   return source.trim() ? [{ href: null, chapter: null, text: source.replace(/\r\n?/g, '\n') }] : []
 }
 

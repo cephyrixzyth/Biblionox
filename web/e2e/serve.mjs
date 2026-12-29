@@ -75,6 +75,7 @@ await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', 
 await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
 // For recaps away from the EPUB reader: a PDF with text on three pages, and an audiobook with an ebook but no read-along.
+await addWork(sequelize, { title: 'Mooring Notes', editions: [{ format: 'ebook', holdings: local([files.mooring]) }] })
 await addWork(sequelize, { title: 'Slip Ledger', editions: [{ format: 'ebook', holdings: local([files.ledger]) }] })
 await addWork(sequelize, {
   title: 'The Drift Net',

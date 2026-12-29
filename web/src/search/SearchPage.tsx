@@ -6,8 +6,8 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { href, navigate } from '../router'
 
-/** Formats the web reader opens; other text (plain notes) opens on the book page instead. */
-const READABLE = /\.(epub|kepub|fb2|fbz)$/i
+/** Formats the web reader opens at a match; other files open on the book page instead. */
+const READABLE = /\.(epub|kepub|fb2|fbz|txt|md|x?html?|docx|odt|rtf)$/i
 
 function hitLink(h: SearchHit, q: string, fileNames: Map<string, string>): string {
   const name = fileNames.get(h.fileId)

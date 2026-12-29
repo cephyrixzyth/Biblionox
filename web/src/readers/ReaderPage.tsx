@@ -1,4 +1,4 @@
-import { CONVERTED_COMIC_FORMATS, forReading, type EditionInfo, type FileInfo, type HoldingInfo, type ReadAlongInfo, type WorkDetail } from '@biblionox/api-client'
+import { CONVERTED_COMIC_FORMATS, CONVERTED_DOCUMENT_FORMATS, forReading, type EditionInfo, type FileInfo, type HoldingInfo, type ReadAlongInfo, type WorkDetail } from '@biblionox/api-client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -22,7 +22,8 @@ const KIND: Record<string, ReaderKind> = {
   fbz: 'epub',
   pdf: 'pdf',
   cbz: 'comic',
-  // The server repacks these as CBZ (see forReading).
+  // The server makes an EPUB of these, and a CBZ of the comics (see forReading).
+  ...Object.fromEntries(CONVERTED_DOCUMENT_FORMATS.map((f) => [f, 'epub' as const])),
   ...Object.fromEntries(CONVERTED_COMIC_FORMATS.map((f) => [f, 'comic' as const]))
 }
 
@@ -30,7 +31,9 @@ const KIND: Record<string, ReaderKind> = {
 export function pickFile(files: FileInfo[]): { file: FileInfo; kind: ReaderKind } | null {
   const order: ReaderKind[] = ['epub', 'comic', 'pdf']
   for (const kind of order) {
-    const file = files.find((f) => KIND[f.format.toLowerCase()] === kind)
+    const fits = files.filter((f) => KIND[f.format.toLowerCase()] === kind)
+    // A copy the reader opens as it is comes before one the server has to convert.
+    const file = fits.find((f) => !f.readUrl) ?? fits[0]
     if (file) return { file, kind }
   }
   return null

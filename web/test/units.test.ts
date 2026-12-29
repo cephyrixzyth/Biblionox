@@ -93,6 +93,14 @@ describe('routing and readers', () => {
     expect(forReading(epub)).toBe(epub)
   })
 
+  it('opens text and office documents as the EPUB the server makes', () => {
+    const doc = { id: 'd', name: 'Essay.docx', format: 'docx', mime: 'x', size: 9, trackIndex: null, durationSec: null, chapters: null, url: '/api/v2/files/d', readUrl: '/api/v2/files/d/epub' }
+    expect(forReading(doc)).toMatchObject({ name: 'Essay.epub', format: 'epub', mime: 'application/epub+zip', size: null, url: '/api/v2/files/d/epub' })
+    expect(pickFile([doc])?.kind).toBe('epub')
+    // A book in its own format comes before a document of it.
+    expect(pickFile([doc, { ...doc, id: 'e', name: 'Essay.epub', format: 'epub', readUrl: undefined }])?.file.id).toBe('e')
+  })
+
   it('matches palette commands on every word', () => {
     expect(matches('Theme: True black', 'black theme')).toBe(true)
     expect(matches('Library', 'lib x')).toBe(false)

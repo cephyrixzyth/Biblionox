@@ -32,6 +32,19 @@ Stop after 5 to 60 minutes, or at the end of the chapter. The countdown shows on
 Over the last 20 seconds the sound eases down. Touch the player or add time and it is back to normal at
 once. Where a browser does not let a page change the volume, playback just stops.
 
+In the browser, **Set it by itself at bedtime** starts the timer whenever something plays in the hours
+you choose. If you switch the timer off by hand, it stays off until the next night.
+
+## Undo a jump
+
+In the browser, after you move a minute or more, by the bar, a chapter or a bookmark, **Back to**
+takes you to where you were. It remembers the last ten jumps in what is playing.
+
+## Big buttons
+
+**Big buttons**, on the player's own page in the browser, fills the screen with play, skip and chapter
+buttons large enough to hit without looking. The screen stays on where the browser allows it.
+
 ## When a book ends
 
 If Up Next has something, it comes first. Otherwise, when the book is part of a series, the next

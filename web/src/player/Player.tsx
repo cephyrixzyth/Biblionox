@@ -34,6 +34,13 @@ import { progressSaver } from '../lib/progress'
 import { GuidePanel } from '../readers/GuidePanel'
 import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
+import { ev } from '../lib/eveningText'
+import { ls } from '../lib/listeningText'
+import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
+import { bedtimeMinutes } from './bedtime'
+import { noteJump, type Jump } from './jumps'
+import './big-player.css'
+import '../readers/evening.css'
 import { NextBookCard } from './NextBookCard'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
@@ -88,6 +95,9 @@ interface PlayerApi {
   /** The next book of a series, offered when an audiobook ends. */
   offer: NextInSeries | null
   dismissOffer: () => void
+  /** Where the last long jump left from, and the way back there. */
+  jumpedFrom: number | null
+  undoJump: () => void
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -135,6 +145,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [pauses, setPauses] = useState<Pause[] | null>(null)
   const [pausesReady, setPausesReady] = useState<boolean | null>(null)
   const [offer, setOffer] = useState<NextInSeries | null>(null)
+  const [jumps, setJumps] = useState<Jump[]>([])
+  /** Until when the bedtime timer stays off, because someone switched it off by hand. */
+  const bedOff = useRef(0)
   /** Counts what has been started or closed, so a late answer about an earlier book is dropped. */
   const turn = useRef(0)
   /** Where what is playing was started from. */
@@ -211,6 +224,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       turn.current++
       startedAt.current = at
       setOffer(null)
+      setJumps([])
       setSession(s)
       setPosition(at)
       setMediaDuration(0)
@@ -385,7 +399,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const setSleep = useCallback(
     (choice: 'off' | 'chapter' | number) => {
-      if (choice === 'off') return setSleepState(null)
+      if (choice === 'off') {
+        bedOff.current = Date.now() + 12 * 3_600_000
+        return setSleepState(null)
+      }
       if (choice === 'chapter') return setSleepState(session ? { kind: 'chapter', chapter: chapterAt(session.timeline, position) } : null)
       setSleepState({ kind: 'minutes', minutes: choice, until: Date.now() + choice * 60_000 })
     },
@@ -442,7 +459,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     start,
     startEpisode,
     playWork,
-    seek,
+    seek: (to) => {
+      setJumps((list) => noteJump(list, position, to, Date.now()))
+      seek(to)
+    },
     toggle: () => {
       const el = audio.current
       if (!el) return
@@ -476,7 +496,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playNext,
     pausesReady,
     offer,
-    dismissOffer: () => setOffer(null)
+    dismissOffer: () => setOffer(null),
+    jumpedFrom: jumps.at(-1)?.from ?? null,
+    undoJump: () => {
+      const last = jumps.at(-1)
+      if (!last) return
+      setJumps(jumps.slice(0, -1))
+      seek(last.from)
+    }
   }
 
   // Lock-screen and headset controls. The handlers are set once per book and reach the newest
@@ -593,7 +620,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             switching.current = false
           }}
           onTimeUpdate={(e) => e.currentTarget === audio.current && onTime()}
-          onPlay={(e) => e.currentTarget === audio.current && setPlaying(true)}
+          onPlay={(e) => {
+            if (e.currentTarget !== audio.current) return
+            setPlaying(true)
+            const minutes = bedtimeMinutes(readerPrefs().bedtime, new Date())
+            if (minutes && !sleep && Date.now() > bedOff.current) setSleep(minutes)
+          }}
           onPause={(e) => {
             // The element just put aside (see loadTrack) pauses too; that isn't the player pausing.
             if (e.currentTarget !== audio.current) return
@@ -666,6 +698,11 @@ export function Transport() {
       <span className="mp-time">
         {formatTime(p.position)} / {formatTime(total)}
       </span>
+      {p.jumpedFrom !== null && (
+        <button type="button" className="mp-undo" onClick={p.undoJump}>
+          {ls('undo', { time: formatTime(p.jumpedFrom) })}
+        </button>
+      )}
       {timeline.chapters.length > 0 && (
         <label className="mp-select">
           <span className="sr">{t('player.chapter')}</span>
@@ -989,17 +1026,51 @@ export function SleepPanel({ onDone }: { onDone: () => void }) {
     p.setSleep(c)
     onDone()
   }
+  const { bedtime } = useReaderPrefs()
+  const setBed = (patch: Partial<typeof bedtime>) => setReaderPrefs({ bedtime: { ...bedtime, ...patch } })
   return (
-    <div className="row wrap">
-      {p.sleep && <button onClick={() => pick('off')}>{t('player.sleepOff')}</button>}
-      {p.sleep?.kind === 'minutes' && <button onClick={() => p.setSleep((p.sleep as { minutes: number }).minutes)}>{t('player.sleepRestart')}</button>}
-      <button onClick={() => pick('chapter')}>{t('player.sleepChapter')}</button>
-      {SLEEP_MINUTES.map((m) => (
-        <button key={m} onClick={() => pick(m)}>
-          {t('player.sleepMinutes', { minutes: String(m) })}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="row wrap">
+        {p.sleep && <button onClick={() => pick('off')}>{t('player.sleepOff')}</button>}
+        {p.sleep?.kind === 'minutes' && <button onClick={() => p.setSleep((p.sleep as { minutes: number }).minutes)}>{t('player.sleepRestart')}</button>}
+        <button onClick={() => pick('chapter')}>{t('player.sleepChapter')}</button>
+        {SLEEP_MINUTES.map((m) => (
+          <button key={m} onClick={() => pick(m)}>
+            {t('player.sleepMinutes', { minutes: String(m) })}
+          </button>
+        ))}
+      </div>
+      <div className="bedtime">
+        <label>
+          <input type="checkbox" checked={bedtime.on} onChange={(e) => setBed({ on: e.target.checked })} /> {ls('bed')}
+        </label>
+        {bedtime.on && (
+          <>
+            <div className="evening-hours">
+              <label>
+                {ev('from')}
+                <input type="time" value={bedtime.from} onChange={(e) => e.target.value && setBed({ from: e.target.value })} />
+              </label>
+              <label>
+                {ev('to')}
+                <input type="time" value={bedtime.to} onChange={(e) => e.target.value && setBed({ to: e.target.value })} />
+              </label>
+              <label>
+                {ls('bed.after')}
+                <select value={bedtime.minutes} onChange={(e) => setBed({ minutes: Number(e.target.value) })}>
+                  {SLEEP_MINUTES.map((m) => (
+                    <option key={m} value={m}>
+                      {ls('bed.minutes', { count: m })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="muted small">{ls('bed.hint')}</p>
+          </>
+        )}
+      </div>
+    </>
   )
 }
 

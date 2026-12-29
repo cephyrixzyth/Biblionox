@@ -65,6 +65,8 @@ export interface ReaderPrefs extends LookPrefs {
   warmth: { level: number; evening: boolean; from: string; to: string }
   /** The app opens at the last book read in this browser. */
   openLast: boolean
+  /** The sleep timer starts by itself when something plays in these hours. */
+  bedtime: { on: boolean; from: string; to: string; minutes: number }
 }
 
 /** The strongest warm tint, in percent: any more and the words are hard to see. */
@@ -92,7 +94,8 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   clock: false,
   keepAwake: false,
   warmth: { level: 0, evening: false, from: '20:00', to: '07:00' },
-  openLast: false
+  openLast: false,
+  bedtime: { on: false, from: '21:00', to: '06:00', minutes: 30 }
 }
 
 const KEY = 'biblionox.reader'
@@ -122,6 +125,12 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
       evening: s.warmth?.evening === true,
       from: isTime(s.warmth?.from) ? s.warmth.from : DEFAULT_PREFS.warmth.from,
       to: isTime(s.warmth?.to) ? s.warmth.to : DEFAULT_PREFS.warmth.to
+    },
+    bedtime: {
+      on: s.bedtime?.on === true,
+      from: isTime(s.bedtime?.from) ? s.bedtime.from : DEFAULT_PREFS.bedtime.from,
+      to: isTime(s.bedtime?.to) ? s.bedtime.to : DEFAULT_PREFS.bedtime.to,
+      minutes: Math.min(180, Math.max(5, Number(s.bedtime?.minutes) || DEFAULT_PREFS.bedtime.minutes))
     }
   }
 }

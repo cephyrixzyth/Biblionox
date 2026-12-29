@@ -1,0 +1,11 @@
+{
+  "undo": "Volver a {time}",
+  "bed": "Activarlo solo a la hora de dormir",
+  "bed.after": "Parar después de",
+  "bed.minutes": "{count} minutos",
+  "bed.hint": "Empieza cada vez que algo suena a estas horas. Si lo apagas a mano, sigue apagado hasta la noche siguiente.",
+  "big": "Botones grandes",
+  "big.close": "Cerrar",
+  "chapter.next": "Capítulo siguiente",
+  "chapter.previous": "Capítulo anterior"
+}

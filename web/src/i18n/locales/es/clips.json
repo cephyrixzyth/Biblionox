@@ -1,0 +1,12 @@
+{
+  "last30": "Recortar los últimos 30 segundos",
+  "start": "Empezar un fragmento aquí",
+  "started": "El fragmento empieza en {time}. Sigue escuchando y ciérralo cuando quieras.",
+  "tooLong": "Un fragmento dura cinco minutos como máximo. Este empezó en {time}.",
+  "end": "Terminar el fragmento en {time}",
+  "cancel": "Cancelar el fragmento",
+  "play": "Reproducir el fragmento de {from} a {to}",
+  "download": "Descargar el fragmento",
+  "sample.play": "Escuchar una muestra",
+  "sample.stop": "Parar la muestra"
+}

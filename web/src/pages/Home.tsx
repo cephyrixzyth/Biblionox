@@ -1,4 +1,5 @@
 import type { HomeData, HomeLayout, HomeRowData, LibrarySummary, ReadingGoal, ReadingStats } from '@biblionox/api-client'
+import { Stickers } from '../family/Stickers'
 import { dailyMinutes } from '../journal/MoreGoals'
 import { ArrowUpRight, BookOpen, Settings2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -152,6 +153,7 @@ export function Home() {
         </p>
       )}
       {failed && <p role="alert">{t('home.loadFailed')}</p>}
+      <Stickers />
       {data && <Board screen="home" panels={panels} presets={presets} arranging={customizing} onArrange={setCustomizing} shared={{ order: data.layout.order, hidden: data.layout.hidden, save: (order, hidden) => saveLayout({ order, hidden }) }} />}
       {nothingYet && libraries.length === 0 && <p>{t('home.empty')}</p>}
     </>

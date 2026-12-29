@@ -13,6 +13,8 @@ interface Props {
   rotate: Record<string, number>
   onImage: (index: number, image: HTMLImageElement) => void
   onError: () => void
+  /** A click on the page, with where the page is in the window. */
+  onTap?: (e: MouseEvent, page: DOMRect) => void
   /** The scrolling box, for reading a tall page a screen at a time. */
   box: RefObject<HTMLDivElement | null>
 }
@@ -26,7 +28,7 @@ const span = (points: Map<number, { x: number; y: number }>) => {
  * One page or a pair, fitted, zoomed and turned. Zoom with two fingers, or Ctrl and the wheel; what
  * no longer fits is scrolled.
  */
-export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, onError, box }: Props) {
+export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, onError, onTap, box }: Props) {
   const [area, setArea] = useState<Size>({ width: 0, height: 0 })
   const [natural, setNatural] = useState<Record<string, Size>>({})
   const now = useRef({ zoom, onZoom })
@@ -98,7 +100,7 @@ export function ComicSpread({ pages, total, fit, zoom, onZoom, rotate, onImage, 
     : null
 
   return (
-    <div className={`spread n${pages.length}${free ? ' free' : ''}`} data-fit={fit} data-zoom={zoom.toFixed(2)} ref={box}>
+    <div className={`spread n${pages.length}${free ? ' free' : ''}`} data-fit={fit} data-zoom={zoom.toFixed(2)} ref={box} onClick={(e) => onTap?.(e.nativeEvent, e.currentTarget.getBoundingClientRect())}>
       {pages.map((p, i) => {
         const size = sizes?.[i]
         const degrees = turned(p.index)

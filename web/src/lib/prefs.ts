@@ -1,5 +1,5 @@
 import { isTime } from './evening'
-import type { BiblionoxClient, MarkStyleName } from '@biblionox/api-client'
+import { cleanTaps, type BiblionoxClient, type MarkStyleName, type TapMap } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { stopLayouts, syncLayouts } from '../panels/store'
@@ -39,6 +39,8 @@ export interface ReaderPrefs extends LookPrefs {
   translateTo: string | null
   /** Comics closed within a few pages of the end count as finished. */
   comicNearEnd: boolean
+  /** PDF pages fill the screen without the plain margins around them. */
+  pdfTrim: boolean
   /** How large the covers in the library grid are. */
   coverSize: 's' | 'm' | 'l'
   /** Covers are blurred until pointed at. */
@@ -57,6 +59,10 @@ export interface ReaderPrefs extends LookPrefs {
   ratingScale: RatingScale
   /** The colour and style the next highlight in an ebook gets. */
   mark: { color: string; style: MarkStyleName }
+  /** Show the passages others on this server marked. */
+  othersMarks: boolean
+  /** What a tap on each part of an ebook or comic page does; null leaves turning to the sides of the window. */
+  taps: TapMap | null
   /** The time of day in the reader's bar. */
   clock: boolean
   /** The screen stays on while a book is open. */
@@ -65,6 +71,8 @@ export interface ReaderPrefs extends LookPrefs {
   warmth: { level: number; evening: boolean; from: string; to: string }
   /** The app opens at the last book read in this browser. */
   openLast: boolean
+  /** Closing a book sums up the sitting. */
+  sittingNote: boolean
   /** The sleep timer starts by itself when something plays in these hours. */
   bedtime: { on: boolean; from: string; to: string; minutes: number }
 }
@@ -82,6 +90,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   page: {},
   pageBooks: {},
   comicNearEnd: true,
+  pdfTrim: false,
   coverSize: 'm',
   blurCovers: false,
   speedWpm: 300,
@@ -91,10 +100,13 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   pageFilter: cleanFilter(null),
   ratingScale: 'stars',
   mark: { color: '#f5c542', style: 'highlight' },
+  othersMarks: false,
+  taps: null,
   clock: false,
   keepAwake: false,
   warmth: { level: 0, evening: false, from: '20:00', to: '07:00' },
   openLast: false,
+  sittingNote: true,
   bedtime: { on: false, from: '21:00', to: '06:00', minutes: 30 }
 }
 
@@ -120,6 +132,7 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     pageFilter: cleanFilter(s.pageFilter),
     ratingScale: RATING_SCALES.includes(s.ratingScale as RatingScale) ? s.ratingScale! : 'stars',
     mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) },
+    taps: cleanTaps(s.taps),
     warmth: {
       level: Math.min(WARMEST, Math.max(0, Number(s.warmth?.level) || 0)),
       evening: s.warmth?.evening === true,

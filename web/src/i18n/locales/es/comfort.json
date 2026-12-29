@@ -27,5 +27,9 @@
   "letters": "Espacio entre letras",
   "words": "Espacio entre palabras",
   "paragraphs": "Espacio entre párrafos",
-  "paragraphs.own": "Mantener el espacio entre párrafos del libro"
+  "paragraphs.own": "Mantener el espacio entre párrafos del libro",
+  "texture": "Textura de la página",
+  "texture.none": "Ninguna",
+  "texture.paper": "Papel",
+  "texture.linen": "Lino"
 }

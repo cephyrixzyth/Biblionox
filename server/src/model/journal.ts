@@ -77,6 +77,8 @@ export function initJournalModels(sequelize: Sequelize) {
       fromFraction: { type: DataTypes.DOUBLE, allowNull: true },
       toFraction: { type: DataTypes.DOUBLE, allowNull: true },
       pages: { type: DataTypes.INTEGER, allowNull: true },
+      /** One of SITTING_MOODS (journal/sitting.ts). */
+      mood: { type: DataTypes.STRING(16), allowNull: true },
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'reading_sessions', updatedAt: false }

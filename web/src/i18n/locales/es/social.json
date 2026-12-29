@@ -123,5 +123,7 @@
   "ach.goal": "Alcanzaste una meta anual de lectura",
   "ach.reread": "Releíste un libro",
   "ach.recommender": "Recomendaste un libro a alguien",
-  "ach.together": "Leíste un libro en compañía"
+  "ach.together": "Leíste un libro en compañía",
+  "share.marks": "Dejar que vean los pasajes que subrayo",
+  "share.marks.help": "Solo las palabras del libro y tu nombre, nunca tus notas. Los libros que mantienes en privado quedan fuera."
 }

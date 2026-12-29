@@ -1,0 +1,13 @@
+{
+  "people": "People",
+  "role.host": "Host",
+  "role.co-host": "Co-host",
+  "role.guest": "Guest",
+  "role.narrator": "Narrator",
+  "role.producer": "Producer",
+  "role.editor": "Editor",
+  "support": "Support this show",
+  "watch": "Watch",
+  "watch.named": "Watch {title}",
+  "watch.close": "Close video"
+}

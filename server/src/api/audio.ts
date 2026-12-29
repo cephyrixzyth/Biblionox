@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type Router } from 'express'
-import { canSeeHolding, requestAccess } from '../auth/access.js'
+import { canSeeHolding, requestAccess, requireDownload } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { withClip } from '../audio/clip.js'
 import { AUDIO_JOBS } from '../audio/jobs.js'
 import { bookChapters, deleteKept, keptOriginals, saveChapters, silenceMap, tracksOf } from '../audio/tools.js'
 import type { JobQueue } from '../jobs/queue.js'
@@ -63,6 +64,23 @@ export function audioRouter(options: { queue?: JobQueue }): Router {
         files: t.tracks.map((x) => ({ id: x.file.get('id'), name: String(x.file.get('path')).split(/[\\/]/).pop(), start: x.start, duration: x.duration })),
         chapters: bookChapters(t.tracks)
       })
+    })
+  )
+
+  // A stretch of the book (?from=&to= in seconds) as one MP3, to keep or send to someone.
+  r.get(
+    '/holdings/:id/clip',
+    ...read,
+    requireDownload,
+    wrap(async (req, res) => {
+      const t = await audioCopy(req, res)
+      if (!t) return
+      await withClip(t.tracks, Number(req.query.from), Number(req.query.to), (file) =>
+        new Promise<void>((resolve, reject) => {
+          res.type('audio/mpeg').attachment('clip.mp3')
+          res.sendFile(file, { headers: { 'Cache-Control': 'private, no-store' }, dotfiles: 'allow' }, (err) => (err && !res.headersSent ? reject(err) : resolve()))
+        })
+      )
     })
   )
 

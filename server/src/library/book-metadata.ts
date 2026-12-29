@@ -3,6 +3,7 @@ import type { MetadataCandidate } from '@biblionox/sdk'
 import { MetadataValue, Contributor, Edition, EditionContributor, Series, Work, WorkContributor, WorkSeries } from '../model/index.js'
 import { USER_SOURCE, providerSource, setOverride, clearOverride } from './metadata.js'
 import { sortKey } from './catalog.js'
+import { keepingBefore } from './work-changes.js'
 import { applyCandidate, loadWork } from './work-query.js'
 
 /** What the files said before any provider or edit, kept so effective values can fall back to it. */
@@ -204,8 +205,16 @@ export async function materialise(workId: string, providerOrder: string[]) {
 }
 
 /** Saves a person's edits. A null or empty value clears the edit, going back to providers and files. */
-export async function editBook(workId: string, changes: Partial<Record<EditableField, unknown>>, providerOrder: string[]) {
+export async function editBook(workId: string, changes: Partial<Record<EditableField, unknown>>, providerOrder: string[], by?: string, options: { onlySeries?: boolean } = {}) {
   await rememberFileValues(workId)
+  return keepingBefore(workId, { kind: 'edit', by }, async () => {
+    // The series given replaces the ones the book was in.
+    if (options.onlySeries) await WorkSeries.destroy({ where: { workId } })
+    return saveEdits(workId, changes, providerOrder)
+  })
+}
+
+async function saveEdits(workId: string, changes: Partial<Record<EditableField, unknown>>, providerOrder: string[]) {
   for (const [field, value] of Object.entries(changes)) {
     if (!(EDITABLE as readonly string[]).includes(field)) throw new Error(`${field} can't be edited`)
     if (value === null || value === '' || (Array.isArray(value) && !value.length)) await clearOverride('work', workId, field)
@@ -215,8 +224,10 @@ export async function editBook(workId: string, changes: Partial<Record<EditableF
 }
 
 /** Stores a chosen match and shows it: the provider's values, its ids, then the rows the apps read. */
-export async function applyMatch(workId: string, candidate: MetadataCandidate & { provider: string }, providerOrder: string[]) {
+export async function applyMatch(workId: string, candidate: MetadataCandidate & { provider: string }, providerOrder: string[], by?: string) {
   await rememberFileValues(workId)
-  await applyCandidate(workId, candidate)
-  return materialise(workId, providerOrder)
+  return keepingBefore(workId, { kind: 'match', by, from: candidate.provider }, async () => {
+    await applyCandidate(workId, candidate)
+    return materialise(workId, providerOrder)
+  })
 }

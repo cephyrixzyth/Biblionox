@@ -8,6 +8,7 @@ import { unzipSync } from 'fflate'
 import 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
+import { TAP_LAYOUTS, tapAt } from '../../packages/api-client/src/taps'
 import type { Annotation, InkStroke } from '@biblionox/api-client'
 import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { pageNames, type Box } from '../../web/src/readers/comic'
@@ -61,9 +62,8 @@ function applyPageColors() {
 }
 
 /** Taps on the outer thirds turn pages; the middle shows or hides the app's controls. */
-function tapZone(x: number, width: number): 'left' | 'middle' | 'right' {
-  return x < width / 3 ? 'left' : x > (width * 2) / 3 ? 'right' : 'middle'
-}
+/** What a tap at this spot of the screen does. */
+const tapped = (x: number, y: number, rtl: boolean) => tapAt(look.taps ?? TAP_LAYOUTS.sides, x, y, window.innerWidth, window.innerHeight, rtl)
 
 function flatToc(items: TocItem[] | null | undefined, depth = 0, out: TocEntry[] = []): TocEntry[] {
   for (const i of items ?? []) {
@@ -147,6 +147,13 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
   view.addEventListener('create-overlay', () => {
     for (const m of marks) void view.addAnnotation({ value: m })
   })
+  const onTap = (x: number, y: number) => {
+    const action = tapped(x, y, view.book.dir === 'rtl')
+    if (action === 'menu') send({ type: 'tap' })
+    else if (action !== 'none') void (action === 'next' ? view.next() : view.prev())
+  }
+  // The margins around the words; a chapter is a document of its own and tells of its own taps.
+  view.addEventListener('click', (e) => onTap((e as MouseEvent).clientX, (e as MouseEvent).clientY))
   view.addEventListener('load', (e) => {
     const { doc } = (e as CustomEvent<{ doc: Document }>).detail
     doc.addEventListener('selectionchange', () => {
@@ -157,10 +164,8 @@ async function openFoliate(data: Uint8Array, name: string, locator: string | nul
       if (doc.getSelection()?.toString()) return
       const w = doc.defaultView?.innerWidth ?? window.innerWidth
       // Inside a paginated column the x is relative to the whole section; use the screen position.
-      const zone = tapZone((ev as MouseEvent).screenX || (ev as MouseEvent).clientX % w, window.innerWidth)
-      if (zone === 'left') void view.goLeft()
-      else if (zone === 'right') void view.goRight()
-      else send({ type: 'tap', zone })
+      const at = ev as MouseEvent
+      onTap(at.screenX || at.clientX % w, at.screenY || at.clientY)
     })
   })
   // A place saved by a reader that writes it another way can't be opened here: go by how far through it was.
@@ -225,9 +230,9 @@ function pager(count: number, start: number, show: (page: number, from?: 'next' 
   let held = false
   root.addEventListener('click', (ev) => {
     if (held || busy()) return
-    const zone = tapZone(ev.clientX, window.innerWidth)
-    if (zone === 'middle') return send({ type: 'tap', zone })
-    turn((zone === 'right') !== look.rtl ? 'next' : 'prev')
+    const action = tapped(ev.clientX, ev.clientY, look.rtl)
+    if (action === 'menu') send({ type: 'tap' })
+    else if (action !== 'none') turn(action)
   })
   let x0 = 0
   root.addEventListener(

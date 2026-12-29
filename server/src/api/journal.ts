@@ -8,6 +8,8 @@ import { impressionsOf, saveImpression } from '../journal/impressions.js'
 import { goalCard, seriesWithGaps, weekCard } from '../journal/cards.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
+import { lastSitting, setMood } from '../journal/sitting.js'
+import { readingSpeed } from '../journal/speed.js'
 import { finishPlan, logSession } from '../journal/log.js'
 import { insights, isDay } from '../journal/insights.js'
 import { cleanZone, dayKey, defaultPeriod, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
@@ -270,12 +272,32 @@ export function journalRouter(): Router {
             seconds: s.get('seconds'),
             fromFraction: s.get('fromFraction'),
             toFraction: s.get('toFraction'),
+            mood: s.get('mood') ?? null,
             workId: ed?.get('workId') ?? null,
             format: ed?.get('format') ?? null,
             title: (ed?.get('work') as Work | undefined)?.get('title') ?? null
           }
         })
       })
+    })
+  )
+
+  r.get(
+    '/journal/speed',
+    wrap(async (req, res) => res.json(await readingSpeed(me(req))))
+  )
+
+  // The sitting a reader just closed, to sum it up.
+  r.get(
+    '/journal/sitting',
+    wrap(async (req, res) => res.json({ sitting: await lastSitting(me(req), req.query.holdingId) }))
+  )
+
+  r.put(
+    '/journal/sessions/:id/mood',
+    wrap(async (req, res) => {
+      if (!(await setMood(me(req), String(req.params.id), req.body?.mood))) return void res.status(404).json({ error: 'Not found' })
+      res.status(204).end()
     })
   )
 

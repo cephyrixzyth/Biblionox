@@ -1,4 +1,6 @@
 import type { JournalPatch, ReadThrough, ReadingSessionInfo, UserStatus, WorkDetail, WorkJournal } from '@biblionox/api-client'
+import { sit, type SittingKey } from '../lib/sittingText'
+import { MOOD_FACES } from './SittingNote'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
@@ -289,6 +291,12 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
             <li key={s.id}>
               {new Date(s.startedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {duration(s.seconds)}
               {s.fromFraction != null && s.toFraction != null && ` · ${Math.round(s.fromFraction * 100)}% → ${Math.round(s.toFraction * 100)}%`}
+              {s.mood && (
+                <>
+                  {' · '}
+                  <span aria-hidden="true">{MOOD_FACES[s.mood]}</span> {sit(`mood.${s.mood}` as SittingKey)}
+                </>
+              )}
               {s.device && <span className="muted"> · {s.device}</span>}{' '}
               <button
                 className="link"

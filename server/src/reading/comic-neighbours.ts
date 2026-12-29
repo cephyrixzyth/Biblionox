@@ -27,15 +27,19 @@ const ARCHIVE = new Set(COMIC_EXT)
 const extension = (p: string) => path.extname(p).slice(1).toLowerCase()
 
 /** The copy of a work the readers can open, if this person has one. A comic edition comes first. */
-async function openable(access: Access, workId: string): Promise<string | null> {
+async function openable(access: Access, workId: string, format?: string): Promise<string | null> {
   const editions = await Edition.findAll({
-    where: { workId },
+    where: { workId, ...(format && { format }) },
     include: [{ model: Holding, as: 'holdings', include: [{ model: File, as: 'files' }] }]
   })
   const ordered = editions.slice().sort((a, b) => Number(b.get('format') === 'comic') - Number(a.get('format') === 'comic'))
   for (const e of ordered) {
     for (const h of (e.get('holdings') as Holding[]) ?? []) {
       if (h.get('kind') !== 'local' || !holdingAllowed(access, h.get('libraryId') as string | null)) continue
+      if (format) {
+        if (((h.get('files') as File[]) ?? []).length) return h.get('id') as string
+        continue
+      }
       const files = ((h.get('files') as File[]) ?? []).map((f) => extension(f.get('path') as string))
       // Outside a comic edition only a comic archive counts: a novel in the same series is not the next issue.
       if (files.some((x) => ARCHIVE.has(x) || (e.get('format') === 'comic' && (x === 'pdf' || x === 'epub')))) return h.get('id') as string
@@ -49,7 +53,8 @@ const place = (p: string | null) => {
   return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER
 }
 
-export async function neighboursFor(access: Access, holdingId: string, listId?: string): Promise<Neighbours> {
+/** With a format, the neighbours are the copies of that kind instead of comics. */
+export async function neighboursFor(access: Access, holdingId: string, listId?: string, format?: string): Promise<Neighbours> {
   const { workId } = await holdingPlace(holdingId)
   let list: Series | null = listId ? await Series.findByPk(listId) : null
   if (list && (list.get('kind') === 'series' || !(await WorkSeries.count({ where: { seriesId: listId!, workId } })))) list = null
@@ -73,7 +78,7 @@ export async function neighboursFor(access: Access, holdingId: string, listId?: 
 
   for (const [key, step] of [['previous', -1], ['next', 1]] as const) {
     for (let i = at + step; i >= 0 && i < order.length; i += step) {
-      const found = await openable(access, order[i].workId)
+      const found = await openable(access, order[i].workId, format)
       if (!found) continue
       out[key] = { workId: order[i].workId, holdingId: found, title: titles.get(order[i].workId) ?? '', position: order[i].position }
       break

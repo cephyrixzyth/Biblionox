@@ -1,0 +1,13 @@
+{
+  "about": "About the author",
+  "awards": "{count} awards",
+  "awards_one": "{count} award",
+  "source": "From",
+  "wrong": "This is someone else",
+  "find": "Find their picture and life",
+  "finding": "Looking…",
+  "none": "No one of this name is known to have written the books here.",
+  "all": "Find pictures and lives",
+  "all.hint": "Asks Open Library and Wikidata about each author not looked up yet. Only names are sent.",
+  "all.started": "Looking in the background. It takes a few seconds for each author."
+}

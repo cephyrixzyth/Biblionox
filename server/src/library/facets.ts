@@ -1,5 +1,6 @@
 import { Op, type WhereOptions } from 'sequelize'
 import { visibleWorkSql, type Access } from '../auth/access.js'
+import { tagsAbove } from './tags.js'
 import { Edition, Work, WorkGenre, WorkTag } from '../model/index.js'
 
 export interface Facet {
@@ -30,6 +31,20 @@ export async function libraryFacets(access: Access) {
 
   const genres = counted(await WorkGenre.findAll({ attributes: [['genre', 'value'], [sequelize.fn('MIN', sequelize.col('name')), 'name'], books as never], where: seen, group: ['genre'], raw: true }))
   const tags = counted(await WorkTag.findAll({ attributes: [['tag', 'value'], books as never], where: seen, group: ['tag'], raw: true }))
+  // The levels above a tag ("history" for "history/rome") are choices as well, with every book below them.
+  const above = new Map<string, Set<string>>()
+  const levelled = tags.filter((t) => tagsAbove(t.value).length).map((t) => t.value)
+  if (levelled.length) {
+    const whole = { [Op.and]: [seen, { tag: { [Op.like]: '%/%' } }] }
+    for (const r of (await WorkTag.findAll({ attributes: ['workId', 'tag'], where: whole, raw: true })) as unknown as { workId: string; tag: string }[]) {
+      const own = r.tag.replace(/\s*\/\s*/g, '/')
+      const up = tagsAbove(r.tag)
+      for (const t of up.length ? [...up, own] : []) (above.get(t) ?? above.set(t, new Set()).get(t)!).add(r.workId)
+    }
+    const tops = [...above.keys()].filter((t) => !t.includes('/'))
+    for (let i = 0; i < tops.length; i += 500)
+      for (const r of (await WorkTag.findAll({ attributes: ['workId', 'tag'], where: { [Op.and]: [seen, { tag: { [Op.in]: tops.slice(i, i + 500) } }] }, raw: true })) as unknown as { workId: string; tag: string }[]) above.get(r.tag)!.add(r.workId)
+  }
   const publishers = counted(await Edition.findAll({ attributes: [['publisher', 'value'], books as never], where: { [Op.and]: [seen, { publisher: { [Op.ne]: null } }] }, group: ['publisher'], raw: true }))
 
   // A language can be on the book or on a copy of it; each book counts once.
@@ -50,7 +65,10 @@ export async function libraryFacets(access: Access) {
 
   return {
     genres: ranked(genres.map((g) => ({ value: g.value, name: g.name ?? g.value, books: Number(g.books) }))),
-    tags: ranked(tags.map((t) => ({ value: t.value, name: t.value, books: Number(t.books) }))),
+    tags: ranked([
+      ...tags.filter((t) => !above.has(t.value) && !tagsAbove(t.value).length).map((t) => ({ value: t.value, name: t.value, books: Number(t.books) })),
+      ...[...above].map(([value, set]) => ({ value, name: value, books: set.size }))
+    ]),
     publishers: ranked(publishers.filter((p) => p.value).map((p) => ({ value: p.value, name: p.value, books: Number(p.books) }))),
     languages: ranked([...languages].map(([value, set]) => ({ value, name: value, books: set.size }))),
     years: Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null

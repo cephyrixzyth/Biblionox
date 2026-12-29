@@ -1,0 +1,13 @@
+{
+  "people": "Personas",
+  "role.host": "Presenta",
+  "role.co-host": "Copresenta",
+  "role.guest": "Persona invitada",
+  "role.narrator": "Narración",
+  "role.producer": "Producción",
+  "role.editor": "Edición",
+  "support": "Apoyar este programa",
+  "watch": "Ver",
+  "watch.named": "Ver {title}",
+  "watch.close": "Cerrar vídeo"
+}

@@ -4,12 +4,14 @@ import { useApp } from '../context'
 import { available, currentLocale, saveLocale, t, type StringKey } from '../i18n'
 import { forgetFonts } from '../lib/fonts'
 import { comboOf, DEFAULT_KEYS, keyLabel, READER_ACTIONS, setReaderPrefs, useReaderPrefs, type ReaderAction } from '../lib/prefs'
+import { sit } from '../lib/sittingText'
 import { ev } from '../lib/eveningText'
 import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { own, type OwnKey } from '../lib/ownText'
 import { rt } from '../lib/readingText'
 import { readingFeatures } from '../readers/LookupPanel'
 import { deviceVoices } from '../readers/readaloud'
+import { TapSettings } from './TapSettings'
 
 /** Changes language: saved here and on the server, then the page is drawn again in it. */
 export async function changeLanguage(client: ReturnType<typeof useApp>['client'], code: string) {
@@ -119,6 +121,13 @@ export function PreferencesPage() {
         </label>
       </section>
 
+      <section aria-labelledby="prefs-sitting">
+        <h2 id="prefs-sitting">{sit('pref.heading')}</h2>
+        <label>
+          <input type="checkbox" checked={prefs.sittingNote} onChange={(e) => setReaderPrefs({ sittingNote: e.target.checked })} /> {sit('pref.show')}
+        </label>
+      </section>
+
       <section aria-labelledby="prefs-ratings">
         <h2 id="prefs-ratings">{own('scale')}</h2>
         <label>
@@ -225,6 +234,8 @@ export function PreferencesPage() {
           </button>
         </div>
       </section>
+
+      <TapSettings />
 
       <section aria-labelledby="prefs-keys">
         <h2 id="prefs-keys">{t('prefs.keys')}</h2>

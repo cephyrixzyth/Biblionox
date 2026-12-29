@@ -13,7 +13,7 @@ import { BookTextFile, Edition, File, Holding, ReadingSession } from '../model/i
 /** Timed reading needed before a book's own pace, or the average across books, means anything. */
 const BOOK_SECONDS = 10 * 60
 const BOOK_SHARE = 0.02
-const AVERAGE_SECONDS = 30 * 60
+export const AVERAGE_SECONDS = 30 * 60
 /** A sitting shorter than this says little about pace. */
 const SITTING_SECONDS = 30
 /** Faster than this is skipping through, not reading (about 700 words a minute). */
@@ -22,7 +22,7 @@ const MAX_CHARS_PER_SECOND = 60
 const FASTEST_BOOK_SECONDS = 10 * 60
 const FASTEST_COMIC_SECONDS = 2 * 60
 const CHARS_PER_PASSAGE = 1100
-const CHARS_PER_PAGE = 1800
+export const CHARS_PER_PAGE = 1800
 /** Days of recent sittings the finish date goes by. */
 const RECENT_DAYS = 14
 const RECENT_SECONDS = 10 * 60
@@ -121,6 +121,21 @@ function believable(s: Sitting, chars: number | undefined) {
 }
 
 const total = (list: Sitting[], of: (s: Sitting) => number) => list.reduce((n, s) => n + of(s), 0)
+
+/** Seconds spent in, and text covered of, ebooks of a known size. */
+export async function sizedReading(userId: string): Promise<{ seconds: number; chars: number }> {
+  const sittings = (await sittingsOf(userId)).filter((s) => s.format === 'ebook')
+  const ids = [...new Set(sittings.map((s) => s.workId))]
+  const pages = new Map<string, number>()
+  for (let i = 0; i < ids.length; i += 500)
+    for (const e of await Edition.findAll({ attributes: ['workId', 'pageCount'], where: { workId: { [Op.in]: ids.slice(i, i + 500) }, format: 'ebook' } })) {
+      const n = e.get('pageCount') as number | null
+      if (n) pages.set(e.get('workId') as string, n)
+    }
+  const sizes = await sizesOf(ids, pages)
+  const read = sittings.filter((s) => sizes.has(s.workId) && believable(s, sizes.get(s.workId)))
+  return { seconds: total(read, (s) => s.seconds), chars: total(read, (s) => s.gain * sizes.get(s.workId)!) }
+}
 
 /** Days until done at the rate of recent sittings, on this book if there are any, else on any. */
 function daysToGo(sittings: Sitting[], workId: string, kind: string, secondsLeft: number, now: number): number | null {

@@ -20,6 +20,7 @@ import {
 } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
 import { Equalizer, PlayerQueue, TrackPlayer, type TrackItem } from 'react-native-nitro-player'
+import { bookDone, tidyDownloads } from '../downloadRules'
 import { localFile } from '../downloads'
 import { bestPosition, episodeSaver, localPosition, progressSaver, type ProgressSaver } from '../progress'
 import { kv } from '../storage'
@@ -381,6 +382,10 @@ export async function bookEnded() {
   ending = true
   saver?.update({ fraction: 1, positionSec: book.timeline.duration, finished: true })
   await saver?.flush()
+  if (!book.episode) {
+    bookDone(book.holdingId)
+    if (client) void tidyDownloads(client, book.holdingId).catch(() => undefined)
+  }
   // Up next holds books; an episode ending stops here.
   if (book.episode || !client) return
   const c = client

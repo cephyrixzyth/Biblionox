@@ -1,0 +1,20 @@
+{
+  "title": "Esta sesión",
+  "close": "Cerrar",
+  "time": "Has leído durante {time}.",
+  "pages": "{count} páginas",
+  "pages_one": "{count} página",
+  "range": "del {from} % al {to} %",
+  "feel": "¿Cómo te has sentido?",
+  "notSaved": "No se ha podido guardar. Inténtalo de nuevo.",
+  "mood.delighted": "Encanto",
+  "mood.calm": "Calma",
+  "mood.amused": "Diversión",
+  "mood.gripped": "Intriga",
+  "mood.moved": "Emoción",
+  "mood.puzzled": "Desconcierto",
+  "mood.bored": "Aburrimiento",
+  "mood.sleepy": "Sueño",
+  "pref.heading": "Después de leer",
+  "pref.show": "Resumir cada sesión cuando cierro un libro"
+}

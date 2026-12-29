@@ -13,6 +13,9 @@ import { localEpisodePosition } from './progress'
 import { sh } from '../lib/showsText'
 import { byFolder, ShowMine, ShowRules } from './ShowMine'
 import { ShowSkips } from './ShowSkips'
+import { ep } from '../lib/episodesText'
+import { EpisodeVideo } from './EpisodeVideo'
+import { People, Support } from './People'
 
 const PAGE = 100
 const isMember = (role: string) => role === 'admin' || role === 'user'
@@ -47,6 +50,7 @@ function EpisodeRow({ episode, showTitle, onChange, onOlder }: { episode: Podcas
   const { client, user } = useApp()
   const player = usePlayer()
   const [error, setError] = useState<string | null>(null)
+  const [watching, setWatching] = useState(false)
   const p = episode.progress
   const local = localEpisodePosition(episode.id)
   const at = p && !p.finished ? p.positionSec : local && !local.finished ? (local.positionSec ?? 0) : 0
@@ -84,10 +88,26 @@ function EpisodeRow({ episode, showTitle, onChange, onOlder }: { episode: Podcas
         </span>
       </div>
       {episode.description && <p className="episode-notes">{plainNotes(episode.description, 240)}</p>}
+      <People people={episode.people} />
       <div className="actions">
         <button className="primary" onClick={() => (playingThis ? player.toggle() : player.startEpisode(episode, at))} aria-label={t('podcasts.playNamed', { title: episode.title })}>
           {playingThis && player.playing ? t('player.pause') : at > 0 ? t('podcasts.resume') : t('player.play')}
         </button>
+        {episode.video && (
+          <button
+            aria-expanded={watching}
+            aria-label={watching ? undefined : ep('watch.named', { title: episode.title })}
+            onClick={() => {
+              if (!watching && player.playing) player.toggle()
+              const seen = watching ? localEpisodePosition(episode.id) : null
+              // The list still has the place from before watching.
+              if (seen) onChange({ ...episode, progress: { positionSec: seen.positionSec ?? 0, durationSec: seen.durationSec ?? length, finished: !!seen.finished, updatedAt: new Date().toISOString() } })
+              setWatching(!watching)
+            }}
+          >
+            {ep(watching ? 'watch.close' : 'watch')}
+          </button>
+        )}
         {p?.finished ? (
           <button onClick={() => act(async () => (await client.clearEpisodeProgress(episode.id), { progress: null }))}>{t('podcasts.markUnplayed')}</button>
         ) : (
@@ -115,6 +135,7 @@ function EpisodeRow({ episode, showTitle, onChange, onOlder }: { episode: Podcas
           </a>
         )}
       </div>
+      {watching && <EpisodeVideo episode={episode} at={at} onEnded={() => onChange({ ...episode, progress: { positionSec: 0, durationSec: length, finished: true, updatedAt: new Date().toISOString() } })} />}
       {(error || (episode.status === 'failed' && episode.error)) && (
         <p className="error" role="alert">
           {error ?? episode.error}
@@ -525,6 +546,7 @@ export function PodcastShowPage({ id }: { id: string }) {
             </ul>
           )}
           {show.description && <p className="description">{plainNotes(show.description, 1200)}</p>}
+          <People people={show.people} />
           <div className="actions">
             {show.subscribed ? (
               <button onClick={() => run(async () => (await client.unsubscribePodcast(show.id), setShow({ ...show, subscribed: false })))}>{t('podcasts.unsubscribe')}</button>
@@ -549,6 +571,7 @@ export function PodcastShowPage({ id }: { id: string }) {
                 {t('podcasts.website')}
               </a>
             )}
+            <Support funding={show.funding} />
             {(user.role === 'admin' || show.private) && (
               <button
                 onClick={async () => {

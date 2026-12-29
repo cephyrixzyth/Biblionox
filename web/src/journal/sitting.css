@@ -1,0 +1,7 @@
+.sitting-note { position: fixed; z-index: 70; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 32px)); padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 28px rgb(0 0 0 / .22); }
+.sitting-note p { margin: 0 0 8px; padding-right: 36px; }
+.sitting-note > .icon-button { position: absolute; top: 6px; right: 6px; min-width: 40px; min-height: 40px; }
+.sitting-moods { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.sitting-moods button { min-width: 0; min-height: 40px; padding: 0; font-size: 1.3rem; background: none; border: 2px solid transparent; }
+.sitting-moods button[aria-pressed='true'] { border-color: var(--accent); }
+@media (max-width: 400px) { .sitting-moods { grid-template-columns: repeat(4, 1fr); } }

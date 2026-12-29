@@ -2,7 +2,7 @@ import type { BiblionoxClient } from '@biblionox/api-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readerPrefs, setReaderPrefs, stopSync, syncPrefs } from '../src/lib/prefs'
 import { bookCss } from '../src/readers/EpubReader'
-import { cleanLook, DEFAULT_LOOK, lookCss, lookFor, MAX_BOOK_LOOKS, PAGE_COLOURS, withBookLook } from '../src/readers/pageLook'
+import { cleanLook, DEFAULT_LOOK, grainImage, lookCss, lookFor, MAX_BOOK_LOOKS, PAGE_COLOURS, withBookLook } from '../src/readers/pageLook'
 
 afterEach(() => {
   stopSync()
@@ -77,4 +77,21 @@ describe('page look', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(savePreferences).toHaveBeenCalledWith({ reader: expect.objectContaining({ page: { theme: 'grey' } }) })
   })
+})
+
+describe('paper texture', () => {
+  it('lies behind the words, and an unknown one is left out', () => {
+    const css = lookCss({ ...DEFAULT_LOOK, texture: 'paper' })
+    expect(css).toMatch(/html \{ background-image: url\("data:image\/svg\+xml,[^"]+"\) !important/)
+    // The page under it must let it through.
+    expect(css).toContain('body { background: none !important; }')
+    expect(lookCss(DEFAULT_LOOK)).not.toContain('background-image')
+    expect(cleanLook({ texture: 'linen' })).toEqual({ texture: 'linen' })
+    expect(cleanLook({ texture: 'lava' })).toEqual({})
+  })
+})
+
+it('gives the margins around the page the same grain', () => {
+  expect(grainImage('none')).toBeUndefined()
+  expect(lookCss({ ...DEFAULT_LOOK, texture: 'linen' })).toContain(grainImage('linen'))
 })

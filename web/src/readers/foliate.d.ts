@@ -29,7 +29,7 @@ declare module 'foliate-js/view.js' {
     scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
   export class View extends HTMLElement {
-    book: { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
+    book: { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; dir?: string; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
     /** Where each section starts, as a fraction of the book, plus the end. */
     getSectionFractions?(): number[]
     renderer: Renderer

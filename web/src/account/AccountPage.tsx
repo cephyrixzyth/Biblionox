@@ -6,6 +6,7 @@ import { useApp } from '../context'
 import { ways } from '../lib/waysText'
 import { t, type StringKey } from '../i18n'
 import { api } from '../tools/api'
+import { OwnCopy } from './OwnCopy'
 import { Notice, Section, useAction, useLoad } from '../tools/ui'
 
 interface AccountInfo extends SessionUser {
@@ -72,6 +73,7 @@ export function AccountPage({ session }: { session?: string }) {
       <Assistants />
       <SignOn info={info} reload={reload} />
       <KidsMode />
+      <OwnCopy />
     </>
   )
 }

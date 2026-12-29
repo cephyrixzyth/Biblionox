@@ -68,7 +68,8 @@ describe('comparing books', () => {
     // Together, because SQL Server takes a while over each.
     const columns = await Promise.all(tables.map((t) => qi.describeTable(t)))
     const withWork = tables.filter((_, i) => 'workId' in columns[i])
-    expect(withWork.sort()).toEqual([...WORK_TABLES].sort())
+    // What a merged book's details used to be says nothing about the kept one, so it goes with the book.
+    expect(withWork.filter((t) => t !== 'work_changes').sort()).toEqual([...WORK_TABLES].sort())
   })
 })
 

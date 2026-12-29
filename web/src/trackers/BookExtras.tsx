@@ -1,3 +1,4 @@
+import { ChangeList } from './ChangeList'
 import { useState } from 'react'
 import { useApp } from '../context'
 import { href } from '../router'
@@ -99,6 +100,7 @@ export function BookDetailsPanel({ workId, onChange }: { workId: string; onChang
 function Details({ workId, onChange }: { workId: string; onChange: () => void }) {
   const meta = useLoad(() => api<{ effective: Effective; writeFiles: boolean }>(`/works/${workId}/metadata`), [workId])
   const [editing, setEditing] = useState(false)
+  const [version, setVersion] = useState(0)
   const [form, setForm] = useState<Record<string, string>>({})
   const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const [errors, setErrors] = useState<{ provider: string; error: string }[]>([])
@@ -127,6 +129,7 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
       const r = await api<{ writeJobId: string | null }>(`/works/${workId}/metadata`, 'PATCH', body)
       setEditing(false)
       meta.reload()
+      setVersion((n) => n + 1)
       onChange()
       return r.writeJobId ? tr('meta.savedWriting') : tr('meta.saved')
     })
@@ -245,6 +248,7 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
                     await api(`/works/${workId}/metadata/apply`, 'POST', { candidate: c })
                     setCandidates(null)
                     meta.reload()
+                    setVersion((n) => n + 1)
                     onChange()
                     return tr('meta.applied', { provider: c.provider.replace(/^builtin\./, '') })
                   })
@@ -255,6 +259,16 @@ function Details({ workId, onChange }: { workId: string; onChange: () => void })
             </li>
           ))}
         </ul>
+      )}
+      {!editing && (
+        <ChangeList
+          workId={workId}
+          version={version}
+          onUndone={() => {
+            meta.reload()
+            onChange()
+          }}
+        />
       )}
     </div>
   )

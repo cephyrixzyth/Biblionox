@@ -25,6 +25,7 @@ interface AdminLibrary {
   writeMetadata?: boolean
   joinBooks?: boolean
   readDetails?: boolean
+  packPictures?: boolean
   lastScan?: { finishedAt: string | null; added: number; missing: number; error: string | null; problems: string[]; moreProblems: number } | null
 }
 interface LibraryTypeInfo {
@@ -223,6 +224,22 @@ function Libraries() {
                     }
                   />{' '}
                   {t('admin.readDetails')}
+                </label>
+              )}
+              {(l.type === 'comics' || l.type === 'manga') && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!l.packPictures}
+                    disabled={action.busy}
+                    onChange={(e) =>
+                      void action.run(async () => {
+                        await api(`/admin/libraries/${l.id}`, 'PATCH', { packPictures: e.target.checked })
+                        reload()
+                      })
+                    }
+                  />{' '}
+                  {t('admin.packPictures')}
                 </label>
               )}
               {l.lastScan && <LastScan scan={l.lastScan} />}

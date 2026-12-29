@@ -3,6 +3,19 @@ import { XMLParser } from 'fast-xml-parser'
 import { APP_NAME } from '../meta.js'
 import { assertPublicUrl } from '../net/guard.js'
 
+/** Someone in a show or an episode. The role is in lower case, as the feed gives it. */
+export interface FeedPerson {
+  name: string
+  role: string
+  url: string | null
+}
+
+/** A page where people can support the show, with the show's own words for it. */
+export interface FeedFunding {
+  url: string
+  text: string | null
+}
+
 /** What a feed says about the show. */
 export interface FeedShow {
   title: string
@@ -13,6 +26,8 @@ export interface FeedShow {
   language?: string
   explicit: boolean
   categories: string[]
+  people: FeedPerson[]
+  funding: FeedFunding[]
   /** The show moved: the feed names its new address. */
   newFeedUrl?: string
 }
@@ -35,6 +50,7 @@ export interface FeedEpisode {
   chaptersUrl?: string
   transcriptUrl?: string
   explicit: boolean
+  people: FeedPerson[]
 }
 
 export interface ParsedFeed {
@@ -79,7 +95,7 @@ export const parser = new XMLParser({
   trimValues: true,
   processEntities: true,
   htmlEntities: true,
-  isArray: (name) => ['item', 'entry', 'link', 'itunes:category', 'category', 'podcast:transcript', 'enclosure'].includes(name)
+  isArray: (name) => ['item', 'entry', 'link', 'itunes:category', 'category', 'podcast:transcript', 'podcast:person', 'podcast:funding', 'enclosure'].includes(name)
 })
 
 export type Node = Record<string, unknown>
@@ -137,6 +153,22 @@ export function absolute(href: string | undefined, base: string): string | undef
 /** Strips tags from a short plain-text field (titles can carry HTML in some feeds). */
 export const plain = (s: string | undefined) => s?.replace(/<[^>]*>/g, '').trim() || undefined
 
+function people(node: Node, base: string): FeedPerson[] {
+  const list = ((node['podcast:person'] as unknown[]) ?? []).flatMap((p) => {
+    const name = plain(text(p))?.slice(0, 200)
+    return name ? [{ name, role: (attr(p, 'role') ?? 'host').toLowerCase().slice(0, 60), url: absolute(attr(p, 'href'), base) ?? null }] : []
+  })
+  return list.slice(0, 50)
+}
+
+function funding(channel: Node, base: string): FeedFunding[] {
+  const list = ((channel['podcast:funding'] as unknown[]) ?? []).flatMap((f) => {
+    const url = absolute(attr(f, 'url'), base)
+    return url ? [{ url, text: plain(text(f))?.slice(0, 200) ?? null }] : []
+  })
+  return list.slice(0, 10)
+}
+
 function categories(channel: Node): string[] {
   const out: string[] = []
   const walk = (list: unknown) => {
@@ -180,7 +212,8 @@ function rssEpisode(item: Node, base: string, showImage: string | undefined): Fe
     link: absolute(text((item.link as unknown[])?.[0]), base),
     chaptersUrl: absolute(attr(item['podcast:chapters'], 'url'), base),
     transcriptUrl: transcript?.url,
-    explicit: yes(text(item['itunes:explicit']))
+    explicit: yes(text(item['itunes:explicit'])),
+    people: people(item, base)
   }
 }
 
@@ -204,7 +237,8 @@ function atomEpisode(entry: Node, base: string, showImage: string | undefined): 
     enclosureSize: int(attr(enclosure, 'length')) || undefined,
     imageUrl: showImage,
     link: absolute(attr(atomLink(entry, 'alternate'), 'href'), base),
-    explicit: false
+    explicit: false,
+    people: people(entry, base)
   }
 }
 
@@ -231,6 +265,8 @@ export function parseFeed(xml: string, base: string): ParsedFeed {
       language: text(channel.language)?.slice(0, 35),
       explicit: yes(text(channel['itunes:explicit'])),
       categories: categories(channel),
+      people: people(channel, base),
+      funding: funding(channel, base),
       newFeedUrl: absolute(text(channel['itunes:new-feed-url']), base)
     }
     const items = ((channel.item ?? (doc['rdf:RDF'] as Node | undefined)?.item) as Node[] | undefined) ?? []
@@ -246,7 +282,9 @@ export function parseFeed(xml: string, base: string): ParsedFeed {
       siteUrl: absolute(attr(atomLink(feed, 'alternate'), 'href'), base),
       language: attr(feed, 'xml:lang'),
       explicit: false,
-      categories: []
+      categories: [],
+      people: people(feed, base),
+      funding: funding(feed, base)
     }
     episodes = ((feed.entry as Node[]) ?? []).map((e) => atomEpisode(e, base, image)).filter((e): e is FeedEpisode => !!e)
   } else {

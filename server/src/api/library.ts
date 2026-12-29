@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { authorProfile } from '../library/author-profile.js'
 import { existsSync } from 'node:fs'
 import { seriesProgress } from '../library/series-progress.js'
 import { letterStarts } from '../library/letters.js'
@@ -487,7 +488,7 @@ export function libraryRouter(): Router {
       )
       const userId = req.user!.get('id') as string
       const progress = kind === 'series' ? await seriesProgress(id, links, works, userId, access) : undefined
-      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}) })
+      res.json({ id: row.get('id'), name: row.get('name'), works: await worksJson(works, userId, access), ...(progress ? { progress } : {}), ...(kind === 'authors' ? { profile: await authorProfile(id) } : {}) })
     })
   authed.get('/series', people('series'))
   authed.get('/series/:id', personWorks('series'))

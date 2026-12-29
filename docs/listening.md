@@ -57,6 +57,17 @@ see are offered.
 Open **Bookmarks** in the player to mark the current place, with an optional note. Notes can be
 edited later.
 
+A clip keeps a stretch of the book instead of one place. **Clip the last 30 seconds** keeps what you
+just heard. For anything else, press **Start a clip here**, play on, and press **End the clip**. A
+clip can be five minutes at most. Press its times to play it; it stops at its end. **Download the
+clip** gives you the stretch as an MP3, for accounts that may download. The server needs ffmpeg for
+that, which the Docker image has.
+
+## Hearing a sample
+
+An audiobook you haven't started has **Hear a sample** on its page. It plays two minutes from near
+the front, past the opening credits. Your place, your history and your stats stay as they were.
+
 ## Audio tools
 
 Tracks play in the order they are numbered (`2.mp3` before `10.mp3`). A book kept in a folder per

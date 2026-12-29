@@ -142,5 +142,20 @@
   "check.here": "{title}: está aquí",
   "check.move": "{title}: pasar a esta balda",
   "check.hereShort": "Está aquí",
-  "check.moveShort": "Pasar a esta balda"
+  "check.moveShort": "Pasar a esta balda",
+  "pages.title": "Páginas",
+  "pages.marked": "Con marcador",
+  "pdf.trim": "Recortar márgenes",
+  "bar.hide": "Ocultar la barra",
+  "bar.show": "Mostrar la barra",
+  "jump.back": "Volver al {percent} %",
+  "own.title": "Tus datos",
+  "own.help": "Un archivo con todo lo que has creado aquí: valoraciones, reseñas, fechas y sesiones de lectura, subrayados y notas, posiciones, estantes, listas, metas y palabras guardadas. No contiene libros, contraseñas ni claves.",
+  "own.get": "Descargar mis datos",
+  "pace.title": "Velocidad de lectura",
+  "pace.words": "{count} palabras por minuto",
+  "pace.words_one": "{count} palabra por minuto",
+  "pace.pages": "{count} páginas por hora",
+  "pace.pages_one": "{count} página por hora",
+  "pace.from": "Una estimación a partir de {hours} horas con libros de extensión conocida."
 }

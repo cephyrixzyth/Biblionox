@@ -43,4 +43,11 @@ test('an admin edits a book’s details from its page', async ({ page }) => {
   await expect(page.locator('.subtitle')).toHaveText('Field Notes from the Quay')
   await expect(page.getByText('By Bo Second, Cy Third')).toBeVisible()
   await expect(page.getByText('your edit').first()).toBeVisible()
+  // Changed by mistake: the latest change can be put back.
+  const changes = page.getByRole('region', { name: 'Changes to the details' })
+  await expect(changes.getByRole('listitem').first()).toContainText('Edited by')
+  if (process.env.SHOT_DIR) await changes.scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${process.env.SHOT_DIR}/changes.png` }))
+  await changes.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.subtitle')).toHaveCount(0)
+  await expect(page.getByText('By Bo Second, Cy Third')).toHaveCount(0)
 })

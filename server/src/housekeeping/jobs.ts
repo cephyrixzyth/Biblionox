@@ -4,6 +4,7 @@ import { Op } from 'sequelize'
 import { AccountLink, AuthSession, Job, ProgressEvent } from '../model/index.js'
 import { importCalibreLibrary, type CalibreImportReport } from '../importers/calibre.js'
 import { Work } from '../model/index.js'
+import { lookUpAuthors } from '../library/author-profile.js'
 import { tidyActivity } from '../activity/log.js'
 import { evaluateRecentReaders } from '../social/achievements.js'
 import { emptyOldTrash } from './duplicates.js'
@@ -13,6 +14,7 @@ import { tidyUploads } from './uploads.js'
 export const RENAME_APPLY_JOB = 'rename.apply'
 export const CALIBRE_IMPORT_JOB = 'calibre.import'
 export const DB_STATS_JOB = 'db.stats'
+export const AUTHORS_JOB = 'authors.look-up'
 const DAY = 24 * 60 * 60 * 1000
 const KEPT_JOB_TYPES = ['pdf.ocr']
 
@@ -102,6 +104,18 @@ export function defineHousekeepingJobs(queue: JobQueue) {
         async run(ctx) {
           ctx.state.report = await importCalibreLibrary(Work.sequelize!, ctx.payload.folder, ctx.payload.libraryId)
           await refreshPlannerStats(Work.sequelize!)
+        }
+      }
+    ]
+  })
+
+  queue.define<Record<string, never>, { looked?: number; found?: number }>(AUTHORS_JOB, {
+    maxAttempts: 1,
+    stages: [
+      {
+        name: 'look-up',
+        async run(ctx) {
+          Object.assign(ctx.state, await lookUpAuthors({ progress: (share) => ctx.progress(share), stopped: () => ctx.signal.aborted }))
         }
       }
     ]

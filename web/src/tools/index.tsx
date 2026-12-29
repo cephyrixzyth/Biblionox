@@ -13,6 +13,8 @@ import { DuplicatesPage } from './DuplicatesPage'
 import { HealthPage } from './HealthPage'
 import { InboxPage } from './InboxPage'
 import { PhysicalPage } from './PhysicalPage'
+import { FamilyPage } from '../family/FamilyPage'
+import { StoragePage } from './StoragePage'
 import { TopicsPage } from './TopicsPage'
 import './tools.css'
 
@@ -21,6 +23,8 @@ export const TOOL_PAGES: Record<string, ComponentType> = {
   inbox: InboxPage,
   health: HealthPage,
   duplicates: DuplicatesPage,
+  storage: StoragePage,
+  family: FamilyPage,
   activity: ActivityPage,
   doctor: DoctorPage,
   physical: PhysicalPage,

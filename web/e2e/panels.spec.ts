@@ -68,9 +68,11 @@ test('a book’s page can be arranged by button and by dragging, and stays that 
   expect((await panelIds(page)).indexOf('journal')).toBe(0)
 
   await page.getByRole('button', { name: 'Arrange page' }).click()
+  // Listened for beforehand: the save can be over before the page is seen to have changed.
+  const saved = page.waitForResponse((r) => r.url().endsWith('/me/preferences') && r.request().method() === 'PUT')
   await page.getByRole('button', { name: 'Back to the default' }).click()
   await expect.poll(() => panelIds(page)).toEqual(before)
-  await page.waitForResponse((r) => r.url().endsWith('/me/preferences') && r.request().method() === 'PUT')
+  await saved
 })
 
 test('layouts are saved by name, exported, imported and refused when damaged', async ({ page }) => {

@@ -1,4 +1,5 @@
 import express, { type Request, type Response, type Router } from 'express'
+import { isChild } from '../family/limits.js'
 import { accessFor } from '../auth/access.js'
 import { getAuthConfig } from '../auth/config.js'
 import { signInFrom } from '../auth/devices.js'
@@ -25,6 +26,7 @@ export async function sessionUserJson(user: User) {
     role: user.get('role'),
     canDownload: a.canDownload,
     kidsMode: a.kidsMode,
+    child: isChild(user),
     twoFactor: hasTwoFactor(user)
   }
 }

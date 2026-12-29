@@ -126,6 +126,13 @@ describe('the issue before and after', () => {
     expect(titles((await around('Loose').expect(200)).body)).toEqual([null, null])
   })
 
+  it('gives the next copy of the same kind when asked for one', async () => {
+    const kind = (format: string) => request(app).get(`/api/v2/holdings/${made['Harbour 1'].holding}/neighbours?format=${format}`).set(me.auth)
+    expect((await kind('comic').expect(200)).body.next.title).toBe('Harbour 2')
+    expect((await kind('audiobook').expect(200)).body.next).toBeNull()
+    await kind('vinyl').expect(400)
+  })
+
   it('passes over what the person may not see or has no copy to open', async () => {
     // Issue 3 is in a library the child has no access to, and issue 4 is rated too high.
     await kid.user.update({ maxAgeRating: 12 })

@@ -27,5 +27,9 @@
   "letters": "Space between letters",
   "words": "Space between words",
   "paragraphs": "Space between paragraphs",
-  "paragraphs.own": "Keep the book's paragraph spacing"
+  "paragraphs.own": "Keep the book's paragraph spacing",
+  "texture": "Page grain",
+  "texture.none": "None",
+  "texture.paper": "Paper",
+  "texture.linen": "Linen"
 }

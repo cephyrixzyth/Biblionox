@@ -3,7 +3,7 @@ import { cft } from '../lib/comfortText'
 import { rt } from '../lib/readingText'
 import { canPaintStarts } from './wordStarts'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
-import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_THEMES, pageColours, readable, SPACING, withBookLook, type PageLook } from './pageLook'
+import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_TEXTURES, PAGE_THEMES, pageColours, readable, SPACING, withBookLook, type PageLook } from './pageLook'
 import './pageLook.css'
 import './comfort.css'
 
@@ -74,6 +74,16 @@ export function PageLookSettings({ workId }: { workId: string }) {
           <input type="range" min={0} max={SPACING.paragraphs} step={0.25} value={value.paragraphs} onChange={(e) => change({ paragraphs: Number(e.target.value) })} />
         </label>
       )}
+      <label>
+        {cft('texture')}
+        <select value={value.texture} onChange={(e) => change({ texture: e.target.value as PageLook['texture'] })}>
+          {PAGE_TEXTURES.map((x) => (
+            <option key={x} value={x}>
+              {cft(`texture.${x}`)}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         {t('pageLook.margins')}
         <select value={value.margins} onChange={(e) => change({ margins: e.target.value as PageLook['margins'] })}>

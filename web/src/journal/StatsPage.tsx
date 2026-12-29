@@ -8,6 +8,7 @@ import { duration, localZone, monthName, shortDate, starsText } from './format'
 import { Habits } from './Habits'
 import { dailyMinutes, MoreGoals } from './MoreGoals'
 import { monthOf, monthTitle } from './months'
+import { ReadingSpeed } from './ReadingSpeed'
 import { Stars } from './Stars'
 
 const RANGES = [7, 30, 90, 365]
@@ -237,6 +238,7 @@ export function StatsPage() {
       )}
 
       {insights && <Records records={insights.records} />}
+      <ReadingSpeed />
 
       <section aria-labelledby="h-years">
         <h2 id="h-years">{t('stats.yearInReview')}</h2>

@@ -1,0 +1,12 @@
+{
+  "last30": "Clip the last 30 seconds",
+  "start": "Start a clip here",
+  "started": "The clip starts at {time}. Play on, then end it.",
+  "tooLong": "A clip is five minutes at most. This one started at {time}.",
+  "end": "End the clip at {time}",
+  "cancel": "Cancel the clip",
+  "play": "Play the clip from {from} to {to}",
+  "download": "Download the clip",
+  "sample.play": "Hear a sample",
+  "sample.stop": "Stop the sample"
+}

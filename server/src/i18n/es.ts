@@ -35,6 +35,7 @@ export const es: Record<string, string> = {
   '{name} replied to your comment': '{name} respondió a tu comentario',
   '{name} commented on your activity': '{name} comentó tu actividad',
   '{name} invites you to read {title} together': '{name} te invita a leer {title} en compañía',
+  '{name} set the next meeting of {title}': '{name} ha fijado la próxima reunión de {title}',
   'Test notification': 'Notificación de prueba',
   'Notifications from Biblionox reach you here.': 'Las notificaciones de Biblionox te llegan aquí.',
   ebook: 'libro electrónico',

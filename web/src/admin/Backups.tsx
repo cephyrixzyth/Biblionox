@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sizeText } from '../lib/sizeText'
 import { confirmRemove } from '../components/ask'
 import { t, type StringKey } from '../i18n'
 import { api, waitForJob } from '../tools/api'
@@ -27,17 +28,6 @@ interface Overview {
 }
 
 const SERVERS: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mssql: 'SQL Server' }
-
-function sizeText(bytes: number) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let n = bytes
-  let i = 0
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024
-    i++
-  }
-  return `${n.toFixed(n < 10 && i ? 1 : 0)} ${units[i]}`
-}
 
 const hourText = (hour: number) => new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 

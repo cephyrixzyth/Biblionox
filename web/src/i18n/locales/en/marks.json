@@ -10,5 +10,7 @@
   "page.printed": "page {page}",
   "clock": "Show the time",
   "awake": "Keep the screen on",
-  "magnifier": "Magnifier"
+  "magnifier": "Magnifier",
+  "others.show": "Show passages others marked",
+  "others.by": "Marked by {names}"
 }

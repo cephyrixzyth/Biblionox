@@ -25,6 +25,7 @@ main button.tools-link { min-height: 0; border: 0; background: none; padding: 0;
 .tools-check { display: flex; gap: 8px; align-items: center; }
 .tools-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tools-table th, .tools-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--surface); word-break: break-all; }
+.tools-table caption { text-align: left; font-weight: 600; font-size: 1.05rem; padding: 20px 4px 6px; }
 .tools-annotation blockquote { margin: 0 0 4px; padding-left: 12px; border-left: 3px solid var(--accent); font-family: var(--font-reading); }
 
 /* Trackers, history import and book details */

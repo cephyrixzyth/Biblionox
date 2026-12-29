@@ -1,4 +1,4 @@
-import type { Annotation, MarkStyleName } from '@biblionox/api-client'
+import type { Annotation, MarkStyleName, OthersPassage } from '@biblionox/api-client'
 import { FootnoteHandler, type FootnoteRender } from 'foliate-js/footnotes.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -18,8 +18,9 @@ import { READALONG_CSS, ReadAlongController } from '../readalong/controller'
 import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/timing'
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
+import { tapPage } from './taps'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
-import { lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
+import { grainImage, lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
 import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
@@ -32,7 +33,9 @@ import { paintWordStarts } from './wordStarts'
 import { rt } from '../lib/readingText'
 import { mk } from '../lib/marksText'
 import { MarkStyle, type MarkLook } from './MarkStyle'
+import { OthersMarks, useOthersMarks } from './OthersMarks'
 import { drawnMark, drawStyle, styleData, styleOf } from './markStyles'
+import { watchJumps } from './jumpBack'
 import { PageJump } from './PageJump'
 import { MARK_COLORS } from './pdf-marks'
 import { ReaderChrome } from './ReaderChrome'
@@ -49,6 +52,8 @@ export interface EpubSettings {
 
 const SETTINGS_KEY = 'biblionox.epub'
 const DEFAULTS: EpubSettings = { flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }
+/** Someone else's mark: a thin grey line, so it isn't taken for one's own. */
+const othersMark = (p: OthersPassage) => ({ value: p.locator, color: '#8a8a8a', style: 'underline' as const })
 /** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
 const drawable = (list: Annotation[]) => list.filter((a) => a.locator?.startsWith('epubcfi('))
 
@@ -82,7 +87,7 @@ export function bookCss(s: EpubSettings, colors: { bg: string; text: string; acc
 /** E-paper is always black on white, whatever page theme was chosen. */
 function pageLook(workId: string): PageLook {
   const look = lookFor(readerPrefs(), workId)
-  return readerPrefs().eink ? { ...look, theme: 'app' } : look
+  return readerPrefs().eink ? { ...look, theme: 'app', texture: 'none' } : look
 }
 
 function themeColors(look: PageLook) {
@@ -108,6 +113,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View | null>(null)
   const [settings, setSettings] = useState(loadSettings)
+  const [jumped, setJumped] = useState<RelocateDetail | null>(null)
+  const jumps = useRef<ReturnType<typeof watchJumps> | null>(null)
   const [loc, setLoc] = useState<RelocateDetail | null>(null)
   const [toc, setToc] = useState<TocItem[]>([])
   const [panel, setPanel] = useState<Panel>(null)
@@ -123,11 +130,18 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const goneToFirst = useRef(false)
   const searchRun = useRef(0)
   annotationsRef.current = annotations
+  const otherMarks = useOthersMarks(holding.id)
+  const others = useRef<OthersPassage[]>([])
+  /** Others' passages, but for those at the very place of one's own mark: that one keeps its look. */
+  const othersShown = () => {
+    const mine = new Set(annotationsRef.current.map((a) => a.locator))
+    return others.current.filter((p) => p.locator.startsWith('epubcfi(') && !mine.has(p.locator))
+  }
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
   const ownLook = lookFor(prefs, work.id)
-  const stage = prefs.eink || ownLook.theme === 'app' ? undefined : { background: pageColours({ ...ownLook, theme: ownLook.theme }).bg }
+  const stage = prefs.eink ? undefined : { backgroundColor: ownLook.theme === 'app' ? undefined : pageColours({ ...ownLook, theme: ownLook.theme }).bg, backgroundImage: grainImage(ownLook.texture) }
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const fontsRef = useRef<LoadedFont[]>([])
   fontsRef.current = fonts
@@ -172,8 +186,18 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     settings: () => setPanel((p) => (p === 'settings' ? null : 'settings')),
     back: () => (note ? setNote(null) : panel ? setPanel(null) : undefined)
   })
+  const turnRef = useRef(turn)
+  turnRef.current = turn
   const keyRef = useRef(keyListener)
   keyRef.current = keyListener
+
+  // Others' passages go on the page, and off it, as the switch says.
+  useEffect(() => {
+    if (!ready) return
+    for (const p of othersShown()) void viewRef.current?.deleteAnnotation({ value: p.locator })
+    others.current = otherMarks.shown
+    for (const p of othersShown()) void viewRef.current?.addAnnotation(othersMark(p))
+  }, [ready, otherMarks.shown])
 
   // The names already in use, offered while typing one.
   useEffect(() => {
@@ -221,6 +245,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
         if (!Number.isFinite(d.fraction)) return
         setLoc(d)
+        jumps.current?.moved()
         saver.update({ fraction: d.fraction, locator: d.cfi, finished: d.fraction >= 0.999 })
         // E-paper screens keep a ghost of earlier pages; a black-then-white flash clears it.
         const every = readerPrefs().eink ? readerPrefs().einkRefreshEvery : 0
@@ -254,6 +279,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       })
       // Overlays are rebuilt each time a section loads, so redraw that section's highlights.
       view.addEventListener('create-overlay', () => {
+        for (const p of othersShown()) void view!.addAnnotation(othersMark(p))
         for (const a of drawable(annotationsRef.current)) void view!.addAnnotation(drawnMark(a))
       })
       view.addEventListener('load', (e) => {
@@ -263,7 +289,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
         doc.addEventListener('click', (ev) => {
           const found = pictureAt(ev.target)
-          if (found) setPicture(found)
+          if (found) return setPicture(found)
+          const frame = doc.defaultView?.frameElement?.getBoundingClientRect()
+          const page = host.current?.getBoundingClientRect()
+          if (frame && page) tapPage(ev, ev.clientX + frame.left, ev.clientY + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
         })
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
@@ -296,6 +325,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       else await view.init({ showTextStart: true })
       if (cancelled) return
       setReady(true)
+      jumps.current = watchJumps(view, setJumped)
       if (find) {
         setPanel('search')
         void runSearch(find.words, !find.at)
@@ -442,17 +472,23 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   }
 
   /** Changes how a passage is marked; the next one is marked the same way. */
-  async function restyle(a: Annotation, look: MarkLook) {
+  const restyling = useRef<Promise<void>>(Promise.resolve())
+  function restyle(a: Annotation, look: MarkLook) {
     setReaderPrefs({ mark: look })
     const next = { ...a, color: look.color, data: styleData(look.style) }
-    try {
-      await store.update(a.id, { color: next.color, data: next.data })
-      setAnnotations((l) => l.map((x) => (x.id === a.id ? next : x)))
-      await viewRef.current?.deleteAnnotation({ value: a.locator })
-      await viewRef.current?.addAnnotation(drawnMark(next))
-    } catch (e) {
-      setError((e as Error).message)
-    }
+    // Shown at once, so a colour picked right after a line starts from that line, and saved in turn.
+    setAnnotations((l) => l.map((x) => (x.id === a.id ? next : x)))
+    restyling.current = restyling.current.then(async () => {
+      try {
+        await store.update(a.id, { color: next.color, data: next.data })
+        await viewRef.current?.deleteAnnotation({ value: a.locator })
+        await viewRef.current?.addAnnotation(drawnMark(next))
+      } catch (e) {
+        // Not kept, so back to how it was, unless something else has been picked since.
+        setAnnotations((l) => l.map((x) => (x === next ? a : x)))
+        setError((e as Error).message)
+      }
+    })
   }
 
   async function removeAnnotation(a: Annotation) {
@@ -567,8 +603,14 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
         {/* The margins around the book take the page colour too. */}
         <div className="reader-stage" style={stage}>
-          <div className="reader-host" ref={host} />
+          {/* The chapter is a document of its own and tells of its own taps; these are the ones in the margins. */}
+          <div className="reader-host" ref={host} onClick={(e) => tapPage(e.nativeEvent, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), viewRef.current?.book.dir === 'rtl', turn)} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {jumped && (
+            <button className="jump-back" onClick={() => void jumps.current?.back()}>
+              {rt('jump.back', { percent: Math.round(jumped.fraction * 100) })}
+            </button>
+          )}
           {picture && <PictureZoom picture={picture} onClose={() => setPicture(null)} />}
           {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}
@@ -648,7 +690,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                       <button className="link" onClick={() => void viewRef.current?.goTo(a.locator)}>
                         {a.text}
                       </button>
-                      {drawable([a]).length > 0 && a.kind === 'highlight' && <MarkStyle color={a.color ?? MARK_COLORS[0]} style={styleOf(a)} onChange={(look) => void restyle(a, look)} />}
+                      {drawable([a]).length > 0 && a.kind === 'highlight' && <MarkStyle color={a.color ?? MARK_COLORS[0]} style={styleOf(a)} onChange={(look) => restyle(a, look)} />}
                       <textarea
                         aria-label={t('reader.notePrompt')}
                         defaultValue={a.note ?? ''}
@@ -672,6 +714,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
                     </li>
                   ))}
                 </ul>
+                {!store.isLocal && <OthersMarks found={otherMarks.found} onGo={(at) => void viewRef.current?.goTo(at)} />}
               </>
             )}
             {panel === 'settings' && (

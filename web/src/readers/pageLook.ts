@@ -9,7 +9,12 @@ export type PageTheme = (typeof PAGE_THEMES)[number]
 export const PAGE_MARGINS = ['narrow', 'normal', 'wide'] as const
 export type PageMargins = (typeof PAGE_MARGINS)[number]
 
+export const PAGE_TEXTURES = ['none', 'paper', 'linen'] as const
+export type PageTexture = (typeof PAGE_TEXTURES)[number]
+
 export interface PageLook {
+  /** A faint grain behind the words. */
+  texture: PageTexture
   theme: PageTheme
   margins: PageMargins
   justify: boolean
@@ -28,7 +33,7 @@ export interface PageLook {
   paragraphs: number | null
 }
 
-export const DEFAULT_LOOK: PageLook = { theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
+export const DEFAULT_LOOK: PageLook = { texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
 
 /** Colours of the book page itself, so they stay the same whatever the app's theme is. */
 export const PAGE_COLOURS: Record<Exclude<PageTheme, 'app' | 'own'>, { bg: string; text: string; accent: string; scheme: 'light' | 'dark' }> = {
@@ -76,6 +81,7 @@ export function cleanLook(input: unknown): Partial<PageLook> {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const out: Partial<PageLook> = {}
   if ((PAGE_THEMES as readonly unknown[]).includes(raw.theme)) out.theme = raw.theme as PageTheme
+  if ((PAGE_TEXTURES as readonly unknown[]).includes(raw.texture)) out.texture = raw.texture as PageTexture
   if ((PAGE_MARGINS as readonly unknown[]).includes(raw.margins)) out.margins = raw.margins as PageMargins
   if (typeof raw.justify === 'boolean') out.justify = raw.justify
   if (typeof raw.hyphenate === 'boolean') out.hyphenate = raw.hyphenate
@@ -107,6 +113,17 @@ export function withBookLook(books: LookPrefs['pageBooks'], workId: string, look
   return Object.fromEntries(rest.slice(-MAX_BOOK_LOOKS))
 }
 
+/** The grain is mid-grey and mostly clear, so it shows on light and dark pages and leaves the words alone. */
+const GRAIN: Record<Exclude<PageTexture, 'none'>, string> = {
+  paper: "<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .4 0 0 0 .32 -.04'/></filter><rect width='220' height='220' filter='url(#f)'/></svg>",
+  linen: "<svg xmlns='http://www.w3.org/2000/svg' width='6' height='6'><path d='M0 .5h6M0 3.5h6' stroke='rgb(128,118,104)' stroke-opacity='.13'/><path d='M.5 0v6M3.5 0v6' stroke='rgb(128,118,104)' stroke-opacity='.09'/></svg>"
+}
+
+/** The grain as a CSS background, for the page and for the margins around it. */
+export function grainImage(texture: PageTexture): string | undefined {
+  return texture === 'none' ? undefined : `url("data:image/svg+xml,${encodeURIComponent(GRAIN[texture])}")`
+}
+
 /** The rules added to each book page for these settings. */
 export function lookCss(look: PageLook): string {
   const rules: string[] = []
@@ -117,6 +134,10 @@ export function lookCss(look: PageLook): string {
   if (look.words) rules.push(`${text} { word-spacing: ${look.words}em !important; }`)
   if (look.paragraphs !== null) rules.push(`p { margin-block: 0 ${look.paragraphs}em !important; }`)
   if (look.starts) rules.push(WORD_STARTS_CSS)
+  if (look.texture !== 'none') {
+    rules.push(`html { background-image: ${grainImage(look.texture)} !important; }`)
+    rules.push('body { background: none !important; }')
+  }
   if (look.theme !== 'app') {
     // A book that colours its own text would vanish on a page of another colour.
     rules.push(`html { color-scheme: ${pageColours({ ...look, theme: look.theme }).scheme}; }`)

@@ -40,6 +40,10 @@ Under **Your reading** you can:
 
 The readers and the book page show how long is left, such as “About 3 h 10 min left”. It comes from your own reading sessions in that book. With too few yet, your average pace across other books is used, which needs the book to have been read for [search](./search) or to have a page count. An audiobook goes by its remaining length at your playback speed.
 
+**Stats** also shows your reading speed, in words a minute and pages an hour, once you have read for half an hour in ebooks whose length is known.
+
+When you close a book after two minutes or more, a small card sums up the sitting: how long it was, the pages, and how far you got. You can mark how it felt; the face then shows beside that sitting on the book's page. Turn the card off under **Preferences → After reading**.
+
 The book page also gives a likely finish date, from how much you have read in the last two weeks. When there is too little to go on, nothing is shown.
 
 ## Words and reading ease

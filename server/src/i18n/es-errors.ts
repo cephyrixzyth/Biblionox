@@ -366,6 +366,9 @@ export const esErrors: Record<string, string> = {
   'That is too many people at once': 'Son demasiadas personas a la vez',
   "One of those people isn't on this server": 'Una de esas personas no está en este servidor',
   'Join first': 'Únete primero',
+  "That isn't a date": 'Eso no es una fecha',
+  'That is enough books for one vote': 'Ya hay bastantes libros para una votación',
+  'Share your own reading first': 'Comparte primero tus lecturas',
 
   // Printed books
   'Scan or type a code': 'Escanea o escribe un código',
@@ -616,6 +619,20 @@ export const esErrors: Record<string, string> = {
   'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
   'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
   'The episode could not be reached': 'No se pudo acceder al episodio',
+  'The daily time must be 5 to 1440 minutes': 'El tiempo diario debe ser de 5 a 1440 minutos',
+  'Bedtime must be a time such as 20:30': 'La hora de dormir debe ser una hora como 20:30',
+  'Bedtime needs a start and an end': 'La hora de dormir necesita un principio y un final',
+  'It is bedtime. The books open again in the morning.': 'Es hora de dormir. Los libros se abren otra vez por la mañana.',
+  "Today's reading time is used up. The books open again tomorrow.": 'Se acabó el tiempo de lectura de hoy. Los libros se abren otra vez mañana.',
+  'No child has this account. Give it an age limit first.': 'Esta cuenta no es de un niño. Ponle antes un límite de edad.',
+  'Choose one of the stickers': 'Elige una de las pegatinas',
+  'A shelf cannot stand inside itself': 'Una estantería no puede estar dentro de sí misma',
+  'There is nothing to undo': 'No hay nada que deshacer',
+  'These details have changed since. Look again before undoing': 'Estos datos han cambiado después. Vuelve a mirarlos antes de deshacer',
+  'A clip ends after it starts': 'Un fragmento termina después de empezar',
+  'A clip is five minutes at most': 'Un fragmento dura cinco minutos como máximo',
+  'That is after the end of the book': 'Eso queda después del final del libro',
+  'The clip could not be cut from this file': 'No se pudo recortar el fragmento de este archivo',
   '{1} can hold {2} at most': '{1}: {2} como máximo',
 
   // Less common ones, in the order of the server's folders

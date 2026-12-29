@@ -1,0 +1,6 @@
+.reader-bar[hidden] { display: none; }
+.reader-hide-bar { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; }
+/* Faint, over the page, so it is there to be found without being read past. */
+.reader-show-bar { position: absolute; z-index: 5; top: 0; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 64px; min-height: 40px; padding: 0; background: none; border: 0; opacity: .35; }
+.reader-show-bar:is(:hover, :focus-visible) { opacity: 1; background: var(--surface); }
+.jump-back { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; min-height: 40px; white-space: nowrap; }

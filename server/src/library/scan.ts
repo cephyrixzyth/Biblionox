@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Sequelize } from 'sequelize'
+import { packPictureFolders } from '../comics/picture-folders.js'
 import { refreshPlannerStats } from '../db/stats.js'
 import { detectGroup, mediaGroups, type Detected, type Group } from '../housekeeping/inbox.js'
 import { offload } from '../jobs/offload.js'
@@ -94,6 +95,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
   // A periodical's title and date come from where its issue sits, not from the file.
   const reads = type !== 'periodicals' && (library.get('settings') as { readDetails?: boolean } | null)?.readDetails !== false
   const carries = (g: Group) => reads && groupHasDetails(g.files)
+  const packs = (type === 'comics' || type === 'manga') && !!(library.get('settings') as { packPictures?: boolean } | null)?.packPictures
   let matcher: BookMatcher | null = null
   const excluded = new Set((await LibraryExclusion.findAll({ attributes: ['pathHash'] })).map((x) => x.get('pathHash') as string))
   const found: { root: string; groups: Group[] }[] = []
@@ -103,6 +105,7 @@ export async function scanLibrary(sequelize: Sequelize, libraryId: string, onPro
       report.problems.push(`${folder}: the folder does not exist (is it mounted into the container?)`)
       continue
     }
+    if (packs) report.problems.push(...(await packPictureFolders(root, excluded, signal)))
     const groups = (await mediaGroups(root, signal))
       .filter((g) => formats.includes(g.format) && !inShowFolder(path.resolve(g.path)) && (type !== 'periodicals' || classifyFile(type, g.path).kind === 'media'))
       // Files taken out of the library on purpose (a removed duplicate) stay out.

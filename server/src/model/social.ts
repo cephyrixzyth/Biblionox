@@ -20,6 +20,11 @@ export class SocialLike extends Model<any, any> {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export class SocialComment extends Model<any, any> {}
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class ReadingGroupPick extends Model<any, any> {}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class ReadingGroupVote extends Model<any, any> {}
+
 /** Called from initModels. */
 export function initSocialModels(sequelize: Sequelize) {
   // A new object each time: Sequelize writes the column's name into the one it is given.
@@ -28,6 +33,7 @@ export function initSocialModels(sequelize: Sequelize) {
     {
       userId: { type: DataTypes.UUID, primaryKey: true },
       share: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      shareHighlights: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       timeZone: { type: DataTypes.STRING(64), allowNull: true },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
@@ -53,6 +59,9 @@ export function initSocialModels(sequelize: Sequelize) {
       workId: { type: DataTypes.UUID, allowNull: false },
       name: { type: DataTypes.STRING(120), allowNull: true },
       createdBy: person(),
+      meetAt: { type: DataTypes.DATE(3), allowNull: true },
+      meetPlace: { type: DataTypes.STRING(200), allowNull: true },
+      readTo: { type: DataTypes.DOUBLE, allowNull: true },
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },
@@ -79,6 +88,14 @@ export function initSocialModels(sequelize: Sequelize) {
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'reading_group_notes', updatedAt: false }
+  )
+  ReadingGroupPick.init(
+    { id: uuidKey, groupId: { type: DataTypes.UUID, allowNull: false }, workId: { type: DataTypes.UUID, allowNull: false }, addedBy: person(), createdAt: DataTypes.DATE(3) },
+    { sequelize, tableName: 'reading_group_picks', updatedAt: false }
+  )
+  ReadingGroupVote.init(
+    { id: uuidKey, pickId: { type: DataTypes.UUID, allowNull: false }, userId: person(), createdAt: DataTypes.DATE(3) },
+    { sequelize, tableName: 'reading_group_votes', updatedAt: false }
   )
   Achievement.init(
     {

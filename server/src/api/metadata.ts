@@ -10,6 +10,7 @@ import { matchBook } from '../library/match.js'
 import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
 import { choicePicture, coverChoices, forgetUploadedCover, saveUploadedCover, sizedCover, type CoverChoice } from '../library/covers.js'
+import { changesOf, undoChange } from '../library/work-changes.js'
 import { clearOverride, setOverride, USER_SOURCE } from '../library/metadata.js'
 import { MetadataValue, Work } from '../model/index.js'
 import type { V2Services } from './v2.js'
@@ -29,6 +30,7 @@ const wrap = (fn: Parameters<typeof answer>[0]) =>
     }
   })
 
+const nameOf = (req: Request) => req.user!.get('username') as string
 const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
 /** Book details: what each provider said, edits, matching by hand, and writing into files. */
@@ -88,7 +90,7 @@ export function metadataRouter(services: V2Services): Router {
       const c = req.body?.candidate as (MetadataCandidate & { provider?: string }) | undefined
       if (!c || typeof c.title !== 'string' || typeof c.provider !== 'string' || !c.provider) throw new Error('Choose a match')
       if (services.plugins && !(await services.plugins.manifestOf(c.provider))) throw new Error('Unknown provider')
-      const meta = await applyMatch(id, c as MetadataCandidate & { provider: string }, providerOrder())
+      const meta = await applyMatch(id, c as MetadataCandidate & { provider: string }, providerOrder(), nameOf(req))
       const job = (await writesFiles(id)) && services.queue ? await services.queue.enqueue(WRITE_FILES_JOB, { workId: id }) : null
       res.json({ effective: meta, writeJobId: job?.get('id') ?? null })
     })
@@ -116,9 +118,26 @@ export function metadataRouter(services: V2Services): Router {
           changes[k] = clean
         } else changes[k as EditableField] = v === null ? null : (str(v, k === 'description' ? 20_000 : 500) ?? null)
       }
-      const meta = await editBook(id, changes, providerOrder())
+      const meta = await editBook(id, changes, providerOrder(), nameOf(req))
       const job = (await writesFiles(id)) && services.queue ? await services.queue.enqueue(WRITE_FILES_JOB, { workId: id }) : null
       res.json({ effective: meta, writeJobId: job?.get('id') ?? null })
+    })
+  )
+
+  // What the details were before each change, and putting the latest one back.
+  r.get(
+    '/works/:id/metadata/changes',
+    ...guard,
+    wrap(async (req, res) => void res.json({ changes: await changesOf(workId(req)) }))
+  )
+  r.post(
+    '/works/:id/metadata/undo',
+    ...guard,
+    wrap(async (req, res) => {
+      const id = workId(req)
+      await undoChange(id, String(req.body?.id ?? ''))
+      const job = (await writesFiles(id)) && services.queue ? await services.queue.enqueue(WRITE_FILES_JOB, { workId: id }) : null
+      res.json({ changes: await changesOf(id), writeJobId: job?.get('id') ?? null })
     })
   )
 

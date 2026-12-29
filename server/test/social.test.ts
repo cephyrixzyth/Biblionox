@@ -60,7 +60,7 @@ afterAll(() => sequelize.close())
 
 describe('sharing and the feed', () => {
   it('is off for each person until they turn it on', async () => {
-    expect((await api(ada).get('/social').expect(200)).body).toEqual({ enabled: true, share: false })
+    expect((await api(ada).get('/social').expect(200)).body).toEqual({ enabled: true, share: false, shareHighlights: false })
     await recordProgress({ userId: ada.id, holdingId: await holdingOf('Orbit Notes'), fraction: 0.1, at: at('2026-06-01T10:00:00Z') })
     expect(await feedOf(ben)).toEqual([])
     expect((await api(ada).patch('/social', { share: true }).expect(200)).body.share).toBe(true)

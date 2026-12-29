@@ -10,5 +10,7 @@
   "page.printed": "página {page}",
   "clock": "Mostrar la hora",
   "awake": "Mantener la pantalla encendida",
-  "magnifier": "Lupa"
+  "magnifier": "Lupa",
+  "others.show": "Mostrar los pasajes que marcaron otras personas",
+  "others.by": "Marcado por {names}"
 }

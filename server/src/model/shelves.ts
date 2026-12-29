@@ -18,6 +18,7 @@ export function initShelfModels(sequelize: Sequelize) {
       name: { type: DataTypes.STRING(120), allowNull: false },
       kind: { type: DataTypes.STRING(10), allowNull: false, validate: { isIn: [SHELF_KINDS as unknown as string[]] } },
       rules: jsonColumn('rules', null),
+      parentId: DataTypes.UUID,
       createdAt: DataTypes.DATE(3),
       updatedAt: DataTypes.DATE(3)
     },

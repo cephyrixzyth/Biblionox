@@ -294,7 +294,19 @@ test('warms the page, and opens the app at the last book when asked', async ({ p
   await page.goto('about:blank')
   await page.goto('/')
   await expect(page.locator('.reader-title')).toHaveText('Mooring Notes')
-  await page.goto('/#/preferences')
+  const book = new URL(page.url()).hash
+  await page.goto('/#/library')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // Left the moment it opens again, when the book is there but no page of it is drawn.
+  await page.evaluate(async (link) => {
+    location.hash = link
+    const { port1, port2 } = new MessageChannel()
+    await new Promise<void>((done) => {
+      port1.onmessage = () => ((document.querySelector('foliate-view') as unknown as { renderer?: object } | null)?.renderer ? done() : port2.postMessage(0))
+      port2.postMessage(0)
+    })
+    location.hash = '#/preferences'
+  }, book)
   await page.getByLabel('Open the app at the last book I read here').uncheck()
 
   await page.goto('/#/appearance')

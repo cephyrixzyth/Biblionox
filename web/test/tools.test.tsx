@@ -5,6 +5,9 @@ import { HealthPage } from '../src/tools/HealthPage'
 import { InboxPage } from '../src/tools/InboxPage'
 import { copyFromLocation, PhysicalPage } from '../src/tools/PhysicalPage'
 
+// The photo of a shelf asks whether the server has an AI service; here it hasn't.
+vi.mock('../src/context', () => ({ useApp: () => ({ client: { readingFeatures: async () => null } }) }))
+
 type Handler = (method: string, path: string, body: unknown) => unknown
 let calls: { method: string; path: string; body: unknown }[] = []
 

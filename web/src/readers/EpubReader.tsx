@@ -382,7 +382,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       const cfi = view?.lastLocation?.cfi
       reopenAt.current = cfi ? { file: file.id, cfi } : null
       void saver.flush()
-      view?.close()
+      try {
+        view?.close()
+      } catch {
+        // Left before its first page was drawn: there is nothing to close yet.
+      }
       view?.remove()
       viewRef.current = null
       controller.current = null

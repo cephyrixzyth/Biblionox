@@ -9,6 +9,8 @@ describe('reader', () => {
     expect(readerFormat('azw3', '')).toBe('mobi')
     expect(readerFormat('cbr', 'application/x-cbr')).toBe('comic')
     expect(readerFormat('CB7', '')).toBe('comic')
+    // Documents come as an EPUB the server makes.
+    for (const f of ['txt', 'md', 'html', 'docx', 'odt', 'rtf']) expect(readerFormat(f, '')).toBe('epub')
     expect(readerFormat('mp3', 'audio/mpeg')).toBeNull()
   })
 

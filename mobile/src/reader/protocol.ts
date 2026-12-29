@@ -1,4 +1,5 @@
 /** Messages between the app and the reader page inside the WebView. Shared by both sides. */
+import { CONVERTED_DOCUMENT_FORMATS } from '@biblionox/api-client'
 import type { Annotation, AnnotationData, InkStroke } from '@biblionox/api-client'
 
 export type ReaderFormat = 'epub' | 'pdf' | 'comic' | 'fb2' | 'mobi'
@@ -83,6 +84,8 @@ export function readerFormat(format: string, mime: string): ReaderFormat | null 
   if (f === 'cbz' || f === 'zip' || mime === 'application/vnd.comicbook+zip') return 'comic'
   // The server repacks these as CBZ, and the app downloads that copy (see forReading).
   if (f === 'cbr' || f === 'cb7' || f === 'cbt') return 'comic'
+  // Documents come as an EPUB the server makes.
+  if (CONVERTED_DOCUMENT_FORMATS.includes(f)) return 'epub'
   if (f === 'fb2' || f === 'fbz') return 'fb2'
   if (f === 'mobi' || f === 'azw3' || f === 'azw') return 'mobi'
   return null

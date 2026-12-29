@@ -6,6 +6,21 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Text, web pages and office documents
+
+Plain text, Markdown, web page (HTML), Word (`.docx`), OpenDocument (`.odt`) and Rich Text (`.rtf`)
+files are books too. The browser and phone readers open them as an EPUB the server makes the first
+time, so highlights, search, reading aloud and offline saving work as they do for any ebook. The file
+itself isn't changed.
+
+- Headings become chapters. In plain text, a line such as “Chapter 3” does.
+- Emphasis, lists, quotes, tables and footnotes are kept, and so are the pictures in Word and
+  OpenDocument files. Pictures in web pages and Markdown are left out, and nothing in a web page can
+  run or load from elsewhere.
+- Old `.doc` files aren't read. Save them as `.docx` first.
+- A read-me, or a note or web page kept in the same folder as an audiobook, isn't taken for a book.
+  Neither is a web page or Markdown file beside an ebook or comic.
+
 ## Topics on highlights
 
 Add short topics to a highlight or note, on the **Highlights and notes** page or in the ebook reader’s highlights panel. Separate several with commas. Spelling that differs only in capitals or accents counts as the same topic.

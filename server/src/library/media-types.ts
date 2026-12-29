@@ -8,7 +8,9 @@ import type { Format } from '../model/index.js'
 /** Extensions without the dot, lower case. */
 export const AUDIO_EXT = ['mp3', 'm4b', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'wma', 'aiff', 'webm', 'mka']
 export const COMIC_EXT = ['cbz', 'cbr', 'cb7', 'cbt']
-export const EBOOK_EXT = ['epub', 'kepub', 'pdf', 'mobi', 'azw3', 'fb2', 'txt']
+/** Documents the readers open as an EPUB the server makes from them (see documents/). */
+export const DOCUMENT_EXT = ['txt', 'md', 'html', 'htm', 'xhtml', 'docx', 'odt', 'rtf']
+export const EBOOK_EXT = ['epub', 'kepub', 'pdf', 'mobi', 'azw3', 'fb2', ...DOCUMENT_EXT]
 
 /** Audio files ffmpeg can write tags and a cover into. */
 export const TAGGED_AUDIO = new Set(['mp3', 'm4b', 'm4a', 'mp4', 'aac', 'flac', 'ogg', 'opus'])
@@ -21,6 +23,13 @@ export const MIME_TYPES: Record<string, string> = {
   azw3: 'application/vnd.amazon.ebook',
   fb2: 'application/x-fictionbook+xml',
   txt: 'text/plain',
+  md: 'text/markdown',
+  html: 'text/html',
+  htm: 'text/html',
+  xhtml: 'application/xhtml+xml',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  odt: 'application/vnd.oasis.opendocument.text',
+  rtf: 'application/rtf',
   cbz: 'application/vnd.comicbook+zip',
   cbr: 'application/vnd.comicbook-rar',
   cb7: 'application/x-cb7',
@@ -51,4 +60,19 @@ export const mimeOf = (file: string): string | undefined => MIME_TYPES[extension
 export function formatOfFile(file: string): Format | null {
   const ext = extensionOf(file)
   return AUDIO_EXT.includes(ext) ? 'audiobook' : COMIC_EXT.includes(ext) ? 'comic' : EBOOK_EXT.includes(ext) ? 'ebook' : null
+}
+
+const NOTES = /^(read[ _-]?me|licen[cs]e|copying|changelog|contributing|index|credits|about|info|metadata|desc(ription)?|contents?)$/i
+
+/**
+ * Whether a document is only something kept with a book: a read-me, or a page or note in the
+ * same folder as an audiobook or a book in a format of its own. `others` are the files beside it.
+ */
+export function keptWithBook(name: string, others: string[]): boolean {
+  const ext = extensionOf(name)
+  if (!DOCUMENT_EXT.includes(ext)) return false
+  if (NOTES.test(path.basename(name, path.extname(name)))) return true
+  const besides = others.map(extensionOf)
+  if (besides.some((e) => AUDIO_EXT.includes(e))) return true
+  return ['md', 'html', 'htm', 'xhtml'].includes(ext) && besides.some((e) => (EBOOK_EXT.includes(e) && !DOCUMENT_EXT.includes(e)) || COMIC_EXT.includes(e))
 }

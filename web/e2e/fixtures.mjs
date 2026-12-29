@@ -284,7 +284,8 @@ export function writeFixtures(dir) {
     drift: path.join(dir, 'drift.epub'),
     driftAudio: path.join(dir, 'drift.wav'),
     echo1: path.join(dir, 'echo-one.wav'),
-    echo2: path.join(dir, 'echo-two.wav')
+    echo2: path.join(dir, 'echo-two.wav'),
+    mooring: path.join(dir, 'mooring.md')
   }
   writeFileSync(files.epub, epub())
   writeFileSync(files.pdf, pdf())
@@ -301,6 +302,7 @@ export function writeFixtures(dir) {
   writeFileSync(files.keeper2, wav(150))
   writeFileSync(files.echo1, wav(4))
   writeFileSync(files.echo2, wav(4))
+  writeFileSync(files.mooring, '# Ropes\n\nA **bowline** holds under load.\n\n- hemp\n- nylon\n\n> Coil it dry.\n\n# Anchors\n\nThe fluke digs into the mud.\n')
   return files
 }
 

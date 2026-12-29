@@ -487,6 +487,7 @@
   "devices.add": "Conectar un dispositivo",
   "devices.kindLabel": "Tipo",
   "devices.name": "Nombre (opcional)",
+  "devices.small": "Reducir las imágenes antes de enviar",
   "devices.address": "La dirección de correo del dispositivo",
   "devices.copy": "Copiar",
   "devices.kind.kobo": "Lector Kobo",

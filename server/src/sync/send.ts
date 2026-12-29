@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import nodemailer, { type Transporter } from 'nodemailer'
 import { offload } from '../jobs/offload.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { Device, Edition, File, Holding, Work } from '../model/index.js'
+import { ffmpeg } from '../library/covers.js'
+import { tool } from '../acquisition/media.js'
 import { extOf } from './catalog.js'
 import { sha256 } from './devices.js'
 import type { repairEpubFile } from './epub-repair.js'
@@ -97,6 +99,46 @@ export async function mended(source: string, language?: string): Promise<string>
   return target
 }
 
+/** What a picture is made to fit: about the size of an e-reader's screen. */
+const SCREEN = 1680
+/** Past this a book isn't unpacked, as it has to fit in memory. */
+const MAX_UNPACKED = 500 * 1024 * 1024
+
+/**
+ * A copy of an EPUB with its pictures brought down to the size of an e-reader's screen; the book
+ * itself when that wouldn't make it smaller, or can't be done here (it takes ffmpeg).
+ */
+export async function shrunk(source: string): Promise<string> {
+  const info = await stat(source)
+  if (info.size > MAX_UNPACKED || !tool('ffmpeg')) return source
+  const dir = path.join(cacheDir(), 'convert')
+  const target = path.join(dir, `${sha256(`${source}\0${info.size}\0${info.mtimeMs}\0small`)}.epub`)
+  try {
+    await stat(target)
+    return target
+  } catch {
+    // Not made yet.
+  }
+  await mkdir(dir, { recursive: true })
+  const work = await mkdtemp(path.join(dir, 'pictures-'))
+  try {
+    for (const name of await offload<string[]>('sync/epub-pictures', 'takePictures', [source, work])) {
+      // Kept in the same format under the same name, so nothing else in the book has to change.
+      const quality = name.endsWith('.png') ? [] : ['-q:v', '5']
+      await ffmpeg(['-i', path.join(work, `in-${name}`), '-frames:v', '1', '-vf', `scale='min(iw,${SCREEN})':'min(ih,${SCREEN})':force_original_aspect_ratio=decrease`, ...quality, path.join(work, `out-${name}`)])
+    }
+    const making = path.join(work, 'book.epub')
+    if (!(await offload<boolean>('sync/epub-pictures', 'putPictures', [source, work, making]))) return source
+    await rename(making, target)
+    return target
+  } catch (err) {
+    console.warn(`Could not make ${path.basename(source)} smaller before sending: ${(err as Error).message}`)
+    return source
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
 let transport: Transporter | null | undefined
 
 /** Replaces the mail transport, for tests. */
@@ -134,9 +176,12 @@ export function defineSendJobs(queue: JobQueue) {
           const file = await File.findByPk(ctx.payload.fileId)
           if (!device || device.get('userId') !== ctx.payload.userId) throw new Error('The device is gone')
           if (!file) throw new Error('The file is gone')
-          const format = ((device.get('settings') as { format?: SendFormat }).format ?? 'epub') as SendFormat
+          const settings = device.get('settings') as { format?: SendFormat; small?: boolean }
+          const format = settings.format ?? 'epub'
           const source = file.get('path') as string
-          const output = await convert(source, format)
+          // A book too big for the mail gets smaller pictures without being asked.
+          const small = extOf(source) === 'epub' && (settings.small || (await stat(source)).size > MAX_ATTACHMENT)
+          const output = await convert(small ? await shrunk(source) : source, format)
           ctx.state.output = extOf(output) === 'epub' ? await mended(output, await languageOf(file)) : output
           const base = path.basename(source).replace(/(\.kepub)?\.[^.]+$/, '')
           ctx.state.name = `${base}.${format === 'original' ? extOf(source) === 'kepub' ? 'kepub.epub' : extOf(source) : format === 'kepub' ? 'kepub.epub' : format}`

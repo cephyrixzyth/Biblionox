@@ -168,7 +168,7 @@ function cbzFirstPage(bytes: Uint8Array): { data: Uint8Array; ext: string } | nu
   return data ? { data, ext: extOf(first) === 'jpeg' ? 'jpg' : extOf(first) } : null
 }
 
-function ffmpeg(args: string[], timeoutMs = 30_000): Promise<boolean> {
+export function ffmpeg(args: string[], timeoutMs = 30_000): Promise<boolean> {
   const bin = tool('ffmpeg')
   if (!bin) return Promise.resolve(false)
   return new Promise((resolve) => {

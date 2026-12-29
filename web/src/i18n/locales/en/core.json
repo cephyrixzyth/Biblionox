@@ -487,6 +487,7 @@
   "devices.add": "Connect a device",
   "devices.kindLabel": "Kind",
   "devices.name": "Name (optional)",
+  "devices.small": "Make pictures smaller before sending",
   "devices.address": "The device's email address",
   "devices.copy": "Copy",
   "devices.kind.kobo": "Kobo e-reader",

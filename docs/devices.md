@@ -66,6 +66,10 @@ For e-readers with their own email address. The server needs `SMTP_URL` and `SMT
 2. Add the server's sending address (`SMTP_FROM`) to the e-reader's list of approved senders.
 3. Send books from any book's page.
 
+Tick **Make pictures smaller before sending** for a device that is short of room: pictures in EPUBs are brought
+down to the size of an e-reader's screen in the copy that is sent. An EPUB over 50 MB, more than e-reader mail
+takes, gets this without asking. It needs ffmpeg, which the Docker image has.
+
 Amazon's Kindle service refuses some EPUBs that other readers open, usually with error E999. Before an
 EPUB is emailed, the usual causes are mended in the copy that is sent: pages that don't say they are
 UTF-8, contents entries that point at a whole page by its id, a missing or made-up language, and

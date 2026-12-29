@@ -1,0 +1,21 @@
+import { expect, test } from '@playwright/test'
+
+test('an e-reader reached by email can have its pictures made smaller', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Username').fill('quill')
+  await page.getByLabel('Password').fill('turn the page')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await page.goto('/#/devices')
+  await page.getByLabel(/^Kind/).selectOption({ label: 'Send by email' })
+  await page.getByLabel(/^Name/).fill('Bedside reader')
+  await page.getByLabel(/address/i).fill('bedside@example.com')
+  await page.locator('form').getByRole('button', { name: 'Connect a device' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'Bedside reader' })
+  const box = row.getByLabel('Make pictures smaller before sending')
+  await expect(box).not.toBeChecked()
+  await box.click()
+  await expect(box).toBeChecked()
+  await page.reload()
+  await expect(box).toBeChecked()
+})

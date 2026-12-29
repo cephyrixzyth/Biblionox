@@ -264,5 +264,13 @@
   "wish.title": "Wishlist",
   "wish.help": "Books you want to buy in print. Mark one with Want in print on its page. Adding a print copy takes it off the list.",
   "wish.none": "Nothing on your wishlist.",
-  "wish.remove": "Remove"
+  "wish.remove": "Remove",
+  "storage.total": "{size} in {files} files",
+  "storage.hint": "Counted from the sizes the last scan read. Covers and saved copies aren't included.",
+  "storage.libraries": "By library",
+  "storage.kinds": "By kind",
+  "storage.biggest": "Biggest books",
+  "storage.name": "Name",
+  "storage.size": "Size",
+  "storage.files": "Files"
 }

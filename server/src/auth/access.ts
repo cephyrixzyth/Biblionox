@@ -1,3 +1,4 @@
+import { tagSql } from '../library/tags.js'
 import type { NextFunction, Request, Response } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { Edition, File, Holding, User, UserLibraryGrant, Work } from '../model/index.js'
@@ -87,7 +88,7 @@ export function visibleWorkSql(a: Access, idExpr: string, ageExpr: string): stri
     parts.push(a.includeUnrated ? `(${ageExpr} IS NULL OR ${limit})` : `(${ageExpr} IS NOT NULL AND ${limit})`)
   }
   if (a.hiddenTags.length) {
-    parts.push(`${idExpr} NOT IN (SELECT t.${c('workId')} FROM ${c('work_tags')} t WHERE t.${c('tag')} IN (${a.hiddenTags.map((t) => sequelize.escape(t)).join(', ')}))`)
+    parts.push(`${idExpr} NOT IN (SELECT t.${c('workId')} FROM ${c('work_tags')} t WHERE ${tagSql(`t.${c('tag')}`, a.hiddenTags)})`)
   }
   return parts.length ? parts.join(' AND ') : null
 }

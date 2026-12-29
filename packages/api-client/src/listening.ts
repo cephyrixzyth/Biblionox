@@ -129,8 +129,17 @@ export function pauseSkip(pauses: Pause[], position: number, leadIn = 0.25): num
 /** A bookmark's place in an audiobook, stored as a media fragment. */
 export const audioLocator = (seconds: number) => `#t=${Math.max(0, Math.round(seconds * 10) / 10)}`
 
+/** A clip: a stretch of an audiobook, stored the same way with its end. */
+export const clipLocator = (from: number, to: number) => `${audioLocator(from)},${audioLocator(to).slice(3)}`
+
 export function locatorSeconds(locator: string | null | undefined): number | null {
-  const m = /^#t=([\d.]+)$/.exec(locator ?? '')
+  const m = /^#t=([\d.]+)(,[\d.]+)?$/.exec(locator ?? '')
+  return m ? Number(m[1]) : null
+}
+
+/** Where a clip ends; null for a bookmark. */
+export function locatorEnd(locator: string | null | undefined): number | null {
+  const m = /^#t=[\d.]+,([\d.]+)$/.exec(locator ?? '')
   return m ? Number(m[1]) : null
 }
 

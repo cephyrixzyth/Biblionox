@@ -145,3 +145,20 @@ Anyone, an admin included, can turn on kids mode from their Account page, option
 In kids mode only books with an age rating up to the kids mode age (12 by default) show, the
 menus keep only the reading pages, and nothing can be changed. Leaving it needs the PIN. An admin
 can turn it off, or clear the PIN, from the Admin page.
+
+### Download your data
+
+**Account → Your data** gives you one JSON file with everything you made here: ratings, reviews, reading
+dates and sittings, highlights and notes, places, shelves, playlists, goals and saved words. It holds no
+books, passwords or keys, and nothing of anyone else's.
+
+### Children's reading
+
+An account with an age limit counts as a child's. For each one, **Family** shows an admin the minutes
+read today and this week, the books open and the books finished. Accounts without an age limit are
+never shown there, whoever is asking.
+
+- **Minutes a day** and **Close the books at bedtime** limit when the child can read. Once the time is
+  up the app covers the book and stops the player, and the server refuses to hand out books to any
+  app signed in as the child. A book already saved on a phone or an e-reader can still be read there.
+- **Stickers** are pictures with a few words, shown on the child's Home.

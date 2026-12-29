@@ -97,6 +97,14 @@ plain text.
 The server fetches both from the show's site when someone plays the episode or opens the
 transcript, and keeps a copy in its cache folder for a day.
 
+## People, support and video
+
+When a feed says who is in a show or an episode, their names and roles are listed with it, with a
+link when they have a page. Links a show gives for supporting it are next to its website link.
+
+An episode that is a video has a **Watch** button as well as **Play**. Watching and listening share
+one place, so you can watch half on a screen and hear the rest.
+
 ## Search directory
 
 Admins choose where search looks with `PUT /api/v2/podcasts/settings`:

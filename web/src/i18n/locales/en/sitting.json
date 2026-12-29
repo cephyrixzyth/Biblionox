@@ -1,0 +1,20 @@
+{
+  "title": "This sitting",
+  "close": "Close",
+  "time": "You read for {time}.",
+  "pages": "{count} pages",
+  "pages_one": "{count} page",
+  "range": "{from}% to {to}%",
+  "feel": "How did it feel?",
+  "notSaved": "That could not be saved. Try again.",
+  "mood.delighted": "Delighted",
+  "mood.calm": "Calm",
+  "mood.amused": "Amused",
+  "mood.gripped": "Gripped",
+  "mood.moved": "Moved",
+  "mood.puzzled": "Puzzled",
+  "mood.bored": "Bored",
+  "mood.sleepy": "Sleepy",
+  "pref.heading": "After reading",
+  "pref.show": "Sum up each sitting when I close a book"
+}

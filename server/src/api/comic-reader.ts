@@ -110,7 +110,9 @@ export function comicReaderRouter(): Router {
       const id = await holding(req, res)
       if (!id) return
       const list = typeof req.query.list === 'string' && UUID.test(req.query.list) ? req.query.list : undefined
-      res.json(await neighboursFor(await requestAccess(req), id, list))
+      const format = typeof req.query.format === 'string' ? req.query.format : undefined
+      if (format && !['ebook', 'audiobook', 'comic'].includes(format)) return void res.status(400).json({ error: 'format must be ebook, audiobook or comic' })
+      res.json(await neighboursFor(await requestAccess(req), id, list, format))
     })
   )
 

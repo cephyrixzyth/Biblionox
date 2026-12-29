@@ -123,5 +123,7 @@
   "ach.goal": "Reached a yearly reading goal",
   "ach.reread": "Read a book again",
   "ach.recommender": "Recommended a book to someone",
-  "ach.together": "Read a book together"
+  "ach.together": "Read a book together",
+  "share.marks": "Let them see the passages I highlight",
+  "share.marks.help": "Only the book's own words and your name, never your notes. Books you keep private are left out."
 }

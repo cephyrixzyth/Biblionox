@@ -1,0 +1,11 @@
+.club { display: grid; gap: 8px; }
+.club h3 { margin: 8px 0 0; }
+.club-meeting { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.club-picks, .club-found, .taste-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.club-found { gap: 4px; }
+.club-found button { width: 100%; min-height: 40px; text-align: start; }
+.club-pick { display: grid; gap: 6px; }
+.club-pick button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; }
+.taste { grid-column: 1 / -1; display: grid; gap: 8px; }
+.taste h3 { margin: 8px 0 0; }
+.taste-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }

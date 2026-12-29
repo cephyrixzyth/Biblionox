@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
+import { bookDone, tidyDownloads } from '../../src/downloadRules'
 import { fileForReading, savedWork, within } from '../../src/downloads'
 import { t } from '../../src/i18n'
 import { keptMarks, listMarks, patchMark, putMark, removeMark } from '../../src/marks'
@@ -13,6 +14,7 @@ import { MarksList } from '../../src/MarksList'
 import { playerState, togglePlay } from '../../src/player/controller'
 import { bestPosition, progressSaver } from '../../src/progress'
 import { GuidePanel } from '../../src/reader/GuidePanel'
+import { TapSettings } from '../../src/reader/TapSettings'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
 import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
@@ -126,6 +128,17 @@ export default function Reader() {
       live = false
     }
   }, [client])
+
+  // Closed at its last page, a saved book is finished with.
+  const atEnd = useRef(false)
+  useEffect(
+    () => () => {
+      if (!atEnd.current) return
+      bookDone(holdingId)
+      void tidyDownloads(client, playerState().book?.holdingId).catch(() => undefined)
+    },
+    [client, holdingId]
+  )
 
   // Find the file: from the server, or from the copy saved on this device.
   useEffect(() => {
@@ -286,6 +299,7 @@ export default function Reader() {
       case 'relocate':
         setWhere(msg)
         saver.update({ fraction: msg.fraction, locator: msg.locator, finished: msg.fraction >= 0.999 })
+        atEnd.current = msg.fraction >= 0.999
         break
       case 'selection':
         setSelection(msg.text)
@@ -601,7 +615,7 @@ export default function Reader() {
               }}
             />
           ) : (
-            <View style={{ gap: space[3] }}>
+            <ScrollView contentContainerStyle={{ gap: space[3], paddingBottom: space[6] }}>
               <Text style={{ color: p.text, fontSize: typeScale.md }}>
                 {t('reader.fontSize')}: {look.fontSize}%
               </Text>
@@ -619,7 +633,8 @@ export default function Reader() {
                   <Button kind={look.panels ? 'primary' : 'secondary'} label={t('reader.panels')} onPress={() => setLook((l) => ({ ...l, panels: !l.panels }))} />
                 </>
               ) : null}
-            </View>
+              <TapSettings taps={look.taps} onChange={(taps) => setLook((l) => ({ ...l, taps }))} />
+            </ScrollView>
           )}
         </SafeAreaView>
       </Modal>

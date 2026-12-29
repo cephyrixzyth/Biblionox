@@ -1,3 +1,4 @@
+import { tagSql } from './tags.js'
 import { Op, type Order, type WhereOptions } from 'sequelize'
 import { FORMATS, Work, type Format } from '../model/index.js'
 import { visibleWorks, type Access } from '../auth/access.js'
@@ -130,7 +131,7 @@ export function workWhere(rules: WorkRules, userId: string, access?: Access): Wh
   }
   const among = (values: string[]) => values.map((v) => sequelize.escape(v)).join(', ')
   if (rules.genres?.length) parts.push(sequelize.literal(`${id} IN (SELECT g.${c('workId')} FROM ${c('work_genres')} g WHERE g.${c('genre')} IN (${among(rules.genres)}))`))
-  if (rules.tags?.length) parts.push(sequelize.literal(`${id} IN (SELECT t.${c('workId')} FROM ${c('work_tags')} t WHERE t.${c('tag')} IN (${among(rules.tags)}))`))
+  if (rules.tags?.length) parts.push(sequelize.literal(`${id} IN (SELECT t.${c('workId')} FROM ${c('work_tags')} t WHERE ${tagSql(`t.${c('tag')}`, rules.tags)})`))
   if (rules.publishers?.length) parts.push(sequelize.literal(`${id} IN (SELECT e.${c('workId')} FROM ${c('editions')} e WHERE e.${c('publisher')} IN (${among(rules.publishers)}))`))
   if (rules.languages?.length) {
     const list = among(rules.languages)

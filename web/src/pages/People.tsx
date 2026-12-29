@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Cover, WorkCard } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { AuthorAbout, FindAuthors } from '../library/AuthorAbout'
 import { LetterStrip } from '../library/LetterStrip'
 import { SeriesBooks } from '../library/SeriesBooks'
 import { addPage, useShowing } from '../lib/pages'
@@ -53,6 +54,7 @@ export function PeopleList({ kind }: { kind: 'series' | 'authors' }) {
       <div className="toolbar">
         <input type="search" placeholder={label} aria-label={label} value={q} onChange={(e) => setQ(e.target.value)} />
         {total !== null && <span className="muted">{t(kind === 'series' ? 'people.seriesCount' : 'people.authorsCount', { count: total })}</span>}
+        {kind === 'authors' && total !== 0 && <FindAuthors />}
       </div>
       {error && (
         <p className="error" role="alert">
@@ -109,6 +111,7 @@ export function Person({ kind, id }: { kind: 'series' | 'authors'; id: string })
       </p>
       <h1>{person.name}</h1>
       <p className="muted">{t('library.count', { count: person.works.length })}</p>
+      {kind === 'authors' && <AuthorAbout key={person.id} id={person.id} name={person.name} found={person.profile ?? null} />}
       {kind === 'series' && person.progress ? (
         <SeriesBooks key={person.id} series={person} />
       ) : (

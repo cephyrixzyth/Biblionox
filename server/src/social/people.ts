@@ -21,11 +21,11 @@ export async function setSocialEnabled(on: boolean) {
 
 export async function profileOf(userId: string) {
   const row = await SocialProfile.findByPk(userId)
-  return { share: !!row?.get('share'), timeZone: (row?.get('timeZone') as string | null) ?? null }
+  return { share: !!row?.get('share'), shareHighlights: !!row?.get('shareHighlights'), timeZone: (row?.get('timeZone') as string | null) ?? null }
 }
 
-export async function saveProfile(userId: string, patch: { share?: boolean; timeZone?: string }) {
-  const values = { ...(patch.share === undefined ? {} : { share: patch.share }), ...(patch.timeZone ? { timeZone: cleanZone(patch.timeZone) } : {}) }
+export async function saveProfile(userId: string, patch: { share?: boolean; shareHighlights?: boolean; timeZone?: string }) {
+  const values = { ...(patch.share === undefined ? {} : { share: patch.share }), ...(patch.shareHighlights === undefined ? {} : { shareHighlights: patch.shareHighlights }), ...(patch.timeZone ? { timeZone: cleanZone(patch.timeZone) } : {}) }
   const row = await SocialProfile.findByPk(userId)
   if (row) await row.update(values)
   else {
@@ -39,9 +39,9 @@ export async function saveProfile(userId: string, patch: { share?: boolean; time
   return profileOf(userId)
 }
 
-/** The ids of everyone who shares their reading and whose account is in use. */
-export async function sharers(): Promise<Map<string, string>> {
-  const rows = await SocialProfile.findAll({ where: { share: true }, attributes: ['userId'] })
+/** The ids of everyone who shares their reading (and, if asked, the passages they mark) and whose account is in use. */
+export async function sharers(highlights = false): Promise<Map<string, string>> {
+  const rows = await SocialProfile.findAll({ where: { share: true, ...(highlights && { shareHighlights: true }) }, attributes: ['userId'] })
   return usernames(rows.map((r) => r.get('userId') as string))
 }
 
@@ -71,13 +71,14 @@ export async function followedIds(userId: string): Promise<Set<string>> {
  * the list already would, so it needs no approval, and the person followed can see who it is.
  */
 export async function followList(userId: string) {
-  const [people, following, followers] = await Promise.all([
+  const [people, following, followers, sharing] = await Promise.all([
     others(userId),
     followedIds(userId),
-    SocialFollow.findAll({ where: { followeeId: userId }, attributes: ['followerId'] })
+    SocialFollow.findAll({ where: { followeeId: userId }, attributes: ['followerId'] }),
+    sharers()
   ])
   const followsYou = new Set(followers.map((r) => r.get('followerId') as string))
-  return people.map((p) => ({ ...p, following: following.has(p.id), followsYou: followsYou.has(p.id) }))
+  return people.map((p) => ({ ...p, following: following.has(p.id), followsYou: followsYou.has(p.id), shares: sharing.has(p.id) }))
 }
 
 export async function follow(from: User, followeeId: string): Promise<void> {

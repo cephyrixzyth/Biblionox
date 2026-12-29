@@ -470,6 +470,7 @@
   "nav.trackers": "Trackers and imports",
   "admin.writeMetadata": "Write book details into the files (EPUB, CBZ, audio tags) when they change",
   "admin.joinBooks": "When a scan finds another format or copy of a book that is already here (same ISBN, or same title and author), add it to that book",
+  "admin.packPictures": "When scanning, make a CBZ beside each folder of loose pictures, so it can be read as a comic. The pictures stay, so this takes as much room again",
   "admin.readDetails": "Take titles, authors and series from inside the files (ebooks, comics and audiobook tags) when scanning. Details you edited or matched are never replaced",
   "admin.lastScan": "Last looked over {when}. Books added: {added}.",
   "admin.scanFailed": "That scan stopped early: {message}",
@@ -1506,5 +1507,12 @@
   "row.on": "More in this row",
   "home.continueWith": "Continue {title}",
   "podcasts.deleteFilesYes": "Delete episodes",
-  "podcasts.deleteFilesNo": "Keep episodes"
+  "podcasts.deleteFilesNo": "Keep episodes",
+  "nav.storage": "Storage",
+  "shelves.inside": "Inside",
+  "shelves.insideNone": "No other shelf",
+  "shelves.insideList": "Shelves inside",
+  "shelves.insideCount": "{count} shelves inside",
+  "shelves.insideCount_one": "{count} shelf inside",
+  "nav.family": "Family"
 }

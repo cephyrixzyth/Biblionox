@@ -264,5 +264,13 @@
   "wish.title": "Lista de deseos",
   "wish.help": "Libros que quieres comprar en papel. Márcalos con Lo quiero en papel en su página. Al añadir un ejemplar en papel sale de la lista.",
   "wish.none": "No hay nada en tu lista de deseos.",
-  "wish.remove": "Quitar"
+  "wish.remove": "Quitar",
+  "storage.total": "{size} en {files} archivos",
+  "storage.hint": "Según los tamaños que leyó el último escaneo. No incluye portadas ni copias guardadas.",
+  "storage.libraries": "Por biblioteca",
+  "storage.kinds": "Por tipo",
+  "storage.biggest": "Los libros más grandes",
+  "storage.name": "Nombre",
+  "storage.size": "Tamaño",
+  "storage.files": "Archivos"
 }

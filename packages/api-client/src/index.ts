@@ -21,8 +21,46 @@ export interface SessionUser {
   canDownload?: boolean
   /** Only books rated for children show, and nothing can be changed. */
   kidsMode?: boolean
+  /** A child's account: one with an age limit, which can have reading limits and stickers. */
+  child?: boolean
   /** Two-step sign-in is on. */
   twoFactor?: boolean
+}
+
+export interface ReadingLimits {
+  dailyMinutes: number | null
+  quietFrom: string | null
+  quietTo: string | null
+  tz: string
+}
+
+export interface ReadingLimitNow {
+  /** Why the books are shut, or null while they are open. */
+  stop: 'time' | 'bedtime' | null
+  dailyMinutes: number | null
+  minutesLeft: number | null
+  /** When bedtime ends, while it is bedtime. */
+  until: string | null
+}
+
+export interface StickerGiven {
+  id: string
+  picture: string
+  note: string | null
+  from: string
+  at: string
+  isNew: boolean
+}
+
+export interface ChildReading {
+  id: string
+  username: string
+  limits: ReadingLimits
+  minutesToday: number
+  minutesWeek: number
+  finishedWeek: number
+  reading: { workId: string; title: string; fraction: number }[]
+  stickers: StickerGiven[]
 }
 
 /** What the sign-in screen offers. */
@@ -54,6 +92,18 @@ export interface PersonDetail {
   works: WorkSummary[]
   /** For a series: how far you are through it. */
   progress?: SeriesProgress
+  /** For an author: who they are, once looked up. */
+  profile?: AuthorProfile | null
+}
+
+export interface AuthorProfile {
+  life: string | null
+  born: string | null
+  died: string | null
+  awards: { en: string | null; es: string | null; year: number | null }[]
+  picture: boolean
+  /** The page it came from. */
+  source: string
 }
 
 export interface SeriesProgress {
@@ -169,6 +219,26 @@ export interface WorkJournal extends MyTake {
 
 export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private' | 'finishBy'>>
 
+export interface ReadingSpeedInfo {
+  wordsPerMinute: number | null
+  pagesPerHour: number | null
+  /** Hours of reading it goes by. */
+  hours: number
+}
+
+/** How a sitting felt. */
+export const SITTING_MOODS = ['delighted', 'calm', 'amused', 'gripped', 'moved', 'puzzled', 'bored', 'sleepy'] as const
+export type SittingMood = (typeof SITTING_MOODS)[number]
+
+export interface Sitting {
+  id: string
+  seconds: number
+  fromFraction: number | null
+  toFraction: number | null
+  pages: number | null
+  mood: SittingMood | null
+}
+
 export interface ReadingSessionInfo {
   id: string
   kind: 'read' | 'listen'
@@ -178,6 +248,7 @@ export interface ReadingSessionInfo {
   seconds: number
   fromFraction: number | null
   toFraction: number | null
+  mood?: SittingMood | null
   workId: string | null
   format: string | null
   title: string | null
@@ -248,6 +319,8 @@ export interface ShelfSummary {
   id: string
   name: string
   kind: 'manual' | 'smart'
+  /** The shelf this one stands in. */
+  parentId: string | null
   /** A smart shelf's filter; null on a manual shelf. */
   rules: WorkRules | null
   books: number
@@ -646,6 +719,13 @@ export interface ShelfRoom {
   shelves: { id: string; name: string }[]
 }
 
+/** A passage other people on this server marked. */
+export interface OthersPassage {
+  locator: string
+  text: string
+  people: string[]
+}
+
 export interface NextInSeries extends NextUp {
   seriesName: string
   position: string
@@ -991,6 +1071,8 @@ export interface SocialPerson {
   username: string
   following: boolean
   followsYou: boolean
+  /** Whether they share their reading with people on this server. */
+  shares: boolean
 }
 
 export interface SocialRecommendation {
@@ -1021,6 +1103,37 @@ export interface TogetherGroup {
   mine: boolean
   joined: boolean
   members: TogetherMember[]
+  /** The next meeting; null when none is planned. */
+  plan: GroupPlan | null
+}
+
+export interface GroupPlan {
+  meetAt: string | null
+  meetPlace: string | null
+  /** How far to have read by then, 0 to 1. */
+  readTo: number | null
+}
+
+/** A book put up for a group's next read. */
+export interface GroupPick {
+  id: string
+  work: SocialBook
+  by: string | null
+  mine: boolean
+  votes: number
+  voted: boolean
+  voters: string[]
+}
+
+export interface TasteMatch {
+  username: string
+  /** Books you both rated. */
+  shared: number
+  /** 0 to 100; null with no book in common. */
+  match: number | null
+  agree: { work: SocialBook; mine: number; theirs: number }[]
+  differ: { work: SocialBook; mine: number; theirs: number }[]
+  theirFavourites: SocialBook[]
 }
 
 export interface TogetherNote {
@@ -1037,6 +1150,8 @@ export interface TogetherNote {
 export interface TogetherDetail extends TogetherGroup {
   place: { fraction: number; finished: boolean }
   notes: TogetherNote[]
+  /** The vote on the next book, most votes first. */
+  picks: GroupPick[]
 }
 
 export interface AchievementProgress {
@@ -1110,6 +1225,18 @@ export interface PodcastMine {
   oldestFirst: boolean
 }
 
+export interface PodcastPerson {
+  name: string
+  /** As the feed gives it, in lower case: host, guest, editor and so on. */
+  role: string
+  url: string | null
+}
+
+export interface PodcastFunding {
+  url: string
+  text: string | null
+}
+
 export interface PodcastShow {
   id: string
   title: string
@@ -1121,6 +1248,9 @@ export interface PodcastShow {
   language: string | null
   explicit: boolean
   categories: string[]
+  people?: PodcastPerson[]
+  /** Pages where people can support the show. */
+  funding?: PodcastFunding[]
   libraryId: string | null
   autoDownload: boolean
   /** Keep at most this many downloads; 0 keeps them all. */
@@ -1164,6 +1294,9 @@ export interface PodcastEpisode {
   chaptersUrl: string | null
   transcriptUrl: string | null
   explicit: boolean
+  people?: PodcastPerson[]
+  /** The file is a video; audioUrl plays it. */
+  video?: boolean
   status: EpisodeStatus
   error: string | null
   downloaded: boolean
@@ -1405,6 +1538,54 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/authors/${encodeURIComponent(id)}`)
   }
 
+  /** Admins: children's accounts, with what they read and their limits. */
+  family(): Promise<{ children: ChildReading[]; pictures: string[] }> {
+    return this.request('GET', '/api/v2/family')
+  }
+
+  saveFamilyLimits(userId: string, limits: Partial<ReadingLimits>): Promise<ReadingLimits> {
+    return this.request('PUT', `/api/v2/family/${encodeURIComponent(userId)}/limits`, limits)
+  }
+
+  giveSticker(userId: string, sticker: { picture: string; note?: string }): Promise<StickerGiven> {
+    return this.request('POST', `/api/v2/family/${encodeURIComponent(userId)}/stickers`, sticker)
+  }
+
+  takeSticker(userId: string, id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/family/${encodeURIComponent(userId)}/stickers/${encodeURIComponent(id)}`)
+  }
+
+  /** How much longer you may read today, for a child's account. */
+  myLimits(): Promise<ReadingLimitNow> {
+    return this.request('GET', '/api/v2/me/limits')
+  }
+
+  stickers(): Promise<{ stickers: StickerGiven[] }> {
+    return this.request('GET', '/api/v2/stickers')
+  }
+
+  stickersSeen(): Promise<void> {
+    return this.request('POST', '/api/v2/stickers/seen')
+  }
+
+  authorPictureUrl(id: string): string {
+    return this.fileUrl({ url: `/api/v2/authors/${encodeURIComponent(id)}/picture` })
+  }
+
+  /** Admins: finds out who an author is. Null when no one of that name wrote a book here. */
+  lookUpAuthor(id: string): Promise<{ profile: AuthorProfile | null }> {
+    return this.request('POST', `/api/v2/authors/${encodeURIComponent(id)}/profile`)
+  }
+
+  forgetAuthor(id: string): Promise<void> {
+    return this.request('DELETE', `/api/v2/authors/${encodeURIComponent(id)}/profile`)
+  }
+
+  /** Admins: looks up every author not looked up yet, in the background. */
+  lookUpAuthors(): Promise<{ jobId: string }> {
+    return this.request('POST', '/api/v2/authors/look-up')
+  }
+
   me(): Promise<SessionUser> {
     return this.request('GET', '/api/v2/me')
   }
@@ -1466,11 +1647,11 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/shelves/${encodeURIComponent(id)}${query(params)}`)
   }
 
-  createShelf(input: { name: string; kind: 'manual'; workIds?: string[] } | { name: string; kind: 'smart'; rules: WorkRules }): Promise<ShelfSummary> {
+  createShelf(input: ({ name: string; kind: 'manual'; workIds?: string[] } | { name: string; kind: 'smart'; rules: WorkRules }) & { parentId?: string | null }): Promise<ShelfSummary> {
     return this.request('POST', '/api/v2/shelves', input)
   }
 
-  updateShelf(id: string, input: { name?: string; rules?: WorkRules }): Promise<ShelfSummary> {
+  updateShelf(id: string, input: { name?: string; rules?: WorkRules; parentId?: string | null }): Promise<ShelfSummary> {
     return this.request('PATCH', `/api/v2/shelves/${encodeURIComponent(id)}`, input)
   }
 
@@ -1596,18 +1777,37 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/journal/sessions${query(params)}`)
   }
 
+  /** The sitting just ended with this copy, or null when there was none lately. */
+  lastSitting(holdingId: string): Promise<{ sitting: Sitting | null }> {
+    return this.request('GET', `/api/v2/journal/sitting${query({ holdingId })}`)
+  }
+
+  setSittingMood(id: string, mood: SittingMood | null): Promise<void> {
+    return this.request('PUT', `/api/v2/journal/sessions/${encodeURIComponent(id)}/mood`, { mood })
+  }
+
   deleteReadingSession(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/journal/sessions/${encodeURIComponent(id)}`)
   }
 
   /** Time per day over the last `days` days, in your time zone, with streaks and top books. */
   /** Whether sharing is on for this server, and whether you share your own reading. */
-  social(): Promise<{ enabled: boolean; share: boolean }> {
+  social(): Promise<{ enabled: boolean; share: boolean; shareHighlights?: boolean }> {
     return this.request('GET', '/api/v2/social')
   }
 
   setSharing(share: boolean): Promise<{ enabled: boolean; share: boolean }> {
     return this.request('PATCH', '/api/v2/social', { share })
+  }
+
+  /** Lets others here see the passages you mark (never your notes). Only counts while you share your reading. */
+  shareHighlights(on: boolean): Promise<{ enabled: boolean; share: boolean; shareHighlights: boolean }> {
+    return this.request('PATCH', '/api/v2/social', { shareHighlights: on })
+  }
+
+  /** What others marked in this copy of a book, the most marked first. */
+  othersPassages(holdingId: string): Promise<{ passages: OthersPassage[] }> {
+    return this.request('GET', `/api/v2/social/holdings/${encodeURIComponent(holdingId)}/passages`)
   }
 
   /** Admins: turns sharing between people on or off for the whole server. */
@@ -1701,6 +1901,33 @@ export class BiblionoxClient {
     return this.request('DELETE', `/api/v2/social/together/${encodeURIComponent(id)}`)
   }
 
+  /** Sets the next meeting; null clears a part of it. */
+  planGroup(id: string, plan: Partial<GroupPlan>): Promise<TogetherDetail> {
+    return this.request('PATCH', `/api/v2/social/together/${encodeURIComponent(id)}/plan`, plan)
+  }
+
+  addGroupPick(id: string, workId: string): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/picks`, { workId })
+  }
+
+  voteForPick(pickId: string, vote: boolean): Promise<TogetherDetail> {
+    return this.request('PUT', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}/vote`, { vote })
+  }
+
+  removeGroupPick(pickId: string): Promise<TogetherDetail> {
+    return this.request('DELETE', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}`)
+  }
+
+  /** Starts reading that book with everyone in the group; answers with the new shared read. */
+  startGroupPick(pickId: string): Promise<TogetherDetail> {
+    return this.request('POST', `/api/v2/social/together/picks/${encodeURIComponent(pickId)}/start`)
+  }
+
+  /** How alike your ratings and theirs are. Both of you have to share your reading. */
+  compareTaste(userId: string): Promise<TasteMatch> {
+    return this.request('GET', `/api/v2/social/people/${encodeURIComponent(userId)}/taste`)
+  }
+
   addGroupNote(id: string, text: string, fraction?: number): Promise<{ id: string }> {
     return this.request('POST', `/api/v2/social/together/${encodeURIComponent(id)}/notes`, { text, fraction })
   }
@@ -1712,6 +1939,11 @@ export class BiblionoxClient {
   /** Your achievements with how far along each is; `fresh` lists the ones earned by this very look. */
   achievements(tz?: string): Promise<{ achievements: AchievementProgress[]; fresh: string[] }> {
     return this.request('GET', `/api/v2/achievements${query({ tz })}`)
+  }
+
+  /** How fast you read ebooks; the figures are null until there is enough to go on. */
+  readingSpeed(): Promise<ReadingSpeedInfo> {
+    return this.request('GET', '/api/v2/journal/speed')
   }
 
   readingStats(params: { days?: number; tz?: string } = {}): Promise<ReadingStats> {
@@ -2094,8 +2326,9 @@ export class BiblionoxClient {
     return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
   }
 
-  comicNeighbours(holdingId: string, list?: string): Promise<ComicNeighbours> {
-    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
+  /** The books before and after this one: comics, or copies of the kind given. */
+  comicNeighbours(holdingId: string, list?: string, format?: string): Promise<ComicNeighbours> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list, format })}`)
   }
 
   /** How many pages a comic has, for reading it a page at a time. */
@@ -2317,3 +2550,4 @@ export * from './listening.js'
 export * from './discovery.js'
 export * from './progress-queue.js'
 export * from './speakable.js'
+export * from './taps.js'

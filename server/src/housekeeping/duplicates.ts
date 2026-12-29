@@ -452,6 +452,7 @@ export const WORK_TABLES = [
   'pronunciations',
   'readalongs',
   'reading_groups',
+  'reading_group_picks',
   'reading_shelf_items',
   'reads',
   'recommendations',
@@ -472,6 +473,7 @@ export const WORK_TABLES = [
 /** Rows that may only be there once per book: the merged book's own row wins. */
 const ONE_PER_BOOK: Record<string, string[]> = {
   playlist_items: ['playlistId'],
+  reading_group_picks: ['groupId'],
   reading_shelf_items: ['shelfId'],
   work_tags: ['tag'],
   wanted_items: ['format'],

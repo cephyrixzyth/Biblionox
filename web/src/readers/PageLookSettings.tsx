@@ -1,7 +1,11 @@
 import { t, type StringKey } from '../i18n'
+import { cft } from '../lib/comfortText'
+import { rt } from '../lib/readingText'
+import { canPaintStarts } from './wordStarts'
 import { setReaderPrefs, useReaderPrefs } from '../lib/prefs'
-import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_COLOURS, PAGE_MARGINS, PAGE_THEMES, withBookLook, type PageLook } from './pageLook'
+import { cleanLook, DEFAULT_LOOK, lookFor, PAGE_MARGINS, PAGE_THEMES, pageColours, readable, SPACING, withBookLook, type PageLook } from './pageLook'
 import './pageLook.css'
+import './comfort.css'
 
 /** Page theme, margins and text layout: for every book, or just the one that is open. */
 export function PageLookSettings({ workId }: { workId: string }) {
@@ -13,6 +17,11 @@ export function PageLookSettings({ workId }: { workId: string }) {
       ? setReaderPrefs({ pageBooks: withBookLook(prefs.pageBooks, workId, { ...cleanLook(prefs.pageBooks[workId]), ...patch }) })
       : setReaderPrefs({ page: { ...cleanLook(prefs.page), ...patch } })
   const reset = () => (own ? setReaderPrefs({ pageBooks: withBookLook(prefs.pageBooks, workId, {}) }) : setReaderPrefs({ page: {} }))
+
+  const swatch = (theme: Exclude<PageLook['theme'], 'app'>) => {
+    const c = pageColours({ ...value, theme })
+    return { background: c.bg, color: c.text }
+  }
 
   return (
     <div className="settings page-look">
@@ -26,14 +35,45 @@ export function PageLookSettings({ workId }: { workId: string }) {
           {PAGE_THEMES.map((theme) => (
             <label key={theme} className="page-theme">
               <input type="radio" name="page-theme" checked={value.theme === theme} onChange={() => change({ theme })} />
-              <span className="page-swatch" aria-hidden="true" style={theme === 'app' ? undefined : { background: PAGE_COLOURS[theme].bg, color: PAGE_COLOURS[theme].text }}>
+              <span className="page-swatch" aria-hidden="true" style={theme === 'app' ? undefined : swatch(theme)}>
                 Aa
               </span>
-              <span>{t(`pageLook.theme.${theme}` as StringKey)}</span>
+              <span>{theme === 'own' ? cft('own') : t(`pageLook.theme.${theme}` as StringKey)}</span>
             </label>
           ))}
         </div>
       </fieldset>
+      {value.theme === 'own' && (
+        <div className="page-own">
+          {(['ownBg', 'ownText'] as const).map((key) => (
+            <label key={key}>
+              {cft(key === 'ownBg' ? 'own.bg' : 'own.text')}
+              <input type="color" value={value[key]} onChange={(e) => change({ [key]: e.target.value })} />
+            </label>
+          ))}
+          {!readable(value.ownBg, value.ownText) && (
+            <p className="error" role="alert">
+              {cft('own.hard')}
+            </p>
+          )}
+        </div>
+      )}
+      {(['letters', 'words'] as const).map((key) => (
+        <label key={key}>
+          {cft(key)}
+          <input type="range" min={0} max={SPACING[key]} step={SPACING[key] / 10} value={value[key]} onChange={(e) => change({ [key]: Number(e.target.value) })} />
+        </label>
+      ))}
+      <label className="page-look-check">
+        <input type="checkbox" checked={value.paragraphs === null} onChange={(e) => change({ paragraphs: e.target.checked ? null : 1 })} />
+        {cft('paragraphs.own')}
+      </label>
+      {value.paragraphs !== null && (
+        <label>
+          {cft('paragraphs')}
+          <input type="range" min={0} max={SPACING.paragraphs} step={0.25} value={value.paragraphs} onChange={(e) => change({ paragraphs: Number(e.target.value) })} />
+        </label>
+      )}
       <label>
         {t('pageLook.margins')}
         <select value={value.margins} onChange={(e) => change({ margins: e.target.value as PageLook['margins'] })}>
@@ -59,6 +99,12 @@ export function PageLookSettings({ workId }: { workId: string }) {
         <input type="checkbox" checked={value.hyphenate} onChange={(e) => change({ hyphenate: e.target.checked })} />
         {t('pageLook.hyphenate')}
       </label>
+      {canPaintStarts() && (
+        <label className="page-look-check" title={rt('starts.help')}>
+          <input type="checkbox" checked={value.starts} onChange={(e) => change({ starts: e.target.checked })} />
+          {rt('starts.label')}
+        </label>
+      )}
       <button type="button" onClick={reset}>
         {t(own ? 'pageLook.resetBook' : 'pageLook.reset')}
       </button>

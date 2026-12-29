@@ -3,6 +3,7 @@ import {
   NEXT_BOOK_COUNTDOWN,
   boostDb,
   chapterAt,
+  episodeSkip,
   extendSleep,
   locate,
   pauseSkip,
@@ -10,6 +11,7 @@ import {
   sleepFade,
   smartRewindSeconds,
   type BiblionoxClient,
+  type EpisodeSkips,
   type ListeningSettings,
   type NextInSeries,
   type NextUp,
@@ -29,6 +31,7 @@ const PLAYLISTS_KEY = 'player.playlists'
 const SPEED_KEY = 'player.speed'
 const SETTINGS_KEY = 'player.settings.'
 const DEFAULTS_KEY = 'player.settings'
+const SKIPS_KEY = 'player.skips.'
 const PAUSES_KEY = 'player.pauses.'
 
 export type Sleep = SleepTimer
@@ -56,6 +59,8 @@ const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
 let saver: ProgressSaver | null = null
 let trackStart = 0
+/** What this person skips of the show playing: its opening from the start only, its ending once. */
+let skips: { holdingId: string; parts: EpisodeSkips; start: boolean; end: boolean } | null = null
 /** Set while this app itself starts a book, so a car-started track isn't mistaken for one. */
 let starting: { holdingId: string; until: number } | null = null
 /** Above zero while the player is being moved to another track or book. */
@@ -166,6 +171,7 @@ async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   trackStart = book.timeline.tracks[at.index]?.start ?? 0
   ending = false
   pausedAt = null
+  skips = null
   const cached = { ...state.settings, ...kv.get<Partial<ListeningSettings>>(SETTINGS_KEY + book.workId, {}) }
   set({ book, position: start, buffering: true, settings: cached, speed: cached.speed })
   switching++
@@ -187,7 +193,22 @@ async function startBook(c: BiblionoxClient, book: AudioBook, from?: number) {
   if (book.episode) {
     void dropOldEpisodes(book.holdingId)
     void loadChapters(c, book)
+    void loadSkips(c, book, start < 1)
   }
+}
+
+/** Finds what the person skips of this show; kept on the phone, so it holds offline too. */
+async function loadSkips(c: BiblionoxClient, played: AudioBook, fromStart: boolean) {
+  if (!played.episode) return
+  const key = SKIPS_KEY + played.episode.podcastId
+  let parts = kv.get<EpisodeSkips>(key, { start: 0, end: 0 })
+  try {
+    parts = await c.podcastSkips(played.episode.podcastId)
+    kv.set(key, parts)
+  } catch {
+    // Offline, or an older server: what was kept last.
+  }
+  if (state.book?.holdingId === played.holdingId) skips = { holdingId: played.holdingId, parts, start: fromStart, end: true }
 }
 
 /** Fetches an episode's chapters once it plays, and puts them on the player. */
@@ -452,7 +473,9 @@ function record(position: number) {
   const book = state.book
   if (!book || !saver) return
   const total = book.timeline.duration
-  saver.update({ fraction: total ? Math.min(1, position / total) : 0, positionSec: position, finished: total > 0 && position >= total - 5 })
+  // An episode stopped at its ending has been heard; a place inside the ending keeps it so.
+  const heard = skips?.holdingId === book.holdingId && !skips.end
+  saver.update({ fraction: total ? Math.min(1, position / total) : 0, positionSec: position, finished: total > 0 && position >= total - (heard ? Math.max(5, skips!.parts.end) : 5) })
 }
 
 function onProgress(offset: number, length = 0) {
@@ -474,6 +497,16 @@ function onProgress(offset: number, length = 0) {
   record(position)
   if (state.sleep?.kind === 'chapter' && sleepDue(state.sleep, book.timeline, position)) return sleepNow()
   if (state.sleep && state.playing && held !== state.sleep) setLoudness(sleepFade(state.sleep, book.timeline, position, state.speed))
+  if (skips?.holdingId === book.holdingId) {
+    const step = episodeSkip({ start: skips.start ? skips.parts.start : 0, end: skips.end ? skips.parts.end : 0 }, position, book.timeline.duration)
+    skips.start = false
+    if (step && 'to' in step) return void seekBook(step.to)
+    if (step) {
+      skips.end = false
+      void TrackPlayer.pause()
+      return void bookEnded()
+    }
+  }
   if (state.settings.skipSilence && pauses && state.playing) {
     const to = pauseSkip(pauses, position)
     if (to !== null) return void seekBook(to)

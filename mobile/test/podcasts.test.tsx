@@ -36,7 +36,7 @@ const effective = { speed: 1, volumeBoost: 1, skipSilence: true, smartRewind: tr
 
 /** A server stand-in that records what it was sent; `down` makes saves fail. */
 function server() {
-  const state = { down: false, chapters: null as null | { title: string; start: number; end: number | null }[], episodes: [episode('1', { progress: { positionSec: 120, durationSec: 600, finished: false, updatedAt: '2026-02-04T00:00:00.000Z' } }), episode('2')] }
+  const state = { down: false, chapters: null as null | { title: string; start: number; end: number | null }[], skips: { start: 0, end: 0 }, episodes: [episode('1', { progress: { positionSec: 120, durationSec: 600, finished: false, updatedAt: '2026-02-04T00:00:00.000Z' } }), episode('2')] }
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = []
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
     const { pathname: path } = new URL(String(url))
@@ -46,6 +46,7 @@ function server() {
     if (state.down) throw new Error('offline')
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/api/v2/podcasts') return json({ enabled: true, podcasts: [show] })
+    if (path === '/api/v2/podcasts/p1/skips') return json(state.skips)
     if (path === '/api/v2/podcasts/p1') return json({ ...show, total: 2, episodes: state.episodes })
     if (path === '/api/v2/podcasts/episodes/in-progress') return json({ episodes: [state.episodes[0]] })
     if (path === '/api/v2/podcasts/episodes/recent') return json({ episodes: state.episodes })
@@ -83,6 +84,37 @@ it('shows notes as plain text', () => {
 })
 
 describe('playing an episode', () => {
+  it("skips a show's opening from the start, and stops where its ending begins", async () => {
+    const { client, calls, state } = server()
+    state.skips = { start: 30, end: 20 }
+    await playBook(client, episodeBook(episode('2')), 0)
+    await settle()
+    progressEvent(0.5, 600)
+    await settle()
+    expect(TrackPlayer.seek).toHaveBeenLastCalledWith(30)
+    ;(TrackPlayer.pause as jest.Mock).mockClear()
+    progressEvent(581, 600)
+    await settle()
+    expect(TrackPlayer.pause).toHaveBeenCalledTimes(1)
+    expect(calls.some((c) => c.path.endsWith('/episodes/2/progress') && c.body?.finished === true)).toBe(true)
+    // Pressing play again hears the ending out.
+    progressEvent(583, 600)
+    await settle()
+    expect(TrackPlayer.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the opening alone when an episode is picked up partway or rewound', async () => {
+    const { client, state } = server()
+    state.skips = { start: 30, end: 0 }
+    await playBook(client, episodeBook(episode('2')), 12)
+    await settle()
+    ;(TrackPlayer.seek as jest.Mock).mockClear()
+    progressEvent(13, 600)
+    progressEvent(2, 600)
+    await settle()
+    expect(TrackPlayer.seek).not.toHaveBeenCalled()
+  })
+
   it('takes the length from the audio when the feed has none or has it wrong', async () => {
     const { client, calls } = server()
     await playBook(client, episodeBook(episode('3', { durationSec: null })), 90)

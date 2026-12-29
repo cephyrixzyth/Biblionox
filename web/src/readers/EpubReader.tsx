@@ -1,6 +1,5 @@
-import type { Annotation } from '@biblionox/api-client'
+import type { Annotation, MarkStyleName } from '@biblionox/api-client'
 import { FootnoteHandler, type FootnoteRender } from 'foliate-js/footnotes.js'
-import { Overlayer } from 'foliate-js/overlayer.js'
 import type { RelocateDetail, TocItem, View } from 'foliate-js/view.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../context'
@@ -20,11 +19,22 @@ import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/tim
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
-import { lookCss, lookFor, MARGIN_LAYOUT, PAGE_COLOURS, DEFAULT_LOOK, type PageLook } from './pageLook'
+import { lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
 import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
 import { href } from '../router'
+import { hasPictureFiles } from './pictureList'
+import { Pictures } from './Pictures'
+import { pictureAt, PictureZoom, type OpenPicture } from './PictureZoom'
+import { SpeedReader } from './SpeedReader'
+import { paintWordStarts } from './wordStarts'
+import { rt } from '../lib/readingText'
+import { mk } from '../lib/marksText'
+import { MarkStyle, type MarkLook } from './MarkStyle'
+import { drawnMark, drawStyle, styleData, styleOf } from './markStyles'
+import { PageJump } from './PageJump'
+import { MARK_COLORS } from './pdf-marks'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import { ReadingRuler, type RulerHandle } from './ReadingRuler'
@@ -39,7 +49,6 @@ export interface EpubSettings {
 
 const SETTINGS_KEY = 'biblionox.epub'
 const DEFAULTS: EpubSettings = { flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }
-const HIGHLIGHT = '#f5c542'
 /** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
 const drawable = (list: Annotation[]) => list.filter((a) => a.locator?.startsWith('epubcfi('))
 
@@ -78,13 +87,13 @@ function pageLook(workId: string): PageLook {
 
 function themeColors(look: PageLook) {
   if (readerPrefs().eink) return { bg: '#ffffff', text: '#000000', accent: '#000000' }
-  if (look.theme !== 'app') return PAGE_COLOURS[look.theme]
+  if (look.theme !== 'app') return pageColours({ ...look, theme: look.theme })
   const cs = getComputedStyle(document.documentElement)
   const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d
   return { bg: v('--bg', '#fff'), text: v('--text', '#000'), accent: v('--accent', '#36c') }
 }
 
-type Panel = null | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
+type Panel = null | 'pictures' | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
 
 export default function EpubReader({ work, edition, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
@@ -117,17 +126,20 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
-  const theme = prefs.eink ? 'app' : lookFor(prefs, work.id).theme
+  const ownLook = lookFor(prefs, work.id)
+  const stage = prefs.eink || ownLook.theme === 'app' ? undefined : { background: pageColours({ ...ownLook, theme: ownLook.theme }).bg }
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const fontsRef = useRef<LoadedFont[]>([])
   fontsRef.current = fonts
   const [selection, setSelection] = useState<Selection | null>(null)
   const selectionRange = useRef<Range | null>(null)
+  const [picture, setPicture] = useState<OpenPicture | null>(null)
   const [note, setNote] = useState<FootnoteRender | null>(null)
   const noteHost = useRef<HTMLDivElement>(null)
   const [readingAloud, setReadingAloud] = useState(false)
   const ra = useReadAloud(viewRef, work.title, work.id)
   const ruler = useRef<RulerHandle>(null)
+  const [speed, setSpeed] = useState(false)
   const [flash, setFlash] = useState(false)
   const turns = useRef(0)
   const [hasGuide, setHasGuide] = useState(false)
@@ -136,6 +148,12 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const turn = (to: 'next' | 'prev') => {
     const view = viewRef.current
     if (view?.book) void (to === 'next' ? view.goRight() : view.goLeft())
+  }
+
+  // On and back in reading order, whichever side that is.
+  const onward = (to: 'next' | 'prev') => {
+    const view = viewRef.current
+    if (view?.book && !panel && !note && !speed) void view[to]()
   }
 
   const keyListener = useReaderKeys({
@@ -231,19 +249,24 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         void footnotes.handle(view!.book, e)?.catch(() => undefined)
       })
       view.addEventListener('draw-annotation', (e) => {
-        const { draw, annotation } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void; annotation: { color?: string } }>).detail
-        draw(Overlayer.highlight, { color: annotation.color ?? HIGHLIGHT })
+        const { draw, annotation } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void; annotation: { color?: string; style?: MarkStyleName } }>).detail
+        draw(drawStyle(annotation.style), { color: annotation.color })
       })
       // Overlays are rebuilt each time a section loads, so redraw that section's highlights.
       view.addEventListener('create-overlay', () => {
-        for (const a of drawable(annotationsRef.current)) void view!.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
+        for (const a of drawable(annotationsRef.current)) void view!.addAnnotation(drawnMark(a))
       })
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
         // Hyphenation goes by the page's language, which not every book states.
         if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
+        doc.addEventListener('click', (ev) => {
+          const found = pictureAt(ev.target)
+          if (found) setPicture(found)
+        })
         controller.current?.attach(doc, index)
+        if (pageLook(work.id).starts) paintWordStarts(doc, true)
         doc.addEventListener('selectionchange', () => {
           const sel = doc.getSelection()
           if (!sel || sel.isCollapsed || !sel.rangeCount) return
@@ -280,7 +303,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       const list = await store.list()
       if (cancelled) return
       setAnnotations(list)
-      for (const a of drawable(list)) void view.addAnnotation({ value: a.locator, color: a.color ?? HIGHLIGHT })
+      for (const a of drawable(list)) void view.addAnnotation(drawnMark(a))
     })().catch((e: Error) => !cancelled && setError(e.message))
     return () => {
       cancelled = true
@@ -368,6 +391,14 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     view.renderer.setAttribute('max-inline-size', layout.inline)
     view.renderer.setAttribute('max-column-count', String(page.columns))
     view.renderer.setStyles(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
+    for (const { doc } of view.renderer.getContents()) paintWordStarts(doc, page.starts)
+  }
+
+  function startSpeed() {
+    ra.stop()
+    setReadingAloud(false)
+    setPanel(null)
+    setSpeed(true)
   }
 
   function startReadAloud() {
@@ -389,6 +420,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
 
   async function highlightSelection() {
     const view = viewRef.current
+    const { mark } = readerPrefs()
     if (!view) return
     try {
       for (const { doc, index } of view.renderer.getContents()) {
@@ -396,15 +428,29 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         if (!sel || sel.isCollapsed || !sel.rangeCount) continue
         const range = sel.getRangeAt(0)
         const cfi = view.getCFI(index, range)
-        const a = await store.add({ holdingId: holding.id, locator: cfi, kind: 'highlight', text: range.toString().slice(0, 2000), color: HIGHLIGHT })
+        const a = await store.add({ holdingId: holding.id, locator: cfi, kind: 'highlight', text: range.toString().slice(0, 2000), color: mark.color, data: styleData(mark.style) ?? undefined })
         sel.removeAllRanges()
         setAnnotations((l) => [...l, a])
-        await view.addAnnotation({ value: cfi, color: HIGHLIGHT })
+        await view.addAnnotation(drawnMark({ locator: cfi, color: mark.color, data: styleData(mark.style) }))
         setPanel('notes')
         return
       }
     } catch (e) {
       // Said on the page: a highlight that silently wasn't kept is worse than an error.
+      setError((e as Error).message)
+    }
+  }
+
+  /** Changes how a passage is marked; the next one is marked the same way. */
+  async function restyle(a: Annotation, look: MarkLook) {
+    setReaderPrefs({ mark: look })
+    const next = { ...a, color: look.color, data: styleData(look.style) }
+    try {
+      await store.update(a.id, { color: next.color, data: next.data })
+      setAnnotations((l) => l.map((x) => (x.id === a.id ? next : x)))
+      await viewRef.current?.deleteAnnotation({ value: a.locator })
+      await viewRef.current?.addAnnotation(drawnMark(next))
+    } catch (e) {
       setError((e as Error).message)
     }
   }
@@ -442,7 +488,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
 
   return (
     <div className="reader">
-      <ReaderChrome workId={work.id} title={work.title} status={loc ? [`${loc.tocItem?.label ?? ''} · ${percent}%`, timeLeft].filter(Boolean).join(' · ') : null}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={onward} place={loc?.cfi} status={loc ? [`${loc.tocItem?.label ?? ''} · ${percent}%`, loc.pageItem?.label && mk('page.printed', { page: loc.pageItem.label }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button onClick={() => setPanel(panel === 'toc' ? null : 'toc')} aria-pressed={panel === 'toc'}>
           {t('reader.contents')}
         </button>
@@ -464,6 +510,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         </button>
         <button onClick={startReadAloud} aria-pressed={readingAloud}>
           {t('readaloud.toggle')}
+        </button>
+        <button onClick={startSpeed} disabled={!ready} aria-pressed={speed}>
+          {rt('speed.open')}
         </button>
         <button onClick={() => setReaderPrefs({ ruler: { ...prefs.ruler, on: !prefs.ruler.on } })} aria-pressed={prefs.ruler.on}>
           {t('ruler.toggle')}
@@ -517,9 +566,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       <div className="reader-body">
         <button className="page-turn prev" onClick={() => turn('prev')} aria-label={t('reader.prev')} />
         {/* The margins around the book take the page colour too. */}
-        <div className="reader-stage" style={theme === 'app' ? undefined : { background: PAGE_COLOURS[theme].bg }}>
+        <div className="reader-stage" style={stage}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {picture && <PictureZoom picture={picture} onClose={() => setPicture(null)} />}
+          {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}
           {note && (
             <div className="footnote" role="dialog" aria-label={t('reader.footnote')}>
@@ -542,7 +593,26 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button className="page-turn next" onClick={() => turn('next')} aria-label={t('reader.next')} />
         {panel && (
           <aside className="reader-panel">
-            {panel === 'toc' && <TocList items={toc} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />}
+            {panel === 'toc' && (
+              <>
+                {ready && hasPictureFiles(viewRef.current) && (
+                  <button className="pictures-link" onClick={() => setPanel('pictures')}>
+                    {rt('pics.title')}
+                  </button>
+                )}
+                <PageJump pages={viewRef.current?.book?.pageList ?? []} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />
+                <TocList items={toc} go={(h) => void viewRef.current?.goTo(h).then(() => setPanel(null))} />
+              </>
+            )}
+            {panel === 'pictures' && viewRef.current && (
+              <>
+                <button className="pictures-link" onClick={() => setPanel('toc')}>
+                  {rt('pics.back')}
+                </button>
+                <h2>{rt('pics.title')}</h2>
+                <Pictures view={viewRef.current} onGone={() => setPanel(null)} />
+              </>
+            )}
             {panel === 'search' && (
               <>
                 <form
@@ -570,12 +640,15 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
             {panel === 'notes' && (
               <>
                 {store.isLocal && <p className="muted">{t('reader.local')}</p>}
+                <p className="muted">{mk('next')}</p>
+                <MarkStyle {...prefs.mark} onChange={(mark) => setReaderPrefs({ mark })} />
                 <ul className="plain">
                   {annotations.map((a) => (
                     <li key={a.id} className="note">
                       <button className="link" onClick={() => void viewRef.current?.goTo(a.locator)}>
                         {a.text}
                       </button>
+                      {drawable([a]).length > 0 && a.kind === 'highlight' && <MarkStyle color={a.color ?? MARK_COLORS[0]} style={styleOf(a)} onChange={(look) => void restyle(a, look)} />}
                       <textarea
                         aria-label={t('reader.notePrompt')}
                         defaultValue={a.note ?? ''}

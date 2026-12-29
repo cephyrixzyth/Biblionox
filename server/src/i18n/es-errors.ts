@@ -299,6 +299,9 @@ export const esErrors: Record<string, string> = {
   'This arc already has a different source list for this account': 'Este arco ya tiene otra lista de origen en esta cuenta',
   'Add a series and issue number to each issue before exporting this arc': 'Añade serie y número a cada ejemplar antes de exportar este arco',
   'The archive has no page images': 'El archivo no tiene imágenes de páginas',
+  'The document could not be read: it is too big': 'No se pudo leer el documento: es demasiado grande',
+  'The document could not be read: there is no text in it': 'No se pudo leer el documento: no contiene texto',
+  'The document could not be read: {1}': 'No se pudo leer el documento: {1}',
   'The comic archive could not be read: {1}': 'No se pudo leer el archivo del cómic: {1}',
   'A page is not an image': 'Una página no es una imagen',
   'The page server answered {1}': 'El servidor de páginas respondió {1}',
@@ -600,5 +603,18 @@ export const esErrors: Record<string, string> = {
   'Give the date bought as year-month-day': 'Indica la fecha de compra como año-mes-día',
   'That is not a price': 'Eso no es un precio',
   'Give the currency as three letters, such as USD or EUR': 'Indica la moneda con tres letras, como USD o EUR',
-  'Keep the note under 1000 characters': 'La nota debe tener menos de 1000 caracteres'
+  'Keep the note under 1000 characters': 'La nota debe tener menos de 1000 caracteres',
+
+  // Challenges and podcasts
+  'Give the challenge a name': 'Ponle un nombre al reto',
+  'Write at least one prompt': 'Escribe al menos una propuesta',
+  'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
+  'Remove an old challenge first': 'Quita antes un reto antiguo',
+  'Follow this show first': 'Primero sigue este programa',
+  'That episode is not in this show': 'Ese episodio no es de este programa',
+  'This feed asks for a name and password': 'Este canal pide un nombre y una contraseña',
+  'The feed did not accept that name and password': 'El canal no aceptó ese nombre y contraseña',
+  'Give the name and password for this feed': 'Escribe el nombre y la contraseña de este canal',
+  'The episode could not be reached': 'No se pudo acceder al episodio',
+  '{1} can hold {2} at most': '{1}: {2} como máximo'
 }

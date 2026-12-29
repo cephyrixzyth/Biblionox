@@ -1,0 +1,14 @@
+{
+  "style": "Tipo de marca",
+  "style.highlight": "Marcador",
+  "style.underline": "Subrayado",
+  "style.squiggly": "Línea ondulada",
+  "style.strikethrough": "Tachado",
+  "next": "Así se verá el próximo resaltado",
+  "page.jump": "Ir a la página impresa",
+  "page.missing": "Este libro no tiene esa página.",
+  "page.printed": "página {page}",
+  "clock": "Mostrar la hora",
+  "awake": "Mantener la pantalla encendida",
+  "magnifier": "Lupa"
+}

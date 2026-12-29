@@ -89,11 +89,12 @@ export function driftEpub() {
         '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
       ),
       'OEBPS/content.opf': strToU8(
-        `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000003</dc:identifier><dc:title>The Drift Net</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
+        `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-000000000003</dc:identifier><dc:title>The Drift Net</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/><item id="chart" href="chart.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
       ),
-      'OEBPS/nav.xhtml': strToU8(xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Part One</a></li><li><a href="c2.xhtml">Part Two</a></li></ol></nav>')),
+      'OEBPS/nav.xhtml': strToU8(xhtml('Contents', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Part One</a></li><li><a href="c2.xhtml">Part Two</a></li></ol></nav><nav epub:type="page-list"><ol><li><a href="c1.xhtml">1</a></li><li><a href="c2.xhtml">9</a></li></ol></nav>')),
       'OEBPS/c1.xhtml': strToU8(xhtml('Part One', `<h1>Part One</h1>${para(1)}`)),
-      'OEBPS/c2.xhtml': strToU8(xhtml('Part Two', `<h1>Part Two</h1>${para(2)}`))
+      'OEBPS/c2.xhtml': strToU8(xhtml('Part Two', `<h1>Part Two</h1>${para(2)}<p><img src="chart.png" alt="A chart of the bay"/></p>`)),
+      'OEBPS/chart.png': png(240, 160, [40, 120, 160])
     },
     { level: 6 }
   )
@@ -283,7 +284,8 @@ export function writeFixtures(dir) {
     drift: path.join(dir, 'drift.epub'),
     driftAudio: path.join(dir, 'drift.wav'),
     echo1: path.join(dir, 'echo-one.wav'),
-    echo2: path.join(dir, 'echo-two.wav')
+    echo2: path.join(dir, 'echo-two.wav'),
+    mooring: path.join(dir, 'mooring.md')
   }
   writeFileSync(files.epub, epub())
   writeFileSync(files.pdf, pdf())
@@ -300,6 +302,7 @@ export function writeFixtures(dir) {
   writeFileSync(files.keeper2, wav(150))
   writeFileSync(files.echo1, wav(4))
   writeFileSync(files.echo2, wav(4))
+  writeFileSync(files.mooring, '# Ropes\n\nA **bowline** holds under load.\n\n- hemp\n- nylon\n\n> Coil it dry.\n\n# Anchors\n\nThe fluke digs into the mud.\n')
   return files
 }
 

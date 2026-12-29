@@ -29,7 +29,7 @@ declare module 'foliate-js/view.js' {
     scrollToAnchor?(anchor: Range | Element, select?: boolean): Promise<void>
   }
   export class View extends HTMLElement {
-    book: { toc?: TocItem[]; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
+    book: { toc?: TocItem[]; pageList?: { label: string; href: string }[] | null; metadata?: { title?: unknown }; sections?: { id?: unknown }[] }
     /** Where each section starts, as a fraction of the book, plus the end. */
     getSectionFractions?(): number[]
     renderer: Renderer
@@ -44,7 +44,7 @@ declare module 'foliate-js/view.js' {
     next(): Promise<void>
     prev(): Promise<void>
     getCFI(index: number, range: Range): string
-    addAnnotation(a: { value: string; color?: string }, remove?: boolean): Promise<unknown>
+    addAnnotation(a: { value: string; color?: string; style?: string }, remove?: boolean): Promise<unknown>
     deleteAnnotation(a: { value: string }): Promise<unknown>
     search(opts: { query: string; matchCase?: boolean; matchDiacritics?: boolean; matchWholeWords?: boolean }): AsyncGenerator<SearchResult>
     clearSearch(): void
@@ -55,6 +55,8 @@ declare module 'foliate-js/overlayer.js' {
   export class Overlayer {
     static highlight(rects: unknown, options?: { color?: string }): SVGElement
     static underline(rects: unknown, options?: { color?: string }): SVGElement
+    static squiggly(rects: unknown, options?: { color?: string }): SVGElement
+    static strikethrough(rects: unknown, options?: { color?: string }): SVGElement
   }
 }
 

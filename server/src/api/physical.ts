@@ -16,13 +16,17 @@ import {
   shelveCopy,
   undoPhysicalCopy
 } from '../physical/catalogue.js'
+import { parseCode } from '../physical/isbn.js'
+import { compareShelf } from '../physical/stocktake.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
 import { copyFields, copyFieldsOf } from '../physical/details.js'
+import { spending } from '../physical/spending.js'
 import { boughtInPrint, copyPages, logPage, pageFromPhoto, printWishlist, setWantPrint, tesseractPath } from '../physical/progress.js'
 import { latestEvents } from '../library/progress.js'
 import type { V2Services } from './v2.js'
 import { adminOnly, memberOnly, publicUrl, wrap } from './util.js'
+import { UUID } from '../ids.js'
 
 const roomJson = (r: Room) => ({
   id: r.get('id'),
@@ -34,11 +38,11 @@ const roomJson = (r: Room) => ({
     .sort((a, b) => a.position - b.position)
 })
 
-async function copiesWhere(where: Record<string, unknown>, access?: Access) {
+async function copiesWhere(where: Record<string | symbol, unknown>, access?: Access, limit = 5000) {
   let holdings = await Holding.findAll({
     where: { kind: 'physical', ...where },
     include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle'] }] }],
-    limit: 5000
+    limit
   })
   // Copies in libraries, or of books, this person can't see are left out.
   if (access && !access.unrestricted) {
@@ -80,6 +84,11 @@ export function physicalRouter(services: V2Services): Router {
   const write = [...read, memberOnly]
   const batch = [...read, adminOnly]
 
+  // What the copies here cost, for members: guests don't see prices.
+  r.get('/physical/spending', ...write, wrap(async (req, res) => {
+    res.json({ totals: spending(await copiesWhere({ price: { [Op.gt]: 0 } }, await requestAccess(req), 100_000)) })
+  }))
+
   r.post('/physical/csv/preview', ...batch, wrap(async (req, res) => {
     res.json({ rows: await previewPhysicalCsv(req.body?.csv) })
   }))
@@ -115,6 +124,23 @@ export function physicalRouter(services: V2Services): Router {
       const result = await lookupCode(services.plugins, code, providerOrder())
       if (result.code.kind === 'copy') return void res.json({ ...result, copy: forViewer(req, await copyDetails(result.code.value)) })
       res.json(result)
+    })
+  )
+  // Checks a shelf: what was scanned there against what should be.
+  r.post(
+    '/physical/stocktake',
+    ...read,
+    wrap(async (req, res) => {
+      const { shelfId, codes } = (req.body ?? {}) as { shelfId?: unknown; codes?: unknown }
+      if (!Array.isArray(codes) || codes.length > 5000 || !codes.every((c) => typeof c === 'string')) throw new Error('codes must be a list of scanned codes')
+      if (typeof shelfId !== 'string' || !UUID.test(shelfId) || !(await Shelf.findByPk(shelfId))) return void res.status(404).json({ error: 'Shelf not found' })
+      const parsed = codes.map((c: string) => parseCode(c))
+      const labels = parsed.filter((c) => c.kind === 'copy').map((c) => c.value)
+      const isbns = parsed.flatMap((c) => (c.kind === 'isbn' ? [c.value, ...(c.isbn10 ? [c.isbn10] : [])] : []))
+      const access = await requestAccess(req)
+      const lists = [await copiesWhere({ shelfId }, access), await copiesWhere({ id: { [Op.in]: labels } }, access), await copiesWhere({ '$edition.isbn$': { [Op.in]: isbns } }, access)]
+      const copies = [...new Map(lists.flat().map((copy) => [copy.id, forViewer(req, copy)])).values()]
+      res.json(compareShelf(copies, shelfId, codes))
     })
   )
   r.post(

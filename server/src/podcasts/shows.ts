@@ -1,6 +1,8 @@
 import { existsSync, rmSync } from 'node:fs'
 import { Op, type Sequelize } from 'sequelize'
 import { Library, LIBRARY_FORMATS, Podcast, PodcastEpisode, PodcastProgress, PodcastSubscription, type LibraryType } from '../model/index.js'
+import { sealLogin, signFor, signOf, splitLogin } from './login.js'
+import { matchesRules, type EpisodeRules } from './rules.js'
 import { cleanFeedUrl, feedKey, fetchFeed, parseFeed, sha256, type FeedEpisode, type ParsedFeed } from './feed.js'
 
 /** Most new episodes queued by one check, so a feed that resets its ids can't flood the downloads. */
@@ -82,6 +84,7 @@ async function store(sequelize: Sequelize, podcast: Podcast, feed: ParsedFeed, f
       )
       const added: { id: string; publishedAt?: Date }[] = []
       const lastEpisodeAt = podcast.get('lastEpisodeAt') as Date | null
+      const rules = podcast.get('rules') as EpisodeRules | null
       for (const e of feed.episodes) {
         const hash = sha256(e.guid)
         const row = known.get(hash)
@@ -90,9 +93,10 @@ async function store(sequelize: Sequelize, podcast: Podcast, feed: ParsedFeed, f
           await PodcastEpisode.update(episodeFields(e), { where: { id: row.get('id') }, transaction })
           continue
         }
-        const created = await PodcastEpisode.create({ podcastId, guid: e.guid, guidHash: hash, ...episodeFields(e), status: 'new' }, { transaction })
+        const wanted = matchesRules(e, rules)
+        const created = await PodcastEpisode.create({ podcastId, guid: e.guid, guidHash: hash, ...episodeFields(e), status: wanted ? 'new' : 'ignored' }, { transaction })
         known.set(hash, created)
-        added.push({ id: created.get('id') as string, publishedAt: e.publishedAt })
+        if (wanted) added.push({ id: created.get('id') as string, publishedAt: e.publishedAt })
       }
       const newest = feed.episodes.find((e) => e.publishedAt)?.publishedAt ?? null
       podcast.set({ ...showFields(feed), lastEpisodeAt: newest ?? lastEpisodeAt })
@@ -133,7 +137,7 @@ export async function refreshPodcast(sequelize: Sequelize, podcastId: string, op
   }
   try {
     const cache = options.force || firstCheck ? {} : { etag: podcast.get('etag') as string | null, lastModified: podcast.get('lastModified') as string | null }
-    const fetched = await fetchFeed(podcast.get('feedUrl') as string, cache, options.signal)
+    const fetched = await fetchFeed(podcast.get('feedUrl') as string, cache, options.signal, await signOf(podcast))
     let result: RefreshResult = { found: 0, toDownload: [], changed: false }
     let feedUrl = fetched.movedPermanently ? fetched.url : (podcast.get('feedUrl') as string)
     if (fetched.xml !== null) {
@@ -168,7 +172,7 @@ export async function refreshPodcast(sequelize: Sequelize, podcastId: string, op
 /** Follows a show to its new feed address, unless another show already has that address. */
 async function movedTo(podcast: Podcast, url: string) {
   if (url === podcast.get('feedUrl')) return
-  const hash = feedKey(url)
+  const hash = feedKey(url, podcast.get('ownerId') as string | null)
   if (await Podcast.findOne({ attributes: ['id'], where: { feedHash: hash, id: { [Op.ne]: podcast.get('id') } } })) return
   podcast.set({ feedUrl: url, feedHash: hash })
 }
@@ -180,10 +184,13 @@ async function movedTo(podcast: Podcast, url: string) {
 export async function subscribe(
   sequelize: Sequelize,
   userId: string,
-  input: { feedUrl: unknown; libraryId?: string | null; autoDownload?: boolean; check?: boolean }
+  input: { feedUrl: unknown; libraryId?: string | null; autoDownload?: boolean; check?: boolean; login?: unknown; private?: boolean }
 ): Promise<{ podcast: Podcast; created: boolean; result: RefreshResult | null }> {
-  const feedUrl = cleanFeedUrl(input.feedUrl)
-  const hash = feedKey(feedUrl)
+  const { url: feedUrl, login } = splitLogin(cleanFeedUrl(input.feedUrl), input.login)
+  // What a sign-in opens is for the person who has it, not for everyone on the server.
+  const ownerId = login || input.private ? userId : null
+  const mine = { ownerId, login: login && (await sealLogin(login, feedUrl)) }
+  const hash = feedKey(feedUrl, ownerId)
   let podcast = await Podcast.findOne({ where: { feedHash: hash } })
   let created = false
   let result: RefreshResult | null = null
@@ -193,25 +200,27 @@ export async function subscribe(
       let feed: ParsedFeed
       let url = feedUrl
       try {
-        const fetched = await fetchFeed(feedUrl)
+        const fetched = await fetchFeed(feedUrl, {}, undefined, login ? signFor(login, feedUrl) : undefined)
         feed = parseFeed(fetched.xml ?? '', fetched.url)
         if (fetched.movedPermanently) url = fetched.url
       } catch (err) {
         throw bad((err as Error).message)
       }
-      const existing = url !== feedUrl ? await Podcast.findOne({ where: { feedHash: feedKey(url) } }) : null
+      const existing = url !== feedUrl ? await Podcast.findOne({ where: { feedHash: feedKey(url, ownerId) } }) : null
       if (existing) podcast = existing
       else {
-        podcast = await Podcast.create({ feedUrl: url, feedHash: feedKey(url), title: feed.show.title, libraryId: input.libraryId ?? null, autoDownload: !!input.autoDownload })
+        podcast = await Podcast.create({ feedUrl: url, feedHash: feedKey(url, ownerId), ...mine, title: feed.show.title, libraryId: input.libraryId ?? null, autoDownload: !!input.autoDownload })
         created = true
         result = await refreshPodcast(sequelize, podcast.get('id') as string)
         await podcast.reload()
       }
     } else {
-      podcast = await Podcast.create({ feedUrl, feedHash: hash, title: new URL(feedUrl).hostname, libraryId: input.libraryId ?? null, autoDownload: !!input.autoDownload, nextCheckAt: new Date() })
+      podcast = await Podcast.create({ feedUrl, feedHash: hash, ...mine, title: new URL(feedUrl).hostname, libraryId: input.libraryId ?? null, autoDownload: !!input.autoDownload, nextCheckAt: new Date() })
       created = true
     }
   }
+  // A new password for a feed already here.
+  if (!created && mine.login) await podcast.update({ login: mine.login, nextCheckAt: new Date() })
   await PodcastSubscription.findOrCreate({ where: { userId, podcastId: podcast.get('id') }, defaults: { userId, podcastId: podcast.get('id') } })
   return { podcast, created, result }
 }

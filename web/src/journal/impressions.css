@@ -1,0 +1,10 @@
+.impressions { margin: 16px 0; }
+.impressions-body { display: grid; gap: 14px; padding-top: 6px; }
+.impressions summary { min-height: 40px; display: list-item; align-content: center; cursor: pointer; }
+.impression-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 20px; }
+.impression-parts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; }
+.impression-parts > div > span:first-child { min-width: 84px; }
+.impression-moods { display: flex; flex-wrap: wrap; gap: 6px; }
+.impression-moods button, .impression-notes button { min-height: 40px; }
+.impression-notes { display: grid; gap: 6px; justify-items: start; }
+.impression-others { display: grid; gap: 8px; }

@@ -1,0 +1,4 @@
+.stocktake { display: grid; gap: 12px; }
+.stocktake h3 { margin: 0 0 6px; }
+.stocktake button, .stocktake summary { min-height: 40px; }
+.stocktake summary { align-content: center; cursor: pointer; }

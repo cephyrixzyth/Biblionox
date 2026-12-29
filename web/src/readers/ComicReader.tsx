@@ -18,6 +18,10 @@ import { ComicSpread } from './ComicSpread'
 import { usePanels } from './usePanels'
 import { pageFromLocator } from './PdfReader'
 import { toggleFullscreen, typing, useReaderKeys } from './keys'
+import { usePageFilter } from './ComfortMenu'
+import { Magnifier } from './Magnifier'
+import { ev } from '../lib/eveningText'
+import { mk } from '../lib/marksText'
 import { ReaderChrome } from './ReaderChrome'
 import type { ReaderProps } from './ReaderPage'
 import './comic-reader.css'
@@ -86,7 +90,7 @@ async function cropped(url: string): Promise<string> {
 }
 
 export default function ComicReader({ work, holding, file, start, list, end }: ReaderProps) {
-  const { client } = useApp()
+  const { client, user } = useApp()
   const [empty, setEmpty] = useState(false)
   const [pages, setPages] = useState<string[]>([])
   const [wide, setWide] = useState<Set<number>>(new Set())
@@ -110,6 +114,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const [cropUrls, setCropUrls] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [magnify, setMagnify] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const [neighbours, setNeighbours] = useState<ComicNeighbours | null>(null)
   // At either end of the book, the first page turn says what is there; the second opens it.
@@ -355,6 +360,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
 
   // "Next" is the arrow pointing the way pages turn: left for right-to-left books.
   const paged = layout !== 'webtoon'
+  const pageFilter = usePageFilter()
   useReaderKeys({
     next: paged ? () => turn(1) : () => scrollStrip(1),
     prev: paged ? () => turn(-1) : () => scrollStrip(-1),
@@ -406,8 +412,8 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const right = () => turn(rtl ? -1 : 1)
 
   return (
-    <div className="reader comic">
-      <ReaderChrome workId={work.id} title={work.title} status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
+    <div className="reader comic" style={{ '--page-filter': pageFilter ?? 'none' } as CSSProperties}>
+      <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => (paged ? turn : scrollStrip)(to === 'next' ? 1 : -1)} place={page} pictures status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button
           onClick={() => {
             setShowMarks((s) => !s)
@@ -426,6 +432,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         >
           {t('reader.settings')}
         </button>
+        {paged && (
+          <button onClick={() => setMagnify(!magnify)} aria-pressed={magnify}>
+            {mk('magnifier')}
+          </button>
+        )}
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {empty && !error && <p className="error">{t('reader.noPages')}</p>}
@@ -457,17 +468,19 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                 label={t('reader.panelOf', { panel: String(guide.at + 1), panels: String(guide.count), page: String(page + 1), total: String(pages.length) })}
               />
             ) : (
-            <ComicSpread
-              box={spreadBox}
-              pages={ordered.map((i) => ({ index: i, src: shownSrc(i) }))}
-              total={pages.length}
-              fit={fit}
-              zoom={zoom}
-              onZoom={setZoom}
-              rotate={rotate}
-              onImage={onImg}
-              onError={() => whole.current?.()}
-            />
+              <Magnifier on={magnify}>
+                <ComicSpread
+                  box={spreadBox}
+                  pages={ordered.map((i) => ({ index: i, src: shownSrc(i) }))}
+                  total={pages.length}
+                  fit={fit}
+                  zoom={zoom}
+                  onZoom={setZoom}
+                  rotate={rotate}
+                  onImage={onImg}
+                  onError={() => whole.current?.()}
+                />
+              </Magnifier>
             )}
             <button className="page-turn next" onClick={right} aria-label={rtl ? t('reader.prev') : t('reader.next')} />
           </>
@@ -582,6 +595,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
                   <button onClick={rotatePage} aria-keyshortcuts="r">
                     {t('reader.rotate')}
                   </button>
+                  {pages[page] && user.canDownload !== false && (
+                    <a className="button" href={pages[page]} download={`${work.title} ${page + 1}`}>
+                      {ev('page.save')}
+                    </a>
+                  )}
                 </div>
               </>
             )}

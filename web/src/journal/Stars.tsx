@@ -1,9 +1,33 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { t } from '../i18n'
+import { own } from '../lib/ownText'
+import { useReaderPrefs } from '../lib/prefs'
 import { starsText } from './format'
+import { fromScale, SCALE_MAX, SCALE_STEP, toScale, type RatingScale } from './ratingScale'
+
+const pointsText = (stars: number, scale: RatingScale) => own('scale.of', { points: starsText(toScale(stars, scale)), max: SCALE_MAX[scale] })
+
+/** A rating typed as points, saved when the box is left. */
+function Points({ value, scale, label, onChange }: { value: number | null; scale: RatingScale; label?: string; onChange: (v: number | null) => void }) {
+  const now = value == null ? '' : starsText(toScale(value, scale))
+  const [text, setText] = useState(now)
+  useEffect(() => setText(now), [now])
+  const save = () => {
+    if (text === now) return
+    const next = fromScale(Number(text), scale)
+    if (next === value) setText(now)
+    else onChange(next)
+  }
+  return (
+    <span className="stars-number">
+      <input type="number" min={0} max={SCALE_MAX[scale]} step={SCALE_STEP[scale]} aria-label={label ?? t('journal.rating')} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} /> / {SCALE_MAX[scale]}
+    </span>
+  )
+}
 
 /** Five stars, filled to a rating. Read-only unless onChange is given; half stars by tapping the left half. */
 export function Stars({ value, onChange, label }: { value: number | null; onChange?: (v: number | null) => void; label?: string }) {
+  const { ratingScale: scale } = useReaderPrefs()
   const [hover, setHover] = useState<number | null>(null)
   const shown = hover ?? value ?? 0
   const fill = (i: number) => Math.max(0, Math.min(1, shown - i))
@@ -18,6 +42,7 @@ export function Stars({ value, onChange, label }: { value: number | null; onChan
   )
   if (!onChange) {
     if (value == null) return null
+    if (scale !== 'stars') return <span className="stars-points">{pointsText(value, scale)}</span>
     return (
       <span className="stars-ro" title={t('journal.ratingOf', { stars: starsText(value) })}>
         {stars}
@@ -25,6 +50,7 @@ export function Stars({ value, onChange, label }: { value: number | null; onChan
       </span>
     )
   }
+  if (scale !== 'stars') return <Points value={value} scale={scale} label={label} onChange={onChange} />
   // A slider is the accessible control; the stars above it are what the eye and pointer use.
   return (
     <span className="stars-edit" onMouseLeave={() => setHover(null)}>

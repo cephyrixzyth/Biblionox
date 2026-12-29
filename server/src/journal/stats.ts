@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
-import { Contributor, Edition, Holding, Read, ReadingGoal, ReadingSession, Work, WorkContributor, WorkUserState } from '../model/index.js'
+import { habitsOf } from './habits.js'
+import { Contributor, Edition, Holding, Read, ReadingGoal, ReadingSession, Work, WorkContributor, WorkUserState, type GoalPeriod } from '../model/index.js'
 
 /** Checks an IANA time zone name, falling back to UTC. */
 export function cleanZone(tz: unknown): string {
@@ -23,23 +24,35 @@ export const addDays = (key: string, n: number) => {
   return d.toISOString().slice(0, 10)
 }
 
-/** Current and longest runs of consecutive days with any reading, given the active days. */
-export function streaks(activeDays: Set<string>, today: string) {
+/**
+ * Current and longest runs of consecutive days with any reading, given the active days. A rest day
+ * without reading neither breaks a run nor counts towards it. Days run 0 to 6 from Sunday.
+ */
+export function streaks(activeDays: Set<string>, today: string, restDays: number[] = []) {
+  const rests = (day: string) => restDays.includes(new Date(`${day}T12:00:00Z`).getUTCDay())
+  const dayAfter = (day: string) => {
+    let next = addDays(day, 1)
+    for (let i = 0; i < 6 && !activeDays.has(next) && rests(next); i++) next = addDays(next, 1)
+    return next
+  }
   const sorted = [...activeDays].sort()
   let longest = 0
   let run = 0
   let prev: string | null = null
   for (const d of sorted) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1
+    run = prev && dayAfter(prev) === d ? run + 1 : 1
     longest = Math.max(longest, run)
     prev = d
   }
   // Today still counts as part of the streak until it ends without reading.
   let current = 0
   let day = activeDays.has(today) ? today : addDays(today, -1)
-  while (activeDays.has(day)) {
-    current++
-    day = addDays(day, -1)
+  for (let resting = 0; resting < 7; day = addDays(day, -1)) {
+    if (activeDays.has(day)) {
+      current++
+      resting = 0
+    } else if (rests(day)) resting++
+    else break
   }
   return { current, longest }
 }
@@ -143,7 +156,7 @@ export async function readingStats(userId: string, opts: { days: number; tz: str
       activeDays: days.filter((d) => d.readSeconds + d.listenSeconds > 0).length,
       finishedAllTime: finishedReads.length
     },
-    streak: streaks(active, today),
+    streak: streaks(active, today, (await habitsOf(userId)).restDays),
     days,
     topBooks: top.map(([workId, seconds]) => ({ workId, seconds, ...(names.get(workId) ?? { title: '', authors: [] }) })),
     finishedByYear: [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, count]) => ({ year, count }))
@@ -192,7 +205,7 @@ export async function yearInReview(userId: string, year: number, tz: string) {
       return { workId: id, finishedAt: r.get('finishedAt'), rating: rating.get(id) ?? null, favourite: favourite.has(id), ...(names.get(id) ?? { title: '', authors: [] }) }
     }),
     totals: { books: reads.length, readSeconds, listenSeconds, activeDays: active.size },
-    longestStreak: streaks(active, `${year}-12-31`).longest,
+    longestStreak: streaks(active, `${year}-12-31`, (await habitsOf(userId)).restDays).longest,
     busiestMonth: busiest.seconds > 0 ? busiest.month : null,
     months,
     topAuthors: [...authorCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([name, books]) => ({ name, books })),
@@ -200,26 +213,64 @@ export async function yearInReview(userId: string, year: number, tz: string) {
   }
 }
 
-/** Goals with how far along each one is: books this year, minutes today. */
+/** The first day of the day, week (from Monday), month or year a day is in. */
+export function periodStart(day: string, period: GoalPeriod): string {
+  if (period === 'year') return `${day.slice(0, 4)}-01-01`
+  if (period === 'month') return `${day.slice(0, 7)}-01`
+  return period === 'week' ? addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7)) : day
+}
+
+export const defaultPeriod = (metric: string): GoalPeriod => (metric === 'books' ? 'year' : 'day')
+
+/** Pages turned in sittings: as logged, or worked out from how far they went through the book. */
+async function pagesOf(rows: { holdingId: string; pages: number | null; fromFraction: number | null; toFraction: number | null }[]) {
+  const ids = [...new Set(rows.filter((r) => r.pages === null).map((r) => r.holdingId))]
+  const size = new Map<string, number>()
+  for (let i = 0; i < ids.length; i += 500) {
+    const found = await Holding.findAll({ attributes: ['id'], where: { id: { [Op.in]: ids.slice(i, i + 500) } }, include: [{ model: Edition, as: 'edition', attributes: ['pageCount'] }] })
+    for (const h of found) size.set(h.get('id') as string, ((h.get('edition') as Edition).get('pageCount') as number | null) ?? 0)
+  }
+  return Math.round(rows.reduce((n, r) => n + (r.pages ?? Math.max(0, (r.toFraction ?? 0) - (r.fromFraction ?? r.toFraction ?? 0)) * (size.get(r.holdingId) ?? 0)), 0))
+}
+
+/** Goals with how far along each one is in its day, week, month or year. */
 export async function goalsWithProgress(userId: string, tz: string, now = new Date()) {
-  const goals = await ReadingGoal.findAll({ where: { userId }, order: [['metric', 'ASC'], ['year', 'DESC']] })
+  const goals = await ReadingGoal.findAll({ where: { userId }, order: [['metric', 'ASC'], ['year', 'DESC'], ['createdAt', 'ASC']] })
   const today = dayKey(now, tz)
   const out = []
   for (const g of goals) {
-    let progress: number
-    if (g.get('metric') === 'books') {
-      const year = g.get('year') as number
-      const reads = await Read.findAll({
-        attributes: ['finishedAt'],
-        where: { userId, outcome: 'finished', finishedAt: { [Op.gte]: new Date(Date.UTC(year, 0, 0)), [Op.lt]: new Date(Date.UTC(year + 1, 0, 2)) } },
-        raw: true
-      })
-      progress = (reads as unknown as { finishedAt: Date }[]).filter((r) => dayKey(new Date(r.finishedAt), tz).startsWith(`${year}-`)).length
-    } else {
-      const sessions = await sessionsBetween(userId, new Date(now.getTime() - 2 * 86_400_000), new Date(now.getTime() + 86_400_000))
-      progress = Math.floor(sessions.filter((s) => dayKey(s.startedAt, tz) === today).reduce((n, s) => n + s.seconds, 0) / 60)
+    const metric = g.get('metric') as string
+    const period = (g.get('period') as GoalPeriod | null) ?? defaultPeriod(metric)
+    const year = g.get('year') as number | null
+    // A yearly book goal belongs to its own year, whichever one it is now.
+    const first = metric === 'books' && year ? `${year}-01-01` : periodStart(today, period)
+    const last = metric === 'books' && year ? `${year}-12-31` : today
+    // A day of slack either side covers any time zone; days outside are dropped below.
+    const range = { [Op.gte]: new Date(`${addDays(first, -1)}T00:00:00Z`), [Op.lt]: new Date(`${addDays(last, 2)}T00:00:00Z`) }
+    const inside = (d: Date | string) => {
+      const key = dayKey(new Date(d), tz)
+      return key >= first && key <= last
     }
-    out.push({ id: g.get('id'), metric: g.get('metric'), year: g.get('year'), target: g.get('target'), progress })
+    let progress: number
+    if (metric === 'books') {
+      const reads = await Read.findAll({ attributes: ['finishedAt'], where: { userId, outcome: 'finished', finishedAt: range }, raw: true })
+      progress = (reads as unknown as { finishedAt: Date }[]).filter((r) => inside(r.finishedAt)).length
+    } else {
+      const rows = (
+        (await ReadingSession.findAll({ attributes: ['holdingId', 'startedAt', 'seconds', 'pages', 'fromFraction', 'toFraction'], where: { userId, startedAt: range }, raw: true })) as unknown as {
+          holdingId: string
+          startedAt: Date
+          seconds: number
+          pages: number | null
+          fromFraction: number | null
+          toFraction: number | null
+        }[]
+      ).filter((s) => inside(s.startedAt))
+      if (metric === 'pages') progress = await pagesOf(rows)
+      else if (metric === 'days') progress = new Set(rows.filter((s) => s.seconds > 0).map((s) => dayKey(new Date(s.startedAt), tz))).size
+      else progress = Math.floor(rows.reduce((n, s) => n + s.seconds, 0) / 60)
+    }
+    out.push({ id: g.get('id'), metric, period, year, target: g.get('target'), progress })
   }
   return out
 }

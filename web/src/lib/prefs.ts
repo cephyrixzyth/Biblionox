@@ -1,6 +1,9 @@
-import type { BiblionoxClient } from '@biblionox/api-client'
+import { isTime } from './evening'
+import type { BiblionoxClient, MarkStyleName } from '@biblionox/api-client'
 import { useSyncExternalStore } from 'react'
+import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { stopLayouts, syncLayouts } from '../panels/store'
+import { cleanFilter, TURN_SECONDS, type PageFilter } from '../readers/comfort'
 import type { LookPrefs } from '../readers/pageLook'
 
 /** Things a person does in the readers that can have keys. */
@@ -38,7 +41,36 @@ export interface ReaderPrefs extends LookPrefs {
   comicNearEnd: boolean
   /** How large the covers in the library grid are. */
   coverSize: 's' | 'm' | 'l'
+  /** Covers are blurred until pointed at. */
+  blurCovers: boolean
+  /** How fast one-word-at-a-time reading goes. */
+  speedWpm: number
+  /** Background sounds while reading, 0 to 1. */
+  soundVolume: number
+  /** How long a page stays before it turns by itself. */
+  turnSeconds: number
+  /** Minutes of reading before a break is suggested; 0 is never. */
+  breakEvery: number
+  /** Colour, brightness and contrast of PDF and comic pages. */
+  pageFilter: PageFilter
+  /** How ratings are shown and given. They are kept in stars. */
+  ratingScale: RatingScale
+  /** The colour and style the next highlight in an ebook gets. */
+  mark: { color: string; style: MarkStyleName }
+  /** The time of day in the reader's bar. */
+  clock: boolean
+  /** The screen stays on while a book is open. */
+  keepAwake: boolean
+  /** A warm tint over the page, in percent; with `evening`, only in those hours. */
+  warmth: { level: number; evening: boolean; from: string; to: string }
+  /** The app opens at the last book read in this browser. */
+  openLast: boolean
+  /** The sleep timer starts by itself when something plays in these hours. */
+  bedtime: { on: boolean; from: string; to: string; minutes: number }
 }
+
+/** The strongest warm tint, in percent: any more and the words are hard to see. */
+export const WARMEST = 70
 
 export const DEFAULT_PREFS: ReaderPrefs = {
   keys: DEFAULT_KEYS,
@@ -50,13 +82,28 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   page: {},
   pageBooks: {},
   comicNearEnd: true,
-  coverSize: 'm'
+  coverSize: 'm',
+  blurCovers: false,
+  speedWpm: 300,
+  soundVolume: 0.4,
+  turnSeconds: 30,
+  breakEvery: 0,
+  pageFilter: cleanFilter(null),
+  ratingScale: 'stars',
+  mark: { color: '#f5c542', style: 'highlight' },
+  clock: false,
+  keepAwake: false,
+  warmth: { level: 0, evening: false, from: '20:00', to: '07:00' },
+  openLast: false,
+  bedtime: { on: false, from: '21:00', to: '06:00', minutes: 30 }
 }
 
 const KEY = 'biblionox.reader'
 let prefs: ReaderPrefs = load()
 const listeners = new Set<() => void>()
 let client: BiblionoxClient | null = null
+/** What was changed while the saved settings were still being fetched; those changes are newer. */
+let early: Partial<ReaderPrefs> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
@@ -68,7 +115,23 @@ function merge(saved: Partial<ReaderPrefs> | null | undefined): ReaderPrefs {
     ruler: { ...DEFAULT_PREFS.ruler, ...(s.ruler ?? {}) },
     readAloud: { ...DEFAULT_PREFS.readAloud, ...(s.readAloud ?? {}) },
     page: { ...(s.page ?? {}) },
-    pageBooks: { ...(s.pageBooks ?? {}) }
+    pageBooks: { ...(s.pageBooks ?? {}) },
+    turnSeconds: Math.min(TURN_SECONDS.max, Math.max(TURN_SECONDS.min, Number(s.turnSeconds) || DEFAULT_PREFS.turnSeconds)),
+    pageFilter: cleanFilter(s.pageFilter),
+    ratingScale: RATING_SCALES.includes(s.ratingScale as RatingScale) ? s.ratingScale! : 'stars',
+    mark: { ...DEFAULT_PREFS.mark, ...(s.mark ?? {}) },
+    warmth: {
+      level: Math.min(WARMEST, Math.max(0, Number(s.warmth?.level) || 0)),
+      evening: s.warmth?.evening === true,
+      from: isTime(s.warmth?.from) ? s.warmth.from : DEFAULT_PREFS.warmth.from,
+      to: isTime(s.warmth?.to) ? s.warmth.to : DEFAULT_PREFS.warmth.to
+    },
+    bedtime: {
+      on: s.bedtime?.on === true,
+      from: isTime(s.bedtime?.from) ? s.bedtime.from : DEFAULT_PREFS.bedtime.from,
+      to: isTime(s.bedtime?.to) ? s.bedtime.to : DEFAULT_PREFS.bedtime.to,
+      minutes: Math.min(180, Math.max(5, Number(s.bedtime?.minutes) || DEFAULT_PREFS.bedtime.minutes))
+    }
   }
 }
 
@@ -84,6 +147,7 @@ export const readerPrefs = () => prefs
 
 export function setReaderPrefs(patch: Partial<ReaderPrefs>) {
   prefs = merge({ ...prefs, ...patch })
+  if (early) Object.assign(early, patch)
   localStorage.setItem(KEY, JSON.stringify(prefs))
   applyEink()
   listeners.forEach((l) => l())
@@ -108,10 +172,13 @@ export function useReaderPrefs(): ReaderPrefs {
 /** After signing in: the server's copy wins, so settings follow the person between devices. */
 export async function syncPrefs(c: BiblionoxClient): Promise<{ locale: string | null; tour: Record<string, number> | null | undefined }> {
   client = c
-  const server = await c.preferences()
+  const changed: Partial<ReaderPrefs> = (early = {})
+  const server = await c.preferences().finally(() => {
+    if (early === changed) early = null
+  })
   syncLayouts(c, server.layouts)
   if (server.reader && Object.keys(server.reader).length) {
-    prefs = merge(server.reader as Partial<ReaderPrefs>)
+    prefs = merge({ ...(server.reader as Partial<ReaderPrefs>), ...changed })
     localStorage.setItem(KEY, JSON.stringify(prefs))
     applyEink()
     listeners.forEach((l) => l())
@@ -124,9 +191,10 @@ export function stopSync() {
   client = null
 }
 
-/** E-ink mode is app-wide: no animation, pure black on white. */
+/** What applies to the whole app: e-ink mode (no animation, pure black on white) and blurred covers. */
 export function applyEink(root: HTMLElement = document.documentElement) {
   root.classList.toggle('eink', prefs.eink)
+  root.classList.toggle('blur-covers', prefs.blurCovers)
 }
 
 /** "Shift+ArrowRight", "Control+k", " ": how a key press is written in the key settings. */

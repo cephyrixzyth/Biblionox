@@ -1,12 +1,13 @@
 import express, { type Router } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { requireUser } from '../auth/index.js'
-import { holdingAllowed, requestAccess, visibleWorks, visibleWorkSql, type Access } from '../auth/access.js'
+import { canSeeWork, holdingAllowed, requestAccess, visibleWorks, visibleWorkSql, type Access } from '../auth/access.js'
 import { adminOnly, wrap } from './util.js'
 import { Annotation, BookText, BookTextFile, Contributor, Edition, File, Holding, Job, ReadingShelf, Series, Setting, Work } from '../model/index.js'
 import { artifactIsCurrent, pdfOcrDirectory, pdfOcrRecord } from '../ocr/store.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { FULL_TEXT_SETTING, fullTextEnabled, indexSoon, SEARCH_INDEX_JOB } from '../search/indexer.js'
+import { textFacts } from '../search/facts.js'
 import { queryTerms, snippet } from '../search/text.js'
 import { parseQuery } from '../search/fields.js'
 import { correctQuery } from '../search/forgive.js'
@@ -121,6 +122,18 @@ async function findInside(terms: string[], access: Access, options: { workId?: s
 export function searchRouter(options: { queue?: JobQueue; pdfOcr?: { directory: string } } = {}): Router {
   const r = express.Router()
   r.use('/search', express.json({ limit: '10kb' }), requireUser)
+
+  // How long a book is in words, and how easy it reads.
+  r.get(
+    '/works/:id/text-facts',
+    requireUser,
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const access = await requestAccess(req)
+      if (!UUID.test(id) || !(await canSeeWork(access, id))) return void res.status(404).json({ error: 'Not found' })
+      res.json(await textFacts(access, id))
+    })
+  )
 
   r.get(
     '/search',

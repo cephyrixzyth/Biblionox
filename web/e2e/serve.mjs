@@ -28,7 +28,7 @@ writeStarDict(process.env.DICT_DIR)
 
 const { createSequelize } = await import(new URL('db/index.js', server))
 const { migrateUp } = await import(new URL('db/migrate.js', server))
-const { initModels, File, Library, Podcast, PodcastEpisode, ReadAlong, User } = await import(new URL('model/index.js', server))
+const { initModels, File, Library, Podcast, PodcastEpisode, ReadAlong, Room, Shelf, User } = await import(new URL('model/index.js', server))
 const { encodePayload, inputKeyFor, audioFilesOf } = await import(new URL('readalong/store.js', server))
 const { addWork } = await import(new URL('library/catalog.js', server))
 const { hashPassword } = await import(new URL('auth/index.js', server))
@@ -47,6 +47,10 @@ await User.create({ username: 'parent', passwordHash: await hashPassword('kids c
 await User.create({ username: 'lexi', passwordHash: await hashPassword('turn the page'), role: 'user' })
 // The app saves the language it is shown in, which would follow a shared account into other tests.
 await User.create({ username: 'ines', passwordHash: await hashPassword('turn the page'), role: 'user' })
+// Its own account for challenges, impressions and podcast skips.
+const pip = await User.create({ username: 'pip', passwordHash: await hashPassword('turn the page'), role: 'user' })
+// For the tests that save settings or a place the others would run into.
+await User.create({ username: 'quill', passwordHash: await hashPassword('turn the page'), role: 'user' })
 const lib = await Library.create({ name: 'Books', type: 'books', folders: [dir] })
 const libraryId = lib.get('id')
 const local = (paths, extra = {}) => [
@@ -60,7 +64,10 @@ await addWork(sequelize, {
     { format: 'physical', holdings: [{ kind: 'physical', room: 'Study', shelf: 'B3' }] }
   ]
 })
-await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }] })
+// A print copy on a shelf of its own, for checking what is on it.
+const loft = await Room.create({ name: 'Loft' })
+const rack = await Shelf.create({ roomId: loft.get('id'), name: 'Rack', position: 0 })
+await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', holdings: local([files.pdf]) }, { format: 'physical', holdings: [{ kind: 'physical', shelfId: rack.get('id') }] }] })
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
 await addWork(sequelize, { title: 'Gulls', editions: [{ format: 'comic', holdings: local([files.panels]) }] })
 await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holdings: local([files.cbr]) }] })
@@ -68,6 +75,7 @@ await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', 
 await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })
 // For recaps away from the EPUB reader: a PDF with text on three pages, and an audiobook with an ebook but no read-along.
+await addWork(sequelize, { title: 'Mooring Notes', editions: [{ format: 'ebook', holdings: local([files.mooring]) }] })
 await addWork(sequelize, { title: 'Slip Ledger', editions: [{ format: 'ebook', holdings: local([files.ledger]) }] })
 await addWork(sequelize, {
   title: 'The Drift Net',
@@ -133,6 +141,7 @@ for (const n of [4, 5, 6]) await episode(n, `Fog report ${n - 3}`, { durationSec
 const { PodcastSubscription } = await import(new URL('model/index.js', server))
 const reader = await User.findOne({ where: { username: 'reader' } })
 for (const s of [show, beacon]) await PodcastSubscription.create({ userId: reader.get('id'), podcastId: s.get('id') })
+await PodcastSubscription.create({ userId: pip.get('id'), podcastId: beacon.get('id') })
 // Read the books' text now, so search inside books works without waiting for the indexing job.
 const { filesToIndex, indexFile } = await import(new URL('search/indexer.js', server))
 for (const f of await filesToIndex(100)) await indexFile(sequelize, f)

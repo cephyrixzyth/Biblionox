@@ -4,6 +4,10 @@ import { useApp } from '../context'
 import { available, currentLocale, saveLocale, t, type StringKey } from '../i18n'
 import { forgetFonts } from '../lib/fonts'
 import { comboOf, DEFAULT_KEYS, keyLabel, READER_ACTIONS, setReaderPrefs, useReaderPrefs, type ReaderAction } from '../lib/prefs'
+import { ev } from '../lib/eveningText'
+import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
+import { own, type OwnKey } from '../lib/ownText'
+import { rt } from '../lib/readingText'
 import { readingFeatures } from '../readers/LookupPanel'
 import { deviceVoices } from '../readers/readaloud'
 
@@ -102,8 +106,32 @@ export function PreferencesPage() {
             ))}
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={prefs.blurCovers} onChange={(e) => setReaderPrefs({ blurCovers: e.target.checked })} /> {rt('blur.label')}
+        </label>
+        <p className="muted small">{rt('blur.help')}</p>
       </section>
 
+      <section aria-labelledby="prefs-opening">
+        <h2 id="prefs-opening">{ev('opening')}</h2>
+        <label>
+          <input type="checkbox" checked={prefs.openLast} onChange={(e) => setReaderPrefs({ openLast: e.target.checked })} /> {ev('openLast')}
+        </label>
+      </section>
+
+      <section aria-labelledby="prefs-ratings">
+        <h2 id="prefs-ratings">{own('scale')}</h2>
+        <label>
+          {own('scale.show')}{' '}
+          <select value={prefs.ratingScale} onChange={(e) => setReaderPrefs({ ratingScale: e.target.value as RatingScale })}>
+            {RATING_SCALES.map((r) => (
+              <option key={r} value={r}>
+                {own(`scale.${r}` as OwnKey)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
       <section aria-labelledby="prefs-ruler">
         <h2 id="prefs-ruler">{t('ruler.label')}</h2>
         <label>

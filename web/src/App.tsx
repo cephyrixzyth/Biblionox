@@ -36,6 +36,9 @@ import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
 import { Playlist, PlaylistsPage } from './playlists/Playlists'
 import { PodcastShowPage, PodcastsPage } from './podcasts/Podcasts'
+import { ChallengesPage } from './journal/ChallengesPage'
+import { MonthPage } from './journal/MonthPage'
+import { OwnListsPage } from './journal/OwnListsPage'
 import { StatsPage, YearPage } from './journal/StatsPage'
 import { AchievementsPage } from './social/Achievements'
 import { CommunityPage } from './social/Community'
@@ -45,6 +48,8 @@ import { TOOL_PAGES } from './tools'
 import { href, navigate, NAVIGATE_EVENT, REPLACE_EVENT, useRoute, type Route } from './router'
 import { clearSession, createClient, saveSession, storedUser } from './session'
 import { applyLook, initialLook, LOOKS, saveLook as saveAppLook, type Look } from './looks/looks'
+import { useThemeNow } from './appearance/themeHours'
+import { lastBookLink } from './lib/lastBook'
 import { applyTheme, initialTheme, THEMES } from './theme'
 import { Menu, PanelLeft } from 'lucide-react'
 import { offerTour, useTourStep } from './tour/state'
@@ -55,6 +60,7 @@ import { TourHost, useTourMenu } from './tour/Tour'
 export function App({ client: given }: { client?: BiblionoxClient }) {
   const client = useMemo(() => given ?? createClient(), [given])
   const [theme, setTheme] = useState<Theme>(initialTheme)
+  const shownTheme = useThemeNow(theme)
   // How the app is built up, above its colours. (`look` below is only how wide the menu is.)
   const [appLook, setAppLook] = useState<Look>(initialLook)
   const [user, setUser] = useState<SessionUser | null>(storedUser)
@@ -77,6 +83,11 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   const tourMenu = useTourMenu()
   const touring = !!useTourStep()
   const route = useRoute()
+  // Opened without an address of its own, the app can go straight to the last book.
+  useEffect(() => {
+    const last = user && /^#?\/?$/.test(window.location.hash) ? lastBookLink(user.id) : null
+    if (last) navigate(last)
+  }, [])
 
   useEffect(() => setMenuOpen(false), [JSON.stringify(route)])
 
@@ -137,12 +148,12 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
   }, [])
 
   useEffect(() => {
-    applyTheme(theme)
-    applyAppearance(appearance, theme)
+    applyTheme(shownTheme)
+    applyAppearance(appearance, shownTheme)
     localStorage.setItem('theme', theme)
     // For public/first-paint.js, the next time the app opens.
-    localStorage.setItem('theme.ground', color[theme].bg)
-  }, [theme, appearance])
+    localStorage.setItem('theme.ground', color[shownTheme].bg)
+  }, [theme, shownTheme, appearance])
 
   useEffect(() => {
     applyLook(appLook)
@@ -420,6 +431,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       return <PodcastShowPage key={route.id} id={route.id} />
     case 'year':
       return <YearPage year={route.year} />
+    case 'month':
+      return <MonthPage key={route.month} month={route.month} />
     case 'connect':
       return <ConnectAssistant key={route.ticket} ticket={route.ticket} />
     case 'session':
@@ -436,11 +449,12 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       if (route.page === 'playlists') return <PlaylistsPage />
       if (route.page === 'podcasts') return <PodcastsPage onEnabledChange={onPodcastsChange} />
       if (route.page === 'stats') return <StatsPage />
+      if (route.page === 'own-lists') return <OwnListsPage />
       if (route.page === 'series' || route.page === 'authors') return <PeopleList kind={route.page} />
       if (route.page === 'search') return <SearchPage q="" />
       if (route.page === 'player') return <PlayerPage />
       if (route.page === 'add-books') return <AddBooksPage />
-      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
+      const OWN: Record<string, ComponentType> = { admin: AdminPage, account: AccountPage, community: CommunityPage, achievements: AchievementsPage, challenges: ChallengesPage, devices: DevicesPage, notifications: NotificationsPage, preferences: PreferencesPage, vocabulary: VocabularyPage }
       // Reached from the highlights page, so it has no menu entry and writes its own heading.
       if (route.page === 'topics') return <TOOL_PAGES.topics />
       const Tool = OWN[route.page] ?? TOOL_PAGES[route.page]

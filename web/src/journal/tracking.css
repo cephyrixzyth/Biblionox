@@ -1,0 +1,11 @@
+.log-reading, .finish-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+.log-reading :is(button, input), .finish-by :is(button, input), .more-goals :is(button, input, select) { min-height: 40px; }
+.log-reading input[type='number'] { width: 6.5em; }
+.finish-by p { flex-basis: 100%; margin: 0; }
+.more-goals { margin-top: 16px; }
+.more-goals ul { padding: 0; }
+.more-goals .goal-meter { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
+.more-goals .goal-meter .bar { grid-column: 1 / -1; }
+.more-goals .goal-meter button { min-width: 40px; }
+.read-note { flex-basis: 100%; }
+.read-note input { width: min(100%, 420px); }

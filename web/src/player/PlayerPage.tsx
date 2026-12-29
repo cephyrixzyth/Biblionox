@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Cover } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t } from '../i18n'
+import { ls } from '../lib/listeningText'
 import { Board, type PanelDef } from '../panels/Board'
 import { p as text } from '../panels/text'
 import { GuidePanel } from '../readers/GuidePanel'
 import { readingFeatures } from '../readers/LookupPanel'
 import { href } from '../router'
 import { BookmarksPanel, NextOffer, QueuePanel, SettingsPanel, SleepPanel, TranscriptPanel, Transport, usePlayer } from './Player'
+import { BigPlayer } from './BigPlayer'
 import { chapterAt, formatTime } from './timeline'
 
 function Chapters() {
@@ -34,6 +36,7 @@ export function PlayerPage() {
   const p = usePlayer()
   const { client } = useApp()
   const [arranging, setArranging] = useState(false)
+  const [big, setBig] = useState(false)
   const [hasGuide, setHasGuide] = useState(false)
   useEffect(() => void readingFeatures(client).then((f) => setHasGuide(!!f?.guide)), [client])
   const position = useRef(p.position)
@@ -101,9 +104,13 @@ export function PlayerPage() {
             <button type="button" className="with-icon" aria-expanded={arranging} onClick={() => setArranging((a) => !a)}>
               <LayoutGrid size={16} aria-hidden="true" /> {text('arrange')}
             </button>
+            <button type="button" onClick={() => setBig(true)}>
+              {ls('big')}
+            </button>
           </div>
         </div>
       </section>
+      {big && <BigPlayer onClose={() => setBig(false)} />}
       <Board screen="player" panels={panels} presets={presets} arranging={arranging} onArrange={setArranging} />
     </div>
   )

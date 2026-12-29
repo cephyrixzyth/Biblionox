@@ -7,6 +7,9 @@ import { Library, Podcast, PodcastEpisode, PodcastPreference, PodcastProgress, P
 import { episodeMime } from '../podcasts/download.js'
 import { episodeChapters, episodeTranscript } from '../podcasts/extras.js'
 import { cleanFeedUrl, feedKey } from '../podcasts/feed.js'
+import { relayAudio } from '../podcasts/relay.js'
+import { cleanRules } from '../podcasts/rules.js'
+import { splitLogin } from '../podcasts/login.js'
 import { PODCAST_REFRESH_JOB, queueEpisodes } from '../podcasts/jobs.js'
 import { buildOpml, parseOpml } from '../podcasts/opml.js'
 import { directorySettings, saveDirectorySettings, searchPodcasts } from '../podcasts/search.js'
@@ -46,6 +49,8 @@ const showJson = (p: Podcast, extra: Record<string, unknown> = {}) => ({
   keepDays: p.get('keepDays'),
   removePlayed: p.get('removePlayed'),
   checkEveryMinutes: p.get('checkEveryMinutes'),
+  rules: p.get('rules') ?? {},
+  private: !!p.get('ownerId'),
   lastCheckedAt: iso(p.get('lastCheckedAt')),
   lastEpisodeAt: iso(p.get('lastEpisodeAt')),
   lastError: p.get('lastError'),
@@ -87,6 +92,19 @@ async function progressFor(uid: string, episodeIds: string[]) {
     for (const r of rows) map.set(r.get('episodeId') as string, r.get() as ProgressRow)
   }
   return map
+}
+
+/** A follower's own arrangement of a show. */
+const mineJson = (s: PodcastSubscription | null | undefined) => ({ folder: (s?.get('folder') as string | null) ?? null, priority: !!s?.get('priority'), oldestFirst: !!s?.get('oldestFirst') })
+
+/** Shows anyone may see, and this person's private ones. */
+const openTo = (uid: string) => ({ ownerId: { [Op.or]: [null, uid] } })
+
+/** Leaves the episodes this person has not finished. */
+function unfinishedBy(uid: string) {
+  const db = Podcast.sequelize as Sequelize
+  const c = (n: string) => db.getQueryInterface().quoteIdentifier(n)
+  return db.literal(`NOT EXISTS (SELECT 1 FROM ${c('podcast_progress')} pp WHERE pp.${c('episodeId')} = ${c('PodcastEpisode')}.${c('id')} AND pp.${c('userId')} = ${db.escape(uid)} AND pp.${c('finished')} = ${db.escape(true as never)})`)
 }
 
 async function enabledFor(uid: string) {
@@ -227,18 +245,23 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     wrap(async (req, res) => {
       const uid = userId(req)
       const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 30) || 30))
-      const subs = await PodcastSubscription.findAll({ attributes: ['podcastId'], where: { userId: uid } })
+      const subs = await PodcastSubscription.findAll({ attributes: ['podcastId', 'priority'], where: { userId: uid } })
       const ids = subs.map((s) => s.get('podcastId') as string)
       if (!ids.length) return void res.json({ episodes: [] })
       const shows = new Map((await Podcast.findAll({ where: { id: { [Op.in]: ids } } })).map((p) => [p.get('id') as string, p]))
-      const episodes = await PodcastEpisode.findAll({
-        where: { podcastId: { [Op.in]: ids }, status: { [Op.ne]: 'ignored' } },
-        order: [
-          ['publishedAt', 'DESC'],
-          ['id', 'ASC']
-        ],
-        limit: limit * 2
-      })
+      const newest = (of: string[]) =>
+        PodcastEpisode.findAll({
+          where: { podcastId: { [Op.in]: of }, status: { [Op.ne]: 'ignored' } },
+          order: [
+            ['publishedAt', 'DESC'],
+            ['id', 'ASC']
+          ],
+          limit: limit * 2
+        })
+      // Priority shows come before the rest, each newest first.
+      const first = subs.filter((s) => s.get('priority')).map((s) => s.get('podcastId') as string)
+      const rest = ids.filter((id) => !first.includes(id))
+      const episodes = [...(first.length ? await newest(first) : []), ...(rest.length ? await newest(rest) : [])]
       const progress = await progressFor(uid, episodes.map((e) => e.get('id') as string))
       // Finished episodes drop off unless asked for.
       const keepFinished = req.query.finished === '1'
@@ -265,7 +288,8 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
 
   const episodeOf = async (req: Request) => {
     const id = String(req.params.id)
-    return UUID.test(id) ? PodcastEpisode.findByPk(id) : null
+    const e = UUID.test(id) ? await PodcastEpisode.findByPk(id) : null
+    return e && (await Podcast.count({ where: { id: e.get('podcastId') as string, ...openTo(userId(req)) } })) ? e : null
   }
 
   r.get(
@@ -292,6 +316,8 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
       }
       const url = e.get('enclosureUrl') as string | null
       if (!url) return void res.status(404).json({ error: 'The feed gives no audio file for this episode' })
+      const show = await Podcast.findByPk(e.get('podcastId') as string)
+      if (show?.get('login')) return void (await relayAudio(show, url, req, res))
       res.redirect(302, url)
     })
   )
@@ -421,9 +447,9 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     '/podcasts',
     wrap(async (req, res) => {
       const uid = userId(req)
-      const mine = new Set((await PodcastSubscription.findAll({ attributes: ['podcastId'], where: { userId: uid } })).map((s) => s.get('podcastId') as string))
+      const mine = new Map((await PodcastSubscription.findAll({ where: { userId: uid } })).map((s) => [s.get('podcastId') as string, s]))
       const all = req.query.all === '1'
-      const shows = all || mine.size ? await Podcast.findAll({ where: all ? {} : { id: { [Op.in]: [...mine] } }, order: [['title', 'ASC'], ['id', 'ASC']] }) : []
+      const shows = all || mine.size ? await Podcast.findAll({ where: { ...openTo(uid), ...(all ? {} : { id: { [Op.in]: [...mine.keys()] } }) }, order: [['title', 'ASC'], ['id', 'ASC']] }) : []
       const ids = shows.map((s) => s.get('id') as string)
       // Unplayed counts: episodes minus the ones this person finished.
       const totals = new Map<string, number>()
@@ -457,7 +483,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
         enabled: await enabledFor(uid),
         podcasts: shows.map((s) => {
           const id = s.get('id') as string
-          return showJson(s, { subscribed: mine.has(id), episodes: totals.get(id) ?? 0, unplayed: Math.max(0, (totals.get(id) ?? 0) - (finished.get(id) ?? 0)), downloaded: downloaded.get(id) ?? 0 })
+          return showJson(s, { subscribed: mine.has(id), mine: mineJson(mine.get(id)), episodes: totals.get(id) ?? 0, unplayed: Math.max(0, (totals.get(id) ?? 0) - (finished.get(id) ?? 0)), downloaded: downloaded.get(id) ?? 0 })
         })
       })
     })
@@ -468,9 +494,9 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     '/podcasts',
     express.json(),
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { feedUrl?: unknown; libraryId?: unknown; autoDownload?: unknown }
-      const feedUrl = cleanFeedUrl(b.feedUrl)
-      const existing = await Podcast.findOne({ where: { feedHash: feedKey(feedUrl) } })
+      const b = (req.body ?? {}) as { feedUrl?: unknown; libraryId?: unknown; autoDownload?: unknown; login?: unknown; private?: unknown }
+      const { url: feedUrl, login } = splitLogin(cleanFeedUrl(b.feedUrl), b.login)
+      const existing = !login && b.private !== true && await Podcast.findOne({ where: { feedHash: feedKey(feedUrl) } })
       // Anyone can follow a show already here; only members make the server fetch a new feed.
       if (!existing) needMember(req)
       let libraryId: string | null = null
@@ -478,7 +504,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
         if (!UUID.test(b.libraryId) || !(await Library.findByPk(b.libraryId))) throw bad('Unknown library')
         libraryId = b.libraryId
       }
-      const { podcast, created, result } = await subscribe(sequelize(), userId(req), { feedUrl, libraryId, autoDownload: b.autoDownload === true })
+      const { podcast, created, result } = await subscribe(sequelize(), userId(req), { feedUrl, login, private: b.private === true, libraryId, autoDownload: b.autoDownload === true })
       if (result?.toDownload.length && options.queue) await queueEpisodes(options.queue, result.toDownload)
       const episodes = await PodcastEpisode.count({ where: { podcastId: podcast.get('id') } })
       res.status(created ? 201 : 200).json(showJson(podcast, { subscribed: true, episodes, unplayed: episodes, downloaded: 0, created }))
@@ -487,7 +513,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
 
   const showOf = async (req: Request) => {
     const id = String(req.params.id)
-    return UUID.test(id) ? Podcast.findByPk(id) : null
+    return UUID.test(id) ? Podcast.findOne({ where: { id, ...openTo(userId(req)) } }) : null
   }
 
   r.get(
@@ -501,20 +527,27 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
       const where: Record<string | symbol, unknown> = { podcastId: show.get('id') }
       if (typeof req.query.q === 'string' && req.query.q.trim()) where.title = { [Op.like]: `%${req.query.q.trim().slice(0, 100).replace(/[%_]/g, '')}%` }
       if (req.query.filter === 'downloaded') where.status = 'downloaded'
+      if (req.query.filter === 'unplayed') {
+        where.status = { [Op.ne]: 'ignored' }
+        where[Op.and] = unfinishedBy(uid)
+      }
+      if (req.query.season !== undefined) where.season = num(req.query.season, 'season', 0, 1_000_000)
+      const sub = await PodcastSubscription.findOne({ where: { userId: uid, podcastId: show.get('id') } })
+      const oldest = req.query.order ? req.query.order === 'oldest' : !!sub?.get('oldestFirst')
+      const seasons = (await PodcastEpisode.findAll({ attributes: ['season'], where: { podcastId: show.get('id'), season: { [Op.ne]: null } }, group: ['season'], order: [['season', 'ASC']], raw: true })) as unknown as { season: number }[]
       const total = await PodcastEpisode.count({ where })
       const episodes = await PodcastEpisode.findAll({
         where,
         order: [
-          ['publishedAt', 'DESC'],
+          ['publishedAt', oldest ? 'ASC' : 'DESC'],
           ['id', 'ASC']
         ],
         offset,
         limit
       })
       const progress = await progressFor(uid, episodes.map((e) => e.get('id') as string))
-      const subscribed = !!(await PodcastSubscription.findOne({ where: { userId: uid, podcastId: show.get('id') } }))
       const subscribers = await PodcastSubscription.count({ where: { podcastId: show.get('id') } })
-      res.json({ ...showJson(show, { subscribed, subscribers, folder: role(req) === 'admin' ? show.get('folder') : undefined }), total, episodes: episodes.map((e) => episodeJson(e, progress.get(e.get('id') as string), show)) })
+      res.json({ ...showJson(show, { subscribed: !!sub, mine: mineJson(sub), seasons: seasons.map((s) => s.season), subscribers, folder: role(req) === 'admin' ? show.get('folder') : undefined }), total, episodes: episodes.map((e) => episodeJson(e, progress.get(e.get('id') as string), show)) })
     })
   )
 
@@ -531,6 +564,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
       if (b.removePlayed !== undefined) show.set('removePlayed', b.removePlayed === true)
       if (b.keepEpisodes !== undefined) show.set('keepEpisodes', num(b.keepEpisodes, 'keepEpisodes', 0, 10000))
       if (b.keepDays !== undefined) show.set('keepDays', num(b.keepDays, 'keepDays', 0, 36500))
+      if (b.rules !== undefined) show.set('rules', cleanRules(b.rules))
       if (b.checkEveryMinutes !== undefined) {
         show.set('checkEveryMinutes', num(b.checkEveryMinutes, 'checkEveryMinutes', 15, 10080))
         show.set('nextCheckAt', new Date(Date.now() + (show.get('checkEveryMinutes') as number) * 60_000))
@@ -577,6 +611,80 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     })
   )
 
+  // How much of each episode's start and end this person skips, in seconds.
+  const skipsJson = (sub: PodcastSubscription | null) => ({ start: (sub?.get('skipStart') as number | null) ?? 0, end: (sub?.get('skipEnd') as number | null) ?? 0 })
+  r.get(
+    '/podcasts/:id/skips',
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      res.json(skipsJson(await PodcastSubscription.findOne({ where: { userId: userId(req), podcastId: show.get('id') } })))
+    })
+  )
+  r.put(
+    '/podcasts/:id/skips',
+    express.json(),
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      const sub = await PodcastSubscription.findOne({ where: { userId: userId(req), podcastId: show.get('id') } })
+      if (!sub) throw bad('Follow this show first')
+      const body = (req.body ?? {}) as Record<string, unknown>
+      await sub.update({ skipStart: num(body.start, 'start', 0, 600), skipEnd: num(body.end, 'end', 0, 600) })
+      res.json(skipsJson(sub))
+    })
+  )
+
+  // The folder a person keeps a show in, whether it comes first, and which end it is listed from.
+  r.put(
+    '/podcasts/:id/mine',
+    express.json(),
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      const sub = await PodcastSubscription.findOne({ where: { userId: userId(req), podcastId: show.get('id') } })
+      if (!sub) throw bad('Follow this show first')
+      const b = (req.body ?? {}) as Record<string, unknown>
+      if (b.folder !== undefined) {
+        if (b.folder !== null && (typeof b.folder !== 'string' || b.folder.trim().length > 80)) throw bad('folder must be a name of up to 80 letters')
+        sub.set('folder', (b.folder as string | null)?.trim() || null)
+      }
+      for (const key of ['priority', 'oldestFirst']) if (b[key] !== undefined) sub.set(key, b[key] === true)
+      await sub.save()
+      res.json(mineJson(sub))
+    })
+  )
+
+  // Marks every episode as played, or one and all those that came out before it.
+  r.post(
+    '/podcasts/:id/played',
+    express.json(),
+    wrap(async (req, res) => {
+      const show = await showOf(req)
+      if (!show) return void res.status(404).json({ error: 'Show not found' })
+      const uid = userId(req)
+      const podcastId = show.get('id') as string
+      const where: Record<string | symbol, unknown> = { podcastId, [Op.and]: unfinishedBy(uid) }
+      const through = (req.body ?? {}).through as unknown
+      if (through !== undefined) {
+        const last = typeof through === 'string' && UUID.test(through) ? await PodcastEpisode.findOne({ where: { id: through, podcastId } }) : null
+        if (!last) throw bad('That episode is not in this show')
+        const at = last.get('publishedAt') as Date | null
+        where[Op.or] = [{ id: through }, ...(at ? [{ publishedAt: { [Op.lt]: at } }] : [])]
+      }
+      const episodes = await PodcastEpisode.findAll({ attributes: ['id', 'durationSec'], where })
+      const updatedAt = new Date()
+      for (let i = 0; i < episodes.length; i += 200) {
+        const some = episodes.slice(i, i + 200)
+        const started = new Set((await PodcastProgress.findAll({ attributes: ['episodeId'], where: { userId: uid, episodeId: { [Op.in]: some.map((e) => e.get('id') as string) } } })).map((p) => p.get('episodeId') as string))
+        if (started.size) await PodcastProgress.update({ finished: true, positionSec: 0, updatedAt }, { where: { userId: uid, episodeId: { [Op.in]: [...started] } } })
+        await PodcastProgress.bulkCreate(some.filter((e) => !started.has(e.get('id') as string)).map((e) => ({ userId: uid, episodeId: e.get('id'), durationSec: e.get('durationSec'), positionSec: 0, finished: true, updatedAt })))
+      }
+      if (episodes.length) await applyRetention(podcastId)
+      res.json({ marked: episodes.length })
+    })
+  )
+
   // Unsubscribing keeps the show and its downloads for anyone else who follows it.
   r.delete(
     '/podcasts/:id/subscription',
@@ -592,9 +700,9 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
   r.delete(
     '/podcasts/:id',
     wrap(async (req, res) => {
-      if (role(req) !== 'admin') throw forbidden('Admins only')
       const show = await showOf(req)
       if (!show) return void res.status(404).json({ error: 'Show not found' })
+      if (role(req) !== 'admin' && show.get('ownerId') !== userId(req)) throw forbidden('Admins only')
       await deletePodcast(show.get('id') as string, { files: req.query.files === '1' })
       res.status(204).end()
     })

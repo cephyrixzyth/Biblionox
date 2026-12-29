@@ -1,0 +1,14 @@
+{
+  "style": "Kind of mark",
+  "style.highlight": "Highlighter",
+  "style.underline": "Underline",
+  "style.squiggly": "Wavy line",
+  "style.strikethrough": "Crossed out",
+  "next": "How the next highlight will look",
+  "page.jump": "Go to printed page",
+  "page.missing": "This book has no such page.",
+  "page.printed": "page {page}",
+  "clock": "Show the time",
+  "awake": "Keep the screen on",
+  "magnifier": "Magnifier"
+}

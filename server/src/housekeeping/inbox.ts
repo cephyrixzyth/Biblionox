@@ -16,7 +16,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { parseOpf } from '../importers/opf.js'
 import { applyInboxRules, busyInboxPaths } from '../noctiflux/runs.js'
 import { applyMoves, planRename } from './rename.js'
-import { formatOfFile, mimeOf } from '../library/media-types.js'
+import { formatOfFile, keptWithBook, mimeOf } from '../library/media-types.js'
 import { groupHasDetails, overlayDetails, type FileDetails } from '../library/file-details.js'
 import { offload } from '../jobs/offload.js'
 
@@ -182,6 +182,7 @@ export async function mediaGroups(root: string, signal?: AbortSignal): Promise<G
       .filter((e) => e.isFile() && !hiddenName(e.name, false))
       .map((e) => ({ name: e.name, format: formatOfFile(e.name) }))
       .filter((e): e is { name: string; format: Format } => !!e.format)
+      .filter((e, _, all) => !keptWithBook(e.name, all.map((o) => o.name)))
     const audio = media.filter((m) => m.format === 'audiobook')
     const others = media.filter((m) => m.format !== 'audiobook')
     const folders = entries.filter((e) => e.isDirectory() && !hiddenName(e.name, true)).map((e) => e.name)

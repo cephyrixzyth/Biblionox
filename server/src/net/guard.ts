@@ -86,10 +86,13 @@ const pinned = new Agent({ connect: { lookup: publicLookup as never } })
  * address can't hand the server on to an inner one, and each connection goes to the address
  * that was checked.
  */
-export async function guardedFetch(url: string | URL, init: RequestInit = {}, options: { allowPrivate?: boolean; maxHops?: number; /** Stands in for the network in tests. */ fetch?: typeof fetch } = {}): Promise<Response> {
+export async function guardedFetch(url: string | URL, init: RequestInit = {}, options: { allowPrivate?: boolean; maxHops?: number; /** Headers for this address only, asked for again at every redirect. */ headersFor?: (url: string) => Record<string, string>; /** Stands in for the network in tests. */ fetch?: typeof fetch } = {}): Promise<Response> {
   let current = new URL(url).toString()
+  const base = init
+  const { headersFor } = options
   for (let hop = 0; hop <= (options.maxHops ?? 5); hop++) {
     await assertPublicUrl(current, options)
+    if (headersFor) init = { ...init, headers: { ...(base.headers as Record<string, string>), ...headersFor(current) } }
     const open = options.allowPrivate || privateFetchAllowed()
     const res = options.fetch
       ? await options.fetch(current, { ...init, redirect: 'manual' })

@@ -27,7 +27,7 @@ async function openBook(page: Page, title: string) {
 
 test('rates, favourites and reviews a book, logs a past read, and filters the library by it', async ({ page }) => {
   await openBook(page, 'Chorus')
-  await page.getByLabel('Status').selectOption({ label: 'Want to read' })
+  await page.locator('.journal-row select').selectOption({ label: 'Want to read' })
   await expect(page.locator('.journal').getByRole('status')).toHaveText('Saved')
   await page.getByRole('slider', { name: 'Your rating' }).fill('4.5')
   await page.getByRole('button', { name: 'Add to favourites' }).click()
@@ -36,8 +36,8 @@ test('rates, favourites and reviews a book, logs a past read, and filters the li
   await page.getByRole('button', { name: 'Save review' }).click()
 
   await page.getByRole('button', { name: 'Add a past read' }).click()
-  await page.getByLabel('Started').fill('2024-01-02')
-  await page.getByLabel('Ended').fill('2024-01-20')
+  await page.getByLabel('Started', { exact: true }).fill('2024-01-02')
+  await page.getByLabel('Ended', { exact: true }).fill('2024-01-20')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.journal-reads li')).toContainText('Finished')
 
@@ -69,4 +69,67 @@ test('stats show time read, goals and the year in review', async ({ page }) => {
 
   await page.getByRole('link', { name: new RegExp(`^${new Date().getFullYear()}:`) }).click()
   await expect(page.getByRole('heading', { level: 1, name: `Your ${new Date().getFullYear()} in books` })).toBeVisible()
+})
+
+test('reading is logged by hand, counted towards a goal, and planned to a date', async ({ page }) => {
+  await page.goto('/#/stats')
+  const goals = page.locator('.more-goals')
+  await goals.getByLabel('Count').selectOption('minutes')
+  await goals.getByLabel('Goal').fill('60')
+  await goals.getByRole('button', { name: 'Add goal' }).click()
+  await expect(goals.getByRole('progressbar', { name: /^\d+ of 60 minutes this week$/ })).toBeVisible()
+
+  await openBook(page, 'Harbor Notes')
+  const journal = page.locator('.journal')
+  await journal.getByRole('button', { name: 'Log reading by hand' }).click()
+  await journal.getByLabel('Minutes').fill('25')
+  await journal.getByRole('button', { name: 'Log it' }).click()
+  await expect(journal.getByText('Logged.')).toBeVisible()
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
+  await journal.getByLabel('Finish by').fill(day)
+  await expect(journal.getByText(/% a day finishes it in|pages a day finishes it in/)).toBeVisible()
+
+  await page.goto('/#/stats')
+  await expect(goals.getByRole('progressbar', { name: /^2[5-9] of 60 minutes this week$/ })).toBeVisible()
+
+  await page.locator('.breakdown').getByRole('combobox').selectOption('format')
+  await expect(page.locator('.breakdown').getByRole('listitem', { name: /^Ebook: / })).toBeVisible()
+  await page.locator('section', { has: page.getByRole('heading', { name: 'Year in review' }) }).getByRole('link').first().click()
+  await expect(page.getByRole('table', { name: /finished/ })).toBeVisible()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save as a picture' }).click()
+  expect((await saved).suggestedFilename()).toMatch(/^\d{4}-\d{2}\.png$/)
+})
+
+test('keeps a person\'s own details about a book, lists them and cites the book', async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Drift Net')
+  await page.locator('.card-title', { hasText: 'The Drift Net' }).click()
+
+  await page.getByText('Your own details').click()
+  await page.getByLabel('Your own status').fill('To lend')
+  await page.getByLabel('Your own status').press('Enter')
+  await page.getByLabel('New field').fill('Bookclub')
+  await page.getByLabel('Its value').fill('March')
+  await page.getByRole('button', { name: 'Add field' }).click()
+  await expect(page.getByLabel('Bookclub', { exact: true })).toHaveValue('March')
+
+  await page.getByText('Cite or share this book').click()
+  await page.getByLabel('Style').selectOption('BibTeX')
+  await expect(page.locator('.citation')).toContainText('title = {The Drift Net}')
+  await page.getByRole('button', { name: 'QR code', exact: true }).click()
+  await expect(page.getByRole('img', { name: 'QR code that opens The Drift Net' })).toBeVisible()
+  if (process.env.SHOT_DIR) await page.locator('.journal').screenshot({ path: `${process.env.SHOT_DIR}/own.png` })
+
+  await page.getByRole('link', { name: 'Your lists' }).click()
+  await page.getByText('To lend').click()
+  await expect(page.getByRole('region', { name: 'Your own status' }).getByRole('link', { name: 'The Drift Net' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Bookclub' })).toBeVisible()
+
+  await page.goto('/#/stats')
+  await page.getByLabel('Remind me to read').check()
+  await expect(page.getByLabel('At', { exact: true })).toHaveValue('20:00')
+  if (process.env.SHOT_DIR) await page.locator('.own-habits').screenshot({ path: `${process.env.SHOT_DIR}/habits.png` })
+  await page.getByLabel('Remind me to read').uncheck()
+  await expect(page.getByLabel('At', { exact: true })).toBeHidden()
 })

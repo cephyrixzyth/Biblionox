@@ -2,9 +2,13 @@ import { CopyDetails, type CopyFields } from './CopyDetails'
 import { PrintProgress, PrintWishlist } from './PrintProgress'
 import { useEffect, useState } from 'react'
 import { storedUser } from '../session'
+import { Spending } from './Spending'
+import '../journal/own.css'
 import { api, download, openHtml } from './api'
 import { Scanner } from './Scanner'
 import { ScanMany } from './ScanMany'
+import { rt } from '../lib/readingText'
+import { Stocktake } from './Stocktake'
 import { splitNames } from '../lib/names'
 import { s } from './strings'
 import { Notice, RequireSignIn, Section, useAction, useLoad } from './ui'
@@ -192,6 +196,7 @@ export function PhysicalPage() {
   const [newShelf, setNewShelf] = useState<Record<string, string>>({})
   const action = useAction()
   const [many, setMany] = useState(false)
+  const [checking, setChecking] = useState('')
 
   useEffect(() => {
     const on = () => setCopyId((c) => copyFromLocation() ?? c)
@@ -319,6 +324,23 @@ export function PhysicalPage() {
 
       {copyId && <CopyCard key={copyId} id={copyId} rooms={roomList} onChange={refresh} />}
 
+      <Section title={rt('check.title')}>
+        <p className="tools-muted">{rt('check.help')}</p>
+        <label className="scan-many-shelf">
+          {rt('check.pick')}
+          <select value={checking} onChange={(e) => setChecking(e.target.value)}>
+            <option value="">{rt('check.none')}</option>
+            {roomList.flatMap((r) =>
+              r.shelves.map((sh) => (
+                <option key={sh.id} value={sh.id}>
+                  {r.name} · {sh.name}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+        {checking && <Stocktake key={checking} shelfId={checking} onChanged={refresh} />}
+      </Section>
       <Section title={s('wish.title')}>
         <PrintWishlist />
       </Section>
@@ -391,6 +413,7 @@ export function PhysicalPage() {
           <button type="submit">{s('physical.addRoom')}</button>
         </form>
       </Section>
+      <Spending />
     </RequireSignIn>
   )
 }

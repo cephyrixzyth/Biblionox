@@ -48,6 +48,10 @@ export function initPodcastModels(sequelize: Sequelize) {
       nextCheckAt: DataTypes.DATE(3),
       lastEpisodeAt: DataTypes.DATE(3),
       lastError: DataTypes.TEXT,
+      rules: jsonColumn('rules'),
+      // Set on a private feed: only this person sees the show.
+      ownerId: DataTypes.UUID,
+      login: DataTypes.TEXT,
       failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       ...stamps
     },
@@ -90,6 +94,11 @@ export function initPodcastModels(sequelize: Sequelize) {
       id: uuidKey,
       userId: { type: DataTypes.UUID, allowNull: false },
       podcastId: { type: DataTypes.UUID, allowNull: false },
+      skipStart: DataTypes.INTEGER,
+      skipEnd: DataTypes.INTEGER,
+      folder: DataTypes.STRING(80),
+      priority: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      oldestFirst: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       createdAt: DataTypes.DATE(3)
     },
     { sequelize, tableName: 'podcast_subscriptions', updatedAt: false }

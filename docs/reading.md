@@ -6,6 +6,34 @@ Open **Highlights** and select the entries to include. Download Markdown, Readwi
 
 These work in the browser reader for EPUB books, and most of them for PDFs and comics too. Your choices are kept on the server under **Preferences**, so they follow you to every browser you sign in on.
 
+## Text, web pages and office documents
+
+Plain text, Markdown, web page (HTML), Word (`.docx`), OpenDocument (`.odt`) and Rich Text (`.rtf`)
+files are books too. The browser and phone readers open them as an EPUB the server makes the first
+time, so highlights, search, reading aloud and offline saving work as they do for any ebook. The file
+itself isn't changed.
+
+- Headings become chapters. In plain text, a line such as “Chapter 3” does.
+- Emphasis, lists, quotes, tables and footnotes are kept, and so are the pictures in Word and
+  OpenDocument files. Pictures in web pages and Markdown are left out, and nothing in a web page can
+  run or load from elsewhere.
+- Old `.doc` files aren't read. Save them as `.docx` first.
+- A read-me, or a note or web page kept in the same folder as an audiobook, isn't taken for a book.
+  Neither is a web page or Markdown file beside an ebook or comic.
+
+## Evenings, pictures and small extras
+
+- **Comfort → Warm tint** lays a warm colour over the page. Tick **Only in the evening** to have it
+  come on by itself, growing over half an hour. It isn't shown in e-ink mode.
+- **Appearance → Change theme by the clock** uses a second theme for the hours you set. Both follow
+  the clock of the device you read on, and the theme is kept in that browser.
+- Click or tap a picture in an ebook to enlarge it. Pictures that are links still work as links.
+- **Define** has a link that looks the selected words up in Wikipedia, in the book's language. It opens
+  a new tab, and nothing is sent until you press it. Kids mode leaves it out.
+- A comic's settings can save the page you are on as a picture, if your account may download.
+- **Preferences → When the app opens** can take you straight to the last book you read in that browser.
+  Books read incognito aren't remembered.
+
 ## Topics on highlights
 
 Add short topics to a highlight or note, on the **Highlights and notes** page or in the ebook reader’s highlights panel. Separate several with commas. Spelling that differs only in capitals or accents counts as the same topic.
@@ -22,6 +50,7 @@ Comics and manga open in the comic reader. A large comic (over 25 MB) opens stra
 - **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
 - At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
 - The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Magnifier** puts a lens over the page under your pointer or finger. It isn't available in long strip or on a turned page.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
 - **Panel by panel**, or `p`, enlarges one panel at a time and dims the rest; each page turn goes to the next panel, in reading order. Panels are found from the gaps between them. A page where that isn’t clear (one big picture, or panels that run into each other) is shown whole. It works in the phone and tablet apps too, under the comic’s settings.
 - **Long strip** reads webtoons top to bottom. Tap either side, or use the page keys, to move most of a screen; the page width can be set in the settings.
@@ -75,9 +104,46 @@ Footnote links open the note in a pop-up instead of jumping to the end of the bo
 
 ## Page looks
 
-In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns.
+In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns. **Stronger word starts** makes the first letters of each word stand out and the rest lighter, which some people find easier to follow. Copying, highlights and saved places are not changed. The setting shows only in browsers that can do it.
+
+Choose **Your own** as the theme to pick the page and text colours yourself. A warning shows when the two are too close to read easily. You can also set the space between letters, words and paragraphs; left alone, each keeps what the book asks for.
 
 These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
+## Reading comfort
+
+Ebooks, PDFs and comics on the web share a few settings for long sittings:
+
+- **Turn pages by itself.** Choose how many seconds a page stays. It waits while a menu, a note or a panel is open.
+- **Break reminders.** A short note after the number of minutes you choose. Nothing is stopped.
+- **Picture settings** for PDFs and comics: brightness, contrast, and a sepia, black and white or night page.
+- **Game controllers and page turners** that act as one turn pages with their direction buttons and shoulder buttons.
+
+The same menu can show the time in the reader's bar, and keep the screen from switching off while a book
+is open. The second needs a browser that supports it, on a secure (https) address.
+
+## Mark passages in an ebook
+
+Select some words and press **Highlight selection** or `h`. **Highlights** lists your marks and sets how
+the next one looks: one of six colors, as a highlighter, an underline, a wavy line or crossed-out text.
+You can change a mark's color and style there later.
+
+## Printed page numbers
+
+When an ebook carries the page numbers of the printed book, the reader's bar shows the printed page, and
+**Contents** has **Go to printed page**.
+
+## One word at a time
+
+In an ebook, **One word at a time** shows the book word by word in one spot, starting from the page you are on. Press **Start** or the space bar, and set the speed from 100 to 900 words a minute. Long words and the ends of sentences stay a little longer. The left and right arrow keys go back or on ten words. It carries on into the next chapter, and **Back to the page** (or `Esc`) opens the page you got to.
+
+## Pictures in a book
+
+Open the contents of an EPUB and choose **Pictures in this book** to see its maps, plates and drawings together. Choose one to see it larger, and **Go to its page** to turn there. Small ornaments are left out.
+
+## Background sounds
+
+Every reader on the web has **Background sounds**: rain, waves, fire, wind or a deep hum, with its own volume. They are made in the browser, so nothing is downloaded and they play offline. They stop when you close the book.
 
 ## Fonts
 

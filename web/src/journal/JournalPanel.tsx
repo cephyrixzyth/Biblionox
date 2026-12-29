@@ -2,9 +2,14 @@ import type { JournalPatch, ReadThrough, ReadingSessionInfo, UserStatus, WorkDet
 import { useEffect, useState, type FormEvent } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { trk } from '../lib/trackingText'
 import { isIncognito, setIncognito } from '../lib/incognito'
 import { api } from '../tools/api'
 import { duration, shortDate } from './format'
+import { FinishBy } from './FinishBy'
+import { Impressions } from './Impressions'
+import { LogReading } from './LogReading'
+import { OwnDetailsPanel } from './OwnDetails'
 import { Stars } from './Stars'
 
 export const USER_STATUSES: UserStatus[] = ['want', 'reading', 'paused', 'finished', 'dnf']
@@ -14,14 +19,14 @@ const dateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
 function ReadRow({ read, onSaved, onDelete }: { read: ReadThrough; onSaved: (r: ReadThrough) => void; onDelete: () => void }) {
   const { client } = useApp()
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState({ outcome: read.outcome, startedAt: dateInput(read.startedAt), finishedAt: dateInput(read.finishedAt) })
+  const [draft, setDraft] = useState({ outcome: read.outcome, startedAt: dateInput(read.startedAt), finishedAt: dateInput(read.finishedAt), note: read.note ?? '' })
   const [error, setError] = useState<string | null>(null)
   const when = [read.startedAt && t('journal.started', { date: shortDate(read.startedAt) }), read.finishedAt && t('journal.ended', { date: shortDate(read.finishedAt) })].filter(Boolean).join(', ')
 
   if (!editing)
     return (
       <li>
-        <strong>{t(`journal.outcome.${read.outcome}` as StringKey)}</strong> {when && <span className="muted">{when}</span>}{' '}
+        <strong>{t(`journal.outcome.${read.outcome}` as StringKey)}</strong> {when && <span className="muted">{when}</span>} {read.note && <q>{read.note}</q>}{' '}
         <button className="link" onClick={() => setEditing(true)}>
           {t('journal.edit')}
         </button>
@@ -35,7 +40,7 @@ function ReadRow({ read, onSaved, onDelete }: { read: ReadThrough; onSaved: (r: 
           e.preventDefault()
           setError(null)
           try {
-            onSaved(await client.updateRead(read.id, { outcome: draft.outcome, startedAt: draft.startedAt || null, finishedAt: draft.outcome === 'reading' ? null : draft.finishedAt || null }))
+            onSaved(await client.updateRead(read.id, { note: draft.note || null, outcome: draft.outcome, startedAt: draft.startedAt || null, finishedAt: draft.outcome === 'reading' ? null : draft.finishedAt || null }))
             setEditing(false)
           } catch (err) {
             setError((err as Error).message)
@@ -67,7 +72,7 @@ function ReadRow({ read, onSaved, onDelete }: { read: ReadThrough; onSaved: (r: 
   )
 }
 
-type Draft = { outcome: ReadThrough['outcome']; startedAt: string; finishedAt: string }
+type Draft = { outcome: ReadThrough['outcome']; startedAt: string; finishedAt: string; note: string }
 
 function OutcomeFields({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
   return (
@@ -87,6 +92,9 @@ function OutcomeFields({ draft, onChange }: { draft: Draft; onChange: (d: Draft)
           {t('journal.endDate')} <input type="date" value={draft.finishedAt} onChange={(e) => onChange({ ...draft, finishedAt: e.target.value })} />
         </label>
       )}
+      <label className="read-note">
+        {trk(draft.outcome === 'dnf' ? 'note.why' : 'note.label')} <input type="text" maxLength={2000} value={draft.note} onChange={(e) => onChange({ ...draft, note: e.target.value })} />
+      </label>
     </>
   )
 }
@@ -115,6 +123,13 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
 
   if (!journal) return null
 
+  // What the server works out from the change: the day's share, and the place after logging.
+  const refresh = () =>
+    client.journal(work.id).then(
+      (j) => setJournal((old) => (old ? { ...old, finishBy: j.finishBy, finishPlan: j.finishPlan } : j)),
+      () => undefined
+    )
+
   async function patch(p: JournalPatch) {
     setError(null)
     setSaved(false)
@@ -132,7 +147,7 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
     if (!adding) return
     setError(null)
     try {
-      const read = await client.addRead(work.id, { outcome: adding.outcome, startedAt: adding.startedAt || null, finishedAt: adding.outcome === 'reading' ? null : adding.finishedAt || null })
+      const read = await client.addRead(work.id, { note: adding.note || null, outcome: adding.outcome, startedAt: adding.startedAt || null, finishedAt: adding.outcome === 'reading' ? null : adding.finishedAt || null })
       setJournal((j) => (j ? { ...j, reads: [read, ...j.reads], timesRead: j.timesRead + (read.outcome === 'finished' ? 1 : 0) } : j))
       setAdding(null)
     } catch (err) {
@@ -220,6 +235,25 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
         </p>
       )}
 
+      <FinishBy finishBy={journal.finishBy ?? null} plan={journal.finishPlan ?? null} onChange={(finishBy) => void patch({ finishBy }).then(refresh)} />
+      {work.editions.some((e) => e.holdings.length > 0) && (
+        <LogReading
+          key={`log-${work.id}`}
+          workId={work.id}
+          onLogged={() => {
+            void refresh()
+            client.readingSessions({ workId: work.id, limit: 50 }).then(
+              (r) => setSessions(r.sessions),
+              () => undefined
+            )
+          }}
+        />
+      )}
+
+      <Impressions key={work.id} workId={work.id} audio={work.editions.some((e) => e.format === 'audiobook')} />
+
+      <OwnDetailsPanel key={`own-${work.id}`} work={work} />
+
       <h3>{journal.timesRead > 1 ? t('journal.readTimes', { n: String(journal.timesRead) }) : t('journal.reads')}</h3>
       {journal.reads.length === 0 && <p className="muted">{t('journal.noReads')}</p>}
       <ul className="journal-reads">
@@ -238,7 +272,7 @@ export function JournalPanel({ work }: { work: WorkDetail }) {
           </button>
         </form>
       ) : (
-        <button className="link" onClick={() => setAdding({ outcome: 'finished', startedAt: '', finishedAt: new Date().toISOString().slice(0, 10) })}>
+        <button className="link" onClick={() => setAdding({ outcome: 'finished', startedAt: '', finishedAt: new Date().toISOString().slice(0, 10), note: '' })}>
           {t('journal.addRead')}
         </button>
       )}

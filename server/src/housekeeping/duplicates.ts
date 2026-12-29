@@ -1,3 +1,4 @@
+import { mergeChallengeBooks } from '../journal/challenges.js'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -463,7 +464,9 @@ export const WORK_TABLES = [
   'work_series',
   'work_genres',
   'work_tags',
-  'work_user_states'
+  'work_user_states',
+  'book_impressions',
+  'book_details'
 ] as const
 
 /** Rows that may only be there once per book: the merged book's own row wins. */
@@ -473,6 +476,8 @@ const ONE_PER_BOOK: Record<string, string[]> = {
   work_tags: ['tag'],
   wanted_items: ['format'],
   work_user_states: ['userId'],
+  book_impressions: ['userId'],
+  book_details: ['userId'],
   listening_settings: ['userId'],
   work_contributors: ['contributorId', 'role'],
   work_series: ['seriesId'],
@@ -520,6 +525,7 @@ export async function mergeWorks(sequelize: Sequelize, keep: string, others: str
     if (gone.length !== drop.length) throw Object.assign(new Error('One of the books is no longer in the library'), { name: 'NotFound' })
 
     await mergeUserStates(keep, drop, transaction)
+    await mergeChallengeBooks(keep, drop, transaction)
     for (const [table, cols] of Object.entries(ONE_PER_BOOK)) {
       const all = await rows(table, ['id', 'workId', ...cols], [keep, ...drop], transaction)
       const key = (r: Row) => cols.map((c) => String(r[c])).join('\0')

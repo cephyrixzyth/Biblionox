@@ -1,12 +1,17 @@
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
-import { canSeeWork, holdingAllowed, requestAccess } from '../auth/access.js'
+import { canSeeWork, filterVisibleWorkIds, holdingAllowed, requestAccess } from '../auth/access.js'
 import { requireUser } from '../auth/index.js'
+import { detailLists, detailsOf, saveDetails } from '../journal/details.js'
+import { habitsOf, saveHabits } from '../journal/habits.js'
+import { impressionsOf, saveImpression } from '../journal/impressions.js'
 import { goalCard, seriesWithGaps, weekCard } from '../journal/cards.js'
 import { estimatesFor } from '../journal/pace.js'
 import { cleanRead, cleanStatePatch, journalFor, readJson, setState, stateJson, upsertRead } from '../journal/service.js'
-import { cleanZone, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
-import { Edition, GOAL_METRICS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
+import { finishPlan, logSession } from '../journal/log.js'
+import { insights, isDay } from '../journal/insights.js'
+import { cleanZone, dayKey, defaultPeriod, goalsWithProgress, readingStats, yearInReview } from '../journal/stats.js'
+import { Edition, GOAL_METRICS, GOAL_PERIODS, Holding, Read, ReadingGoal, ReadingSession, User, Work, WorkUserState } from '../model/index.js'
 import { latestEvents } from '../library/progress.js'
 import { continueWorkIds, loadForList, worksJson } from './library.js'
 import { wrap } from './util.js'
@@ -42,8 +47,10 @@ export function journalRouter(): Router {
         order: [['updatedAt', 'DESC']],
         limit: 50
       })
+      const mine = await journalFor(me(req), workId)
       res.json({
-        ...(await journalFor(me(req), workId)),
+        ...mine,
+        finishPlan: await finishPlan(me(req), workId, await requestAccess(req), mine.finishBy, dayKey(new Date(), cleanZone(req.query.tz))),
         others: others.map((s) => ({
           username: (s.get('user') as User | undefined)?.get('username') ?? null,
           rating: s.get('rating'),
@@ -64,7 +71,62 @@ export function journalRouter(): Router {
     })
   )
 
+  // What a book was like: stars for its parts, moods, pace and content notes.
+  r.get(
+    '/journal/works/:workId/impressions',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      res.json(await impressionsOf(me(req), String(req.params.workId)))
+    })
+  )
+  r.put(
+    '/journal/works/:workId/impressions',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      res.json(await saveImpression(me(req), String(req.params.workId), req.body))
+    })
+  )
+
   // How long is left in each copy of a book, at this person's pace.
+  // What this person notes about a book for themselves, and every value they have used.
+  r.get(
+    '/journal/works/:workId/details',
+    wrap(async (req, res) => {
+      const id = await work(req)
+      if (!id) return void res.status(404).json({ error: 'Not found' })
+      res.json(await detailsOf(me(req), id))
+    })
+  )
+  r.put(
+    '/journal/works/:workId/details',
+    wrap(async (req, res) => {
+      const id = await work(req)
+      if (!id) return void res.status(404).json({ error: 'Not found' })
+      res.json(await saveDetails(me(req), id, req.body))
+    })
+  )
+  r.get(
+    '/journal/details',
+    wrap(async (req, res) => {
+      const access = await requestAccess(req)
+      res.json(await detailLists(me(req), async (ids) => new Set(access.unrestricted ? ids : await filterVisibleWorkIds(access, ids))))
+    })
+  )
+
+  // Reminders to read, and the days that don't break a streak.
+  r.get(
+    '/journal/habits',
+    wrap(async (req, res) => {
+      res.json(await habitsOf(me(req)))
+    })
+  )
+  r.put(
+    '/journal/habits',
+    wrap(async (req, res) => {
+      res.json(await saveHabits(me(req), req.body))
+    })
+  )
+
   r.get(
     '/journal/works/:workId/time-left',
     wrap(async (req, res) => {
@@ -153,7 +215,7 @@ export function journalRouter(): Router {
     wrap(async (req, res) => {
       const read = await ownRead(req)
       if (!read) return void res.status(404).json({ error: 'Not found' })
-      const merged = { outcome: read.get('outcome'), startedAt: read.get('startedAt'), finishedAt: read.get('finishedAt'), ...(req.body ?? {}) }
+      const merged = { outcome: read.get('outcome'), startedAt: read.get('startedAt'), finishedAt: read.get('finishedAt'), note: read.get('note'), ...(req.body ?? {}) }
       await read.update(cleanRead(merged))
       res.json(readJson(read))
     })
@@ -166,6 +228,17 @@ export function journalRouter(): Router {
       if (!read) return void res.status(404).json({ error: 'Not found' })
       await read.destroy()
       res.status(204).end()
+    })
+  )
+
+  // Time with a print book, or kept with a timer: a sitting added by hand.
+  r.post(
+    '/journal/works/:workId/sessions',
+    wrap(async (req, res) => {
+      if (!(await work(req))) return void res.status(404).json({ error: 'Not found' })
+      const s = await logSession(me(req), String(req.params.workId), await requestAccess(req), req.body)
+      if (!s) return void res.status(404).json({ error: 'Not found' })
+      res.status(201).json(Object.fromEntries(['id', 'kind', 'startedAt', 'endedAt', 'seconds', 'fromFraction', 'toFraction', 'pages'].map((k) => [k, s.get(k)])))
     })
   )
 
@@ -225,6 +298,16 @@ export function journalRouter(): Router {
   )
 
   r.get(
+    '/journal/insights',
+    wrap(async (req, res) => {
+      const { from, to } = req.query
+      if (!isDay(from) || !isDay(to)) throw bad('from and to must be days, as YYYY-MM-DD')
+      if (from > to || Date.parse(to) - Date.parse(from) > 3660 * 86_400_000) throw bad('from must come before to, by ten years at most')
+      res.json(await insights(me(req), { from, to, tz: cleanZone(req.query.tz) }))
+    })
+  )
+
+  r.get(
     '/journal/year/:year',
     wrap(async (req, res) => {
       const year = Number(req.params.year)
@@ -240,23 +323,27 @@ export function journalRouter(): Router {
     })
   )
 
-  // One goal per metric (and year, for books): setting it again changes the target.
+  // One goal per metric and period (and year, for yearly books): setting it again changes the target.
   r.put(
     '/journal/goals',
     wrap(async (req, res) => {
-      const b = (req.body ?? {}) as { metric?: unknown; year?: unknown; target?: unknown }
+      const b = (req.body ?? {}) as { metric?: unknown; period?: unknown; year?: unknown; target?: unknown }
       if (!(GOAL_METRICS as readonly unknown[]).includes(b.metric)) throw bad(`metric must be one of ${GOAL_METRICS.join(', ')}`)
       const target = Number(b.target)
       if (!Number.isInteger(target) || target < 1 || target > 100_000) throw bad('target must be a whole number above 0')
+      const usual = defaultPeriod(b.metric as string)
+      const period = b.period ?? usual
+      if (!(GOAL_PERIODS as readonly unknown[]).includes(period)) throw bad(`period must be one of ${GOAL_PERIODS.join(', ')}`)
+      if (b.metric === 'days' && period === 'day') throw bad('A goal in days covers a week, a month or a year')
       let year: number | null = null
-      if (b.metric === 'books') {
+      if (b.metric === 'books' && period === 'year') {
         year = b.year === undefined ? new Date().getFullYear() : Number(b.year)
         if (!Number.isInteger(year) || year < 1900 || year > 3000) throw bad('year must be a four-digit year')
       }
-      const where = { userId: me(req), metric: b.metric as string, year }
+      const where = { userId: me(req), metric: b.metric as string, year, period: period === usual ? null : (period as string) }
       const existing = await ReadingGoal.findOne({ where })
       const goal = existing ? await existing.update({ target }) : await ReadingGoal.create({ ...where, target })
-      res.json({ id: goal.get('id'), metric: goal.get('metric'), year: goal.get('year'), target: goal.get('target') })
+      res.json({ id: goal.get('id'), metric: goal.get('metric'), period, year: goal.get('year'), target: goal.get('target') })
     })
   )
 

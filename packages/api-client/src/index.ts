@@ -1,4 +1,4 @@
-import type { ListeningSettings, Pause, SettingsResponse } from './listening.js'
+import type { EpisodeSkips, ListeningSettings, Pause, SettingsResponse } from './listening.js'
 import type { DiscoverySettings, DiscoveryShelfData, DiscoverySource, DiscoveryShelfId, HomeData, HomeLayout } from './discovery.js'
 export interface About {
   name: string
@@ -140,6 +140,16 @@ export interface ReadThrough {
   finishedAt: string | null
   /** manual, progress, or where it was imported from. */
   source: string
+  /** Why it was put down, or anything else about this read. */
+  note?: string | null
+}
+
+/** How much a day gets a book finished by the chosen date. */
+export interface FinishPlan {
+  days: number
+  percentLeft: number
+  percentPerDay: number
+  pagesPerDay: number | null
 }
 
 export interface WorkJournal extends MyTake {
@@ -148,13 +158,16 @@ export interface WorkJournal extends MyTake {
   private: boolean
   /** On this person's wishlist of books to buy in print. */
   wantPrint?: boolean
+  /** The day this person wants it finished by, as YYYY-MM-DD. */
+  finishBy?: string | null
+  finishPlan?: FinishPlan | null
   timesRead: number
   reads: ReadThrough[]
   /** Other people on this server who rated or reviewed it. */
   others: { username: string | null; rating: number | null; review: string | null; reviewSpoilers: boolean; at: string }[]
 }
 
-export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private'>>
+export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private' | 'finishBy'>>
 
 export interface ReadingSessionInfo {
   id: string
@@ -181,6 +194,34 @@ export interface ReadingStats {
   finishedByYear: { year: number; count: number }[]
 }
 
+/** Time and finished books for one name, such as a genre. */
+export interface ReadingSlice {
+  name: string
+  seconds: number
+  finished: number
+}
+
+/** Where reading time went between two days, and records of all time. */
+export interface ReadingInsights {
+  from: string
+  to: string
+  timeZone: string
+  totals: { seconds: number; activeDays: number; finished: number }
+  /** The month before a whole month, otherwise as many days again. */
+  before: { seconds: number; activeDays: number; finished: number }
+  groups: Record<'genre' | 'author' | 'language' | 'decade' | 'format', ReadingSlice[]>
+  /** Seconds in each hour of the day, from midnight. */
+  hours: number[]
+  /** Seconds on each day of the week, from Monday. */
+  weekdays: number[]
+  finished: { workId: string; title: string; authors: string[]; date: string }[]
+  records: {
+    bestDay: { date: string; seconds: number } | null
+    longestSitting: { seconds: number; date: string; workId: string | null; title: string } | null
+    bestMonth: { month: string; finished: number } | null
+  }
+}
+
 export interface YearInReview {
   year: number
   timeZone: string
@@ -195,7 +236,8 @@ export interface YearInReview {
 
 export interface ReadingGoal {
   id: string
-  metric: 'books' | 'minutes'
+  metric: 'books' | 'minutes' | 'pages' | 'days'
+  period: 'day' | 'week' | 'month' | 'year'
   /** The year a book goal is for; null for a daily minutes goal. */
   year: number | null
   target: number
@@ -242,20 +284,24 @@ export interface FileInfo {
   durationSec: number | null
   chapters: { title: string; start: number; end: number }[] | null
   url: string
-  /** Set when the readers open another form of the file: CBR, CB7 and CBT come as a CBZ from here. */
+  /** Set when the readers open another form of the file: CBR, CB7 and CBT come as a CBZ from here, documents as an EPUB. */
   readUrl?: string
 }
 
 /** Formats the server repacks as CBZ for reading. */
 export const CONVERTED_COMIC_FORMATS = ['cbr', 'cb7', 'cbt']
 
+/** Text, web pages and office documents, which the server makes into an EPUB for reading. */
+export const CONVERTED_DOCUMENT_FORMATS = ['txt', 'md', 'html', 'htm', 'xhtml', 'docx', 'odt', 'rtf']
+
 /**
  * The file as the readers should load and save it: a CBR, CB7 or CBT becomes the CBZ the server
- * makes from it. Its size is unknown until it has been fetched. Other files come back unchanged.
+ * makes from it, and a document becomes an EPUB. Its size is unknown until it has been fetched. Other files come back unchanged.
  */
 export function forReading(file: FileInfo): FileInfo {
   if (!file.readUrl) return file
-  return { ...file, url: file.readUrl, readUrl: undefined, format: 'cbz', mime: 'application/vnd.comicbook+zip', name: file.name.replace(/\.[^.]+$/, '') + '.cbz', size: null }
+  const [format, mime] = file.readUrl.endsWith('/epub') ? ['epub', 'application/epub+zip'] : ['cbz', 'application/vnd.comicbook+zip']
+  return { ...file, url: file.readUrl, readUrl: undefined, format, mime, name: `${file.name.replace(/\.[^.]+$/, '')}.${format}`, size: null }
 }
 
 export interface HoldingInfo {
@@ -377,8 +423,12 @@ export interface InkStroke {
   pressure?: number[]
 }
 
+export type MarkStyleName = 'highlight' | 'underline' | 'squiggly' | 'strikethrough'
+
 /** Where a mark sits on a PDF page, in PDF points from the top-left corner of the page as shown. */
 export interface AnnotationData {
+  /** How a highlight is drawn; left out for a plain one. */
+  style?: MarkStyleName
   /** The page size the positions were measured on. */
   size?: [number, number]
   /** A highlight's boxes: x, y, width, height. */
@@ -882,6 +932,7 @@ export type NotifyEvent =
   | 'store.added'
   | 'store.attention'
   | 'job.failed'
+  | 'reading.reminder'
   | 'narration.ready'
   | 'social.recommendation'
   | 'social.together'
@@ -1044,6 +1095,21 @@ export class ApiError extends Error {
 
 /** Typed client shared by the web and mobile apps. */
 /** A podcast show. Shows are shared on the server; subscriptions are each person's own. */
+/** Which new episodes of a show to take. */
+export interface EpisodeRules {
+  include?: string[]
+  exclude?: string[]
+  minMinutes?: number
+  maxMinutes?: number
+}
+
+/** A follower's own arrangement of a show. */
+export interface PodcastMine {
+  folder: string | null
+  priority: boolean
+  oldestFirst: boolean
+}
+
 export interface PodcastShow {
   id: string
   title: string
@@ -1064,6 +1130,11 @@ export interface PodcastShow {
   /** Remove a download once every subscriber has finished it. */
   removePlayed: boolean
   checkEveryMinutes: number
+  rules?: EpisodeRules
+  /** Seen only by the person who added it. */
+  private?: boolean
+  mine?: PodcastMine
+  seasons?: number[]
   lastCheckedAt: string | null
   lastEpisodeAt: string | null
   lastError: string | null
@@ -1647,6 +1718,10 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/journal/stats${query(params)}`)
   }
 
+  readingInsights(range: { from: string; to: string; tz?: string }): Promise<ReadingInsights> {
+    return this.request('GET', `/api/v2/journal/insights${query(range)}`)
+  }
+
   yearInReview(year: number, tz?: string): Promise<YearInReview> {
     return this.request('GET', `/api/v2/journal/year/${year}${query({ tz })}`)
   }
@@ -1889,11 +1964,11 @@ export class BiblionoxClient {
   }
 
   /** A show with a page of its episodes, newest first. */
-  podcast(id: string, params: { limit?: number; offset?: number; q?: string; filter?: 'downloaded' } = {}): Promise<PodcastShow & { total: number; episodes: PodcastEpisode[] }> {
+  podcast(id: string, params: { limit?: number; offset?: number; q?: string; filter?: 'downloaded' | 'unplayed'; season?: number; order?: 'oldest' | 'newest' } = {}): Promise<PodcastShow & { total: number; episodes: PodcastEpisode[] }> {
     return this.request('GET', `/api/v2/podcasts/${encodeURIComponent(id)}${query(params)}`)
   }
 
-  subscribePodcast(feedUrl: string, options: { libraryId?: string; autoDownload?: boolean } = {}): Promise<PodcastShow & { created?: boolean }> {
+  subscribePodcast(feedUrl: string, options: { libraryId?: string; autoDownload?: boolean; private?: boolean; login?: { username: string; password: string } } = {}): Promise<PodcastShow & { created?: boolean }> {
     return this.request('POST', '/api/v2/podcasts', { feedUrl, ...options })
   }
 
@@ -1901,11 +1976,29 @@ export class BiblionoxClient {
     return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
   }
 
+  /** Seconds this person skips at the start and end of a show's episodes. */
+  podcastSkips(id: string): Promise<EpisodeSkips> {
+    return this.request('GET', `/api/v2/podcasts/${encodeURIComponent(id)}/skips`)
+  }
+
+  savePodcastSkips(id: string, skips: EpisodeSkips): Promise<EpisodeSkips> {
+    return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/skips`, skips)
+  }
+
+  savePodcastMine(id: string, mine: Partial<PodcastMine>): Promise<PodcastMine> {
+    return this.request('PUT', `/api/v2/podcasts/${encodeURIComponent(id)}/mine`, mine)
+  }
+
+  /** Marks every episode as played, or one and all those before it. */
+  markPodcastPlayed(id: string, through?: string): Promise<{ marked: number }> {
+    return this.request('POST', `/api/v2/podcasts/${encodeURIComponent(id)}/played`, { through })
+  }
+
   unsubscribePodcast(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/podcasts/${encodeURIComponent(id)}/subscription`)
   }
 
-  updatePodcast(id: string, input: Partial<Pick<PodcastShow, 'autoDownload' | 'keepEpisodes' | 'keepDays' | 'removePlayed' | 'checkEveryMinutes' | 'libraryId'>>): Promise<PodcastShow & { removed: number }> {
+  updatePodcast(id: string, input: Partial<Pick<PodcastShow, 'autoDownload' | 'keepEpisodes' | 'keepDays' | 'removePlayed' | 'checkEveryMinutes' | 'libraryId' | 'rules'>>): Promise<PodcastShow & { removed: number }> {
     return this.request('PATCH', `/api/v2/podcasts/${encodeURIComponent(id)}`, input)
   }
 

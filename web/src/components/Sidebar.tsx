@@ -19,6 +19,7 @@ import {
   Languages,
   Layers,
   LibraryBig,
+  ListChecks,
   ListMusic,
   ListTodo,
   Menu,
@@ -77,6 +78,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'stats', label: 'nav.stats', icon: BarChart3 },
       { id: 'achievements', label: 'nav.achievements', icon: Trophy, inKidsMode: true },
+      { id: 'challenges', label: 'nav.challenges', icon: ListChecks, inKidsMode: true },
       { id: 'community', label: 'nav.community', icon: HeartHandshake },
       { id: 'annotations', label: 'nav.annotations', icon: Highlighter },
       { id: 'vocabulary', label: 'nav.vocabulary', icon: Languages }
@@ -176,6 +178,7 @@ export function navId(route: Route): string {
     case 'podcast':
       return 'podcasts'
     case 'year':
+    case 'month':
       return 'stats'
     default:
       return route.name

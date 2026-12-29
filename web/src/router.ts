@@ -11,6 +11,7 @@ export type Route =
   | { name: 'playlist'; id: string }
   | { name: 'podcast'; id: string }
   | { name: 'year'; year: number }
+  | { name: 'month'; month: string }
   | { name: 'connect'; ticket: string }
   | { name: 'link'; kind: 'reset' | 'invite'; code: string }
   | { name: 'shared'; token: string }
@@ -70,6 +71,8 @@ export function parseRoute(hash: string): Route {
       return parts[1] ? { name: 'podcast', id: parts[1] } : { name: 'page', page: 'podcasts' }
     case 'year':
       return /^\d{4}$/.test(parts[1] ?? '') ? { name: 'year', year: Number(parts[1]) } : { name: 'page', page: 'stats' }
+    case 'month':
+      return /^\d{4}-(0[1-9]|1[0-2])$/.test(parts[1] ?? '') ? { name: 'month', month: parts[1] } : { name: 'page', page: 'stats' }
     case 'connect':
       // An AI assistant sent the person here to ask for access; the rest is its signed request.
       return parts[1] ? { name: 'connect', ticket: parts[1] } : { name: 'home' }

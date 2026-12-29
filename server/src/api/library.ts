@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { existsSync } from 'node:fs'
 import { seriesProgress } from '../library/series-progress.js'
 import { letterStarts } from '../library/letters.js'
@@ -7,12 +8,13 @@ import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAll
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
+import { isDocument, readableEpub } from '../documents/cache.js'
 import { cleanRules, forgiving, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { similarFor } from '../library/similar.js'
 import { statesFor } from '../journal/service.js'
 import { latestEvents, recordProgress } from '../library/progress.js'
 import { sizedCover, workCover } from '../library/covers.js'
-import { wrap } from './util.js'
+import { publicUrl, wrap } from './util.js'
 import {
   Contributor,
   Edition,
@@ -79,7 +81,8 @@ function fileJson(f: File) {
     chapters: f.get('chapters'),
     url: `/api/v2/files/${f.get('id')}`,
     // CBR, CB7 and CBT open in the readers as a CBZ the server repacks on first read.
-    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : undefined
+    // Text, web pages and office documents open as an EPUB made from them.
+    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : isDocument(p) ? `/api/v2/files/${f.get('id')}/epub` : undefined
   }
 }
 
@@ -274,6 +277,16 @@ export function libraryRouter(): Router {
     })
   )
 
+  // A code to scan that opens the book in the app, for a card or a gift.
+  authed.get(
+    '/works/:id/qr',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      if (!UUID.test(id) || !(await canSeeWork(await requestAccess(req), id))) return void res.status(404).json({ error: 'Not found' })
+      res.type('image/svg+xml').send(await QRCode.toString(`${publicUrl(req).replace(/\/+$/, '')}/#/work/${id}`, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 }))
+    })
+  )
+
   // Books like this one, with what they share.
   authed.get(
     '/works/:id/similar',
@@ -321,6 +334,26 @@ export function libraryRouter(): Router {
       if (/html|svg|xml|javascript/i.test(String(res.getHeader('Content-Type') ?? ''))) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
       // Only paths stored in the library are served; range requests are handled by sendFile.
       res.sendFile(p, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=3600' } })
+    })
+  )
+
+  authed.get(
+    '/files/:id/epub',
+    wrap(async (req, res) => {
+      const id = String(req.params.id)
+      const file = UUID.test(id) && (await canSeeFile(await requestAccess(req), id)) ? await File.findByPk(id) : null
+      if (!file) return void res.status(404).json({ error: 'Not found' })
+      const p = file.get('path') as string
+      if (!isDocument(p)) return void res.status(400).json({ error: 'Only text, web page and office documents are turned into an EPUB' })
+      if (!existsSync(p)) return void res.status(404).json({ error: 'The file is missing from the library folder' })
+      let epub: string
+      try {
+        epub = await readableEpub(p)
+      } catch (e) {
+        return void res.status(422).json({ error: (e as Error).message })
+      }
+      res.type('application/epub+zip')
+      res.sendFile(epub, { dotfiles: 'allow', headers: { 'Cache-Control': 'private, max-age=3600' } })
     })
   )
 

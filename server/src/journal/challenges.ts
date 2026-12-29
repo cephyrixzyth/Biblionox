@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { Op, type Transaction } from 'sequelize'
+import { filterVisibleWorkIds, type Access } from '../auth/access.js'
+import { Challenge, Read, Work } from '../model/index.js'
+import { UUID } from '../ids.js'
+import { JournalInputError } from './service.js'
+
+const MAX_PROMPTS = 100
+const MAX_CARDS = 100
+
+interface Prompt {
+  id: string
+  text: string
+  done: boolean
+  workId: string | null
+}
+const bad = (m: string) => new JournalInputError(m)
+const promptsOf = (c: Challenge) => c.get('prompts') as Prompt[]
+
+async function titles(access: Access, workIds: string[]) {
+  const visible = workIds.length ? await filterVisibleWorkIds(access, [...new Set(workIds)]) : []
+  const works = visible.length ? await Work.findAll({ attributes: ['id', 'title'], where: { id: { [Op.in]: visible } } }) : []
+  return new Map(works.map((w) => [w.get('id') as string, w.get('title') as string]))
+}
+
+async function json(access: Access, cards: Challenge[]) {
+  const names = await titles(access, cards.flatMap((c) => promptsOf(c).flatMap((p) => p.workId ?? [])))
+  return cards.map((c) => ({
+    id: c.get('id') as string,
+    name: c.get('name') as string,
+    createdAt: c.get('createdAt'),
+    prompts: promptsOf(c).map(({ workId, ...p }) => ({ ...p, book: workId && names.has(workId) ? { id: workId, title: names.get(workId)! } : null }))
+  }))
+}
+
+export async function listChallenges(userId: string, access: Access) {
+  return json(access, await Challenge.findAll({ where: { userId }, order: [['createdAt', 'DESC'], ['id', 'ASC']] }))
+}
+
+export async function createChallenge(userId: string, access: Access, input: { name?: unknown; prompts?: unknown }) {
+  const name = typeof input.name === 'string' ? input.name.trim().slice(0, 120) : ''
+  if (!name) throw bad('Give the challenge a name')
+  if (!Array.isArray(input.prompts) || !input.prompts.every((p) => typeof p === 'string')) throw bad('prompts must be a list of texts')
+  const texts = (input.prompts as string[]).map((p) => p.trim().slice(0, 200)).filter(Boolean)
+  if (!texts.length) throw bad('Write at least one prompt')
+  if (texts.length > MAX_PROMPTS) throw bad(`A challenge can have at most ${MAX_PROMPTS} prompts`)
+  if ((await Challenge.count({ where: { userId } })) >= MAX_CARDS) throw bad('Remove an old challenge first')
+  const card = await Challenge.create({ userId, name, prompts: texts.map((text): Prompt => ({ id: randomUUID(), text, done: false, workId: null })) })
+  return (await json(access, [card]))[0]
+}
+
+const cardOf = async (userId: string, id: string) => (UUID.test(id) ? Challenge.findOne({ where: { id, userId } }) : null)
+
+/** Ticks one prompt off, with the book that did it or without, or unticks it. Null when it isn't theirs. */
+export async function setPrompt(userId: string, access: Access, id: string, promptId: string, input: { done?: unknown; workId?: unknown }) {
+  const card = await cardOf(userId, id)
+  if (!card || !promptsOf(card).some((p) => p.id === promptId)) return null
+  if (typeof input.done !== 'boolean') throw bad('done must be true or false')
+  const workId = input.done && input.workId != null ? String(input.workId) : null
+  if (workId && (!UUID.test(workId) || !(await titles(access, [workId])).size)) throw bad('Book not found')
+  await card.update({ prompts: promptsOf(card).map((p) => (p.id === promptId ? { ...p, done: input.done as boolean, workId } : p)) })
+  return (await json(access, [card]))[0]
+}
+
+export async function removeChallenge(userId: string, id: string): Promise<boolean> {
+  const card = await cardOf(userId, id)
+  await card?.destroy()
+  return !!card
+}
+
+/** Books this person has finished, last finished first, to tick prompts off with. */
+export async function finishedBooks(userId: string, access: Access) {
+  const reads = await Read.findAll({ attributes: ['workId', 'finishedAt'], where: { userId, outcome: 'finished' }, order: [['finishedAt', 'DESC']] })
+  const ids = [...new Set(reads.map((r) => r.get('workId') as string))]
+  const names = await titles(access, ids)
+  return ids.filter((id) => names.has(id)).map((id) => ({ id, title: names.get(id)! }))
+}
+
+/** When books are merged into one, ticks made with the others point at the kept book. */
+export async function mergeChallengeBooks(keep: string, drop: string[], transaction: Transaction) {
+  const cards = await Challenge.findAll({ where: { [Op.or]: drop.map((id) => ({ prompts: { [Op.like]: `%${id}%` } })) }, transaction })
+  for (const card of cards) await card.update({ prompts: promptsOf(card).map((p) => (p.workId && drop.includes(p.workId) ? { ...p, workId: keep } : p)) }, { transaction })
+}

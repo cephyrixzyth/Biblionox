@@ -4,6 +4,7 @@ import type { AnnotationKind } from '../model/annotations.js'
 export const MAX_DATA_BYTES = 2_000_000
 const MAX_RECTS = 2000
 const MAX_STROKES = 5000
+const STYLES = ['highlight', 'underline', 'squiggly', 'strikethrough']
 const COLOR = /^#[0-9a-f]{6}$/i
 
 const bad = (why: string): never => {
@@ -21,7 +22,8 @@ const numbers = (v: unknown, length?: number) => {
 /**
  * Checks and tidies the page geometry a reader sends with a mark. Positions are in PDF points
  * from the top-left corner of the page as shown, so they hold at any zoom and on any screen:
- *  - highlight: { rects: [[x, y, width, height], ...] }
+ *  - highlight: { rects: [[x, y, width, height], ...] }, with a style when it isn't a plain one;
+ *               in an ebook the style comes alone
  *  - note:      { at: [x, y] }
  *  - drawing:   { strokes: [{ color, width, tool, points: [x, y, x, y, ...], pressure: [0..1 per point] }, ...] }
  * Each may also carry size: [width, height], the page size the positions were measured on.
@@ -43,6 +45,10 @@ export function cleanAnnotationData(kind: AnnotationKind, raw: unknown): string 
   const out: Record<string, unknown> = {}
   if (d.size !== undefined) out.size = numbers(d.size, 2)
   if (kind === 'highlight') {
+    if (d.style !== undefined && !STYLES.includes(d.style as string)) bad(`style is one of ${STYLES.join(', ')}`)
+    if (d.style && d.style !== 'highlight') out.style = d.style
+    // In an ebook the place is in the locator, so the style can come alone.
+    if (d.style && d.rects === undefined) return out.style ? JSON.stringify(out) : null
     if (!Array.isArray(d.rects) || !d.rects.length || d.rects.length > MAX_RECTS) bad('a highlight needs 1 to 2000 rects')
     out.rects = (d.rects as unknown[]).map((r) => numbers(r, 4))
   } else if (kind === 'note' || kind === 'bookmark') {

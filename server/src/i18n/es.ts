@@ -21,6 +21,8 @@ export const es: Record<string, string> = {
   '{title} from {account} is now in {library}.': '{title}, de {account}, ya está en {library}.',
   'Store import needs attention': 'La importación de la tienda necesita atención',
   'Loan overdue': 'Préstamo vencido',
+  'Time to read': 'Hora de leer',
+  'A few pages today?': '¿Unas páginas hoy?',
   'Loan due soon': 'Préstamo a punto de vencer',
   '{title} (lent to {borrower}) was due {date}.': '{title} (prestado a {borrower}) vencía el {date}.',
   '{title} (lent to {borrower}) is due {date}.': '{title} (prestado a {borrower}) vence el {date}.',

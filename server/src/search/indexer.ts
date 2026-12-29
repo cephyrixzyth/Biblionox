@@ -13,7 +13,7 @@ const AFTER_ERROR = 10 * 60_000
 /** Files read per job run; the job queues itself again straight away while more are waiting. */
 const PER_RUN = 50
 /** A huge book is cut here, so one file can't fill the database. */
-const MAX_PASSAGES = 6000
+export const MAX_PASSAGES = 6000
 export const FULL_TEXT_SETTING = 'search.fullText'
 
 export async function fullTextEnabled() {

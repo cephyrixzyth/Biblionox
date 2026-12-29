@@ -1,9 +1,13 @@
-import type { ReadingGoal, ReadingStats, YearInReview } from '@biblionox/api-client'
+import type { ReadingGoal, ReadingInsights, ReadingStats, YearInReview } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useApp } from '../context'
 import { t } from '../i18n'
 import { href } from '../router'
+import { Breakdown, Records } from './Breakdown'
 import { duration, localZone, monthName, shortDate, starsText } from './format'
+import { Habits } from './Habits'
+import { dailyMinutes, MoreGoals } from './MoreGoals'
+import { monthOf, monthTitle } from './months'
 import { Stars } from './Stars'
 
 const RANGES = [7, 30, 90, 365]
@@ -49,7 +53,7 @@ function Goals({ goals, onChange }: { goals: ReadingGoal[]; onChange: () => void
   const { client } = useApp()
   const year = new Date().getFullYear()
   const books = goals.find((g) => g.metric === 'books' && g.year === year)
-  const minutes = goals.find((g) => g.metric === 'minutes')
+  const minutes = dailyMinutes(goals)
   const [bookTarget, setBookTarget] = useState(String(books?.target ?? ''))
   const [minuteTarget, setMinuteTarget] = useState(String(minutes?.target ?? ''))
   const [error, setError] = useState<string | null>(null)
@@ -100,6 +104,7 @@ function Goals({ goals, onChange }: { goals: ReadingGoal[]; onChange: () => void
           {error}
         </p>
       )}
+      <MoreGoals goals={goals} onChange={onChange} />
     </section>
   )
 }
@@ -111,6 +116,7 @@ export function StatsPage() {
   const [stats, setStats] = useState<ReadingStats | null>(null)
   const [year, setYear] = useState<ReadingStats | null>(null)
   const [goals, setGoals] = useState<ReadingGoal[] | null>(null)
+  const [insights, setInsights] = useState<ReadingInsights | null>(null)
   const [error, setError] = useState<string | null>(null)
   const tz = localZone()
 
@@ -129,6 +135,19 @@ export function StatsPage() {
   useEffect(() => {
     client.readingStats({ days: 365, tz }).then(setYear, () => setYear(null))
   }, [client, tz])
+  // The same days as the rest of the page.
+  const [from, to] = [stats?.from, stats?.to]
+  useEffect(() => {
+    if (!from || !to) return
+    let live = true
+    client.readingInsights({ from, to, tz }).then(
+      (i) => live && setInsights(i),
+      () => live && setInsights(null)
+    )
+    return () => {
+      live = false
+    }
+  }, [client, from, to, tz])
   const loadGoals = () => client.goals(tz).then((r) => setGoals(r.goals), () => setGoals([]))
   useEffect(() => {
     loadGoals()
@@ -191,7 +210,10 @@ export function StatsPage() {
         <DayBars days={stats.days} />
       </section>
 
+      {insights && insights.totals.seconds > 0 && <Breakdown data={insights} />}
+
       {goals && <Goals key={goals.map((g) => `${g.id}:${g.target}`).join()} goals={goals} onChange={loadGoals} />}
+      <Habits onChange={() => void client.readingStats({ days, tz }).then(setStats, () => undefined)} />
 
       {year && (
         <section aria-labelledby="h-calendar">
@@ -214,8 +236,15 @@ export function StatsPage() {
         </section>
       )}
 
+      {insights && <Records records={insights.records} />}
+
       <section aria-labelledby="h-years">
         <h2 id="h-years">{t('stats.yearInReview')}</h2>
+        <p>
+          <a className="button" href={href.page(`month/${monthOf(new Date())}`)}>
+            {monthTitle(monthOf(new Date()))}
+          </a>
+        </p>
         <ul className="chips">
           {[...new Set([new Date().getFullYear(), ...stats.finishedByYear.map((y) => y.year)])]
             .sort((a, b) => b - a)

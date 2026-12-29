@@ -204,7 +204,7 @@ describe('awkward files', () => {
     writeFileSync(path.join(dir, 'nul.txt'), 'before\0 and\x01 after\nnext\tline')
     await book('Nul Bytes', path.join(dir, 'nul.txt'))
     await indexAll()
-    expect(await textOf('Nul Bytes')).toBe('before and after\nnext\tline')
+    expect(await textOf('Nul Bytes')).toBe('before and after\nnext line')
     expect(toPassages([{ href: 'a\0b', chapter: 'One\0', text: 'x\ud800y' }])).toEqual([{ href: 'ab', chapter: 'One', text: 'xy', seq: 0 }])
   })
   it('records a file it cannot store and carries on with the rest', async () => {

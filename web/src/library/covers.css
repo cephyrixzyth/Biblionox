@@ -10,3 +10,6 @@
 .size-mark.size-s { width: 7px; height: 10px; }
 .size-mark.size-m { width: 10px; height: 14px; }
 .size-mark.size-l { width: 13px; height: 18px; }
+
+.blur-covers .cover img { filter: blur(16px); }
+.blur-covers :is(.cover:hover, a:hover .cover, a:focus-visible .cover) img { filter: none; }

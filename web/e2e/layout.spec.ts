@@ -146,6 +146,8 @@ test('a question box can be cancelled from the keyboard', async ({ page }) => {
 })
 
 test('on a phone the reader keeps its tools on one row, and all of them can be reached', async ({ page }) => {
+  // The place isn't kept: the reading tests start this book from the beginning.
+  await page.route('**/api/v2/progress', (route) => route.fulfill({ json: { saved: false } }))
   await signIn(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/library?q=Lantern')

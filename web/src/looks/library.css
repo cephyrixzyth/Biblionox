@@ -73,9 +73,13 @@
   /* A bound volume: boards, then the edges of its pages. */
   & .book-cover .cover-lg { border-radius: 2px 4px 4px 2px; box-shadow: 1px 0 0 #efe4cb, 3px 1px 0 #cdbd9b, 5px 2px 0 #efe4cb, 7px 3px 0 #bba983, 9px 4px 0 var(--oak-dark), 14px 14px 30px rgb(0 0 0 / 0.45); }
 }
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   :root[data-look='library']:not(.eink) {
     & .rail { border-right: 0; border-top: 5px solid var(--oak-dark); }
+  }
+}
+@media (max-width: 720px) {
+  :root[data-look='library']:not(.eink) {
     & .grid:has(> .card) { gap: 0 14px; padding: 14px 12px 4px; border-width: 7px; }
     & main > :is(h1, .page-head):first-child { padding: 14px 20px 26px; }
   }

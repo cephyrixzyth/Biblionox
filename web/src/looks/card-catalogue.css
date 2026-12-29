@@ -28,9 +28,11 @@
   & .rail .navlink:hover { transform: translateX(3px); color: var(--ink); }
   & .rail .navlink[aria-current='page'] { background: linear-gradient(90deg, var(--red) calc(100% - 30px), #2c1a0a calc(100% - 30px) calc(100% - 29px), #7a5230 calc(100% - 29px)); border-color: #2c1a0a; color: #fff; transform: translateX(6px); }
   & .rail .navlink[aria-current='page'] .navicon { color: #fff; }
-  & .menu-icons .rail-full .navlink { padding: 5px 0; background: var(--card); }
-  & .menu-icons .rail-full .navlink[aria-current='page'] { background: var(--red); transform: none; }
-  & .menu-icons .rail-full .navlink::after { display: none; }
+  @media (min-width: 901px) {
+    & .menu-icons .rail-full .navlink { padding: 5px 0; background: var(--card); }
+    & .menu-icons .rail-full .navlink[aria-current='page'] { background: var(--red); transform: none; }
+    & .menu-icons .rail-full .navlink::after { display: none; }
+  }
 
   /* The cabinet's top drawer. */
   & main > :is(h1, .page-head):first-child { border: 1px solid #2c1a0a; border-radius: 3px; box-shadow: inset 0 0 0 7px #6d4828, inset 0 0 0 8px rgb(0 0 0 / 0.4), 0 5px 12px rgb(0 0 0 / 0.3); padding: 20px 28px; }
@@ -78,13 +80,17 @@
   & .book-main > .description { padding: 18px 22px 22px 46px; font-family: var(--font-mono); font-size: 14px; line-height: 24px; background: linear-gradient(90deg, transparent 32px, rgb(196 74 58 / 0.55) 32px 33px, transparent 33px), repeating-linear-gradient(transparent 0 23px, rgb(74 116 160 / 0.2) 23px 24px) 0 14px, var(--card); box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
   & .book h1 { font-size: 30px; }
 }
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   :root[data-look='card-catalogue']:not(.eink) {
-    & main > :is(h1, .page-head):first-child::after { inset: auto 24px 12px auto; }
     & .tabbar { gap: 4px; }
     & .tabbar .navlink { padding: 5px 2px; background: var(--card); transform: none !important; }
     & .tabbar .navlink[aria-current='page'] { background: var(--red); }
     & .tabbar .navlink::after { display: none; }
+  }
+}
+@media (max-width: 720px) {
+  :root[data-look='card-catalogue']:not(.eink) {
+    & main > :is(h1, .page-head):first-child::after { inset: auto 24px 12px auto; }
     & .shelf { grid-auto-columns: 260px; }
   }
 }

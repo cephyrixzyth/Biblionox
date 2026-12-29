@@ -6,8 +6,8 @@ import { claimTour, endTour, goToStep, offerTour, startTour, useTour } from './s
 import { partsFor, placeCard, TOUR_VERSION, unseenParts, type Box, type TourPart, type TourStep } from './steps'
 import { w } from './strings'
 
-/** Phones and narrow windows, where the menu is a sheet and there is no keyboard to mention. */
-export const NARROW = '(max-width: 720px)'
+/** Phones, tablets and narrow windows, where the menu is a sheet: the same width as in styles.css. */
+export const NARROW = '(max-width: 900px)'
 const isNarrow = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
 
 const localKey = (userId: string) => `biblionox.tour.${userId}`
@@ -249,7 +249,7 @@ function Steps({ step, index, total, showPart, route }: { step: TourStep; index:
   )
 }
 
-/** Whether the menu sheet should be open on a phone for the step showing now. */
+/** Whether the menu sheet should be open on a phone or tablet for the step showing now. */
 export function useTourMenu(): boolean {
   const { run } = useTour()
   const [narrow, setNarrow] = useState(isNarrow)

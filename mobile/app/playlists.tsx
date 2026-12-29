@@ -58,7 +58,7 @@ export default function Playlists() {
               }
             />
             <Button kind="secondary" label={open === p.id ? t('common.close') : t('playlists.show')} onPress={() => setOpen(open === p.id ? null : p.id)} />
-            <Button kind="secondary" label={t('common.delete')} onPress={() => void client.deletePlaylist(p.id).then(reload)} />
+            <Button kind="danger" label={t('common.delete')} onPress={() => void client.deletePlaylist(p.id).then(reload)} />
           </View>
           {open === p.id ? <PlaylistBooks id={p.id} /> : null}
         </View>

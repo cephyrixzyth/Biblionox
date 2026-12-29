@@ -1,5 +1,5 @@
 import { RefreshControl, ScrollView } from 'react-native'
-import { BookRow, CoverStrip } from '../../src/BookRow'
+import { BookRow, CoverStrip, formatName } from '../../src/BookRow'
 import { savedBooks, useDownloads } from '../../src/downloads'
 import { t, type StringKey } from '../../src/i18n'
 import { useSession } from '../../src/session'
@@ -60,7 +60,7 @@ export default function Home() {
       })}
       {saved.length ? <Heading>{t('home.saved')}</Heading> : null}
       {saved.map((b) => (
-        <BookRow key={b.holdingId} work={b.work} detail={b.format} testID={`saved-${b.workId}`} />
+        <BookRow key={b.holdingId} work={b.work} detail={formatName(b.format)} testID={`saved-${b.workId}`} />
       ))}
     </ScrollView>
   )

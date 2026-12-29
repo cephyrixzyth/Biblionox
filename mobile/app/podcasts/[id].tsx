@@ -1,12 +1,12 @@
 import type { PodcastEpisode, PodcastShow } from '@biblionox/api-client'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { FlatList, RefreshControl, Switch, Text, View } from 'react-native'
+import { FlatList, RefreshControl, View } from 'react-native'
 import { t } from '../../src/i18n'
 import { Artwork, EpisodeRow, plainNotes } from '../../src/podcasts'
 import { useSession } from '../../src/session'
-import { space, usePalette } from '../../src/theme'
-import { Body, Button, Heading, Loading, Notice, Title } from '../../src/ui'
+import { space } from '../../src/theme'
+import { Body, Button, Heading, Loading, Notice, Title, Toggle } from '../../src/ui'
 
 const PAGE = 50
 
@@ -14,7 +14,6 @@ const PAGE = 50
 export default function Show() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { client, user } = useSession()
-  const p = usePalette()
   const [show, setShow] = useState<(PodcastShow & { total: number }) | null>(null)
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -91,19 +90,16 @@ export default function Show() {
               />
             </View>
             {member ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
-                <Text style={{ flex: 1, color: p.text }}>{t('podcasts.autoDownload')}</Text>
-                <Switch
-                  accessibilityLabel={t('podcasts.autoDownload')}
-                  value={show.autoDownload}
-                  onValueChange={(autoDownload) =>
-                    run(async () => {
-                      await client.updatePodcast(show.id, { autoDownload })
-                      setShow((s) => s && { ...s, autoDownload })
-                    })
-                  }
-                />
-              </View>
+              <Toggle
+                label={t('podcasts.autoDownload')}
+                value={show.autoDownload}
+                onChange={(autoDownload) =>
+                  run(async () => {
+                    await client.updatePodcast(show.id, { autoDownload })
+                    setShow((s) => s && { ...s, autoDownload })
+                  })
+                }
+              />
             ) : null}
             <Notice message={note} />
             <Notice kind="error" message={error} />

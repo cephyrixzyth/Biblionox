@@ -1,11 +1,11 @@
 import { color } from '@biblionox/ui'
 import type { ReactNode } from 'react'
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { canBuzz, setBuzz, useBuzz } from '../src/buzz'
 import { t, type StringKey } from '../src/i18n'
 import { ACCENTS, paletteOf, setLook, THEMES, useLook } from '../src/look'
 import { radius, space, typeScale, usePalette } from '../src/theme'
-import { Body, Button, Heading } from '../src/ui'
+import { Body, Button, Heading, Toggle } from '../src/ui'
 
 function Choice({ on, label, onPress, testID, children }: { on: boolean; label: string; onPress: () => void; testID: string; children: ReactNode }) {
   const p = usePalette()
@@ -74,17 +74,11 @@ export default function LookScreen() {
         ))}
       </View>
       <Heading>{t('look.covers')}</Heading>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 52 }}>
-        <Text style={{ flex: 1, color: p.text, fontSize: typeScale.md }}>{t('look.titles')}</Text>
-        <Switch testID="look-titles" accessibilityLabel={t('look.titles')} value={look.titles} onValueChange={(titles) => setLook({ titles })} trackColor={{ true: p.accent }} />
-      </View>
+      <Toggle testID="look-titles" label={t('look.titles')} value={look.titles} onChange={(titles) => setLook({ titles })} />
       {canBuzz() ? (
         <>
           <Heading>{t('look.touch')}</Heading>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 52 }}>
-            <Text style={{ flex: 1, color: p.text, fontSize: typeScale.md }}>{t('look.buzz')}</Text>
-            <Switch testID="look-buzz" accessibilityLabel={t('look.buzz')} value={buzzing} onValueChange={setBuzz} trackColor={{ true: p.accent }} />
-          </View>
+          <Toggle testID="look-buzz" label={t('look.buzz')} value={buzzing} onChange={setBuzz} />
         </>
       ) : null}
       <Button testID="look-reset" kind="secondary" label={t('look.reset')} onPress={() => setLook({ theme: 'system', accent: null, titles: true })} />

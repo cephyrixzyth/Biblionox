@@ -447,6 +447,31 @@ export default function PdfReader({ work, holding, file, start, find, mark, setl
   return (
     <div className="reader">
       <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => go(to === 'next' ? 1 : -1)} place={page} pictures status={doc ? [t('reader.page', { page: String(page), total: String(doc.numPages) }), setlist ? list.status : timeLeft].filter(Boolean).join(' · ') : null}>
+        <button aria-pressed={panel === 'pages'} disabled={!doc} onClick={() => setPanel(panel === 'pages' ? null : 'pages')}>
+          {rt('pages.title')}
+        </button>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void search().catch((err: Error) => setError(err.message))
+          }}
+        >
+          <input type="search" aria-label={t('reader.search')} placeholder={t('reader.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        </form>
+        <button
+          aria-pressed={markup}
+          disabled={flow}
+          onClick={() => {
+            setMarkup(!markup)
+            if (markup) setTool('none')
+          }}
+        >
+          {t('reader.markup')}
+        </button>
+        <button aria-pressed={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
+          {t('reader.marks')}
+        </button>
         <button onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('reader.zoomOut')}>
           −
         </button>
@@ -471,36 +496,11 @@ export default function PdfReader({ work, holding, file, start, find, mark, setl
         <button aria-pressed={pdfTrim} disabled={flow} onClick={() => setReaderPrefs({ pdfTrim: !pdfTrim })}>
           {rt('pdf.trim')}
         </button>
-        <button
-          aria-pressed={markup}
-          disabled={flow}
-          onClick={() => {
-            setMarkup(!markup)
-            if (markup) setTool('none')
-          }}
-        >
-          {t('reader.markup')}
-        </button>
-        <button aria-pressed={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
-          {t('reader.marks')}
-        </button>
-        <button aria-pressed={panel === 'pages'} disabled={!doc} onClick={() => setPanel(panel === 'pages' ? null : 'pages')}>
-          {rt('pages.title')}
-        </button>
         {hasGuide && (
           <button aria-pressed={panel === 'guide'} onClick={() => setPanel(panel === 'guide' ? null : 'guide')}>
             {t('guide.title')}
           </button>
         )}
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void search().catch((err: Error) => setError(err.message))
-          }}
-        >
-          <input type="search" aria-label={t('reader.search')} placeholder={t('reader.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        </form>
       </ReaderChrome>
       {markup && (
         <div className="markup-bar" role="toolbar" aria-label={t('reader.markup')}>
@@ -606,7 +606,8 @@ export default function PdfReader({ work, holding, file, start, find, mark, setl
         </div>
         <button className="page-turn next" disabled={!doc} onClick={() => go(1)} aria-label={t('reader.next')} />
         {panel === 'search' && hits && (
-          <aside className="reader-panel">
+          <aside className="reader-panel" aria-label={t('reader.search')}>
+            <h2>{t('reader.search')}</h2>
             {hits.length === 0 && <p className="muted">{t('reader.noResults')}</p>}
             <ul className="plain">
               {hits.map((h) => (
@@ -621,6 +622,7 @@ export default function PdfReader({ work, holding, file, start, find, mark, setl
         )}
         {panel === 'pages' && doc && (
           <aside className="reader-panel" aria-label={rt('pages.title')}>
+            <h2>{rt('pages.title')}</h2>
             <PageGrid total={doc.numPages} page={page - 1} picture={(i) => smallPage(doc, i + 1)} free onOpen={(i) => jumpTo(i + 1)} />
           </aside>
         )}
@@ -632,6 +634,7 @@ export default function PdfReader({ work, holding, file, start, find, mark, setl
         )}
         {panel === 'notes' && (
           <aside className="reader-panel" aria-label={t('reader.marks')}>
+            <h2>{t('reader.marks')}</h2>
             {listed.length === 0 && <p className="muted">{t('reader.noMarks')}</p>}
             {!store.isLocal && listed.some(({ a, page: at }) => at && a.data) && (
               <button onClick={() => void downloadCopy()} disabled={copying} aria-busy={copying} title={t('reader.downloadCopyHint')}>

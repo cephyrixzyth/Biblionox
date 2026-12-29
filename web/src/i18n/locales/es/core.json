@@ -1030,6 +1030,7 @@
   "readaloud.defaultVoice": "Predeterminada",
   "readaloud.speed": "Velocidad {speed}×",
   "readaloud.hint": "Lee desde el principio de la página o desde el texto que selecciones.",
+  "readaloud.failed": "Esta voz no puede leer el texto. Prueba con otra voz.",
   "readaloud.stop": "Detener",
   "prefs.language": "Idioma",
   "prefs.languageLabel": "Idioma de la aplicación",

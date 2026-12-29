@@ -1,12 +1,12 @@
 import type { SocialBook } from '@biblionox/api-client'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { BookCover } from './BookRow'
 import { t, type StringKey } from './i18n'
 import { useSession } from './session'
 import { space, typeScale, usePalette } from './theme'
-import { Body, Button, Field, Notice } from './ui'
+import { Body, Button, Field, Notice, Toggle } from './ui'
 
 export const percent = (fraction: number | null) => Math.round((fraction ?? 0) * 100)
 
@@ -14,16 +14,6 @@ export const percent = (fraction: number | null) => Math.round((fraction ?? 0) *
 export function achievementName(key: string, target: number): string {
   const tier = /^(books|hours|streak|reviews|ratings)-\d+$/.exec(key)
   return tier ? t(`ach.${tier[1]}` as StringKey, { count: target }) : t(`ach.${key}` as StringKey)
-}
-
-export function Toggle({ label, value, onChange, disabled, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; testID?: string }) {
-  const p = usePalette()
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
-      <Text style={{ color: p.text, flex: 1, fontSize: typeScale.md }}>{label}</Text>
-      <Switch testID={testID} accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} />
-    </View>
-  )
 }
 
 /** A cover beside a title that opens the book. */

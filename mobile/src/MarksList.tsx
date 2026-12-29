@@ -129,7 +129,7 @@ export function MarksList({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginTop: space[1] }}>
               {onOpen ? <Button testID={`mark-open-${a.id}`} kind="secondary" label={t('marks.goTo')} hint={`${t('marks.goTo')}: ${a.text ?? a.note ?? t(KIND[a.kind])}`} onPress={() => onOpen(a)} /> : null}
               {takesNote(a) ? <Button testID={`mark-edit-${a.id}`} kind="secondary" label={a.note ? t('marks.editNote') : t('marks.addNote')} onPress={() => onEdit(a)} /> : null}
-              {canRemove && !canRemove(a) ? null : <Button testID={`mark-remove-${a.id}`} kind="secondary" label={t('marks.remove')} hint={`${t('marks.remove')}: ${a.text ?? a.note ?? t(KIND[a.kind])}`} onPress={() => onRemove(a)} />}
+              {canRemove && !canRemove(a) ? null : <Button testID={`mark-remove-${a.id}`} kind="danger" label={t('marks.remove')} hint={`${t('marks.remove')}: ${a.text ?? a.note ?? t(KIND[a.kind])}`} onPress={() => onRemove(a)} />}
             </View>
           </View>
         )

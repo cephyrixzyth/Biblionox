@@ -127,7 +127,13 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
       </div>
     )
   }
-  if (!guide.available) return <p className="muted">{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</p>
+  if (!guide.available)
+    return (
+      <div className="guide">
+        <h2 className="guide-title">{t('guide.title')}</h2>
+        <p className="muted">{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</p>
+      </div>
+    )
 
   const percent = guide.covers ? Math.round(guide.covers.fraction * 100) : 0
   return (

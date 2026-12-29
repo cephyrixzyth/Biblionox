@@ -82,6 +82,8 @@ import * as m0212 from './migrations/0212-podcast-skips.js'
 import * as m0213 from './migrations/0213-reading-tracking.js'
 import * as m0214 from './migrations/0214-podcast-shows.js'
 import * as m0215 from './migrations/0215-own-details.js'
+import * as m0200 from './migrations/0200-share-links.js'
+import * as m0201 from './migrations/0201-magazine-follows.js'
 
 // Listed explicitly so the built server needs no file globbing.
 const MIGRATIONS = [
@@ -161,6 +163,8 @@ const MIGRATIONS = [
   { name: '0185-pronunciations', ...m0185 },
   { name: '0186-copy-details', ...m0186 },
   { name: '0190-page-layouts', ...m0190 },
+  { name: '0200-share-links', ...m0200 },
+  { name: '0201-magazine-follows', ...m0201 },
   { name: '0210-book-impressions', ...m0210 },
   { name: '0211-challenges', ...m0211 },
   { name: '0212-podcast-skips', ...m0212 },

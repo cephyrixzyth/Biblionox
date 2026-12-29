@@ -1,5 +1,6 @@
 import { activityLog } from './activity/log.js'
 import { feedsRouter, publicFeedsRouter } from './sharing/feeds.js'
+import { publicShareRouter, shareLinksRouter } from './sharing/links.js'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
@@ -101,6 +102,7 @@ export function createApp(sequelize: Sequelize, options: AppOptions = {}): Expre
   app.use(metricsRouter(() => sequelize.getDialect()))
   app.use('/api/v2', translateErrors)
   app.use('/api/v2', activityLog)
+  app.use('/api/v2', publicShareRouter(), shareLinksRouter())
   app.use('/api/v2', authRouter(), accountRouter(), feedsRouter())
   app.use('/api/v2', pdfOcrRouter(sequelize, options.queue, options.pdfOcr))
   app.use('/api/v2', audiobookshelfRouter(sequelize))

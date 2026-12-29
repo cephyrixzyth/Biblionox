@@ -92,7 +92,7 @@ describe('comic reading view', () => {
   })
 
   it('goes back to the defaults on reset', async () => {
-    await put('Harbour 2', { scope: 'book', view: { crop: true } }).expect(200)
+    await put('Harbour 2', { scope: 'book', view: { crop: true, panels: true } }).expect(200)
     await request(app).delete(`/api/v2/holdings/${made['Harbour 2'].holding}/reading-view`).set(me.auth).expect(200)
     expect((await view('Harbour 2')).body).toMatchObject({ book: null, series: { view: null } })
     expect(await ReadingView.count({ where: { userId: me.id } })).toBe(0)

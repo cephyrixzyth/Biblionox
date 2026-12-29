@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { link } from 'node:fs/promises'
 import path from 'node:path'
 import { copyIntoPlace } from '../library/place.js'
@@ -26,12 +26,13 @@ import type { PluginHost } from '../plugins/host.js'
 import { claimRequest } from './arrivals.js'
 import { mapPath } from './connections.js'
 import { orderHold } from './order.js'
+import { magazineLibrary } from './magazines.js'
 import { cleanUpClient, failDownload, notify } from './engine.js'
 import { archivePageCount, needsConversion } from '../comics/archive.js'
 import { offload } from '../jobs/offload.js'
 import { decodeEdges, type epubMetadata, probe, tool, toM4b } from './media.js'
 import { fileFromPack, packMatches, pickPackFile, type PackMatch } from './packs.js'
-import { FILE_TYPES, matchScore, type WantedBook } from './release.js'
+import { bookFit, FILE_TYPES, matchScore, type WantedBook } from './release.js'
 import { chapterNames, narratorOf, orderTracks, trackFileNames, type Tags } from './tracks.js'
 import { bookOf, loadWork, profileRules } from './wanted.js'
 import { mimeOf } from '../library/media-types.js'
@@ -126,7 +127,8 @@ export async function runChecks(
   if (format === 'ebook' && ['epub', 'kepub'].includes(ext(files[0]))) {
     const opf = await offload<ReturnType<typeof epubMetadata>>('acquisition/media', 'epubMetadata', [files[0]])
     if (!opf) checks.push({ name: 'title', ok: false, detail: 'The EPUB could not be opened' })
-    else {
+    // The file of a magazine names itself any number of ways; its release said which issue it is.
+    else if (!book.issue) {
       const named = [opf.title, ...(opf.authors ?? [])].filter(Boolean).join(' ')
       const score = named ? matchScore(named, book) : null
       checks.push(
@@ -187,14 +189,16 @@ export async function runChecks(
     checks.push({ name: 'archive', ok: !!images, detail: images === null ? 'The archive could not be opened' : `${images} pages` })
   }
   if (!checks.some((c) => c.name === 'title')) {
-    checks.push({ name: 'title', ok: matchScore(sourceName, book) >= 0.6 ? true : null, detail: `Release "${sourceName}"` })
+    checks.push({ name: 'title', ok: bookFit(sourceName, book) >= 0.6 ? true : null, detail: `Release "${sourceName}"` })
   }
   return { checks, durations, fileTags }
 }
 
 const LIBRARY_PREFERENCE: Record<AcquireFormat, LibraryType[]> = { ebook: ['books'], audiobook: ['audiobooks', 'books'], comic: ['comics', 'manga'] }
 
-export async function targetLibrary(libraryId: string | null, format: AcquireFormat) {
+export async function targetLibrary(libraryId: string | null, format: AcquireFormat, magazine = false) {
+  // A magazine filed among books would lose its date and its publication.
+  if (magazine) return (await magazineLibrary(libraryId)) ?? magazineLibrary()
   if (libraryId) {
     const lib = await Library.findByPk(libraryId)
     if (lib && LIBRARY_FORMATS[lib.get('type') as LibraryType].includes(format)) return lib
@@ -248,6 +252,9 @@ export function templateValues(book: WantedBook, work: Work, format: AcquireForm
     format
   }
 }
+
+/** The name the periodicals scan reads the same issue back from. */
+const issueFileName = (issue: NonNullable<WantedBook['issue']>) => `${issue.date}${issue.label ? ` Issue ${safeSegment(issue.label)}` : ''}`
 
 /** A free name: "Title.epub", then "Title (2).epub" and so on. */
 export function freeName(dir: string, name: string) {
@@ -335,7 +342,7 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     return { imported: false, research }
   }
 
-  const library = await targetLibrary(wanted?.get('libraryId') as string | null, format)
+  const library = await targetLibrary(wanted?.get('libraryId') as string | null, format, !!book.issue)
   const root = library ? ((library.get('folders') as string[]) ?? [])[0] : null
   if (!library || !root) {
     download.set('report', report)
@@ -343,9 +350,11 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     return { imported: false }
   }
   if (format === 'audiobook') files = orderTracks(statSync(source).isDirectory() ? source : path.dirname(source), files, fileTags)
-  const facts = await editionFacts(work, format, files, fileTags)
+  const facts: { narrator?: string; isbn?: string; date?: string } = book.issue ? { date: book.issue.date } : await editionFacts(work, format, files, fileTags)
   const template = ((library.get('settings') as { template?: string })?.template || DEFAULT_TEMPLATE).trim()
-  const folder = path.join(root, ...renderTemplate(template, templateValues(book, work, format, { ...facts, year: facts.date?.slice(0, 4) })))
+  const folder = book.issue
+    ? path.join(root, safeSegment(book.issue.publication) || 'Magazine')
+    : path.join(root, ...renderTemplate(template, templateValues(book, work, format, { ...facts, year: facts.date?.slice(0, 4) })))
   mkdirSync(folder, { recursive: true })
 
   const placed: { path: string; size: number; durationSec?: number; trackIndex?: number }[] = []
@@ -369,12 +378,16 @@ async function importClaimed(sequelize: Sequelize, host: PluginHost | undefined,
     const names = trackFileNames(files)
     for (const [i, f] of files.entries()) {
       // Single-file books take the title as their name; audio tracks keep theirs.
-      const name = files.length === 1 ? `${safeSegment(book.title) || 'Book'}.${ext(f)}` : names[i]
+      const name = files.length === 1 ? `${book.issue ? issueFileName(book.issue) : safeSegment(book.title) || 'Book'}.${ext(f)}` : names[i]
       const to = freeName(folder, name)
       if ((await place(f, to)) === 'copy') method = 'copy'
       placed.push({ path: to, size: statSync(to).size, durationSec: durations.get(f), trackIndex: files.length > 1 ? i + 1 : undefined })
     }
     report.method = method
+  }
+  // The folder is the publication's name to a scan, unless the name had to change to be a folder.
+  if (book.issue && path.basename(folder) !== book.issue.publication) {
+    writeFileSync(placed[0].path.replace(/\.[^.]+$/, '.issue.json'), JSON.stringify({ publication: book.issue.publication }))
   }
   report.files = placed.map((p) => p.path)
   report.folder = folder

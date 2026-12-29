@@ -19,6 +19,8 @@ export interface SearchQuery {
   author?: string
   isbn?: string
   kind: MediaKind
+  /** Set, with kind "ebook", when the search is for issues of a magazine. */
+  magazine?: boolean
   /** Indexer category ids to search in, when the connection names them. */
   categories?: number[]
   limit?: number

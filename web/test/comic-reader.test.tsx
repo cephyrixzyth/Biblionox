@@ -8,6 +8,10 @@ import { pageSizes } from '../src/readers/comic'
 import ComicReader from '../src/readers/ComicReader'
 import { href, parseRoute } from '../src/router'
 
+/** Panels per page, by the order pages are looked at; the real finder needs a drawn picture. */
+const found = vi.hoisted(() => ({ boxes: {} as Record<string, { x: number; y: number; width: number; height: number }[]> }))
+vi.mock('../src/readers/comic-panels', async (original) => ({ ...(await original<object>()), panelsOf: async (url: string) => found.boxes[url] ?? [] }))
+
 let calls: { method: string; path: string; body: unknown }[] = []
 let view: ComicViewInfo
 let pageCount = 6
@@ -98,7 +102,7 @@ describe('comic reader view', () => {
     fireEvent.click(screen.getByLabelText('Two pages'))
     await waitFor(() => expect(saves()).toEqual([{ scope: 'book', view: { layout: 'double' } }]))
     fireEvent.click(screen.getByRole('button', { name: 'Always for this series' }))
-    await waitFor(() => expect(saves()[1]).toEqual({ scope: 'series', view: { layout: 'double', crop: false, rtl: false } }))
+    await waitFor(() => expect(saves()[1]).toEqual({ scope: 'series', view: { layout: 'double', crop: false, panels: false, rtl: false } }))
     screen.getByText('Using your settings for Harbour.')
     fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
@@ -116,6 +120,48 @@ describe('comic reader view', () => {
     open()
     await pageUp('Page 1 of 6')
     expect(shown()).toHaveLength(2)
+  })
+})
+
+describe('panel by panel', () => {
+  const half = (x: number) => ({ x, y: 0, width: 0.5, height: 1 })
+  const status = () => document.querySelector('.comic-panel [role=status]')?.textContent ?? null
+  const press = async (key: string) => {
+    fireEvent.keyDown(document.body, { key })
+    await act(async () => undefined)
+  }
+  beforeEach(() => {
+    // Pages 1 and 3 have two panels each; page 2 has none that can be told apart.
+    found.boxes = { 'blob:0': [half(0), half(0.5)], 'blob:2': [half(0), half(0.5)] }
+  })
+
+  it('goes through the panels of a page, then turns it, and back again', async () => {
+    view = { book: { panels: true, layout: 'double' }, series: null, defaults: { rtl: false } }
+    open()
+    await waitFor(() => expect(status()).toBe('Page 1 of 6, panel 1 of 2'))
+    await press('ArrowRight')
+    expect(status()).toBe('Page 1 of 6, panel 2 of 2')
+    await press('ArrowRight')
+    expect(status()).toBeNull()
+    expect(shown()).toEqual(['Page 2 of 6'])
+    await press('ArrowRight')
+    await waitFor(() => expect(status()).toBe('Page 3 of 6, panel 1 of 2'))
+    await press('ArrowLeft')
+    expect(shown()).toEqual(['Page 2 of 6'])
+    // Going back lands on the last panel, as if reading backwards.
+    await press('ArrowLeft')
+    expect(status()).toBe('Page 1 of 6, panel 2 of 2')
+  })
+
+  it('is switched with a key, kept for the book, and leaves the layout as it was', async () => {
+    view = { book: { layout: 'double' }, series: null, defaults: { rtl: false } }
+    open()
+    await pageUp('Page 1 of 6')
+    await press('p')
+    await waitFor(() => expect(status()).toBe('Page 1 of 6, panel 1 of 2'))
+    expect(saves()).toEqual([{ scope: 'book', view: { panels: true } }])
+    await press('p')
+    expect(shown()).toEqual(['Page 1 of 6', 'Page 2 of 6'])
   })
 })
 

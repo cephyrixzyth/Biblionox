@@ -45,3 +45,8 @@ taken (of two facing pages, the later one), and you check the number before savi
 **Want in print** on a book's page (shown when the library has no print copy of it) puts the book
 on your wishlist, which is listed on the Physical page with its ISBN. Each person has their own
 list. When a print copy of the book is added, it comes off everyone's list.
+
+## What your books cost
+
+**What your print books cost**, at the end of the **Physical** page, adds up the prices saved with your
+copies, by currency and by the year each was bought. Guests don't see it.

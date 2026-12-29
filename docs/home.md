@@ -12,11 +12,14 @@ layouts](./arranging-pages). Rows with nothing in them are left out.
 | Continue | Books you're partway through, last read first |
 | Up next in your series | The next book in each series you've finished a book of, when you haven't started it |
 | Time to read | Pick 15 minutes to 2 hours to see which books you are part way through you could finish, and how far you would get in the others. Uses [your reading pace](./journal) |
+| Your week | The last seven days: the books you read on each, how long for, and how that compares with the seven before |
+| Your year in books | A cover for each book finished this year, an empty place for each one left of your [goal](./journal#goals), and where your pace would end the year. Shows once you set a goal of books a year |
 | Highlight of the day | One of your own highlights, the same all day. Open it at its place, share it as a picture, or choose never to show it here again |
 | Recently added | The newest books in the library |
 | Want to read | Books you marked "want to read" |
 | More from authors you love | Unread books by the authors of books you finished, rated 4 stars or more, or marked favourite |
 | Because you read … | Unread books most like the last one you finished, by the tags they share. A tag few books have counts for more than one that many do |
+| Missing from your series | Up to four series you read from that have numbers missing, with dashed places where the books would go. Open the series to ask for one |
 | Something from your shelves | A different handful of unread books each day |
 | Quick listens | Unread audiobooks under five hours |
 | Your favourites | Books you marked favourite, best rated first |

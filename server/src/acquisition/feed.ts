@@ -4,7 +4,7 @@ import type { PluginHost } from '../plugins/host.js'
 import { recentReleases, type FoundRelease } from './connections.js'
 import { ACTIVE_DOWNLOAD, grabBest } from './engine.js'
 import { searchHold } from './retry.js'
-import { decide, matchScore, waitMinutes, type Decision } from './release.js'
+import { bookFit, decide, waitMinutes, type Decision } from './release.js'
 import { bookOf, bookWithSiblings, loadWork, profileRules } from './wanted.js'
 
 /**
@@ -39,13 +39,14 @@ export async function feedSync(host: PluginHost) {
     const work = await loadWork(w.get('workId') as string)
     if (!work) continue
     let book = bookOf(work)
+    if (book.issue) book = await bookWithSiblings(work)
     const { rules } = await profileRules(w.get('profileId') as string | null, kind)
     // A quick title check first; full scoring only for names that could be the book.
     const decisions: (Decision & { release: FoundRelease })[] = []
     for (const r of pool) {
-      if (matchScore(r.title, book) < 0.8) continue
+      if (bookFit(r.title, book) < 0.8) continue
       checked++
-      if (!book.siblings) book = await bookWithSiblings(work)
+      if (!book.siblings && !book.issue) book = await bookWithSiblings(work)
       const d = decide(r, book, kind, rules, blocked) as Decision & { release: FoundRelease }
       if (!d.rejections.length && d.score >= (rules.minScore ?? 0)) decisions.push(d)
     }

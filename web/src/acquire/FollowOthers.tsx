@@ -7,7 +7,7 @@ export interface OtherListing {
   key: string
   title: string
   authors: string[]
-  reason: 'companion' | 'bundle' | 'adaptation' | 'language' | 'duplicate'
+  reason: 'companion' | 'bundle' | 'adaptation' | 'language' | 'duplicate' | 'edition'
 }
 
 /** What a follow set aside instead of wanting, each with why and a way to want it anyway. */
@@ -26,16 +26,16 @@ export function FollowOthers({ followId, name, others, onWanted }: { followId: s
             </div>
             <button
               disabled={action.busy}
-              aria-label={a('wanted.wantAnywayFor', { title: o.title })}
+              aria-label={a(o.reason === 'edition' ? 'wanted.followTooFor' : 'wanted.wantAnywayFor', { title: o.title })}
               onClick={() =>
                 action.run(async () => {
                   await api(`/acquisition/follows/${followId}/others/want`, 'POST', { key: o.key })
                   onWanted()
-                  return a('wanted.wantedAnyway', { title: o.title })
+                  return a(o.reason === 'edition' ? 'wanted.followAdded' : 'wanted.wantedAnyway', { title: o.title, name: o.title })
                 })
               }
             >
-              {a('wanted.wantAnyway')}
+              {a(o.reason === 'edition' ? 'wanted.followToo' : 'wanted.wantAnyway')}
             </button>
           </li>
         ))}

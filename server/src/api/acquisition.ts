@@ -9,7 +9,7 @@ import { linkRequest } from '../acquisition/arrivals.js'
 import { calendarEntries, calendarToken, toIcs, userForCalendarToken } from '../acquisition/calendar.js'
 import { connectionJson, connectionTypes, saveConnection, testConnection, type ConnectionKind, type FoundRelease } from '../acquisition/connections.js'
 import { failDownload, grab, searchWanted, type SearchOutcome } from '../acquisition/engine.js'
-import { createFollow, followJson, wantOther } from '../acquisition/follow.js'
+import { createFollow, followJson, followEdition, wantOther } from '../acquisition/follow.js'
 import { M4B_BITRATE_SETTING, MP3_TO_M4B_SETTING } from '../acquisition/import.js'
 import { FOLLOWS_JOB, IMPORT_JOB, SEARCH_JOB } from '../acquisition/jobs.js'
 import { STALL_HOURS_SETTING, stallHours, TRIES_SETTING, triesPerWeek } from '../acquisition/retry.js'
@@ -332,6 +332,11 @@ export function acquisitionRouter(services: V2Services): Router {
     wrap(async (req, res) => {
       const follow = await followRow(req)
       if (!follow || !seesOthers(await requestAccess(req))) return void res.status(404).json({ error: 'Follow not found' })
+      if (follow.get('kind') === 'magazine') {
+        const added = await followEdition(follow, String(req.body?.key ?? ''), uid(req))
+        if (services.queue) await services.queue.enqueue(FOLLOWS_JOB, { followId: added.get('id') })
+        return void res.status(202).json({ wanted: 0, followed: added.get('name') })
+      }
       const ready = await wantOther(sequelize(), String(req.params.id), String(req.body?.key ?? ''))
       if (services.queue) for (const wantedId of ready) await services.queue.enqueue(SEARCH_JOB, { wantedId })
       res.status(202).json({ wanted: ready.length })

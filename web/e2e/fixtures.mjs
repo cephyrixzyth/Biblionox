@@ -114,12 +114,13 @@ function crc32(buf) {
 }
 
 /** A solid-colour PNG with a white border, so border trimming has something to trim. */
-export function png(width, height, rgb) {
+export /** One plain picture in a white border, or several where `panels` ([x, y, width, height]) says. */
+function png(width, height, rgb, panels) {
   const raw = Buffer.alloc((width * 3 + 1) * height)
   for (let y = 0; y < height; y++) {
     raw[y * (width * 3 + 1)] = 0
     for (let x = 0; x < width; x++) {
-      const border = x < width * 0.1 || x >= width * 0.9 || y < height * 0.1 || y >= height * 0.9
+      const border = panels ? !panels.some(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h) : x < width * 0.1 || x >= width * 0.9 || y < height * 0.1 || y >= height * 0.9
       const i = y * (width * 3 + 1) + 1 + x * 3
       raw[i] = border ? 255 : rgb[0]
       raw[i + 1] = border ? 255 : rgb[1]
@@ -150,6 +151,17 @@ export function cbz() {
     'p10.png': png(120, 90, [200, 200, 40]),
     'p4.png': png(60, 90, [40, 200, 200])
   })
+}
+
+/** A comic of two pages: four panels in a grid, then one picture alone. */
+export function panelComic() {
+  const grid = [
+    [10, 10, 130, 180],
+    [160, 10, 130, 180],
+    [10, 210, 130, 180],
+    [160, 210, 130, 180]
+  ]
+  return zipSync({ 'g1.png': png(300, 400, [40, 90, 160], grid), 'g2.png': png(300, 400, [160, 90, 40]) })
 }
 
 /**
@@ -262,6 +274,7 @@ export function writeFixtures(dir) {
     pdf: path.join(dir, 'harbor.pdf'),
     cbz: path.join(dir, 'tides.cbz'),
     cbr: path.join(dir, 'waves.cbr'),
+    panels: path.join(dir, 'gulls.cbz'),
     track1: path.join(dir, 'chorus-01.wav'),
     track2: path.join(dir, 'chorus-02.wav'),
     keeper: path.join(dir, 'keeper.epub'),
@@ -277,6 +290,7 @@ export function writeFixtures(dir) {
   writeFileSync(files.pdf, pdf())
   writeFileSync(files.cbz, cbz())
   writeFileSync(files.cbr, cbr())
+  writeFileSync(files.panels, panelComic())
   writeFileSync(files.track1, wav(6))
   writeFileSync(files.track2, wav(6))
   writeFileSync(files.ledger, ledgerPdf())

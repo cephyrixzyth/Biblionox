@@ -153,6 +153,8 @@ export function initModels(sequelize: Sequelize) {
       name: { type: DataTypes.STRING(500), allowNull: false },
       kind: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'series', validate: oneOf(SERIES_KINDS) },
       description: DataTypes.TEXT,
+      parentId: DataTypes.UUID,
+      parentPlace: DataTypes.STRING(20),
       externalIds: json('externalIds', {}),
       ...monitoring
     },

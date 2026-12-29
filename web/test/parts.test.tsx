@@ -48,3 +48,12 @@ it('starts a list from the table of contents', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByText('0 of 2 read')).toBeTruthy()
 })
+
+it('takes a tick back when it could not be saved', async () => {
+  show(false)
+  const box = (await screen.findByLabelText(/Fog/)) as HTMLInputElement
+  vi.mocked(api).mockRejectedValueOnce(new Error('Not now'))
+  fireEvent.click(box)
+  expect(await screen.findByText('Not now')).toBeTruthy()
+  expect(box.checked).toBe(false)
+})

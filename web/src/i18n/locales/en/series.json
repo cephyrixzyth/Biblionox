@@ -1,0 +1,10 @@
+{
+  "partOf": "Part of",
+  "place": "number {n}",
+  "inside": "Series in this one",
+  "set": "Part of a bigger series",
+  "name": "The bigger series",
+  "nameHelp": "Its name. A new one is made if there is none yet; leave it empty for none.",
+  "number": "Number in it",
+  "save": "Save"
+}

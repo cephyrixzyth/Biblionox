@@ -36,6 +36,17 @@ export function Parts({ workId, admin }: { workId: string; admin: boolean }) {
       setChanged((await api<{ parts: Part[] }>(path, 'PUT', body)).parts)
       setText(null)
     })
+  /** Shown at once, and put back if the server says no. */
+  const tick = (part: Part, read: boolean) =>
+    action.run(async () => {
+      setChanged(parts.map((x) => (x.id === part.id ? { ...x, readAt: read ? new Date().toISOString() : null } : x)))
+      try {
+        setChanged((await api<{ parts: Part[] }>(`/parts/${part.id}/read`, 'PUT', { read })).parts)
+      } catch (err) {
+        setChanged(parts)
+        throw err
+      }
+    })
   return (
     <>
       {parts.length > 0 && text === null && (
@@ -47,7 +58,7 @@ export function Parts({ workId, admin }: { workId: string; admin: boolean }) {
             {parts.map((p) => (
               <li key={p.id}>
                 <label className="checkbox">
-                  <input type="checkbox" checked={!!p.readAt} disabled={action.busy || user.role === 'guest'} onChange={(e) => void send(`/parts/${p.id}/read`, { read: e.target.checked })} /> {p.title}
+                  <input type="checkbox" checked={!!p.readAt} disabled={action.busy || user.role === 'guest'} onChange={(e) => void tick(p, e.target.checked)} /> {p.title}
                   {p.authors && <span className="muted"> {pt('by', { names: p.authors })}</span>}
                 </label>
               </li>

@@ -614,6 +614,8 @@ export const esErrors: Record<string, string> = {
   'A challenge can have at most {1} prompts': 'Un reto puede tener {1} propuestas como máximo',
   'Remove an old challenge first': 'Quita antes un reto antiguo',
   'Turn on sharing under Community first': 'Activa antes compartir en Comunidad',
+  'A story arc cannot be part of a series': 'Un arco argumental no puede ser parte de una serie',
+  'A series cannot be part of itself': 'Una serie no puede ser parte de sí misma',
   'parts must be a list': 'parts debe ser una lista',
   'A book can list {1} stories at most': 'Un libro puede tener {1} relatos en la lista como máximo',
   'read must be true or false': 'read debe ser true o false',

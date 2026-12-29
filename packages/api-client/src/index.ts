@@ -94,6 +94,15 @@ export interface PersonDetail {
   progress?: SeriesProgress
   /** For an author: who they are, once looked up. */
   profile?: AuthorProfile | null
+  /** For a series: the bigger one it is part of. */
+  parent?: SeriesFamily['parent']
+  /** For a series: those that are part of it. */
+  within?: SeriesFamily['within']
+}
+
+export interface SeriesFamily {
+  parent: { id: string; name: string; place: string | null } | null
+  within: { id: string; name: string; place: string | null; books: number; covers: string[] }[]
 }
 
 export interface AuthorProfile {

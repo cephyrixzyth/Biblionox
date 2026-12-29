@@ -517,3 +517,36 @@ test('opens two books side by side, each in a reader of its own', async ({ page 
   await first.getByRole('link', { name: 'Back to book' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'The Lantern' })).toBeVisible()
 })
+
+test.describe('stories and series', () => {
+  // The service worker would answer in place of the series given below.
+  test.use({ serviceWorkers: 'block' })
+  test('ticks off the stories in a book, and shows the series in a series', async ({ page }) => {
+    await signIn(page, 'reader')
+    await openBook(page, 'The Keeper')
+    await page.getByRole('button', { name: 'List the stories inside' }).click()
+    await page.getByRole('button', { name: 'Start from the table of contents' }).click()
+    const words = page.getByLabel(/One story on each line/)
+    await expect(words).not.toHaveValue('')
+    await words.fill('Fog Signal / Mira Vale\nThe Bell')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('checkbox', { name: /Fog Signal/ }).check()
+    await expect(page.getByText('1 of 2 read')).toBeVisible()
+    await page.getByText('1 of 2 read').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/stories.png` : test.info().outputPath('stories.png') })
+    // Left as it was for the tests after this one.
+    await page.getByRole('button', { name: 'Change the list' }).click()
+    await words.fill('')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'List the stories inside' })).toBeVisible()
+
+    const inside = (id: string, name: string, place: string) => ({ id, name, place, books: 3, covers: [] })
+    await page.route('**/api/v2/series/coast', (r) => r.fulfill({ json: { id: 'coast', name: 'The Coast', works: [], progress: { read: 0, total: 0, next: null, gaps: [] }, parent: { id: 'sea', name: 'The Sea', place: '2' }, within: [inside('a', 'Tides', '1'), inside('b', 'Winds', '2')] } }))
+    await page.goto('/#/series/coast')
+    await expect(page.getByRole('heading', { name: 'Series in this one' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'The Sea' })).toBeVisible()
+    await page.getByText('Part of a bigger series').click()
+    await expect(page.getByLabel('The bigger series')).toHaveValue('The Sea')
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/series-inside.png` : test.info().outputPath('series-inside.png') })
+  })
+})

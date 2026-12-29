@@ -62,6 +62,11 @@ A series page says how many of its books you have read and has a button for the 
 numbers show as greyed places (whole numbers only; series numbered by date or in the hundreds are
 left alone), and anyone who can send a [request](acquisition.md) can ask for one there.
 
+A series can be **part of a bigger one**, such as a trilogy set in a world with other books. An admin opens
+**Part of a bigger series** on the smaller one's page and types the bigger one's name, and its number there.
+The bigger one's page then lists the series in it, and it is in the list of series even if no book is in it
+directly.
+
 ## Letters and cover size
 
 A list in order of title or author (the Library page, Series and Authors) has a row of letters that

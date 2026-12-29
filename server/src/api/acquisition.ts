@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import express, { type Request, type Router } from 'express'
 import { Op } from 'sequelize'
 import { accessFor, requestAccess, type Access } from '../auth/access.js'
@@ -156,7 +157,7 @@ export function acquisitionRouter(services: V2Services): Router {
     ['client', 'clients', ClientConnection]
   ] as const) {
     const k = kind as ConnectionKind
-    r.get(`/acquisition/${path}/types`, ...admin, wrap(async (_req, res) => res.json({ types: await connectionTypes(k) })))
+    r.get(`/acquisition/${path}/types`, ...admin, wrap(async (req, res) => res.json(aboutInLanguage(req, { types: await connectionTypes(k) }))))
     r.get(
       `/acquisition/${path}`,
       ...admin,

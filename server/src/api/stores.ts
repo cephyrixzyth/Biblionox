@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import express, { type Request, type Router } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
 import { requireUser } from '../auth/index.js'
@@ -52,13 +53,13 @@ export function storesRouter(services: V2Services): Router {
   r.get(
     '/stores',
     ...member,
-    wrap(async (_req, res) => {
+    wrap(async (req, res) => {
       const ack = await acknowledgement()
       res.json({
         enabled: storeImportEnabled(),
         acknowledged: ack ? { at: ack.at } : null,
-        notice: NOTICE,
-        types: storeImportEnabled() ? await storeTypes() : [],
+        notice: aboutInLanguage(req, NOTICE),
+        types: storeImportEnabled() ? aboutInLanguage(req, await storeTypes()) : [],
         settings: await storeSettings(),
         elsewhere: ELSEWHERE_STORES
       })

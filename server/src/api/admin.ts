@@ -1,3 +1,4 @@
+import { aboutInLanguage } from '../i18n/about.js'
 import { readdirSync } from 'node:fs'
 import { forgetPerson } from '../social/together.js'
 import path from 'node:path'
@@ -84,9 +85,9 @@ export function adminRouter(services: { queue?: JobQueue; plugins?: PluginHost }
   r.get(
     '/admin/libraries',
     ...guard,
-    wrap(async (_req, res) => {
+    wrap(async (req, res) => {
       const [libs, scans] = await Promise.all([Library.findAll({ order: [['name', 'ASC']] }), lastScans()])
-      res.json({ libraries: libs.map((l) => ({ ...libraryJson(l), lastScan: scans.get(l.get('id') as string) ?? null })), types: LIBRARY_TYPES.map((t) => ({ type: t, description: LIBRARY_RULES[t].description })) })
+      res.json({ libraries: libs.map((l) => ({ ...libraryJson(l), lastScan: scans.get(l.get('id') as string) ?? null })), types: aboutInLanguage(req, LIBRARY_TYPES.map((t) => ({ type: t, description: LIBRARY_RULES[t].description }))) })
     })
   )
   r.post(

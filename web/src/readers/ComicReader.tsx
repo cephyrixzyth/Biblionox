@@ -11,7 +11,9 @@ import { href, navigate } from '../router'
 import { clampZoom, contentBox, fractionOf, nearEnd, pageNames, spreadOf, spreads } from './comic'
 import { useComicView } from './comic-view'
 import { BookmarkPanel, useBookmarks } from './ComicBookmarks'
+import { rt } from '../lib/readingText'
 import { ComicScrubber } from './ComicScrubber'
+import { PageGrid } from './PageGrid'
 import { ReleaseSlider } from './ReleaseSlider'
 import { ComicPanel } from './ComicPanel'
 import { ComicSpread } from './ComicSpread'
@@ -124,6 +126,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
   const cropping = useRef(new Set<number>())
   const made = useRef<string[]>([])
   const [showMarks, setShowMarks] = useState(false)
+  const [showPages, setShowPages] = useState(false)
   const marks = useBookmarks(work.id, holding.id)
   // Where a jump left from, and where it landed: offered as the way back until a few pages are read on.
   const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
@@ -418,6 +421,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           onClick={() => {
             setShowMarks((s) => !s)
             setShowSettings(false)
+            setShowPages(false)
           }}
           aria-pressed={showMarks}
         >
@@ -427,10 +431,21 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           onClick={() => {
             setShowSettings((s) => !s)
             setShowMarks(false)
+            setShowPages(false)
           }}
           aria-pressed={showSettings}
         >
           {t('reader.settings')}
+        </button>
+        <button
+          onClick={() => {
+            setShowPages((s) => !s)
+            setShowMarks(false)
+            setShowSettings(false)
+          }}
+          aria-pressed={showPages}
+        >
+          {rt('pages.title')}
         </button>
         {paged && (
           <button onClick={() => setMagnify(!magnify)} aria-pressed={magnify}>
@@ -498,7 +513,7 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           </div>
         )}
         {back && back.from !== page && (
-          <button className="comic-jumpback" onClick={goBack}>
+          <button className="jump-back" onClick={goBack}>
             {t('reader.backTo', { page: String(back.from + 1) })}
           </button>
         )}
@@ -511,6 +526,11 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             onNote={marks.setNote}
             onOpen={jumpTo}
           />
+        )}
+        {showPages && ready && (
+          <aside className="reader-panel" aria-label={rt('pages.title')}>
+            <PageGrid total={pages.length} page={page} marked={marks.bookmarks.map((b) => b.page)} picture={async (i) => pages[i]} onOpen={jumpTo} />
+          </aside>
         )}
         {showSettings && settings && (
           <aside className="reader-panel settings">

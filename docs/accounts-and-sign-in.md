@@ -146,6 +146,12 @@ In kids mode only books with an age rating up to the kids mode age (12 by defaul
 menus keep only the reading pages, and nothing can be changed. Leaving it needs the PIN. An admin
 can turn it off, or clear the PIN, from the Admin page.
 
+### Download your data
+
+**Account → Your data** gives you one JSON file with everything you made here: ratings, reviews, reading
+dates and sittings, highlights and notes, places, shelves, playlists, goals and saved words. It holds no
+books, passwords or keys, and nothing of anyone else's.
+
 ### Children's reading
 
 An account with an age limit counts as a child's. For each one, **Family** shows an admin the minutes

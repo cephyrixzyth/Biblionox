@@ -19,7 +19,7 @@ import { placeSentences, sentenceAt, type TimedSentence } from '../readalong/tim
 import { GuidePanel } from './GuidePanel'
 import { toggleFullscreen, useReaderKeys } from './keys'
 import { contextOf, LookupPanel, readingFeatures, type Selection } from './LookupPanel'
-import { lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
+import { grainImage, lookCss, lookFor, MARGIN_LAYOUT, pageColours, DEFAULT_LOOK, type PageLook } from './pageLook'
 import { PageLookSettings } from './PageLookSettings'
 import { READALOUD_CSS } from './readaloud'
 import { ReadAloudBar, useReadAloud } from './ReadAloudBar'
@@ -33,6 +33,7 @@ import { rt } from '../lib/readingText'
 import { mk } from '../lib/marksText'
 import { MarkStyle, type MarkLook } from './MarkStyle'
 import { drawnMark, drawStyle, styleData, styleOf } from './markStyles'
+import { watchJumps } from './jumpBack'
 import { PageJump } from './PageJump'
 import { MARK_COLORS } from './pdf-marks'
 import { ReaderChrome } from './ReaderChrome'
@@ -82,7 +83,7 @@ export function bookCss(s: EpubSettings, colors: { bg: string; text: string; acc
 /** E-paper is always black on white, whatever page theme was chosen. */
 function pageLook(workId: string): PageLook {
   const look = lookFor(readerPrefs(), workId)
-  return readerPrefs().eink ? { ...look, theme: 'app' } : look
+  return readerPrefs().eink ? { ...look, theme: 'app', texture: 'none' } : look
 }
 
 function themeColors(look: PageLook) {
@@ -108,6 +109,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View | null>(null)
   const [settings, setSettings] = useState(loadSettings)
+  const [jumped, setJumped] = useState<RelocateDetail | null>(null)
+  const jumps = useRef<ReturnType<typeof watchJumps> | null>(null)
   const [loc, setLoc] = useState<RelocateDetail | null>(null)
   const [toc, setToc] = useState<TocItem[]>([])
   const [panel, setPanel] = useState<Panel>(null)
@@ -127,7 +130,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
   const ownLook = lookFor(prefs, work.id)
-  const stage = prefs.eink || ownLook.theme === 'app' ? undefined : { background: pageColours({ ...ownLook, theme: ownLook.theme }).bg }
+  const stage = prefs.eink ? undefined : { backgroundColor: ownLook.theme === 'app' ? undefined : pageColours({ ...ownLook, theme: ownLook.theme }).bg, backgroundImage: grainImage(ownLook.texture) }
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const fontsRef = useRef<LoadedFont[]>([])
   fontsRef.current = fonts
@@ -221,6 +224,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         // A chapter with no pages laid out yet has no place; the reader tells it again once it has.
         if (!Number.isFinite(d.fraction)) return
         setLoc(d)
+        jumps.current?.moved()
         saver.update({ fraction: d.fraction, locator: d.cfi, finished: d.fraction >= 0.999 })
         // E-paper screens keep a ghost of earlier pages; a black-then-white flash clears it.
         const every = readerPrefs().eink ? readerPrefs().einkRefreshEvery : 0
@@ -296,6 +300,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       else await view.init({ showTextStart: true })
       if (cancelled) return
       setReady(true)
+      jumps.current = watchJumps(view, setJumped)
       if (find) {
         setPanel('search')
         void runSearch(find.words, !find.at)
@@ -569,6 +574,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <div className="reader-stage" style={stage}>
           <div className="reader-host" ref={host} />
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
+          {jumped && (
+            <button className="jump-back" onClick={() => void jumps.current?.back()}>
+              {rt('jump.back', { percent: Math.round(jumped.fraction * 100) })}
+            </button>
+          )}
           {picture && <PictureZoom picture={picture} onClose={() => setPicture(null)} />}
           {speed && viewRef.current && <SpeedReader view={viewRef.current} onClose={() => setSpeed(false)} />}
           {flash && <div className="eink-flash" aria-hidden="true" />}

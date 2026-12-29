@@ -1,4 +1,6 @@
 import bcrypt from 'bcryptjs'
+import { ownExport } from '../journal/own-export.js'
+import { requestAccess } from '../auth/access.js'
 import express, { type Request, type Router } from 'express'
 import QRCode from 'qrcode'
 import { Op } from 'sequelize'
@@ -88,6 +90,16 @@ export function accountRouter(): Router {
         kidsPin: !!user.get('kidsPinHash'),
         identities: identities.map((i) => ({ id: i.get('id'), provider: i.get('provider'), email: i.get('email'), createdAt: i.get('createdAt'), lastLoginAt: i.get('lastLoginAt') }))
       })
+    })
+  )
+
+  // What this person made here, as one file.
+  r.get(
+    '/account/export',
+    handle(async (req, res) => {
+      const own = await ownExport(req.user!, await requestAccess(req))
+      res.set('Content-Disposition', `attachment; filename="biblionox-${own.exportedAt.slice(0, 10)}.json"`)
+      res.type('application/json').send(JSON.stringify(own, null, 2))
     })
   )
 

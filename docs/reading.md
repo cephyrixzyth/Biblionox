@@ -50,6 +50,7 @@ Comics and manga open in the comic reader. A large comic (over 25 MB) opens stra
 - **Right to left**: manga libraries, and comics marked as right to left, open that way by themselves. You can switch it for any book.
 - At the last page, turning again shows what comes next in the series, or in the reading list you opened the book from. Turn once more to open it. Turning back past the first page does the same for the issue before. The `[` and `]` keys go straight there.
 - The bar under the page jumps anywhere; the page changes when you let go. `Home` and `End` go to the first and last page. After a jump, **Back to page** returns you.
+- **Pages** shows every page small, side by side, with a star on the bookmarked ones. Press one to go to it.
 - **Magnifier** puts a lens over the page under your pointer or finger. It isn't available in long strip or on a turned page.
 - **Bookmarks**, or `b`, marks a page, with a note if you like. Bookmarks also show under **Highlights**.
 - **Panel by panel**, or `p`, enlarges one panel at a time and dims the rest; each page turn goes to the next panel, in reading order. Panels are found from the gaps between them. A page where that isn’t clear (one big picture, or panels that run into each other) is shown whole. It works in the phone and tablet apps too, under the comic’s settings.
@@ -70,6 +71,8 @@ Open a PDF in the browser reader and press **Mark up** for the tools:
 The first time a stylus touches the page, fingers stop drawing and scroll instead, so the side of your hand leaves no marks. **Draw with a finger** turns finger drawing back on.
 
 In the phone and tablet app, open a PDF, tap the middle of the page and then the pencil. The bar that appears has the pen, marker, eraser and note tools, undo and redo, the colors, the line size, and a hand button that turns finger drawing on or off. While a tool is in hand, taps and swipes draw instead of turning the page, so the bar has its own page arrows. To highlight, leave the tools, press and hold a word, adjust the selection and tap **Highlight**. Tap a highlight or a pinned note to write on it or delete it. Marks made in the app without a connection are kept on the device and sent when the connection is back, as are highlights and bookmarks in other books.
+
+**Pages** shows every page small, to find one by what is on it. **Trim margins** hides the plain margins, so the words fill more of the screen; it stays on for your PDFs until you turn it off.
 
 **Notes** lists everything marked in the book, with the page to jump to. Marks are saved to your account as you go, so they show on every browser you sign in on, at any zoom. They are kept beside the PDF, not written into the file, and each person sees only their own. Highlights and notes also appear under **Highlights** with the rest and in its exports; the JSON export carries the positions and pen lines too.
 
@@ -109,6 +112,14 @@ In an ebook, open **Reading settings** to choose how its pages look: a page them
 Choose **Your own** as the theme to pick the page and text colours yourself. A warning shows when the two are too close to read easily. You can also set the space between letters, words and paragraphs; left alone, each keeps what the book asks for.
 
 These apply to every book. Tick **Only for this book** to give one book its own look, and untick it to go back. **Reset** puts the settings back as they were. They are saved with your account, so they follow you between devices. E-ink mode stays black on white.
+
+**Page grain** puts a faint paper or linen grain behind the words. E-ink mode leaves it out.
+
+## Moving about
+
+After a jump, by the contents, a search result, a link or a small picture of a page, **Back to** returns you to where you were. It goes away once you have read on for a few pages.
+
+The arrow at the end of the bar puts the whole bar away and leaves only the page. Press the faint arrow at the top, or Escape, to bring it back.
 
 ## Reading comfort
 

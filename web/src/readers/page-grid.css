@@ -1,0 +1,8 @@
+.page-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.page-grid button { display: grid; gap: 4px; justify-items: center; width: 100%; padding: 4px; }
+.page-grid button[aria-current] { outline: 2px solid var(--accent); }
+.page-small { display: grid; place-items: center; width: 100%; aspect-ratio: 2 / 3; background: var(--bg); overflow: hidden; }
+.page-small img { max-width: 100%; max-height: 100%; filter: var(--page-filter, none); }
+/* A PDF page without its margins: the whole page is still there, moved so that only the middle shows. */
+.pdf-trim[data-trimmed]:not(:has(.mark-editor)) { overflow: clip; }
+.pdf-trim[data-trimmed] .pdf-page { translate: var(--trim-x) var(--trim-y); }

@@ -141,5 +141,20 @@
   "check.here": "{title}: it is here",
   "check.move": "{title}: move to this shelf",
   "check.hereShort": "It is here",
-  "check.moveShort": "Move to this shelf"
+  "check.moveShort": "Move to this shelf",
+  "pages.title": "Pages",
+  "pages.marked": "Bookmarked",
+  "pdf.trim": "Trim margins",
+  "bar.hide": "Hide the bar",
+  "bar.show": "Show the bar",
+  "jump.back": "Back to {percent}%",
+  "own.title": "Your data",
+  "own.help": "One file with everything you made here: ratings, reviews, reading dates and sittings, highlights and notes, places, shelves, playlists, goals and saved words. It holds no books, passwords or keys.",
+  "own.get": "Download my data",
+  "pace.title": "Reading speed",
+  "pace.words": "{count} words a minute",
+  "pace.words_one": "{count} word a minute",
+  "pace.pages": "{count} pages an hour",
+  "pace.pages_one": "{count} page an hour",
+  "pace.from": "An estimate from {hours} hours with ebooks of a known length."
 }

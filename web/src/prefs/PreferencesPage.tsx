@@ -4,6 +4,7 @@ import { useApp } from '../context'
 import { available, currentLocale, saveLocale, t, type StringKey } from '../i18n'
 import { forgetFonts } from '../lib/fonts'
 import { comboOf, DEFAULT_KEYS, keyLabel, READER_ACTIONS, setReaderPrefs, useReaderPrefs, type ReaderAction } from '../lib/prefs'
+import { sit } from '../lib/sittingText'
 import { ev } from '../lib/eveningText'
 import { RATING_SCALES, type RatingScale } from '../journal/ratingScale'
 import { own, type OwnKey } from '../lib/ownText'
@@ -116,6 +117,13 @@ export function PreferencesPage() {
         <h2 id="prefs-opening">{ev('opening')}</h2>
         <label>
           <input type="checkbox" checked={prefs.openLast} onChange={(e) => setReaderPrefs({ openLast: e.target.checked })} /> {ev('openLast')}
+        </label>
+      </section>
+
+      <section aria-labelledby="prefs-sitting">
+        <h2 id="prefs-sitting">{sit('pref.heading')}</h2>
+        <label>
+          <input type="checkbox" checked={prefs.sittingNote} onChange={(e) => setReaderPrefs({ sittingNote: e.target.checked })} /> {sit('pref.show')}
         </label>
       </section>
 

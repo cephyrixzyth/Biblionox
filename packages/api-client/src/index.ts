@@ -219,6 +219,26 @@ export interface WorkJournal extends MyTake {
 
 export type JournalPatch = Partial<Pick<WorkJournal, 'status' | 'rating' | 'review' | 'reviewSpoilers' | 'favourite' | 'private' | 'finishBy'>>
 
+export interface ReadingSpeedInfo {
+  wordsPerMinute: number | null
+  pagesPerHour: number | null
+  /** Hours of reading it goes by. */
+  hours: number
+}
+
+/** How a sitting felt. */
+export const SITTING_MOODS = ['delighted', 'calm', 'amused', 'gripped', 'moved', 'puzzled', 'bored', 'sleepy'] as const
+export type SittingMood = (typeof SITTING_MOODS)[number]
+
+export interface Sitting {
+  id: string
+  seconds: number
+  fromFraction: number | null
+  toFraction: number | null
+  pages: number | null
+  mood: SittingMood | null
+}
+
 export interface ReadingSessionInfo {
   id: string
   kind: 'read' | 'listen'
@@ -228,6 +248,7 @@ export interface ReadingSessionInfo {
   seconds: number
   fromFraction: number | null
   toFraction: number | null
+  mood?: SittingMood | null
   workId: string | null
   format: string | null
   title: string | null
@@ -1696,6 +1717,15 @@ export class BiblionoxClient {
     return this.request('GET', `/api/v2/journal/sessions${query(params)}`)
   }
 
+  /** The sitting just ended with this copy, or null when there was none lately. */
+  lastSitting(holdingId: string): Promise<{ sitting: Sitting | null }> {
+    return this.request('GET', `/api/v2/journal/sitting${query({ holdingId })}`)
+  }
+
+  setSittingMood(id: string, mood: SittingMood | null): Promise<void> {
+    return this.request('PUT', `/api/v2/journal/sessions/${encodeURIComponent(id)}/mood`, { mood })
+  }
+
   deleteReadingSession(id: string): Promise<void> {
     return this.request('DELETE', `/api/v2/journal/sessions/${encodeURIComponent(id)}`)
   }
@@ -1812,6 +1842,11 @@ export class BiblionoxClient {
   /** Your achievements with how far along each is; `fresh` lists the ones earned by this very look. */
   achievements(tz?: string): Promise<{ achievements: AchievementProgress[]; fresh: string[] }> {
     return this.request('GET', `/api/v2/achievements${query({ tz })}`)
+  }
+
+  /** How fast you read ebooks; the figures are null until there is enough to go on. */
+  readingSpeed(): Promise<ReadingSpeedInfo> {
+    return this.request('GET', '/api/v2/journal/speed')
   }
 
   readingStats(params: { days?: number; tz?: string } = {}): Promise<ReadingStats> {

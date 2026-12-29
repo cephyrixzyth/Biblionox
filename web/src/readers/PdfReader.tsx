@@ -1,10 +1,11 @@
 import type { Annotation, InkStroke } from '@biblionox/api-client'
-import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
+import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { AnnotationStore } from '../lib/annotations'
+import { rt } from '../lib/readingText'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
 import { useTimeLeft } from '../lib/timeLeft'
@@ -19,6 +20,8 @@ import { pdfOcrPath } from './PdfOcrPanel'
 import { GuidePanel } from './GuidePanel'
 import { readingFeatures } from './LookupPanel'
 import { ColorPicker } from './ColorPicker'
+import { contentBox, type Box } from './comic'
+import { PageGrid } from './PageGrid'
 import { MarkEditor, PdfMarkLayer } from './PdfMarkLayer'
 import { MARKER_WIDTHS, MARK_COLORS, PEN_WIDTHS, hitRects, inkKey, marksOnPage, mergeRects, pageFromLocator, strokesOf, type MarkTool, type Rect } from './pdf-marks'
 
@@ -30,6 +33,37 @@ const TOOLS: MarkTool[] = ['highlight', 'note', 'pen', 'marker', 'eraser']
 const SIZES = ['reader.size.thin', 'reader.size.medium', 'reader.size.thick'] as const
 /** A drawing that hasn't reached the server yet carries an id that starts like this. */
 const UNSAVED = 'unsaved-ink-'
+
+async function drawSmall(page: PDFPageProxy, width: number): Promise<HTMLCanvasElement> {
+  const canvas = document.createElement('canvas')
+  const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
+  canvas.width = viewport.width
+  canvas.height = viewport.height
+  await page.render({ canvas, viewport }).promise
+  return canvas
+}
+
+/** The part of a page inside its plain margins, with a little air left around it, in the page's own measure. */
+async function insideMargins(page: PDFPageProxy): Promise<Box> {
+  const { width, height } = page.getViewport({ scale: 1 })
+  const small = await drawSmall(page, 300)
+  const ctx = small.getContext('2d')
+  if (!ctx) return { x: 0, y: 0, width, height }
+  const b = contentBox(ctx.getImageData(0, 0, small.width, small.height).data, small.width, small.height)
+  const by = width / small.width
+  const air = width * 0.015
+  const x = Math.max(0, b.x * by - air)
+  const y = Math.max(0, b.y * by - air)
+  return { x, y, width: Math.min(width, (b.x + b.width) * by + air) - x, height: Math.min(height, (b.y + b.height) * by + air) - y }
+}
+
+/** A page drawn small, as a blob address. */
+async function smallPage(doc: PDFDocumentProxy, n: number): Promise<string> {
+  const canvas = await drawSmall(await doc.getPage(n), 200)
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.8))
+  if (!blob) throw new Error('no picture')
+  return URL.createObjectURL(blob)
+}
 
 export default function PdfReader({ work, holding, file, start, find, mark }: ReaderProps) {
   const { client } = useApp()
@@ -44,6 +78,8 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   const [hits, setHits] = useState<number[] | null>(null)
   const drawing = useRef<Promise<unknown>>(Promise.resolve())
   const searchRun = useRef(0)
+  const prefs = useReaderPrefs()
+  const { pdfTrim } = prefs
   const saver = useMemo(() => progressSaver(client, holding.id), [client, holding.id])
   useSaveOnLeave(saver)
 
@@ -51,7 +87,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   const store = useMemo(() => new AnnotationStore(client, work.id), [client, work.id])
   const pageBox = useRef<HTMLDivElement>(null)
   const textDiv = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<{ page: number; w: number; h: number; scale: number } | null>(null)
+  const [view, setView] = useState<{ page: number; w: number; h: number; scale: number; trim: Box | null } | null>(null)
   const [marks, setMarks] = useState<Annotation[]>([])
   const marksRef = useRef(marks)
   marksRef.current = marks
@@ -66,7 +102,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
   const inkRef = useRef(ink)
   inkRef.current = ink
   const [history, setHistory] = useState<{ undo: InkStroke[][]; redo: InkStroke[][] }>({ undo: [], redo: [] })
-  const [panel, setPanel] = useState<null | 'search' | 'notes' | 'guide'>(null)
+  const [panel, setPanel] = useState<null | 'search' | 'notes' | 'guide' | 'pages'>(null)
   const [hasGuide, setHasGuide] = useState(false)
   useEffect(() => {
     void readingFeatures(client).then((f) => setHasGuide(!!f?.guide))
@@ -112,7 +148,10 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       await drawing.current
       if (cancelled) return
       const base = p.getViewport({ scale: 1 })
-      const fit = Math.min((box.current!.clientWidth - 16) / base.width, (box.current!.clientHeight - 16) / base.height)
+      const trim = pdfTrim ? await insideMargins(p) : null
+      if (cancelled || !box.current) return
+      const seen = trim ?? base
+      const fit = Math.min((box.current.clientWidth - 16) / seen.width, (box.current.clientHeight - 16) / seen.height)
       const scale = Math.max(0.2, fit) * zoom
       const dpr = window.devicePixelRatio || 1
       const vp = p.getViewport({ scale: scale * dpr })
@@ -121,7 +160,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       c.height = vp.height
       c.style.width = `${vp.width / dpr}px`
       c.style.height = `${vp.height / dpr}px`
-      setView({ page, w: base.width, h: base.height, scale })
+      setView({ page, w: base.width, h: base.height, scale, trim })
       task = p.render({ canvas: c, viewport: vp })
       drawing.current = task.promise.catch(() => undefined)
       await drawing.current
@@ -137,7 +176,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
       task?.cancel()
       text?.cancel()
     }
-  }, [doc, page, zoom, saver])
+  }, [doc, page, zoom, saver, pdfTrim])
 
   useEffect(() => {
     let current = true
@@ -330,7 +369,6 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
     if (next === 'highlight') highlightSelection()
   }
 
-  const prefs = useReaderPrefs()
   const pageFilter = usePageFilter()
   const ruler = useRef<RulerHandle>(null)
   useReaderKeys({
@@ -344,6 +382,14 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
     back: () => (edit ? setEdit(null) : tool !== 'none' ? setTool('none') : undefined),
     search: () => document.querySelector<HTMLInputElement>('.reader-bar input[type=search]')?.focus()
   })
+
+  /** The page a jump left, until a few pages have been read from where it landed. */
+  const [back, setBack] = useState<{ from: number; landed: number } | null>(null)
+  function jumpTo(to: number) {
+    if (to !== page) setBack({ from: back?.from ?? page, landed: to })
+    setPage(to)
+  }
+  useEffect(() => setBack((b) => (b && (page === b.from || Math.abs(page - b.landed) >= 3) ? null : b)), [page])
 
   function go(d: number) {
     if (doc) setPage((p) => Math.min(doc.numPages, Math.max(1, p + d)))
@@ -385,6 +431,9 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
         <button onClick={() => setZoom((z) => Math.min(4, z + 0.25))} aria-label={t('reader.zoomIn')}>
           +
         </button>
+        <button aria-pressed={pdfTrim} onClick={() => setReaderPrefs({ pdfTrim: !pdfTrim })}>
+          {rt('pdf.trim')}
+        </button>
         <button
           aria-pressed={markup}
           onClick={() => {
@@ -396,6 +445,9 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
         </button>
         <button aria-pressed={panel === 'notes'} onClick={() => setPanel(panel === 'notes' ? null : 'notes')}>
           {t('reader.marks')}
+        </button>
+        <button aria-pressed={panel === 'pages'} disabled={!doc} onClick={() => setPanel(panel === 'pages' ? null : 'pages')}>
+          {rt('pages.title')}
         </button>
         {hasGuide && (
           <button aria-pressed={panel === 'guide'} onClick={() => setPanel(panel === 'guide' ? null : 'guide')}>
@@ -447,63 +499,70 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
         <button className="page-turn prev" disabled={!doc} onClick={() => go(-1)} aria-label={t('reader.prev')} />
         <div className="reader-stage">
           <div className="reader-host pdf" ref={box}>
-            <div
-              className={`pdf-page tool-${tool}`}
-              ref={pageBox}
-              style={shown ? { width: shown.w * shown.scale, height: shown.h * shown.scale, ['--total-scale-factor' as string]: shown.scale } : undefined}
-              onClick={pick}
-              onPointerUp={() => tool === 'highlight' && setTimeout(highlightSelection, 0)}
-            >
-              <canvas ref={canvas} style={{ filter: pageFilter }} />
-              {shown && (
-                <PdfMarkLayer
-                  size={shown}
-                  scale={shown.scale}
-                  tool={tool}
-                  color={colors[colorTool]}
-                  width={widths[sizeIx]}
-                  fingerDraws={fingerDraws}
-                  marks={pageMarks}
-                  strokes={ink}
-                  onStrokes={changeInk}
-                  onStylus={() => {
-                    // The first touch of a stylus hands drawing over to it; the box in the toolbar hands it back.
-                    if (stylusSeen.current) return false
-                    stylusSeen.current = true
-                    setFingerDraws(false)
-                    return true
-                  }}
-                  onPoint={(x, y) => setEdit({ at: [x, y] })}
-                  scroller={() => box.current}
-                />
-              )}
-              <div className="textLayer" ref={textDiv} />
-              {shown &&
-                pageMarks.map((a) =>
-                  a.kind === 'note' && a.data?.at ? (
-                    <button
-                      key={a.id}
-                      className="pdf-pin"
-                      style={{ left: a.data.at[0] * shown.scale, top: a.data.at[1] * shown.scale }}
-                      aria-label={t('reader.openNote', { note: (a.note ?? '').slice(0, 80) })}
-                      title={a.note ?? undefined}
-                      onClick={() => setEdit({ id: a.id })}
-                    />
-                  ) : null
+            <div className="pdf-trim" style={shown?.trim ? { width: shown.trim.width * shown.scale, height: shown.trim.height * shown.scale, ['--trim-x' as string]: `${-shown.trim.x * shown.scale}px`, ['--trim-y' as string]: `${-shown.trim.y * shown.scale}px` } : undefined} data-trimmed={shown?.trim ? '' : undefined}>
+              <div
+                className={`pdf-page tool-${tool}`}
+                ref={pageBox}
+                style={shown ? { width: shown.w * shown.scale, height: shown.h * shown.scale, ['--total-scale-factor' as string]: shown.scale } : undefined}
+                onClick={pick}
+                onPointerUp={() => tool === 'highlight' && setTimeout(highlightSelection, 0)}
+              >
+                <canvas ref={canvas} style={{ filter: pageFilter }} />
+                {shown && (
+                  <PdfMarkLayer
+                    size={shown}
+                    scale={shown.scale}
+                    tool={tool}
+                    color={colors[colorTool]}
+                    width={widths[sizeIx]}
+                    fingerDraws={fingerDraws}
+                    marks={pageMarks}
+                    strokes={ink}
+                    onStrokes={changeInk}
+                    onStylus={() => {
+                      // The first touch of a stylus hands drawing over to it; the box in the toolbar hands it back.
+                      if (stylusSeen.current) return false
+                      stylusSeen.current = true
+                      setFingerDraws(false)
+                      return true
+                    }}
+                    onPoint={(x, y) => setEdit({ at: [x, y] })}
+                    scroller={() => box.current}
+                  />
                 )}
-              {shown && edit && editAt && (
-                <MarkEditor
-                  key={'id' in edit ? edit.id : edit.at.join()}
-                  mark={editing}
-                  style={{ left: Math.max(0, Math.min(editAt[0] * shown.scale, shown.w * shown.scale - 260)), top: editAt[1] * shown.scale + 8 }}
-                  onSave={saveNote}
-                  onColor={(c) => editing && recolor(editing, c)}
-                  onDelete={() => editing && removeMark(editing)}
-                  onClose={() => setEdit(null)}
-                />
-              )}
+                <div className="textLayer" ref={textDiv} />
+                {shown &&
+                  pageMarks.map((a) =>
+                    a.kind === 'note' && a.data?.at ? (
+                      <button
+                        key={a.id}
+                        className="pdf-pin"
+                        style={{ left: a.data.at[0] * shown.scale, top: a.data.at[1] * shown.scale }}
+                        aria-label={t('reader.openNote', { note: (a.note ?? '').slice(0, 80) })}
+                        title={a.note ?? undefined}
+                        onClick={() => setEdit({ id: a.id })}
+                      />
+                    ) : null
+                  )}
+                {shown && edit && editAt && (
+                  <MarkEditor
+                    key={'id' in edit ? edit.id : edit.at.join()}
+                    mark={editing}
+                    style={{ left: Math.max(0, Math.min(editAt[0] * shown.scale, shown.w * shown.scale - 260)), top: editAt[1] * shown.scale + 8 }}
+                    onSave={saveNote}
+                    onColor={(c) => editing && recolor(editing, c)}
+                    onDelete={() => editing && removeMark(editing)}
+                    onClose={() => setEdit(null)}
+                  />
+                )}
+              </div>
             </div>
           </div>
+          {back && (
+            <button className="jump-back" onClick={() => setPage(back.from)}>
+              {t('reader.backTo', { page: String(back.from) })}
+            </button>
+          )}
           {prefs.ruler.on && <ReadingRuler ref={ruler} lines={prefs.ruler.lines} dim={prefs.ruler.dim} />}
         </div>
         <button className="page-turn next" disabled={!doc} onClick={() => go(1)} aria-label={t('reader.next')} />
@@ -513,12 +572,17 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
             <ul className="plain">
               {hits.map((h) => (
                 <li key={h}>
-                  <button className="link" onClick={() => setPage(h)}>
+                  <button className="link" onClick={() => jumpTo(h)}>
                     {t('reader.page', { page: String(h), total: String(doc?.numPages ?? 0) })}
                   </button>
                 </li>
               ))}
             </ul>
+          </aside>
+        )}
+        {panel === 'pages' && doc && (
+          <aside className="reader-panel" aria-label={rt('pages.title')}>
+            <PageGrid total={doc.numPages} page={page - 1} picture={(i) => smallPage(doc, i + 1)} free onOpen={(i) => jumpTo(i + 1)} />
           </aside>
         )}
         {panel === 'guide' && (
@@ -540,7 +604,7 @@ export default function PdfReader({ work, holding, file, start, find, mark }: Re
                 <li key={a.id} className="note">
                   <div className="row">
                     {at ? (
-                      <button className="link" onClick={() => setPage(Math.min(doc?.numPages ?? at, at))}>
+                      <button className="link" onClick={() => jumpTo(Math.min(doc?.numPages ?? at, at))}>
                         {t('reader.pageN', { page: String(at) })}
                       </button>
                     ) : null}

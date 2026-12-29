@@ -527,5 +527,15 @@
   "home.save": "Check and save",
   "home.forget": "Stop using it",
   "home.saved": "On Wi-Fi: {address}",
-  "home.notThere": "Your server didn't answer at that address. Save it while you're on your home Wi-Fi."
+  "home.notThere": "Your server didn't answer at that address. Save it while you're on your home Wi-Fi.",
+  "alarm.title": "Alarm for your book",
+  "alarm.help": "Your phone rings at this time, and a tap goes on with your audiobook. It may ring a few minutes late, so don't count on it for a train or an early start. Silent mode and Do Not Disturb keep it quiet.",
+  "alarm.time": "Time, such as 07:30",
+  "alarm.badTime": "Type a time such as 07:30.",
+  "alarm.save": "Set the alarm",
+  "alarm.stop": "Turn it off",
+  "alarm.saved": "{time} on {days}",
+  "alarm.rings": "Time for your book",
+  "alarm.tap": "Tap to go on listening.",
+  "alarm.denied": "Allow notifications for Biblionox in your phone's settings first."
 }

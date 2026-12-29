@@ -527,5 +527,15 @@
   "home.save": "Comprobar y guardar",
   "home.forget": "Dejar de usarla",
   "home.saved": "Con wifi: {address}",
-  "home.notThere": "Tu servidor no ha respondido en esa dirección. Guárdala mientras estés en el wifi de casa."
+  "home.notThere": "Tu servidor no ha respondido en esa dirección. Guárdala mientras estés en el wifi de casa.",
+  "alarm.title": "Alarma para tu libro",
+  "alarm.help": "El teléfono suena a esta hora y, al tocar el aviso, sigue tu audiolibro. Puede sonar unos minutos tarde, así que no dependas de ella para un tren o un madrugón. El modo silencio y No molestar la callan.",
+  "alarm.time": "Hora, por ejemplo 07:30",
+  "alarm.badTime": "Escribe una hora como 07:30.",
+  "alarm.save": "Poner la alarma",
+  "alarm.stop": "Quitarla",
+  "alarm.saved": "{time}: {days}",
+  "alarm.rings": "Es la hora de tu libro",
+  "alarm.tap": "Toca para seguir escuchando.",
+  "alarm.denied": "Permite antes las notificaciones de Biblionox en los ajustes del teléfono."
 }

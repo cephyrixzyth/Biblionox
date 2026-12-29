@@ -5,6 +5,7 @@ export type Route =
   | { name: 'library'; id?: string; query?: string }
   | { name: 'work'; id: string }
   | { name: 'read'; workId: string; holdingId: string; readAlong?: boolean; list?: string; end?: boolean; on?: boolean; find?: string; at?: string; mark?: string; markId?: string }
+  | { name: 'side'; first: { workId: string; holdingId: string }; second: { workId: string; holdingId: string } | null }
   | { name: 'search'; q: string }
   | { name: 'person'; kind: 'series' | 'authors'; id: string }
   | { name: 'shelf'; id: string }
@@ -63,6 +64,10 @@ export function parseRoute(hash: string): Route {
         return { name: 'read', workId: parts[1], holdingId: parts[2], ...(list ? { list } : {}), ...(how === 'on' ? { on: true } : how === 'end' ? { end: true } : {}) }
       }
       return { name: 'read', workId: parts[1], holdingId: parts[2], ...(parts[3] === 'read-along' ? { readAlong: true } : {}) }
+    case 'side':
+      // side/<work>/<holding>[/<work>/<holding>]: two books open next to each other.
+      if (!parts[1] || !parts[2]) return { name: 'home' }
+      return { name: 'side', first: { workId: parts[1], holdingId: parts[2] }, second: parts[3] && parts[4] ? { workId: parts[3], holdingId: parts[4] } : null }
     case 'search':
       return { name: 'search', q: parts.slice(1).join('/') }
     case 'shelves':
@@ -96,6 +101,7 @@ export const href = {
   library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
   work: (id: string) => `#/work/${encodeURIComponent(id)}`,
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
+  side: (...copies: { workId: string; holdingId: string }[]) => `#/side/${copies.map((c) => `${encodeURIComponent(c.workId)}/${encodeURIComponent(c.holdingId)}`).join('/')}`,
   issue: (workId: string, holdingId: string, { list, on, end }: { list?: string; on?: boolean; end?: boolean } = {}) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : on ? '/on' : ''}`,
   find: (workId: string, holdingId: string, words: string, section?: string | null) =>

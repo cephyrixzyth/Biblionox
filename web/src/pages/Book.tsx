@@ -7,6 +7,7 @@ import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
+import { rt } from '../lib/readingText'
 import { isSaved, removeOffline, saveOffline } from '../lib/offline'
 import { Board, type PanelDef } from '../panels/Board'
 import { p } from '../panels/text'
@@ -113,6 +114,11 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
       ) : (
         <a className="button primary" href={href.read(work.id, holding.id)}>
           {resume ? t('work.resume', { percent: String(percent) }) : t('work.read')}
+        </a>
+      )}
+      {edition.format !== 'audiobook' && (
+        <a className="button" href={href.side({ workId: work.id, holdingId: holding.id })}>
+          {rt('side.open')}
         </a>
       )}
       {further && edition.format === 'audiobook' && (

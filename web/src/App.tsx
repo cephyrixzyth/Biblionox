@@ -23,6 +23,7 @@ import { Login } from './pages/Login'
 import { ConnectAssistant } from './account/ConnectAssistant'
 import { MiniPlayer, PlayerProvider } from './player/Player'
 import { ReaderPage } from './readers/ReaderPage'
+import { SideBySide } from './readers/SideBySide'
 import { SittingNote } from './journal/SittingNote'
 import { LimitGate } from './family/LimitGate'
 import { AccountPage } from './account/AccountPage'
@@ -300,7 +301,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
     )
   }
 
-  const reading = route.name === 'read'
+  const reading = route.name === 'read' || route.name === 'side'
   // The walkthrough needs the menu's names while it runs.
   const shownLook = touring ? 'full' : look
 
@@ -390,7 +391,7 @@ export function App({ client: given }: { client?: BiblionoxClient }) {
               {route.name === 'page' && route.page === 'appearance' ? <AppearancePage theme={theme} onTheme={setTheme} look={appLook} onLook={setAppLook} menu={look} onMenu={setLook} /> : <Page route={route} onPodcastsChange={setPodcastsOn} />}
             </ErrorBoundary>
           </main>
-          <LimitGate reading={reading} />
+          <LimitGate reading={route.name === 'read'} />
           <SittingNote route={route} />
           <MiniPlayer away={route.name === 'page' && route.page === 'player'} />
         </div>
@@ -423,6 +424,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
           mark={route.mark ? { locator: route.mark, id: route.markId } : undefined}
         />
       )
+    case 'side':
+      return <SideBySide first={route.first} second={route.second} />
     case 'search':
       return <SearchPage q={route.q} />
     case 'person':

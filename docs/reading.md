@@ -186,6 +186,12 @@ of **On this device** you can choose:
 - **Save the next book in the series when one is finished**: for books you had saved. It waits for
   Wi-Fi if you chose that.
 
+## Two books side by side
+
+**Beside another book**, on a book's page, opens that copy next to another book or another copy of the same
+one, such as a translation or a newer edition. Each side keeps its own place, tools and marks. On a screen held
+upright they are one above the other.
+
 ## Reading ruler
 
 A bar that highlights the lines you're reading and dims the rest of the page. Turn it on with `u`, move it with the arrow keys or by tapping, and set its height and dimming under **Preferences**.

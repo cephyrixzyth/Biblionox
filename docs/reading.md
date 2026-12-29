@@ -113,6 +113,8 @@ Footnote links open the note in a pop-up instead of jumping to the end of the bo
 
 In an ebook, open **Reading settings** to choose how its pages look: a page theme (follow the app, paper, sepia, grey, night or black), narrow, normal or wide margins, justified text, hyphenation, and one or two columns. **Stronger word starts** makes the first letters of each word stand out and the rest lighter, which some people find easier to follow. Copying, highlights and saved places are not changed. The setting shows only in browsers that can do it.
 
+**Leave out paragraphs with these words** hides what comes back in every chapter, such as a site's name or a translator's note. Write one to a line; `*` stands for anything. Reading aloud and one word at a time skip them too. Paragraphs over 400 letters stay, since those are likely the story itself. The book isn't changed, so your place and highlights stay where they are, and emptying the box brings everything back.
+
 **Point out hard words** puts a dotted line under words you may not know: only the rarest, some, or many. Press one for a hint of a few words, and **More about it** for the full entry. It needs a [dictionary](#dictionaries) on the server, and goes by how seldom a word turns up in your library's own books in that language, so it starts working once there are at least three with their text read. Names are left alone. Nothing leaves your server.
 
 Choose **Your own** as the theme to pick the page and text colours yourself. A warning shows when the two are too close to read easily. You can also set the space between letters, words and paragraphs; left alone, each keeps what the book asks for.

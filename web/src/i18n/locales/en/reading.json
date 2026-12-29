@@ -206,5 +206,7 @@
   "hard.3": "Many",
   "hard.help": "A dotted line marks them; press one for a short hint. Which words are hard goes by how seldom your library's books use them, so it needs a few books in the language.",
   "hard.more": "More about it",
-  "translate.page": "The whole page, as I read"
+  "translate.page": "The whole page, as I read",
+  "hide.label": "Leave out paragraphs with these words",
+  "hide.help": "One to a line, such as a site’s name that comes back in every chapter. * stands for anything. Long paragraphs stay, and nothing is removed from the book."
 }

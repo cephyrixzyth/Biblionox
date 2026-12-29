@@ -1,3 +1,4 @@
+import { CLEAN_UP_CSS, MAX_CLEAN_UP } from './cleanUp'
 import { HARD_LEVELS, HARD_WORDS_CSS, type HardLevel } from './hardWords'
 import { WORD_STARTS_CSS } from './wordStarts'
 
@@ -38,6 +39,8 @@ export interface PageLook {
   starts: boolean
   /** Point out hard words: none, only the rarest, some, or many. */
   hard: HardLevel
+  /** Paragraphs with any of these words are not shown; one to a line. */
+  hide: string
   /** Colours of the "own" page theme. */
   ownBg: string
   ownText: string
@@ -48,7 +51,7 @@ export interface PageLook {
   paragraphs: number | null
 }
 
-export const DEFAULT_LOOK: PageLook = { turn: 'none', writing: 'book', readings: true, texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, hard: 0, ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
+export const DEFAULT_LOOK: PageLook = { turn: 'none', writing: 'book', readings: true, texture: 'none', theme: 'app', margins: 'normal', justify: false, hyphenate: false, columns: 2, starts: false, hard: 0, hide: '', ownBg: '#fdf6e3', ownText: '#303030', letters: 0, words: 0, paragraphs: null }
 
 /** Colours of the book page itself, so they stay the same whatever the app's theme is. */
 export const PAGE_COLOURS: Record<Exclude<PageTheme, 'app' | 'own'>, { bg: string; text: string; accent: string; scheme: 'light' | 'dark' }> = {
@@ -105,6 +108,7 @@ export function cleanLook(input: unknown): Partial<PageLook> {
   if (typeof raw.hyphenate === 'boolean') out.hyphenate = raw.hyphenate
   if (typeof raw.starts === 'boolean') out.starts = raw.starts
   if ((HARD_LEVELS as readonly unknown[]).includes(raw.hard)) out.hard = raw.hard as HardLevel
+  if (typeof raw.hide === 'string') out.hide = raw.hide.slice(0, MAX_CLEAN_UP)
   if (typeof raw.ownBg === 'string' && HEX.test(raw.ownBg)) out.ownBg = raw.ownBg
   if (typeof raw.ownText === 'string' && HEX.test(raw.ownText)) out.ownText = raw.ownText
   for (const key of ['letters', 'words', 'paragraphs'] as const) {
@@ -159,6 +163,7 @@ export function lookCss(look: PageLook): string {
   // Left in the page, only not shown, so saved places and highlights stay where they are.
   if (!look.readings) rules.push('rt, rp { display: none !important; }')
   if (look.starts) rules.push(WORD_STARTS_CSS)
+  if (look.hide) rules.push(CLEAN_UP_CSS)
   if (look.hard) rules.push(HARD_WORDS_CSS)
   if (look.texture !== 'none') {
     rules.push(`html { background-image: ${grainImage(look.texture)} !important; }`)

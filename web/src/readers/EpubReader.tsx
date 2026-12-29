@@ -32,6 +32,7 @@ import { SpeedReader } from './SpeedReader'
 import { hasNarration } from './narrator'
 import { NarratorBar } from './NarratorBar'
 import { paintWordStarts } from './wordStarts'
+import { cleanUp } from './cleanUp'
 import { hardWordAt, markHardWords } from './hardWords'
 import { HardHint, type OpenHint } from './HardHint'
 import { rt } from '../lib/readingText'
@@ -331,6 +332,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
           if (hard) return
           if (frame && page) tapPage(ev, ev.clientX * drawn + frame.left, ev.clientY * drawn + frame.top, page, view!.book.dir === 'rtl', (to) => turnRef.current(to))
         })
+        if (!view!.isFixedLayout) cleanUp(doc, pageLook(work.id).hide)
         controller.current?.attach(doc, index)
         if (pageLook(work.id).starts) paintWordStarts(doc, true)
         markHard(doc)
@@ -469,6 +471,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     view.renderer.setAttribute('margin', layout.margin)
     view.renderer.setAttribute('max-inline-size', layout.inline)
     view.renderer.setAttribute('max-column-count', String(page.columns))
+    for (const { doc } of view.renderer.getContents()) cleanUp(doc, page.hide)
     view.renderer.setStyles?.(bookCss(s, themeColors(page), fontFaceCss(fontsRef.current), page) + READALONG_CSS + READALOUD_CSS)
     for (const { doc } of view.renderer.getContents()) {
       paintWordStarts(doc, page.starts)

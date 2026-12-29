@@ -22,7 +22,7 @@ export function paragraphsIn(range: Range): string[] {
   for (const n of nodes) {
     // A range that ends right before a paragraph touches it without showing any of it.
     if ((n === range.endContainer && range.endOffset === 0) || (n === range.startContainer && range.startOffset === n.nodeValue!.length)) continue
-    if (!n.nodeValue?.trim() || n.parentElement?.closest('script, style, rt, rp')) continue
+    if (!n.nodeValue?.trim() || n.parentElement?.closest('script, style, rt, rp, [data-bnx-off]')) continue
     const block = n.parentElement?.closest(BLOCK) ?? n.parentElement
     if (block) blocks.add(block)
   }

@@ -3,6 +3,7 @@ import { cft } from '../lib/comfortText'
 import { rt } from '../lib/readingText'
 import { useEffect, useState } from 'react'
 import { useApp } from '../context'
+import { MAX_CLEAN_UP } from './cleanUp'
 import { HARD_LEVELS, type HardLevel } from './hardWords'
 import { readingFeatures } from './LookupPanel'
 import { canPaintStarts } from './wordStarts'
@@ -162,9 +163,25 @@ export function PageLookSettings({ workId }: { workId: string }) {
           {value.hard > 0 && <p className="muted small">{rt('hard.help')}</p>}
         </>
       )}
+      <CleanUp value={value.hide} onChange={(hide) => change({ hide })} />
       <button type="button" onClick={reset}>
         {t(own ? 'pageLook.resetBook' : 'pageLook.reset')}
       </button>
     </div>
+  )
+}
+
+/** The words whose paragraphs are left out. Taken over once the box is left, so the page doesn't jump at every letter. */
+function CleanUp({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  return (
+    <>
+      <label>
+        {rt('hide.label')}
+        <textarea rows={3} maxLength={MAX_CLEAN_UP} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== value && onChange(text)} />
+      </label>
+      <p className="muted small">{rt('hide.help')}</p>
+    </>
   )
 }

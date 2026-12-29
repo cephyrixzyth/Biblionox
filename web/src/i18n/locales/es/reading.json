@@ -207,5 +207,7 @@
   "hard.3": "Muchas",
   "hard.help": "Una línea de puntos las marca; pulsa una para ver una pista breve. Son difíciles las que menos aparecen en los libros de tu biblioteca, así que hacen falta algunos libros en el idioma.",
   "hard.more": "Más sobre ella",
-  "translate.page": "La página entera, mientras leo"
+  "translate.page": "La página entera, mientras leo",
+  "hide.label": "Omitir los párrafos con estas palabras",
+  "hide.help": "Una por línea, como el nombre de un sitio que se repite en cada capítulo. * vale por cualquier cosa. Los párrafos largos se quedan, y no se quita nada del libro."
 }

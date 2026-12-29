@@ -5,6 +5,8 @@ export interface LabelCopy {
   title: string
   room?: string | null
   shelf?: string | null
+  /** The number the book is shelved by, where it has one. */
+  callNumber?: string | null
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -26,7 +28,7 @@ export async function labelSheet(baseUrl: string, copies: LabelCopy[], title = '
     copies.map(async (c) => {
       const svg = await labelSvg(baseUrl, c.id)
       const place = [c.room, c.shelf].filter(Boolean).join(' · ')
-      return `<figure class="label">${svg}<figcaption><strong>${esc(c.title)}</strong>${place ? `<span>${esc(place)}</span>` : ''}</figcaption></figure>`
+      return `<figure class="label">${svg}<figcaption><strong>${esc(c.title)}</strong>${c.callNumber ? `<b>${esc(c.callNumber)}</b>` : ''}${place ? `<span>${esc(place)}</span>` : ''}</figcaption></figure>`
     })
   )
   return `<!DOCTYPE html>

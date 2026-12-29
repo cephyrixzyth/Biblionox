@@ -7,6 +7,14 @@ appId: com.biblionox.app
 - retry:
     maxRetries: 3
     commands:
+      # iOS's offer to save the password can come later than the sign-in flow waits for it, and it
+      # covers the whole app until it is answered.
+      - runFlow:
+          when:
+            platform: iOS
+            visible: Not Now
+          commands:
+            - tapOn: Not Now
       - tapOn:
           id: tab-library
       - extendedWaitUntil:

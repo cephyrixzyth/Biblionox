@@ -9,6 +9,7 @@ import { canSeeFile, canSeeHolding, canSeeWork, filterVisibleWorkIds, holdingAll
 import { requireUser } from '../auth/index.js'
 import { sessionUserJson } from './auth.js'
 import { needsConversion, readableCbz } from '../comics/archive.js'
+import { targetsFor } from '../convert/index.js'
 import { isDocument, readableEpub } from '../documents/cache.js'
 import { cleanRules, forgiving, workOrder, workWhere, type WorkRules } from '../library/work-filters.js'
 import { similarFor } from '../library/similar.js'
@@ -83,7 +84,8 @@ function fileJson(f: File) {
     url: `/api/v2/files/${f.get('id')}`,
     // CBR, CB7 and CBT open in the readers as a CBZ the server repacks on first read.
     // Text, web pages and office documents open as an EPUB made from them.
-    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : isDocument(p) ? `/api/v2/files/${f.get('id')}/epub` : undefined
+    readUrl: needsConversion(p) ? `/api/v2/files/${f.get('id')}/cbz` : isDocument(p) ? `/api/v2/files/${f.get('id')}/epub` : undefined,
+    convertsTo: targetsFor(p)
   }
 }
 
@@ -196,6 +198,7 @@ export async function workJson(work: Work, userId?: string, full = false, preloa
     editions: full ? editions : undefined,
     progress: preloaded ? Object.fromEntries(holdingIds.filter((h) => preloaded[h]).map((h) => [h, preloaded[h]])) : userId ? await progressFor(userId, holdingIds) : undefined,
     ageRating: work.get('ageRating') ?? null,
+    ...(full ? { ddc: work.get('ddc') ?? null, lcc: work.get('lcc') ?? null } : {}),
     // Always given: the address answers 404 when no cover is found, and the apps then draw one.
     // The version changes when the work does, so a new cover isn't hidden by the browser's cache.
     coverUrl: `/api/v2/works/${work.get('id')}/cover?v=${new Date((work.get('updatedAt') as Date | undefined) ?? 0).getTime().toString(36)}`,

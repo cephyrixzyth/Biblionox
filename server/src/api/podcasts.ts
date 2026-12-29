@@ -3,7 +3,8 @@ import express, { type Request, type Router } from 'express'
 import { Op, type Sequelize } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
-import { Library, Podcast, PodcastEpisode, PodcastPreference, PodcastProgress, PodcastSubscription } from '../model/index.js'
+import { Library, Podcast, PodcastEpisode, PodcastPreference, PodcastProgress, PodcastSubscription, PodcastSyncAccount } from '../model/index.js'
+import { addSyncAccount, syncAccount } from '../podcasts/accounts.js'
 import { episodeMime } from '../podcasts/download.js'
 import { episodeChapters, episodeTranscript } from '../podcasts/extras.js'
 import { cleanFeedUrl, feedKey } from '../podcasts/feed.js'
@@ -13,7 +14,7 @@ import { splitLogin } from '../podcasts/login.js'
 import { PODCAST_REFRESH_JOB, queueEpisodes } from '../podcasts/jobs.js'
 import { buildOpml, parseOpml } from '../podcasts/opml.js'
 import { directorySettings, saveDirectorySettings, searchPodcasts } from '../podcasts/search.js'
-import { applyRetention, deletePodcast, refreshPodcast, removeDownload, subscribe } from '../podcasts/shows.js'
+import { applyRetention, deletePodcast, follow, refreshPodcast, removeDownload, subscribe, unfollow } from '../podcasts/shows.js'
 import { wrap } from './util.js'
 import { UUID } from '../ids.js'
 
@@ -446,6 +447,49 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     })
   )
 
+  // Accounts elsewhere that this person's podcasts are kept in step with.
+  const accountJson = (a: PodcastSyncAccount) => ({ id: a.get('id'), kind: a.get('kind'), server: a.get('server'), username: a.get('username'), lastSyncedAt: iso(a.get('lastSyncedAt')), lastError: a.get('lastError') ?? null })
+  const accountOf = async (req: Request) => {
+    const id = String(req.params.id)
+    return UUID.test(id) ? PodcastSyncAccount.findOne({ where: { id, userId: userId(req) } }) : null
+  }
+  r.get(
+    '/podcasts/sync/accounts',
+    wrap(async (req, res) => {
+      res.json({ accounts: (await PodcastSyncAccount.findAll({ where: { userId: userId(req) }, order: [['createdAt', 'ASC']] })).map(accountJson) })
+    })
+  )
+  r.post(
+    '/podcasts/sync/accounts',
+    express.json(),
+    wrap(async (req, res) => {
+      const account = await addSyncAccount(req.user!, (req.body ?? {}) as Record<string, unknown>)
+      const report = await syncAccount(sequelize(), account.get('id') as string, { queue: options.queue }).catch(() => null)
+      await account.reload()
+      res.status(201).json({ ...accountJson(account), report })
+    })
+  )
+  r.post(
+    '/podcasts/sync/accounts/:id/sync',
+    wrap(async (req, res) => {
+      const account = await accountOf(req)
+      if (!account) return void res.status(404).json({ error: 'Account not found' })
+      const report = await syncAccount(sequelize(), account.get('id') as string, { queue: options.queue })
+      await account.reload()
+      res.json({ ...accountJson(account), report })
+    })
+  )
+  // Ends the syncing. What is followed stays, here and there.
+  r.delete(
+    '/podcasts/sync/accounts/:id',
+    wrap(async (req, res) => {
+      const account = await accountOf(req)
+      if (!account) return void res.status(404).json({ error: 'Account not found' })
+      await account.destroy()
+      res.status(204).end()
+    })
+  )
+
   // The person's shows; ?all=1 lists every show on the server, to find ones others follow.
   r.get(
     '/podcasts',
@@ -610,7 +654,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     wrap(async (req, res) => {
       const show = await showOf(req)
       if (!show) return void res.status(404).json({ error: 'Show not found' })
-      const [, created] = await PodcastSubscription.findOrCreate({ where: { userId: userId(req), podcastId: show.get('id') }, defaults: { userId: userId(req), podcastId: show.get('id') } })
+      const created = await follow(userId(req), show)
       res.status(created ? 201 : 200).json({ subscribed: true })
     })
   )
@@ -695,7 +739,7 @@ export function podcastsRouter(options: { queue?: JobQueue } = {}): Router {
     wrap(async (req, res) => {
       const show = await showOf(req)
       if (!show) return void res.status(404).json({ error: 'Show not found' })
-      await PodcastSubscription.destroy({ where: { userId: userId(req), podcastId: show.get('id') } })
+      await unfollow(userId(req), show)
       res.status(204).end()
     })
   )

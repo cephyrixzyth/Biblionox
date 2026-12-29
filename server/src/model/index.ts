@@ -25,6 +25,7 @@ import { initDiscoveryModels } from './discovery.js'
 import { initNoctifluxModels } from './noctiflux.js'
 import { initListeningModels } from './listening.js'
 import { initPodcastModels } from './podcasts.js'
+import { initWebModels } from './web.js'
 import { initTrackerModels } from './trackers.js'
 import { Read, ReadingSession, WorkUserState, initJournalModels } from './journal.js'
 import { initReadingModels } from './reading.js'
@@ -131,6 +132,10 @@ export function initModels(sequelize: Sequelize) {
       description: DataTypes.TEXT,
       language: DataTypes.STRING(35),
       externalIds: json('externalIds', {}),
+      // Dewey and Library of Congress (see library/classification.ts).
+      ddc: DataTypes.STRING(24),
+      lcc: DataTypes.STRING(60),
+      lccSort: DataTypes.STRING(80),
       ageRating: { type: DataTypes.INTEGER, allowNull: true, validate: { min: 0, max: 21 } },
       missingSince: DataTypes.DATE,
       missingChecks: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
@@ -375,6 +380,7 @@ export function initModels(sequelize: Sequelize) {
   initListeningModels(sequelize)
   initAuthModels(sequelize)
   initPodcastModels(sequelize)
+  initWebModels(sequelize)
   initTrackerModels(sequelize)
   initJournalModels(sequelize)
   WorkUserState.belongsTo(User, { foreignKey: 'userId', as: 'user' })
@@ -413,6 +419,7 @@ export * from './noctiflux.js'
 export * from './listening.js'
 export * from './auth.js'
 export * from './podcasts.js'
+export * from './web.js'
 export * from './trackers.js'
 export * from './journal.js'
 export * from './impressions.js'

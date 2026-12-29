@@ -41,7 +41,7 @@ const roomJson = (r: Room) => ({
 async function copiesWhere(where: Record<string | symbol, unknown>, access?: Access, limit = 5000) {
   let holdings = await Holding.findAll({
     where: { kind: 'physical', ...where },
-    include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle'] }] }],
+    include: [{ model: Edition, as: 'edition', include: [{ model: Work, as: 'work', attributes: ['id', 'title', 'sortTitle', 'ddc', 'lcc'] }] }],
     limit
   })
   // Copies in libraries, or of books, this person can't see are left out.
@@ -65,6 +65,7 @@ async function copiesWhere(where: Record<string | symbol, unknown>, access?: Acc
         shelfId: h.get('shelfId'),
         room: h.get('room') as string | null,
         shelf: h.get('shelf') as string | null,
+        callNumber: ((work.get('ddc') ?? work.get('lcc')) as string | null) ?? null,
         condition: h.get('condition'),
         ...copyFieldsOf(h),
         loan: loan ? loanJson(loan) : null

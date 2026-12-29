@@ -86,7 +86,8 @@ export function cleanFeedUrl(input: unknown): string {
   }
 }
 
-const parser = new XMLParser({
+/** Reads RSS and Atom; serials are read with it too. */
+export const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   parseTagValue: false,
@@ -97,10 +98,10 @@ const parser = new XMLParser({
   isArray: (name) => ['item', 'entry', 'link', 'itunes:category', 'category', 'podcast:transcript', 'podcast:person', 'podcast:funding', 'enclosure'].includes(name)
 })
 
-type Node = Record<string, unknown>
+export type Node = Record<string, unknown>
 
 /** The text of an element, whether it came as a plain string or with attributes. */
-function text(v: unknown): string | undefined {
+export function text(v: unknown): string | undefined {
   if (v == null) return undefined
   if (Array.isArray(v)) return text(v[0])
   if (typeof v === 'string') return v.trim() || undefined
@@ -109,7 +110,7 @@ function text(v: unknown): string | undefined {
   return undefined
 }
 
-const attr = (v: unknown, name: string): string | undefined => {
+export const attr = (v: unknown, name: string): string | undefined => {
   const node = Array.isArray(v) ? v[0] : v
   return node && typeof node === 'object' ? text((node as Node)[`@_${name}`]) : undefined
 }
@@ -130,7 +131,7 @@ export function parseDuration(s: string | undefined): number | undefined {
   return n > 0 ? n : undefined
 }
 
-function date(s: string | undefined): Date | undefined {
+export function date(s: string | undefined): Date | undefined {
   if (!s) return undefined
   const d = new Date(s)
   if (!Number.isNaN(d.getTime())) return d
@@ -139,7 +140,7 @@ function date(s: string | undefined): Date | undefined {
   return Number.isNaN(loose.getTime()) ? undefined : loose
 }
 
-function absolute(href: string | undefined, base: string): string | undefined {
+export function absolute(href: string | undefined, base: string): string | undefined {
   if (!href) return undefined
   try {
     const u = new URL(href, base)
@@ -150,7 +151,7 @@ function absolute(href: string | undefined, base: string): string | undefined {
 }
 
 /** Strips tags from a short plain-text field (titles can carry HTML in some feeds). */
-const plain = (s: string | undefined) => s?.replace(/<[^>]*>/g, '').trim() || undefined
+export const plain = (s: string | undefined) => s?.replace(/<[^>]*>/g, '').trim() || undefined
 
 function people(node: Node, base: string): FeedPerson[] {
   const list = ((node['podcast:person'] as unknown[]) ?? []).flatMap((p) => {
@@ -216,7 +217,7 @@ function rssEpisode(item: Node, base: string, showImage: string | undefined): Fe
   }
 }
 
-function atomLink(entry: Node, rel: string): Node | undefined {
+export function atomLink(entry: Node, rel: string): Node | undefined {
   return ((entry.link as Node[]) ?? []).find((l) => (attr(l, 'rel') ?? 'alternate') === rel)
 }
 

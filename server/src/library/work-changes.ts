@@ -18,7 +18,7 @@ export interface ChangeNote {
 type Parts = Record<string, unknown>
 type Credit = { contributorId: string; role: string; position: number }
 
-const WORK_FIELDS = ['title', 'sortTitle', 'subtitle', 'description', 'language', 'externalIds'] as const
+const WORK_FIELDS = ['title', 'sortTitle', 'subtitle', 'description', 'language', 'externalIds', 'ddc', 'lcc', 'lccSort'] as const
 const EDITION_FIELDS = ['publisher', 'releaseDate', 'isbn', 'asin'] as const
 const credit = (c: WorkContributor | EditionContributor): Credit => ({ contributorId: c.get('contributorId') as string, role: c.get('role') as string, position: c.get('position') as number })
 const inOrder = <T>(list: T[]) => list.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))

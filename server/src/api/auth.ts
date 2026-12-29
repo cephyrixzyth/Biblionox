@@ -4,6 +4,7 @@ import { accessFor } from '../auth/access.js'
 import { getAuthConfig } from '../auth/config.js'
 import { signInFrom } from '../auth/devices.js'
 import { authenticate, checkPassword, hashPassword, hasTwoFactor, readTicket, signTicket, type SessionContext } from '../auth/index.js'
+import { directorySignIn } from '../auth/ldap.js'
 import { finishCallback, startSignOn, takeHandoff } from '../auth/oidc.js'
 import { checkNewPassword, claimLink, linkGone, mailedResets, mailReset, openInvite, openLink, useReset } from '../auth/links.js'
 import { finishSigningIn, passkeySite, passkeysHere, startSigningIn } from '../auth/passkeys.js'
@@ -55,7 +56,9 @@ export function authRouter(): Router {
     wrap(async (req, res) => {
       const cfg = await getAuthConfig()
       res.json({
-        password: cfg.passwordLogin,
+        password: cfg.passwordLogin || cfg.ldap.enabled,
+        // Passwords kept in a directory work here too.
+        directory: cfg.ldap.enabled,
         // Whether a forgotten password can be reset by mail; otherwise an admin makes the link.
         reset: mailedResets(),
         sso: cfg.oidc.enabled ? { label: cfg.oidc.buttonLabel } : null,
@@ -72,14 +75,22 @@ export function authRouter(): Router {
       const account = String(username ?? '')
       const wait = retryAfter(req, account)
       if (wait) return tooMany(res, wait)
-      const user = account ? await User.findOne({ where: { username: account } }) : null
+      const cfg = await getAuthConfig()
+      let user = account ? await User.findOne({ where: { username: account } }) : null
       // Accounts with no password (made by single sign-on or a proxy) can't sign in this way.
-      const ok = await checkPassword(user, password ?? '')
+      let ok = await checkPassword(user, password ?? '')
+      const allowed = cfg.passwordLogin || user?.get('role') === 'admin'
+      let method: 'password' | 'directory' = 'password'
+      // A password kept here is tried first, so an admin gets in while the directory is down.
+      if (cfg.ldap.enabled && !(ok && allowed)) {
+        const found = await directorySignIn(account, String(password ?? ''))
+        if (found) [user, ok, method] = [found, true, 'directory']
+      }
       if (!ok || !user || user.get('disabled')) {
         recordFailure(req, account)
         return void res.status(401).json({ error: WRONG })
       }
-      if (!(await getAuthConfig()).passwordLogin && user.get('role') !== 'admin') {
+      if (method === 'password' && !allowed) {
         return void res.status(403).json({ error: 'Sign in with single sign-on' })
       }
       if (hasTwoFactor(user)) {
@@ -89,7 +100,7 @@ export function authRouter(): Router {
         return void res.json({ twoFactor: true, ticket })
       }
       clearFailures(account)
-      await signedIn(res, user, { method: 'password', req, client: typeof client === 'string' ? client : undefined })
+      await signedIn(res, user, { method, req, client: typeof client === 'string' ? client : undefined })
     })
   )
 

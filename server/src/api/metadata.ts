@@ -5,6 +5,7 @@ import { Op } from 'sequelize'
 import { requireUser } from '../auth/index.js'
 import { WRITE_FILES_JOB, writesFiles } from '../jobs/metadata.js'
 import { EDITABLE, applyMatch, editBook, effectiveBook, type EditableField } from '../library/book-metadata.js'
+import { cleanDdc, cleanLcc } from '../library/classification.js'
 import { matchBook } from '../library/match.js'
 import { providerOrder } from '../library/providers.js'
 import { kindOf, loadWork, queryFor } from '../library/work-query.js'
@@ -111,6 +112,10 @@ export function metadataRouter(services: V2Services): Router {
         } else if (k === 'series') {
           const s = v as { name?: unknown; position?: unknown } | null
           changes.series = s && str(s.name) ? { name: str(s.name), position: str(s.position, 20) } : null
+        } else if (k === 'ddc' || k === 'lcc') {
+          const clean = str(v) ? (k === 'ddc' ? cleanDdc(v) : cleanLcc(v)) : null
+          if (clean === undefined) throw new Error(k === 'ddc' ? 'A Dewey number starts with three digits, such as 823.912' : 'A Library of Congress number starts with letters and a number, such as PR6045')
+          changes[k] = clean
         } else changes[k as EditableField] = v === null ? null : (str(v, k === 'description' ? 20_000 : 500) ?? null)
       }
       const meta = await editBook(id, changes, providerOrder(), nameOf(req))

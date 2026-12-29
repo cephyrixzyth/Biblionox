@@ -20,9 +20,13 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 - [Reading extras](reading.md): reader settings, read-aloud, dictionaries and vocabulary
 - [Home](home.md): choosing rows, deals, free books and their sources
 - [Read-along](read-along.md): matching audiobooks to their text
+- [Other book catalogues](catalogues.md): browsing OPDS catalogues, and adding books from them
+- [Books from the web](from-the-web.md): saving articles, and following web serials
 - [Podcasts](podcasts.md): following shows, auto-download, keep rules and OPML
 - [Periodicals and magazines](periodicals.md)
 - [Searchable copies of scanned PDFs](pdf-ocr.md)
+- [Books in another format](converting-books.md): EPUB, KEPUB, MOBI and text from Kindle books, FB2 and documents
+- [Books on another computer](books-elsewhere.md): copy them in over WebDAV or SFTP
 - [Noctiflux](noctiflux.md): converting ebooks and comics, unpacking downloads, transcripts and loudness
 - [Your reading journal and stats](journal.md)
 - [Search](search.md)

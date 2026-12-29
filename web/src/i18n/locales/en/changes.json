@@ -18,6 +18,8 @@
   "series": "series",
   "isbn": "ISBN",
   "asin": "ASIN",
+  "ddc": "Dewey number",
+  "lcc": "Library of Congress number",
   "issueNumber": "issue number",
   "volume": "volume",
   "credits": "people",

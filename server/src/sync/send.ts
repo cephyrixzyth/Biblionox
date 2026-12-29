@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import nodemailer, { type Transporter } from 'nodemailer'
 import { offload } from '../jobs/offload.js'
 import type { JobQueue } from '../jobs/queue.js'
@@ -9,7 +7,8 @@ import { Device, Edition, File, Holding, Work } from '../model/index.js'
 import { extOf } from './catalog.js'
 import { sha256 } from './devices.js'
 import type { repairEpubFile } from './epub-repair.js'
-import { cacheDir, kepubFor } from './kepub.js'
+import { converted } from '../convert/index.js'
+import { cacheDir } from './kepub.js'
 
 /**
  * Send to device: converts a book to the format the device wants and emails it. Email
@@ -23,40 +22,9 @@ export type SendFormat = (typeof SEND_FORMATS)[number]
 /** Most e-reader mail gateways refuse attachments above about 50 MB. */
 export const MAX_ATTACHMENT = 50 * 1024 * 1024
 
-const run = promisify(execFile)
-
-/**
- * Converts between formats. KEPUB from EPUB is built in; anything else needs an external
- * converter command (EBOOK_CONVERT_PATH, for example calibre's ebook-convert), called as
- * `<command> <input> <output>`.
- */
+/** The book in the format a device asks for: the file itself, or a converted copy from the cache. */
 export async function convert(source: string, format: SendFormat): Promise<string> {
-  const ext = extOf(source)
-  if (format === 'original' || ext === format) return source
-  if (format === 'kepub') return kepubFor(ext === 'epub' ? source : await convert(source, 'epub'))
-  const command = process.env.EBOOK_CONVERT_PATH
-  if (!command) throw new Error(`Converting ${ext.toUpperCase()} to ${format.toUpperCase()} needs a converter; set EBOOK_CONVERT_PATH`)
-  const info = await stat(source)
-  const dir = path.join(cacheDir(), 'convert')
-  await mkdir(dir, { recursive: true })
-  const target = path.join(dir, `${sha256(`${source}\0${info.size}\0${info.mtimeMs}`)}.${format}`)
-  try {
-    await stat(target)
-    return target
-  } catch {
-    // Not converted yet.
-  }
-  // Made under another name and moved into place, so a conversion that stopped half way is
-  // never taken for a finished one. The converter reads the format from the ending, so it stays.
-  const making = path.join(dir, `${path.basename(target, `.${format}`)}.${process.pid}-${Date.now()}.making.${format}`)
-  try {
-    await run(command, [source, making], { timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 })
-    await rename(making, target)
-  } catch (err) {
-    await rm(making, { force: true }).catch(() => undefined)
-    throw err
-  }
-  return target
+  return format === 'original' ? source : converted(source, format)
 }
 
 /** The language the library has for a file's book, for one that doesn't say itself. */

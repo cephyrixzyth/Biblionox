@@ -79,6 +79,8 @@ export const STORED_FIELDS: (keyof MetadataCandidate)[] = [
   'credits',
   'genres',
   'ageRating',
+  'ddc',
+  'lcc',
   'rightToLeft',
   'isbn',
   'asin'

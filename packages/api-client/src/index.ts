@@ -66,6 +66,8 @@ export interface ChildReading {
 /** What the sign-in screen offers. */
 export interface SignInMethods {
   password: boolean
+  /** Passwords kept in a directory (LDAP) work here. */
+  directory?: boolean
   sso: { label: string } | null
   /** A link to choose a new password can be sent by mail. */
   reset?: boolean
@@ -137,7 +139,10 @@ export interface WorkRules {
   favourite?: boolean
   /** Only books you rated at least this. */
   minRating?: number
-  sort?: 'title' | 'author' | 'added' | 'rating'
+  /** The start of a Dewey number (82, 823.9), and a Library of Congress class (Q, QA, QA76). */
+  ddc?: string
+  lcc?: string
+  sort?: 'title' | 'author' | 'added' | 'rating' | 'ddc' | 'lcc'
 }
 
 export interface LibraryFacet {
@@ -359,6 +364,8 @@ export interface FileInfo {
   url: string
   /** Set when the readers open another form of the file: CBR, CB7 and CBT come as a CBZ from here, documents as an EPUB. */
   readUrl?: string
+  /** The formats the server can turn the file into. */
+  convertsTo?: string[]
 }
 
 /** Formats the server repacks as CBZ for reading. */
@@ -433,6 +440,9 @@ export interface SimilarWork extends WorkSummary {
 export interface WorkDetail extends WorkSummary {
   description: string | null
   editions: EditionInfo[]
+  /** Dewey and Library of Congress numbers. */
+  ddc?: string | null
+  lcc?: string | null
 }
 
 export interface TimeEstimate {
@@ -1008,6 +1018,7 @@ export type NotifyEvent =
   | 'request.declined'
   | 'library.added'
   | 'comics.new-chapters'
+  | 'serial.new-chapters'
   | 'loan.due'
   | 'store.added'
   | 'store.attention'
@@ -1626,6 +1637,11 @@ export class BiblionoxClient {
   /** What the library can be filtered by: the genres, tags, publishers and languages of the books you can see. */
   libraryFacets(): Promise<LibraryFacets> {
     return this.request('GET', '/api/v2/library/facets')
+  }
+
+  /** One level of the Dewey or Library of Congress classes, below the class given, with the books in each. */
+  libraryClasses(scheme: 'ddc' | 'lcc', at = ''): Promise<{ classes: { code: string; books: number }[]; books: number }> {
+    return this.request('GET', `/api/v2/library/classes${query({ scheme, at })}`)
   }
 
   /** One unread or unfinished book among those the filters match, by chance, passing over `skip`. */

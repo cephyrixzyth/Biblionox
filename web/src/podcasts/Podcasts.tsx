@@ -8,6 +8,7 @@ import { formatTime } from '../player/timeline'
 import { usePlayer } from '../player/Player'
 import { useCrumb } from '../lib/crumb'
 import { href, navigate } from '../router'
+import { PodcastSync } from './PodcastSync'
 import { localEpisodePosition } from './progress'
 import { sh } from '../lib/showsText'
 import { byFolder, ShowMine, ShowRules } from './ShowMine'
@@ -392,6 +393,7 @@ export function PodcastsPage({ onEnabledChange }: { onEnabledChange?: (enabled: 
         </section>
       )}
       <AddShow onAdded={() => setVersion((v) => v + 1)} />
+      <PodcastSync onChanged={() => setVersion((v) => v + 1)} />
     </>
   )
 }

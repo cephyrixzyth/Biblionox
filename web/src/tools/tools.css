@@ -3,7 +3,7 @@
 .tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; margin: 12px 0; }
 .tools-row label, .tools-grid label, .tools-scanner label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 .tools-section input, .tools-section select, .tools-row input, .tools-row select, .tools-grid input, .tools-grid select, .tools-scanner input, .tools-card select {
-  background: var(--bg); color: var(--text); border: 1px solid var(--field); border-radius: var(--radius-md); padding: 6px 10px; font: inherit; font-size: 14px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--control-line); border-radius: var(--radius-md); padding: 6px 10px; font: inherit; font-size: 14px;
 }
 .tools-scanner form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .tools-scanner input { font-size: 20px; letter-spacing: 0.05em; min-width: 16ch; }

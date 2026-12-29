@@ -53,6 +53,22 @@ it('puts a book back as it was before a wrong match, then before the edit', asyn
   expect(next.body.changes).toEqual([])
 })
 
+it('puts the shelf numbers back too', async () => {
+  const numbers = async () => {
+    const w = await loadWork(id)
+    return [w.get('ddc'), w.get('lcc'), w.get('lccSort')]
+  }
+  await call('patch', '/metadata').send({ ddc: '823.912', lcc: 'PR6045 .O72' }).expect(200)
+  const before = await numbers()
+  expect(before.slice(0, 2)).toEqual(['823.912', 'PR6045 .O72'])
+  await call('patch', '/metadata').send({ ddc: '510', lcc: 'QA76' }).expect(200)
+  expect(await numbers()).not.toEqual(before)
+  const { changes } = (await call('get', '/metadata/changes')).body
+  expect(changes[0].fields.sort()).toEqual(['ddc', 'lcc'])
+  await call('post', '/metadata/undo').send({ id: changes[0].id }).expect(200)
+  expect(await numbers()).toEqual(before)
+})
+
 it('only undoes the latest change, and says so when there is a newer one', async () => {
   await editBook(id, { title: 'One' }, [])
   await editBook(id, { title: 'Two' }, [])

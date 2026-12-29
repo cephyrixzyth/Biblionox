@@ -137,7 +137,7 @@ export async function addPhysicalCopy(sequelize: Sequelize, input: AddCopyInput,
     )
     const id = work.get('id') as string
     if (c?.provider) {
-      for (const field of ['description', 'coverUrl', 'subjects', 'publisher', 'publishedDate'] as const) {
+      for (const field of ['description', 'coverUrl', 'subjects', 'publisher', 'publishedDate', 'ddc', 'lcc'] as const) {
         if (c[field] !== undefined) await recordProvider('work', id, c.provider, field, c[field])
       }
     }
@@ -222,6 +222,8 @@ export async function copyDetails(holdingId: string) {
     room: h.get('room') as string | null,
     shelf: h.get('shelf') as string | null,
     condition: h.get('condition') as string | null,
+    ddc: work.get('ddc') as string | null,
+    lcc: work.get('lcc') as string | null,
     ...copyFieldsOf(h),
     loan: open ? loanJson(open) : null,
     history: loans.map(loanJson)

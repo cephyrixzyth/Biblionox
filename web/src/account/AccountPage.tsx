@@ -3,6 +3,7 @@ import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/brow
 import { useEffect, useState, type FormEvent } from 'react'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
+import { ways } from '../lib/waysText'
 import { t, type StringKey } from '../i18n'
 import { api } from '../tools/api'
 import { OwnCopy } from './OwnCopy'
@@ -570,8 +571,12 @@ function SignOn({ info, reload }: { info: AccountInfo; reload: () => void }) {
   const { client } = useApp()
   const action = useAction()
   const [offered, setOffered] = useState(false)
+  const [directory, setDirectory] = useState(false)
   useEffect(() => {
-    client.signInMethods().then((m) => setOffered(!!m.sso), () => undefined)
+    client.signInMethods().then((m) => {
+      setOffered(!!m.sso)
+      setDirectory(!!m.directory)
+    }, () => undefined)
     // Back from linking at the provider.
     const params = new URLSearchParams(window.location.search)
     if (params.get('ssoLinked') || params.get('ssoError')) {
@@ -579,14 +584,16 @@ function SignOn({ info, reload }: { info: AccountInfo; reload: () => void }) {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`)
     }
   }, [client])
-  if (!offered && !info.identities.length) return null
+  if (!offered && !directory && !info.identities.length) return null
+  const sso = info.identities.some((i) => i.provider === 'oidc')
+  const linked = info.identities.some((i) => i.provider === 'ldap')
   return (
     <Section title={t('account.signOn')}>
       <p className="muted">{t('account.signOnHelp')}</p>
       <ul className="session-list">
         {info.identities.map((i) => (
           <li key={i.id}>
-            {i.email ?? i.provider} <span className="muted">{t('account.signOnLinked', { when: when(i.createdAt) })}</span>
+            {i.email ?? i.provider} {i.provider === 'ldap' && <span className="badge">{ways('ldap.badge')}</span>} <span className="muted">{t('account.signOnLinked', { when: when(i.createdAt) })}</span>
             <button
               disabled={action.busy}
               onClick={() =>
@@ -601,10 +608,37 @@ function SignOn({ info, reload }: { info: AccountInfo; reload: () => void }) {
           </li>
         ))}
       </ul>
-      {offered && !info.identities.length && (
+      {offered && !sso && (
         <button disabled={action.busy} onClick={() => action.run(async () => window.location.assign((await client.startSignOn({ link: true })).url))}>
           {t('account.signOnLink')}
         </button>
+      )}
+      {directory && !linked && (
+        <form
+          className="admin-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const form = e.currentTarget
+            const fields = new FormData(form)
+            void action.run(async () => {
+              await api('/account/directory', 'POST', { username: fields.get('username'), password: fields.get('password') })
+              form.reset()
+              reload()
+              return ways('ldap.linked')
+            })
+          }}
+        >
+          <p className="muted">{ways('ldap.linkHelp')}</p>
+          <label>
+            {ways('ldap.linkName')}
+            <input name="username" required autoComplete="off" />
+          </label>
+          <label>
+            {ways('ldap.linkPassword')}
+            <input name="password" type="password" required autoComplete="off" />
+          </label>
+          <button disabled={action.busy}>{ways('ldap.link')}</button>
+        </form>
       )}
       <Notice message={action.message} />
     </Section>

@@ -2,6 +2,7 @@ import type { WorkDetail } from '@biblionox/api-client'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { citations, type Citable } from '../src/journal/citations'
+import { Habits } from '../src/journal/Habits'
 import { fromScale, toScale } from '../src/journal/ratingScale'
 import { OwnDetailsPanel } from '../src/journal/OwnDetails'
 import { Stars } from '../src/journal/Stars'
@@ -47,6 +48,19 @@ it('rates in points out of ten when that is chosen', () => {
   fireEvent.change(box, { target: { value: '9.5' } })
   fireEvent.blur(box)
   expect(onChange).toHaveBeenCalledWith(4.75)
+})
+
+it('ticks the reminder at once, and takes it back when it could not be saved', async () => {
+  let answer: (r: Response) => void = () => undefined
+  const habits = { remindAt: null, remindDays: [1], restDays: [], tz: 'UTC' }
+  vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => (init?.method === 'PUT' ? new Promise<Response>((r) => (answer = r)) : Promise.resolve(Response.json(habits)))))
+  render(<Habits />)
+  const box = (await screen.findByLabelText('Remind me to read')) as HTMLInputElement
+  fireEvent.click(box)
+  expect(box.checked).toBe(true)
+  answer(Response.json({ error: 'No room' }, { status: 500 }))
+  await screen.findByRole('alert')
+  expect(box.checked).toBe(false)
 })
 
 it('saves a field of your own beside the others', async () => {

@@ -27,7 +27,7 @@ async function openBook(page: Page, title: string) {
 
 test('rates, favourites and reviews a book, logs a past read, and filters the library by it', async ({ page }) => {
   await openBook(page, 'Chorus')
-  await page.getByLabel('Status', { exact: true }).selectOption({ label: 'Want to read' })
+  await page.locator('.journal-row select').selectOption({ label: 'Want to read' })
   await expect(page.locator('.journal').getByRole('status')).toHaveText('Saved')
   await page.getByRole('slider', { name: 'Your rating' }).fill('4.5')
   await page.getByRole('button', { name: 'Add to favourites' }).click()
@@ -36,8 +36,8 @@ test('rates, favourites and reviews a book, logs a past read, and filters the li
   await page.getByRole('button', { name: 'Save review' }).click()
 
   await page.getByRole('button', { name: 'Add a past read' }).click()
-  await page.getByLabel('Started').fill('2024-01-02')
-  await page.getByLabel('Ended').fill('2024-01-20')
+  await page.getByLabel('Started', { exact: true }).fill('2024-01-02')
+  await page.getByLabel('Ended', { exact: true }).fill('2024-01-20')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.journal-reads li')).toContainText('Finished')
 

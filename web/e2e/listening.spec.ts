@@ -23,7 +23,7 @@ test('plays the next book in Up next when one ends', async ({ page }) => {
   await page.getByRole('button', { name: 'Add to Up next' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Added to Up next' })).toBeVisible()
   await openBook(page, 'Echo One')
-  await page.getByRole('button', { name: 'Listen', exact: true }).click()
+  await page.getByRole('button', { name: /^(Listen|Resume at \d+%)$/ }).click()
   const player = page.getByRole('region', { name: 'Now playing' })
   await expect(player.getByRole('button', { name: 'Up next (1)' })).toBeVisible()
   await player.getByRole('button', { name: 'Up next (1)' }).click()
@@ -122,7 +122,8 @@ test('keeps a clip and plays it, and plays a sample without starting the book', 
   await clip.click()
   await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 10_000 })
 
-  await openBook(page, 'Echo Two')
+  // A book this person never plays: a sample is only offered before a book is started.
+  await openBook(page, 'The Drift Net')
   const sample = page.getByRole('button', { name: 'Hear a sample' })
   await sample.click()
   await expect(page.getByRole('button', { name: 'Stop the sample' })).toBeVisible()

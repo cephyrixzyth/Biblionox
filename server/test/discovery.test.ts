@@ -1,3 +1,4 @@
+import { trendingItem } from '../src/plugins/builtin/open-library-trending.js'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -209,6 +210,24 @@ describe('deals and free books', () => {
     expect(k.body.items).toEqual([])
     const home = await get('/api/v2/home', kid)
     expect(home.body.discovery.enabled).toBe(false)
+  })
+
+  it('keeps a chart in its own order, prices or not, and marks what is here', async () => {
+    await PluginRecord.update({ manifest: { id: 'test.free', name: 'Test Free', version: '1.0.0', sdk: 1, provides: ['discovery'], permissions: [], discoveryShelves: ['free', 'popular'] } }, { where: { id: 'test.free' } })
+    const before = offers['test.free']
+    offers['test.free'] = ['Quiet Fields', 'Top Seller', 'Second Seller'].map((title, i) => ({ id: `p${i}`, title, authors: i ? ['Kim Writer'] : ['Jane Austen'], format: 'ebook', url: `https://chart.example/${i}`, store: 'Chart', ...(i === 2 ? { price: { amount: 14.99, currency: 'USD' } } : {}) }))
+    const res = await get('/api/v2/discover/popular')
+    expect(res.body.items.map((i: { title: string }) => i.title)).toEqual(['Quiet Fields', 'Top Seller', 'Second Seller'])
+    expect(res.body.items[0].ownedWorkId).toBe(ids['Quiet Fields'])
+    expect(res.body.items[1].discountPercent).toBeNull()
+    expect((await get('/api/v2/discover/popular', kid)).body.items).toEqual([])
+    offers['test.free'] = before
+  })
+
+  it('reads what is trending, leaving out what has no page of its own', () => {
+    expect(trendingItem({ key: '/works/OL82563W', title: 'A Book', author_name: ['One', 'Two'], cover_i: 7 })).toMatchObject({ id: 'OL82563W', url: 'https://openlibrary.org/works/OL82563W', coverUrl: 'https://covers.openlibrary.org/b/id/7-M.jpg' })
+    expect(trendingItem({ key: '/works/OL1W', title: 'No cover', cover_i: -1 })).toMatchObject({ authors: [], coverUrl: undefined })
+    expect(trendingItem({ key: 'javascript:alert(1)', title: 'x' })).toBeNull()
   })
 
   it('lets only admins add a free book, and files it into the library', async () => {

@@ -1,6 +1,6 @@
 import type { WorkSummary } from './index.js'
 
-export type DiscoveryShelfId = 'deals-digital' | 'deals-print' | 'free'
+export type DiscoveryShelfId = 'deals-digital' | 'deals-print' | 'free' | 'popular'
 
 export interface HomeLayout {
   /** Every row id in the order shown; personal shelves are "shelf:<id>". */

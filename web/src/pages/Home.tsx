@@ -19,8 +19,8 @@ import { DiscoveryRow } from '../discover/DiscoveryRow'
 import { TimeToRead } from '../discover/TimeToRead'
 
 /** The rows in the order they come in. */
-const ROWS = ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'recent', 'deals-digital', 'free', 'want', 'more-by-authors', 'because', 'series-gaps', 'deals-print', 'rediscover', 'quick-listens', 'favourites', 'finished', 'libraries']
-const SHOP_ROWS = ['deals-digital', 'free', 'deals-print'] as const
+const ROWS = ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'recent', 'deals-digital', 'free', 'want', 'more-by-authors', 'because', 'series-gaps', 'popular', 'deals-print', 'rediscover', 'quick-listens', 'favourites', 'finished', 'libraries']
+const SHOP_ROWS = ['deals-digital', 'free', 'popular', 'deals-print'] as const
 type ShopRow = (typeof SHOP_ROWS)[number]
 const isShopRow = (id: string): id is ShopRow => (SHOP_ROWS as readonly string[]).includes(id)
 
@@ -87,7 +87,7 @@ export function Home() {
   const presets = useMemo(
     () => [
       { name: p('preset.reading'), layout: { order: ['continue', 'time-to-read', 'week', 'goal', 'up-next', 'quick-listens', 'libraries'], hidden: [...ROWS.filter((id) => !['continue', 'time-to-read', 'week', 'goal', 'up-next', 'quick-listens', 'libraries'].includes(id)), ...shelves], width: { 'up-next': 3 as const, 'quick-listens': 3 as const } } },
-      { name: p('preset.browse'), layout: { order: ['recent', 'because', 'more-by-authors', 'rediscover', 'free', 'deals-digital', 'want'], hidden: ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'finished', 'deals-print', ...shelves] } }
+      { name: p('preset.browse'), layout: { order: ['recent', 'because', 'more-by-authors', 'rediscover', 'popular', 'free', 'deals-digital', 'want'], hidden: ['continue', 'up-next', 'time-to-read', 'week', 'goal', 'highlight', 'finished', 'deals-print', ...shelves] } }
     ],
     [shelves.join()]
   )

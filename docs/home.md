@@ -33,6 +33,7 @@ layouts](./arranging-pages). Rows with nothing in them are left out.
 | --- | --- |
 | Ebook and audiobook deals | Apple Books, Google Books (needs an API key), Deal feeds |
 | Free books to download | Project Gutenberg, Standard Ebooks, LibriVox, Apple Books' top free chart, Deal feeds |
+| Popular right now | Apple Books' best sellers in your shop country, Open Library trending |
 | Printed book deals | eBay (needs a free developer key), Deal feeds |
 
 Admins set these up in **Admin → Home page sources**: turn each source on or off, fill in its
@@ -49,6 +50,10 @@ How deals are found:
 - Deal searches use the authors with the most books in your libraries.
 - Digital deals on books you already have are left out. Free books you already have are marked
   "In your library".
+
+**Popular right now** keeps each chart's own order and takes turns between them. Books you have link to your copy;
+for the others, **Ask for it** sends a [request](./acquisition). The charts are fetched as they are, so
+nothing about your library is sent.
 
 Free books with a downloadable file (Project Gutenberg, Standard Ebooks and LibriVox) have an
 **Add to library** button for admins. The EPUB goes into the first book library with a folder;
@@ -69,6 +74,6 @@ To turn the shop rows off for everyone, untick **Show deals and free books on Ho
 ## For plugin authors
 
 A plugin that provides the `discovery` extension point lists the rows it fills in
-`discoveryShelves` (`deals-digital`, `deals-print`, `free`) and implements `items(query)`,
+`discoveryShelves` (`deals-digital`, `deals-print`, `free`, `popular`) and implements `items(query)`,
 returning `DiscoveryItem`s. The query carries the row, the shop country, the library's main
 languages and its most-held authors. See `packages/sdk/src/discovery.ts`.

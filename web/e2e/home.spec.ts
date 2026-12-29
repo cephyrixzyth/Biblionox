@@ -92,3 +92,25 @@ test('admins set up home page sources', async ({ page }) => {
   await section.getByRole('button', { name: 'Save' }).first().click()
   await expect(section.getByText('Saved.', { exact: true })).toBeVisible()
 })
+
+test('best sellers link to the copy here, or can be asked for', async ({ page }) => {
+  await page.route('**/api/v2/home', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...(await res.json()), discovery: { enabled: true, sources: { popular: 1 } } } })
+  })
+  const plain = { price: undefined, listPrice: undefined, discountPercent: null, store: 'Chart' }
+  await page.route('**/api/v2/discover/popular*', (route) => route.fulfill({ json: { shelf: 'popular', pending: false, problems: [], items: [offer(1, { ...plain, title: 'Here Already', ownedWorkId: 'w1' }), offer(2, { ...plain, title: 'Top Seller' })] } }))
+  let sent: unknown = null
+  await page.route('**/api/v2/requests', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent = route.request().postDataJSON()
+    return route.fulfill({ status: 201, json: {} })
+  })
+  await signIn(page)
+  const row = page.getByRole('region', { name: 'Popular right now' })
+  await expect(row.getByText('Free', { exact: true })).toHaveCount(0)
+  await expect(row.getByRole('link', { name: 'In your library' })).toHaveAttribute('href', '#/work/w1')
+  await row.getByRole('button', { name: 'Ask for Top Seller' }).click()
+  await expect(row.getByText('Asked for')).toBeVisible()
+  expect(sent).toMatchObject({ format: 'ebook', title: 'Top Seller', author: 'Kim Writer' })
+})

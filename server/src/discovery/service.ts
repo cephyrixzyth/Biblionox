@@ -35,7 +35,10 @@ interface Cached {
   error?: string
 }
 
-const TTL: Record<DiscoveryShelf, number> = { 'deals-digital': 6 * 3_600_000, 'deals-print': 6 * 3_600_000, free: 12 * 3_600_000 }
+const TTL: Record<DiscoveryShelf, number> = { 'deals-digital': 6 * 3_600_000, 'deals-print': 6 * 3_600_000, free: 12 * 3_600_000, popular: 12 * 3_600_000 }
+
+/** Rows of offers to buy, where the price is what matters. */
+const isDeals = (shelf: DiscoveryShelf) => shelf === 'deals-digital' || shelf === 'deals-print'
 /** A failed source is asked again after this long rather than on every page load. */
 const RETRY_AFTER = 30 * 60_000
 
@@ -203,7 +206,7 @@ export class DiscoveryService {
         // A round of price checks is one request per author, spaced out to stay inside the shop's limits.
         const items = await this.host.invoke<DiscoveryItem[]>(pluginId, 'discovery', 'items', [q], 180_000)
         const value: Cached = { at: Date.now(), items: Array.isArray(items) ? items.slice(0, 500) : [] }
-        if (shelf !== 'free') await recordPrices(pluginId, value.items)
+        if (isDeals(shelf)) await recordPrices(pluginId, value.items)
         this.store(key, value)
         return value
       } catch (err) {
@@ -293,7 +296,7 @@ export class DiscoveryService {
     )
     const settings = await discoverySettings()
     const owned = await this.ownedIndex()
-    const prices = shelf === 'free' ? new Map() : await priceHistory(results.flatMap((r) => (r.value?.items ?? []).map((i) => `${r.source.id}:${i.id}`)))
+    const prices = !isDeals(shelf) ? new Map() : await priceHistory(results.flatMap((r) => (r.value?.items ?? []).map((i) => `${r.source.id}:${i.id}`)))
     const best = new Map<string, ShelfItem>()
     for (const r of results) {
       for (const item of r.value?.items ?? []) {
@@ -303,7 +306,7 @@ export class DiscoveryService {
         const a = authorKey(item.authors[0])
         const ownedWork = (owned.get(t) ?? []).find((w) => !a || !w.authors.length || w.authors.includes(a))
         const shaped: ShelfItem = { ...item, key, source: r.source.name, discountPercent: null, ownedWorkId: ownedWork?.id ?? null }
-        if (shelf !== 'free') {
+        if (isDeals(shelf)) {
           const deal = dealOf(item, prices.get(key.slice(0, 255)))
           if (!deal || deal.percent < settings.minDiscount) continue
           // Already have it: a deal on it is noise, unless it's a printed copy.
@@ -317,11 +320,12 @@ export class DiscoveryService {
       }
     }
     let items = [...best.values()]
-    if (shelf === 'free') {
-      // Take turns between sources so one site doesn't fill the row; books you don't have first.
+    if (!isDeals(shelf)) {
+      // Take turns between sources so one site doesn't fill the row. Free books you don't have come
+      // first; a chart keeps its own order.
       const bySource = new Map<string, ShelfItem[]>()
       for (const i of items) (bySource.get(i.source) ?? bySource.set(i.source, []).get(i.source)!).push(i)
-      const lists = [...bySource.values()].map((l) => l.sort((x, y) => Number(!!x.ownedWorkId) - Number(!!y.ownedWorkId)))
+      const lists = [...bySource.values()].map((l) => (shelf === 'popular' ? l : l.sort((x, y) => Number(!!x.ownedWorkId) - Number(!!y.ownedWorkId))))
       items = []
       for (let n = 0; lists.some((l) => l.length > n); n++) for (const l of lists) if (l[n]) items.push(l[n])
     } else {

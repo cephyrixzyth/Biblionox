@@ -22,7 +22,7 @@ async function audit(page: Page) {
 }
 
 test('a book’s page can be arranged by button and by dragging, and stays that way', async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 2400 })
+  await page.setViewportSize({ width: 1400, height: 3400 })
   await signIn(page)
   await openBook(page, 'The Keeper')
   await page.getByRole('button', { name: 'Arrange page' }).click()
@@ -79,7 +79,7 @@ test('layouts are saved by name, exported, imported and refused when damaged', a
   await signIn(page)
   await openBook(page, 'The Keeper')
   await page.keyboard.press('Control+k')
-  await page.getByRole('combobox').fill('Just the book')
+  await page.getByRole('combobox', { name: 'Search books, pages and actions' }).fill('Just the book')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-panel="details"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Arrange page' }).click()

@@ -465,6 +465,7 @@ export const WORK_TABLES = [
   'work_contributors',
   'work_series',
   'work_genres',
+  'work_media',
   'work_parts',
   'work_tags',
   'work_user_states',

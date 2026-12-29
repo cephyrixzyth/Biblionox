@@ -145,3 +145,13 @@ A rest day without reading doesn't break your streak, and doesn't add to it.
 
 **Preferences** can show and take ratings as stars, or as points out of 10 or 100. Ratings are kept in
 quarter stars, so changing this never changes a rating.
+
+## Recordings and pictures
+
+A book's page has **Recordings and pictures**, for a voice note, a photo of a page, or the whole book read aloud by you for someone who can't be there at bedtime.
+
+- **Record** uses this device's microphone. Pause as often as you like, then **Finish**, listen back, and save. Give a long reading in parts, one for each chapter; they are listed in the order they were made. Keep the page open while recording: the screen is kept on where the browser allows it.
+- **Add a sound file** and **Add a picture** take ones you have already.
+- Only you see them, until you tick **Share with everyone here who can see this book**. An admin can delete shared ones but doesn't see the ones you keep to yourself in the app.
+
+A microphone only works in a browser when the site is opened over https (or on the server itself at `localhost`). Recordings are turned into MP3s, which every device plays, and need ffmpeg on the server; the Docker image has it. The place and phone a photo was taken with are left out. Everything is kept in the `media` folder beside the database and goes into [backups](./backup).

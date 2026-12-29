@@ -18,6 +18,7 @@ export type Route =
   | { name: 'shared'; token: string }
   | { name: 'session'; id: string }
   | { name: 'together'; code: string }
+  | { name: 'start'; workId: string; holdingId: string }
   | { name: 'page'; page: string }
 
 /** A typed or pasted address can hold a stray "%"; that part is then taken as it is written. */
@@ -74,6 +75,9 @@ export function parseRoute(hash: string): Route {
     case 'together':
       // A link to listen to a book at the same time as others.
       return parts[1] ? { name: 'together', code: parts[1] } : { name: 'home' }
+    case 'start':
+      // What a tag or a home-screen button opens: goes on with the book at once.
+      return parts[1] && parts[2] ? { name: 'start', workId: parts[1], holdingId: parts[2] } : { name: 'home' }
     case 'shelves':
       return parts[1] ? { name: 'shelf', id: parts[1] } : { name: 'page', page: 'shelves' }
     case 'podcasts':
@@ -105,6 +109,7 @@ export const href = {
   library: (id?: string) => (id ? `#/library/${encodeURIComponent(id)}` : '#/library'),
   work: (id: string) => `#/work/${encodeURIComponent(id)}`,
   read: (workId: string, holdingId: string, readAlong = false) => `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${readAlong ? '/read-along' : ''}`,
+  start: (workId: string, holdingId: string) => `#/start/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}`,
   side: (...copies: { workId: string; holdingId: string }[]) => `#/side/${copies.map((c) => `${encodeURIComponent(c.workId)}/${encodeURIComponent(c.holdingId)}`).join('/')}`,
   issue: (workId: string, holdingId: string, { list, on, end }: { list?: string; on?: boolean; end?: boolean } = {}) =>
     `#/read/${encodeURIComponent(workId)}/${encodeURIComponent(holdingId)}${list ? `/list/${encodeURIComponent(list)}` : ''}${end ? '/end' : on ? '/on' : ''}`,

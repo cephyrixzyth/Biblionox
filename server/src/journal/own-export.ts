@@ -11,6 +11,7 @@ import {
   Edition,
   Holding,
   LibraryBook,
+  WorkMedia,
   Playlist,
   PlaylistItem,
   Podcast,
@@ -45,6 +46,7 @@ const TABLES: [string, ModelStatic<Model>, string[]][] = [
   ['pronunciations', Pronunciation, ['term', 'say']],
   ['comments', SocialComment, ['text', 'createdAt', 'editedAt']],
   ['borrowed', LibraryBook, ['title', 'author', 'place', 'note', 'dueOn', 'renewals', 'returnedAt', 'createdAt']],
+  ['media', WorkMedia, ['kind', 'title', 'place', 'shared', 'file', 'seconds', 'createdAt']],
   ['requests', BookRequest, ['title', 'author', 'isbn', 'format', 'status', 'note', 'reply', 'createdAt']]
 ]
 

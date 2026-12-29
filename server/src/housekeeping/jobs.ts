@@ -9,6 +9,7 @@ import { tidyActivity } from '../activity/log.js'
 import { evaluateRecentReaders } from '../social/achievements.js'
 import { emptyOldTrash } from './duplicates.js'
 import { applyMoves, planRename } from './rename.js'
+import { sweepMedia } from '../library/work-media.js'
 import { tidyUploads } from './uploads.js'
 
 export const RENAME_APPLY_JOB = 'rename.apply'
@@ -133,6 +134,7 @@ export function defineHousekeepingJobs(queue: JobQueue) {
           await thinProgressHistory()
           await emptyOldTrash()
           await tidyUploads()
+          await sweepMedia()
           await tidyActivity()
           await evaluateRecentReaders()
           await refreshPlannerStats(Work.sequelize!)

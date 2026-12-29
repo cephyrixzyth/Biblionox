@@ -780,5 +780,12 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  // Recordings and pictures with a book
+  'Send a recording or a picture': 'Envía una grabación o una imagen',
+  'You can keep {1} recordings and pictures': 'Puedes guardar {1} grabaciones e imágenes',
+  'That file is too big': 'Ese archivo es demasiado grande',
+  'That recording could not be read': 'No se pudo leer esa grabación',
+  'That recording is empty': 'Esa grabación está vacía',
+
   'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
 }

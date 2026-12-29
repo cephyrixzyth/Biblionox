@@ -28,6 +28,7 @@ beforeAll(async () => {
   dir = tempDir('backup')
   process.env.BACKUP_DIR = path.join(dir, 'backups')
   process.env.COVERS_DIR = path.join(dir, 'covers')
+  process.env.MEDIA_DIR = path.join(dir, 'media')
   db = await freshDatabase()
   queue = new JobQueue()
   defineBackupJobs(queue, db)
@@ -147,8 +148,14 @@ describe('backups', { timeout: 120_000 }, () => {
   it('packs the database and the uploaded covers, and checks that they open', async () => {
     mkdirSync(process.env.COVERS_DIR!, { recursive: true })
     writeFileSync(path.join(process.env.COVERS_DIR!, 'one.jpg'), 'picture')
+    // A recording is kept; one still coming in is not.
+    mkdirSync(process.env.MEDIA_DIR!, { recursive: true })
+    for (const f of ['said.mp3', '.coming.in']) writeFileSync(path.join(process.env.MEDIA_DIR!, f), 'x')
     const { name, covers } = await makeBackup(db)
     expect(covers).toBe(1)
+    const packed: string[] = []
+    await readTar(Readable.from([gunzipSync(readFileSync(backupPath(name)))]), async (e) => (packed.push(e.name), null))
+    expect(packed.filter((n) => n.startsWith('media/'))).toEqual(['media/said.mp3'])
     expect(await checkBackup(name, db)).toMatchObject({ ok: true, problem: null, accounts: 2, covers: 1 })
     // Nothing is left lying about, and what is inside is a real database.
     expect(readdirSync(process.env.BACKUP_DIR!)).toEqual([name])

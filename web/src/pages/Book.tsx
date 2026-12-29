@@ -17,8 +17,12 @@ import { p } from '../panels/text'
 import { AudioTools } from '../player/AudioTools'
 import { api } from '../tools/api'
 import { BookHistory } from '../tools/ActivityPage'
+import { mt } from '../lib/mediaText'
+import { tg } from '../lib/tagsText'
 import { qt } from '../lib/quotesText'
+import { KeptMedia } from '../library/KeptMedia'
 import { Quotes } from '../library/Quotes'
+import { StartLink } from '../library/StartLink'
 import { PrintProgress } from '../tools/PrintProgress'
 import { usePlayer } from '../player/Player'
 import { ListenLater } from '../playlists/Playlists'
@@ -265,6 +269,8 @@ export function Book({ id }: { id: string }) {
     },
     { id: 'parts', title: pt('title'), content: <Parts key={work.id} workId={work.id} admin={admin} /> },
     { id: 'quotes', title: qt('title'), content: <Quotes key={work.id} workId={work.id} /> },
+    { id: 'media', title: mt('title'), content: <KeptMedia key={work.id} workId={work.id} admin={admin} /> },
+    { id: 'start', title: tg('title'), content: <StartLink key={work.id} work={work} /> },
     { id: 'elsewhere', title: p('book.elsewhere'), content: <HeldElsewhere workId={work.id} onAdded={reload} /> },
     { id: 'readalong', title: p('book.readalong'), content: <ReadAlongPanel work={work} /> },
     { id: 'journal', title: t('journal.title'), content: <JournalPanel work={work} /> },

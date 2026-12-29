@@ -36,6 +36,7 @@ import { api, SIGNED_OUT_EVENT } from './tools/api'
 import { DevicesPage } from './devices/DevicesPage'
 import { changeLanguage, PreferencesPage } from './prefs/PreferencesPage'
 import { BorrowedPage } from './library/BorrowedPage'
+import { StartPage } from './library/StartLink'
 import { VocabularyPage } from './vocab/VocabularyPage'
 import { Person, PeopleList } from './pages/People'
 import { Shelf, ShelvesPage } from './shelves/Shelves'
@@ -428,6 +429,8 @@ function Page({ route, onPodcastsChange }: { route: Route; onPodcastsChange: (on
       )
     case 'together':
       return <JoinTogether key={route.code} code={route.code} />
+    case 'start':
+      return <StartPage key={`${route.workId}/${route.holdingId}`} workId={route.workId} holdingId={route.holdingId} />
     case 'side':
       return <SideBySide first={route.first} second={route.second} />
     case 'search':

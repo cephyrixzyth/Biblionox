@@ -2,12 +2,25 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** The kinds of book other apps can hand over. Common ones only: this app then turns up in the menu for each. */
+const BOOK_FILES: Record<string, string[]> = {
+  'application/epub+zip': ['.epub'],
+  'application/pdf': ['.pdf'],
+  'application/vnd.comicbook+zip': ['.cbz'],
+  'application/vnd.comicbook-rar': ['.cbr'],
+  'application/x-mobipocket-ebook': ['.mobi', '.azw3'],
+  'audio/mp4': ['.m4b', '.m4a'],
+  'audio/mpeg': ['.mp3']
+}
+
 export default defineConfig({
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        // Takes in books shared from other apps.
+        importScripts: ['share-books.js'],
         globPatterns: ['**/*.{js,css,html,woff2}'],
         // pdf.js worker and reader chunks are large; keep them precached so books open offline.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
@@ -43,6 +56,15 @@ export default defineConfig({
         display: 'standalone',
         start_url: '.',
         scope: '.',
+        // "Open with" on a computer, once the app is installed there.
+        file_handlers: [{ action: '.', accept: BOOK_FILES }],
+        // The share menu of a phone.
+        share_target: {
+          action: 'share-books',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'books', accept: Object.entries(BOOK_FILES).flat(2) }] }
+        },
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

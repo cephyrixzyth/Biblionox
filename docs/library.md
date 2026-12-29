@@ -88,3 +88,18 @@ A slash in a tag makes a level: `history/rome` sits under `history`. Picking `hi
 filters or in a smart shelf also finds everything tagged with a level below it, and the levels above
 a tag are listed as choices by themselves. A tag hidden from an account hides the levels below it
 too. Every part has to start with a letter and be two or more long, so `24/7` stays one tag.
+
+## Opening books from other apps
+
+Install the web app first (**Install** or **Add to home screen** in the browser's menu). Then, in browsers that allow it:
+
+- On a computer, **Open with → Biblionox** hands over an EPUB, PDF, comic, Kindle or audiobook file. Chrome and Edge do this.
+- On an Android phone, choose **Biblionox** in another app's share menu.
+
+The **Add books** page opens with the names of the files. Nothing is sent to the server until you press **Add to the library**; then they go to the inbox like any others. Safari and Firefox don't offer this, so there, choose or drop the files on that page.
+
+## Tags and links that start a book
+
+**Start with a tag or a link**, on a book's page, gives an address that goes straight on with the book from where you left it: an ebook opens, and an audiobook plays. Put it on a home-screen button, in a shortcut, or on an NFC tag.
+
+In Chrome on an Android phone, **Write it to an NFC tag** writes it for you. On an iPhone, copy the link and write it with any NFC app. The address holds no password, so whoever taps the tag needs an account of their own here, and goes on from their own place. A browser may want one press before it plays sound.

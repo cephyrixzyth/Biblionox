@@ -182,3 +182,52 @@ test('plans a meeting, votes on the next book and starts it with everyone', asyn
   await group.getByRole('button', { name: 'Start it and invite everyone' }).click()
   await expect(page.locator('.social-item').filter({ has: page.getByRole('link', { name: /Mooring Notes/ }) })).toBeVisible()
 })
+
+/** Opens the book for reading and the list of highlights beside it. */
+async function readWithHighlights(page: Page) {
+  await openBook(page, 'The Drift Net')
+  await page.getByRole('link', { name: /^(Read|Resume at \d+%)$/ }).click()
+  await expect(page.locator('.reader-status')).toContainText('Part')
+  await page.getByRole('button', { name: 'Highlights' }).click()
+}
+
+test('shows the passages someone chose to share, without their notes', async ({ page, browser }) => {
+  await signIn(page, PAL)
+  await page.goto('/#/community')
+  const share = page.getByLabel('Let them see the passages I highlight')
+  await expect(share).not.toBeChecked()
+  await share.click()
+  await expect(share).toBeChecked()
+  await readWithHighlights(page)
+  // The words themselves, as a drag over them selects.
+  for (const frame of page.frames().slice(1)) {
+    await frame.evaluate(() => {
+      const words = document.querySelector('h1')?.firstChild
+      if (words) getSelection()!.setBaseAndExtent(words, 0, words, words.textContent!.length)
+    })
+  }
+  await page.getByRole('button', { name: 'Highlight selection', exact: true }).click()
+  await expect(page.locator('.note')).toHaveCount(1)
+
+  const other = await browser.newContext()
+  const theirs = await other.newPage()
+  await signIn(theirs, FRIEND)
+  await readWithHighlights(theirs)
+  await expect(theirs.locator('.note')).toHaveCount(0)
+  await theirs.getByLabel('Show passages others marked').check()
+  await expect(theirs.locator('.note')).toHaveCount(1)
+  await expect(theirs.getByText('Marked by pal')).toBeVisible()
+  // Drawn on the page too, as a line under the words.
+  const lines = () => theirs.evaluate(() => {
+    const view = document.querySelector('foliate-view') as unknown as { renderer: { getContents(): { overlayer?: { element: Element } }[] } }
+    return view.renderer.getContents().reduce((n, c) => n + (c.overlayer?.element.querySelectorAll('g[fill="#8a8a8a"] rect').length ?? 0), 0)
+  })
+  await expect.poll(lines).toBe(1)
+  await theirs.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/others.png` : test.info().outputPath('others.png') })
+  await theirs.getByLabel('Show passages others marked').uncheck()
+  await expect.poll(lines).toBe(0)
+  await theirs.getByLabel('Show passages others marked').check()
+  await theirs.locator('.note').getByRole('button').click()
+  await expect(theirs.locator('.reader-status')).toContainText('Part')
+  await other.close()
+})

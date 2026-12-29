@@ -52,9 +52,9 @@ export interface EpubSettings {
 
 const SETTINGS_KEY = 'biblionox.epub'
 const DEFAULTS: EpubSettings = { flow: 'paginated', fontSize: 100, lineHeight: 1.5, font: 'publisher' }
-/** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
 /** Someone else's mark: a thin grey line, so it isn't taken for one's own. */
 const othersMark = (p: OthersPassage) => ({ value: p.locator, color: '#8a8a8a', style: 'underline' as const })
+/** The notes that can be drawn on the page: those placed by a CFI. One an e-reader wrote its own way is only listed. */
 const drawable = (list: Annotation[]) => list.filter((a) => a.locator?.startsWith('epubcfi('))
 
 export function loadSettings(): EpubSettings {
@@ -191,7 +191,6 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const keyRef = useRef(keyListener)
   keyRef.current = keyListener
 
-  // The names already in use, offered while typing one.
   // Others' passages go on the page, and off it, as the switch says.
   useEffect(() => {
     if (!ready) return
@@ -200,6 +199,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
     for (const p of othersShown()) void viewRef.current?.addAnnotation(othersMark(p))
   }, [ready, otherMarks.shown])
 
+  // The names already in use, offered while typing one.
   useEffect(() => {
     if (panel !== 'notes') return
     void Promise.resolve()

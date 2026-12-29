@@ -312,7 +312,7 @@ test('plays with big buttons, and goes back from a jump', async ({ page }) => {
   await expect(page.locator('.mp-time')).toContainText(/^0:[01]/)
 })
 
-test('keeps shelves inside shelves, and shows the room used and an author page', async ({ page }) => {
+test('keeps shelves inside shelves, and shows the room used', async ({ page }) => {
   await signIn(page, 'reader')
   await page.goto('/#/shelves')
   await page.getByLabel('Name', { exact: true }).fill('Coastal places')
@@ -322,19 +322,30 @@ test('keeps shelves inside shelves, and shows the room used and an author page',
   await page.getByLabel('Name', { exact: true }).fill('Harbour towns')
   await page.getByLabel('Inside').selectOption('Coastal places')
   await page.getByRole('button', { name: 'Make shelf' }).click()
+  // Making a shelf opens it, so the way back up is taken from there.
+  await expect(page.getByRole('heading', { name: 'Harbour towns' })).toBeVisible()
   await page.getByRole('main').getByRole('link', { name: 'Coastal places' }).click()
   await expect(page.getByRole('region', { name: 'Shelves inside' }).getByRole('link', { name: /Harbour towns/ })).toBeVisible()
   await page.goto('/#/storage')
   await expect(page.getByRole('table', { name: 'By kind' })).toContainText('Ebook')
   await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/storage.png` : test.info().outputPath('storage.png') })
-  // The answer is made up here: nothing outside is asked.
-  await page.route('**/api/v2/authors/*/profile', (r) => r.fulfill({ json: { profile: { life: 'Wrote of the sea, and kept a light.\n\nLived by it for forty years.', born: '1901', died: '1980', picture: true, source: 'https://openlibrary.org/authors/OL1A', awards: [{ en: 'Tide Prize', es: null, year: 1950 }] } } }))
-  await page.route('**/api/v2/authors/*/picture*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="220"><rect width="160" height="220" fill="#789"/></svg>' }))
-  await page.goto('/#/authors')
-  await page.locator('.people-grid a').first().click()
-  await page.getByRole('button', { name: 'Find their picture and life' }).click()
-  await expect(page.getByText('Lived by it for forty years.')).toBeVisible()
-  await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/author.png` : test.info().outputPath('author.png') })
+})
+
+test.describe('without the offline copy', () => {
+  // In WebKit, requests go past the made-up answers once the offline copy has taken over the page.
+  test.use({ serviceWorkers: 'block' })
+
+  test("shows an author's picture, life and prizes", async ({ page }) => {
+    await signIn(page, 'reader')
+    // The answer is made up here: nothing outside is asked.
+    await page.route('**/api/v2/authors/*/profile', (r) => r.fulfill({ json: { profile: { life: 'Wrote of the sea, and kept a light.\n\nLived by it for forty years.', born: '1901', died: '1980', picture: true, source: 'https://openlibrary.org/authors/OL1A', awards: [{ en: 'Tide Prize', es: null, year: 1950 }] } } }))
+    await page.route('**/api/v2/authors/*/picture*', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="220"><rect width="160" height="220" fill="#789"/></svg>' }))
+    await page.goto('/#/authors')
+    await page.locator('.people-grid a').first().click()
+    await page.getByRole('button', { name: 'Find their picture and life' }).click()
+    await expect(page.getByText('Lived by it for forty years.')).toBeVisible()
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/author.png` : test.info().outputPath('author.png') })
+  })
 })
 
 test("sets a child's limits and gives a sticker, and the child's book closes", async ({ page, request }) => {

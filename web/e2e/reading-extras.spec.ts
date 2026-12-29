@@ -107,6 +107,8 @@ test('says what a book was like and shows its length in words', async ({ page })
   await page.getByRole('button', { name: 'Cosy' }).click()
   await expect(page.getByRole('button', { name: 'Cosy' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Pace').selectOption('slow')
+  // The list shows the choice once it is saved; a reload before that would drop it.
+  await expect(page.getByLabel('Pace')).toHaveValue('slow')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Cosy' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByLabel('Pace')).toHaveValue('slow')

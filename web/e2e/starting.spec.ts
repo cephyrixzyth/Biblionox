@@ -39,10 +39,12 @@ test('a link goes on with an audiobook, and tapping it again does not start it o
   await page.goto(link)
   const press = page.getByRole('button', { name: 'Play', exact: true }).first()
   const pause = page.getByRole('button', { name: 'Pause' }).first()
-  // Where the browser wants a press first, it is there to be given.
-  await expect(press.or(pause).first()).toBeVisible()
-  if (!(await pause.isVisible())) await press.click()
-  await expect(pause).toBeVisible()
+  // Where the browser wants a press first, it is there to be given. Where it doesn't, Play is
+  // there only until the sound starts, and may go just as it is pressed.
+  await expect(async () => {
+    if (!(await pause.isVisible())) await press.click({ timeout: 1000 })
+    await expect(pause).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
   await expect(page).toHaveURL(/#\/work\//)
   await expect(page.getByRole('heading', { level: 1, name: 'The Keeper' })).toBeVisible()
   await page.evaluate((to) => (location.hash = to), new URL(link).hash)

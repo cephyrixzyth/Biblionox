@@ -511,5 +511,12 @@
   "downloads.removeFinished": "Quitar un libro al terminarlo",
   "downloads.saveNext": "Guardar el siguiente libro de la serie al terminar uno",
   "downloads.needsWifi": "Elegiste guardar libros solo con Wi-Fi. Conéctate a una red Wi-Fi o cámbialo en En este dispositivo.",
-  "social.shareMarks": "Dejar que vean los pasajes que subrayo, nunca mis notas"
+  "social.shareMarks": "Dejar que vean los pasajes que subrayo, nunca mis notas",
+  "lock.setting": "Bloquear con la cara o la huella",
+  "lock.help": "Pregunta al abrir la aplicación y tras un minuto fuera. El libro que escuchas sigue sonando, con sus controles en la pantalla de bloqueo del teléfono.",
+  "lock.prompt": "Desbloquear Biblionox",
+  "lock.locked": "Bloqueado. Usa tu cara o tu huella para seguir.",
+  "lock.open": "Desbloquear",
+  "lock.failed": "No ha funcionado. Inténtalo de nuevo.",
+  "lock.changed": "Las caras o huellas de este teléfono han cambiado. Cierra la sesión y vuelve a entrar con tu contraseña."
 }

@@ -5,6 +5,8 @@ import { useEffect } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
 import { isLight } from '../src/look'
+import { leave } from '../src/leave'
+import { LockScreen } from '../src/LockScreen'
 import { attach, playerState } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
 import { tidyDownloads } from '../src/downloadRules'
@@ -18,7 +20,7 @@ import { usePalette } from '../src/theme'
 import { Loading } from '../src/ui'
 
 function Gate() {
-  const { ready, user, client } = useSession()
+  const { ready, user, client, signOut } = useSession()
   const segments = useSegments()
   const p = usePalette()
 
@@ -58,6 +60,7 @@ function Gate() {
 
   return (
     <>
+      <LockScreen onSignOut={() => leave(client, signOut)} />
       <StatusBar style={isLight(p) ? 'dark' : 'light'} />
       <Stack screenOptions={{ headerTintColor: p.accent, headerStyle: { backgroundColor: p.bg }, headerTitleStyle: { color: p.text }, contentStyle: { backgroundColor: p.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('app.name') }} />

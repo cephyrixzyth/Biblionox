@@ -511,5 +511,12 @@
   "downloads.removeFinished": "Remove a book once it's finished",
   "downloads.saveNext": "Save the next book in the series when one is finished",
   "downloads.needsWifi": "You chose to save books only on Wi-Fi. Connect to Wi-Fi, or change that under On this device.",
-  "social.shareMarks": "Let them see the passages I highlight, never my notes"
+  "social.shareMarks": "Let them see the passages I highlight, never my notes",
+  "lock.setting": "Lock with face or fingerprint",
+  "lock.help": "Asks when you open the app, and after a minute away. A book you're listening to plays on, with its controls on the phone's lock screen.",
+  "lock.prompt": "Unlock Biblionox",
+  "lock.locked": "Locked. Use your face or fingerprint to go on.",
+  "lock.open": "Unlock",
+  "lock.failed": "That didn't work. Try again.",
+  "lock.changed": "The faces or fingerprints on this phone have changed. Sign out, then sign in with your password."
 }

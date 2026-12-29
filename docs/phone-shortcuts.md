@@ -35,3 +35,10 @@ Long-press the app icon for **Resume listening**, **Search**, **Downloads** and 
 The same screens open from links, for your own automations:
 `biblionox://resume`, `biblionox://search?q=words`, `biblionox://downloads`,
 `biblionox://notifications` and `biblionox://book/<id>`.
+
+## App lock
+
+**More**, then **Lock with face or fingerprint**, makes the app ask who you are when it opens and after a minute away.
+What it shows is also covered in the phone's list of open apps. A book you're listening to plays on, and widgets and
+notifications still show titles. If a face or fingerprint is added to the phone later, sign out and in again with your
+password. The lock keeps people who borrow your phone out of the app; it doesn't encrypt saved books.

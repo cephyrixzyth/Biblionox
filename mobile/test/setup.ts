@@ -19,7 +19,8 @@ jest.mock('expo-secure-store', () => {
   return {
     getItemAsync: async (k: string) => data.get(k) ?? null,
     setItemAsync: async (k: string, v: string) => void data.set(k, v),
-    deleteItemAsync: async (k: string) => void data.delete(k)
+    deleteItemAsync: async (k: string) => void data.delete(k),
+    canUseBiometricAuthentication: () => true
   }
 })
 

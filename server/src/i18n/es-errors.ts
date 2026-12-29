@@ -780,6 +780,9 @@ export const esErrors: Record<string, string> = {
   'Noctiflux sent back a file that is not a .{1}; the book was left as it was': 'Noctiflux devolvió un archivo que no es .{1}; el libro quedó como estaba',
   'Noctiflux sent back a .{1} file, not .{2}; the book was left as it was': 'Noctiflux devolvió un archivo .{1} en vez de .{2}; el libro quedó como estaba',
   'The book file was removed while Noctiflux worked on it': 'El archivo del libro se eliminó mientras Noctiflux trabajaba con él',
+  // A photo of a shelf
+  'Send a photo of the shelf': 'Envía una foto de la estantería',
+
   // The order of a shelf
   'A smart shelf is ordered by its rules': 'Una estantería inteligente se ordena por sus reglas',
   'Give the books in order': 'Indica los libros en orden',

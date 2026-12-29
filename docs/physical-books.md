@@ -12,6 +12,14 @@ you already have a printed copy it says so, and only adds another if you ask. Th
 running counts once. **Undo the last one** takes the last book back, along with anything that scan
 created.
 
+## Many from one photo
+
+With an [AI service](./recaps) that can look at pictures, **Scan many in a row** also takes a photo of a whole
+shelf or pile. It lists the titles it could read; put right what it misread, untick what you don't want, and add
+the rest to the chosen shelf at once. Books you have in print already start unticked, and one you have only as an
+ebook gets its print copy. The photo goes to the AI service, made smaller and without the place and time phones
+write into photos, and the server doesn't keep it. A model that can't see pictures answers with an error.
+
 ## Checking a shelf
 
 Under **Check a shelf**, choose the shelf and scan every book on it, then press **Compare with the shelf**.

@@ -17,6 +17,8 @@ import {
   undoPhysicalCopy
 } from '../physical/catalogue.js'
 import { parseCode } from '../physical/isbn.js'
+import { booksInPhoto } from '../physical/shelf-photo.js'
+import { aiConfig, completer } from '../reading/ai.js'
 import { compareShelf } from '../physical/stocktake.js'
 import { labelSheet, labelSvg } from '../physical/labels.js'
 import { importPhysicalCsv, physicalCsv, previewPhysicalCsv } from '../physical/csv.js'
@@ -124,6 +126,31 @@ export function physicalRouter(services: V2Services): Router {
       const result = await lookupCode(services.plugins, code, providerOrder())
       if (result.code.kind === 'copy') return void res.json({ ...result, copy: forViewer(req, await copyDetails(result.code.value)) })
       res.json(result)
+    })
+  )
+  // Every book in one photo of a shelf, read by the AI service. Nothing is added until the person says so.
+  const reading = new Set<string>()
+  r.post(
+    '/physical/shelf-photo',
+    requireUser,
+    memberOnly,
+    express.raw({ type: ['image/*', 'application/octet-stream'], limit: '10mb' }),
+    wrap(async (req, res) => {
+      const c = (services.ai ?? aiConfig)()
+      if (!c) return void res.status(409).json({ error: 'No AI service is set up on this server' })
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('Send a photo of the shelf')
+      const userId = req.user!.get('id') as string
+      if (reading.has(userId)) return void res.status(429).json({ error: 'Wait for the answer to your last question' })
+      reading.add(userId)
+      const gone = new AbortController()
+      res.on('close', () => gone.abort())
+      try {
+        res.json({ books: await booksInPhoto(req.body, await requestAccess(req), completer(c), gone.signal) })
+      } catch (err) {
+        if (!gone.signal.aborted) throw err
+      } finally {
+        reading.delete(userId)
+      }
     })
   )
   // Checks a shelf: what was scanned there against what should be.

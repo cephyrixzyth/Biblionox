@@ -5,8 +5,9 @@ import { useEffect } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { t } from '../src/i18n'
 import { isLight } from '../src/look'
-import { attach } from '../src/player/controller'
+import { attach, playerState } from '../src/player/controller'
 import { restoreCarScreens, syncCarScreens } from '../src/player/carSync'
+import { tidyDownloads } from '../src/downloadRules'
 import { flushMarks } from '../src/marks'
 import { flushQueue } from '../src/progress'
 import { handleNotificationTaps, registerForPush } from '../src/push'
@@ -28,12 +29,16 @@ function Gate() {
     restoreCarScreens(client)
     void flushQueue(client).then(() => syncCarScreens(client))
     void flushMarks(client)
+    // Finished books that were to be taken off, and next ones that waited for Wi-Fi.
+    const tidy = () => void tidyDownloads(client, playerState().book?.holdingId).catch(() => undefined)
+    tidy()
     // Positions saved while offline go out as soon as the connection is back.
     const sub = addNetworkStateListener((n) => {
       if (!n.isInternetReachable && !n.isConnected) return
       void flushQueue(client)
       // Highlights, notes and drawings made offline go out too.
       void flushMarks(client)
+      tidy()
     })
     // Push notifications: asks once, then keeps the server's copy of this phone's token fresh.
     void registerForPush(client).catch(() => undefined)

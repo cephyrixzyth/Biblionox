@@ -2309,8 +2309,9 @@ export class BiblionoxClient {
     return this.request('DELETE', `/api/v2/holdings/${encodeURIComponent(holdingId)}/reading-view`)
   }
 
-  comicNeighbours(holdingId: string, list?: string): Promise<ComicNeighbours> {
-    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list })}`)
+  /** The books before and after this one: comics, or copies of the kind given. */
+  comicNeighbours(holdingId: string, list?: string, format?: string): Promise<ComicNeighbours> {
+    return this.request('GET', `/api/v2/holdings/${encodeURIComponent(holdingId)}/neighbours${query({ list, format })}`)
   }
 
   /** How many pages a comic has, for reading it a page at a time. */

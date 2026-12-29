@@ -174,6 +174,18 @@ into doesn't turn.
 
 The phone has the same choices in the reader's settings, kept on the phone, and uses them for PDFs too.
 
+## Books saved on the phone
+
+**Save on this device** on a book's page keeps a copy on the phone for when there is no connection. At the bottom
+of **On this device** you can choose:
+
+- **Only save on Wi-Fi**: nothing is saved over mobile data. Reading and listening to books that
+  aren't saved still use whatever connection there is.
+- **Remove a book once it's finished**: its copy goes when you close it. Your place, notes and
+  highlights stay on the server, and a book you started again is kept.
+- **Save the next book in the series when one is finished**: for books you had saved. It waits for
+  Wi-Fi if you chose that.
+
 ## Reading ruler
 
 A bar that highlights the lines you're reading and dims the rest of the page. Turn it on with `u`, move it with the arrow keys or by tapping, and set its height and dimming under **Preferences**.

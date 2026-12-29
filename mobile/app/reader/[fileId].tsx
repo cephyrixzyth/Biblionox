@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
+import { bookDone, tidyDownloads } from '../../src/downloadRules'
 import { fileForReading, savedWork, within } from '../../src/downloads'
 import { t } from '../../src/i18n'
 import { keptMarks, listMarks, patchMark, putMark, removeMark } from '../../src/marks'
@@ -127,6 +128,17 @@ export default function Reader() {
       live = false
     }
   }, [client])
+
+  // Closed at its last page, a saved book is finished with.
+  const atEnd = useRef(false)
+  useEffect(
+    () => () => {
+      if (!atEnd.current) return
+      bookDone(holdingId)
+      void tidyDownloads(client, playerState().book?.holdingId).catch(() => undefined)
+    },
+    [client, holdingId]
+  )
 
   // Find the file: from the server, or from the copy saved on this device.
   useEffect(() => {
@@ -287,6 +299,7 @@ export default function Reader() {
       case 'relocate':
         setWhere(msg)
         saver.update({ fraction: msg.fraction, locator: msg.locator, finished: msg.fraction >= 0.999 })
+        atEnd.current = msg.fraction >= 0.999
         break
       case 'selection':
         setSelection(msg.text)

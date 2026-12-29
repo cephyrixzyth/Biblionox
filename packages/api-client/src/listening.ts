@@ -6,6 +6,8 @@ export interface ListeningSettings {
   /** 1 plays as recorded; up to 3. */
   volumeBoost: number
   skipSilence: boolean
+  /** Loud and quiet passages closer together. Servers before this setting leave it out. */
+  evenLoudness?: boolean
   smartRewind: boolean
   shakeToExtend: boolean
   skipBack: number
@@ -16,7 +18,7 @@ export interface ListeningSettings {
 }
 
 /** Only these can differ per book. */
-export type BookSettings = Partial<Pick<ListeningSettings, 'speed' | 'volumeBoost' | 'skipSilence'>>
+export type BookSettings = Partial<Pick<ListeningSettings, 'speed' | 'volumeBoost' | 'skipSilence' | 'evenLoudness'>>
 
 export interface SettingsResponse {
   defaults: Partial<ListeningSettings>
@@ -28,6 +30,7 @@ export const DEFAULT_LISTENING: ListeningSettings = {
   speed: 1,
   volumeBoost: 1,
   skipSilence: false,
+  evenLoudness: false,
   smartRewind: true,
   shakeToExtend: true,
   skipBack: 30,

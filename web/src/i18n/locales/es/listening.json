@@ -7,5 +7,9 @@
   "big": "Botones grandes",
   "big.close": "Cerrar",
   "chapter.next": "Capítulo siguiente",
-  "chapter.previous": "Capítulo anterior"
+  "chapter.previous": "Capítulo anterior",
+  "even": "Igualar lo fuerte y lo suave",
+  "cast": "Reproducir en un altavoz o una tele",
+  "cast.on": "Se reproduce en otro dispositivo",
+  "cast.boosted": "Para reproducir en un altavoz o una tele, quita la amplificación y la igualación del volumen y vuelve a cargar la página."
 }

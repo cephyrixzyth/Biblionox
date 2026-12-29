@@ -4,4 +4,4 @@
 .series-gap { display: grid; gap: 8px; align-content: start; }
 .series-hole { aspect-ratio: 2 / 3; display: grid; place-items: center; border: 2px dashed var(--border); border-radius: var(--radius-md); color: var(--muted); font-size: 28px; }
 .series-gap button { min-height: 40px; }
-.series-parent { margin-bottom: 20px; & form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 10px; } & label { display: grid; gap: 4px; } }
+.series-parent { margin: 20px 0; & form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 10px; } & label { display: grid; gap: 4px; } }

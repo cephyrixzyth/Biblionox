@@ -7,5 +7,9 @@
   "big": "Big buttons",
   "big.close": "Close",
   "chapter.next": "Next chapter",
-  "chapter.previous": "Previous chapter"
+  "chapter.previous": "Previous chapter",
+  "even": "Even out loud and quiet",
+  "cast": "Play on a speaker or TV",
+  "cast.on": "Playing on another device",
+  "cast.boosted": "To play on a speaker or TV, turn off volume boost and evening out, then load the page again."
 }

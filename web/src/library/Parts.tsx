@@ -49,6 +49,7 @@ export function Parts({ workId, admin }: { workId: string; admin: boolean }) {
     })
   return (
     <>
+      <h2>{pt('title')}</h2>
       {parts.length > 0 && text === null && (
         <>
           <p className="muted" role="status">

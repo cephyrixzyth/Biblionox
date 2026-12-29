@@ -131,3 +131,52 @@ test('keeps a clip and plays it, and plays a sample without starting the book', 
   await page.reload()
   await expect(sample).toBeVisible()
 })
+
+test('evens out loud and quiet, and offers a speaker the browser found', async ({ page }) => {
+  // No test machine has a speaker to find, so the browser's own answer is given here.
+  await page.addInitScript(() => {
+    const w = window as unknown as { chain: string[]; asked: number }
+    w.chain = []
+    w.asked = 0
+    // WebKit on Windows has no Web Audio.
+    const connect = window.AudioNode?.prototype.connect
+    if (connect) AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+      w.chain.push(`${this.constructor.name}>${(to[0] as object).constructor.name}`)
+      return (connect as (...a: unknown[]) => AudioNode).apply(this, to)
+    } as typeof connect
+    const remote = Object.assign(new EventTarget(), {
+      state: 'disconnected',
+      watchAvailability: async (say: (yes: boolean) => void) => (say(true), 1),
+      cancelWatchAvailability: async () => undefined,
+      prompt: async () => {
+        w.asked++
+        remote.state = 'connected'
+        remote.dispatchEvent(new Event('connect'))
+      }
+    })
+    Object.defineProperty(HTMLMediaElement.prototype, 'remote', { get: () => remote })
+  })
+  await page.reload()
+  await openBook(page, 'Echo One')
+  await page.getByRole('button', { name: /^(Listen|Resume at .*)$/ }).click()
+  const player = page.getByRole('region', { name: 'Now playing' })
+  await player.getByRole('button', { name: 'Settings' }).click()
+  await player.getByRole('button', { name: 'Play on a speaker or TV' }).click()
+  await expect(player.getByRole('button', { name: 'Playing on another device' })).toBeVisible()
+  // Nothing done to the sound here reaches the other device.
+  const even = player.getByRole('checkbox', { name: 'Even out loud and quiet' })
+  await expect(even).toBeDisabled()
+  await page.evaluate(() => {
+    const remote = document.querySelector('audio')!.remote as unknown as { state: string } & EventTarget
+    remote.state = 'disconnected'
+    remote.dispatchEvent(new Event('disconnect'))
+  })
+  await even.check()
+  if (!(await page.evaluate(() => 'AudioContext' in window))) return
+  await expect(player.getByText(/^To play on a speaker or TV/)).toBeVisible()
+  const chain = () => page.evaluate(() => (window as unknown as { chain: string[] }).chain)
+  await expect.poll(chain).toEqual(expect.arrayContaining(['GainNode>AudioDestinationNode', 'DynamicsCompressorNode>GainNode', 'MediaElementAudioSourceNode>DynamicsCompressorNode']))
+  await player.getByRole('button', { name: 'Use my usual settings' }).click()
+  await expect(even).not.toBeChecked()
+  await expect.poll(async () => (await chain()).at(-1)).toBe('MediaElementAudioSourceNode>GainNode')
+})

@@ -18,12 +18,20 @@ bookmarks are kept on the server, so they follow you between devices.
 | Speed | each book | Change the speed and that book remembers it. |
 | Volume boost | each book | Up to 3× louder than the recording, for quiet narrators. |
 | Skip silence | each book | Jumps over pauses longer than ¾ of a second. The first time, the server finds the book's pauses, which takes a few minutes for a long book. |
+| Even out loud and quiet | each book | Brings whispers and shouting closer together, for a noisy place or a late evening. In the browser. |
 | Smart rewind | every book | After a pause, goes back a little: 3 seconds after a short pause, up to 30 seconds after an hour or more. |
 | Skip buttons | every book | How far back and forward jump. |
 | Shake to restart (phones) | every book | While the sleep timer runs, shaking the phone starts it again (or moves "end of chapter" to the next chapter). |
 
 **Use my usual settings** clears a book's own settings. **Use this book's … for every book**
 makes them your defaults.
+
+## Playing on a speaker or a TV
+
+When the browser finds a device it can send sound to (Chromecast in Chrome and Edge, AirPlay in Safari),
+the player settings have **Play on a speaker or TV**. The device fetches the book from your server itself,
+so it must be able to reach the address you use. Volume boost and evening out work only on the device you
+are listening with, so they are off while something else plays.
 
 ## Sleep timer
 

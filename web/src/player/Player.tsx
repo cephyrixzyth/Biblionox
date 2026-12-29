@@ -44,6 +44,7 @@ import { noteJump, type Jump } from './jumps'
 import './big-player.css'
 import '../readers/evening.css'
 import { NextBookCard } from './NextBookCard'
+import { useCast, type Cast } from './cast'
 import { buildTimeline, chapterAt, formatTime, locate, type Timeline } from './timeline'
 
 interface Session {
@@ -67,6 +68,8 @@ interface PlayerApi {
   playError: boolean
   /** Volume boost can't be used on what is playing (an episode streamed from the show's own site). */
   boostUnavailable: boolean
+  /** Playing on a speaker or a TV. Null while the sound goes through boost, which can't be sent. */
+  cast: Cast | null
   position: number
   /** Length of what's playing, from the catalogue or else from the audio itself. */
   duration: number
@@ -156,10 +159,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const turn = useRef(0)
   /** Where what is playing was started from. */
   const startedAt = useRef(0)
+  const cast = useCast(audio, playing)
   const rate = settings.speed
   const pendingOffset = useRef(0)
   const pausedAt = useRef<number | null>(null)
-  const graph = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null)
+  const graph = useRef<{ ctx: AudioContext; gain: GainNode; source: AudioNode; even: DynamicsCompressorNode } | null>(null)
   // True from switching tracks until the new one has loaded: until then the element still reports
   // the old track's time, which would put the position in the wrong place.
   const switching = useRef(false)
@@ -306,21 +310,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audio.current) audio.current.playbackRate = rate
   }, [rate])
 
-  // Volume boost goes through the Web Audio API, which can go past the element's maximum of 1.
+  const evenLoudness = !!settings.evenLoudness
+  // Volume boost goes through the Web Audio API, which can go past the element's maximum of 1, and
+  // evens out loud and quiet. Sound sent to a speaker or TV doesn't come through here.
   useEffect(() => {
     const el = local.current
-    if (!el || (settings.volumeBoost <= 1 && !graph.current)) return
+    if (!el || (settings.volumeBoost <= 1 && !evenLoudness && !graph.current) || cast.connected) return
     if (!graph.current) {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!Ctx) return
       const ctx = new Ctx()
       const gain = ctx.createGain()
-      ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination)
-      graph.current = { ctx, gain }
+      gain.connect(ctx.destination)
+      // Whatever is louder than a quiet voice is held back six to one, and the whole is raised to make up for it.
+      const even = new DynamicsCompressorNode(ctx, { threshold: -32, knee: 18, ratio: 6, attack: 0.005, release: 0.3 })
+      even.connect(gain)
+      graph.current = { ctx, gain, even, source: ctx.createMediaElementSource(el) }
     }
+    graph.current.source.disconnect()
+    graph.current.source.connect(evenLoudness ? graph.current.even : graph.current.gain)
     graph.current.gain.gain.value = settings.volumeBoost
     void graph.current.ctx.resume().catch(() => undefined)
-  }, [settings.volumeBoost, session])
+  }, [settings.volumeBoost, evenLoudness, session, cast.connected])
 
   // A sleep timer eases the sound down over its last seconds. Where the volume can't be set (some
   // phones' browsers) it plays on as it is and stops all the same.
@@ -459,7 +470,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     session,
     playing,
     playError,
-    boostUnavailable: !!session?.episode && !session.episode.downloaded,
+    boostUnavailable: (!!session?.episode && !session.episode.downloaded) || cast.connected,
+    cast: audio.current === local.current && graph.current ? null : cast,
     position,
     duration,
     rate,
@@ -1104,8 +1116,25 @@ export function SleepPanel({ onDone }: { onDone: () => void }) {
 export function SettingsPanel() {
   const p = usePlayer()
   const s = p.settings
+  const [castError, setCastError] = useState<string | null>(null)
   return (
     <div className="settings">
+      {p.cast ? (
+        (p.cast.available || p.cast.connected) && (
+          <p>
+            <button type="button" aria-pressed={p.cast.connected} onClick={() => void p.cast!.choose().then(() => setCastError(null), (e: Error) => setCastError(e.message))}>
+              {ls(p.cast.connected ? 'cast.on' : 'cast')}
+            </button>
+          </p>
+        )
+      ) : (
+        <p className="muted small">{ls('cast.boosted')}</p>
+      )}
+      {castError && (
+        <p className="error" role="alert">
+          {castError}
+        </p>
+      )}
       <fieldset>
         <legend>{t('player.thisBook')}</legend>
         <label>
@@ -1123,11 +1152,15 @@ export function SettingsPanel() {
           {t('player.skipSilence')}
           {s.skipSilence && p.pausesReady === false && <span className="muted"> {t('player.findingPauses')}</span>}
         </label>
-        <button onClick={() => void p.saveSettings({ speed: null, volumeBoost: null, skipSilence: null }, 'book')}>{t('player.useDefaults')}</button>
+        <label>
+          <input type="checkbox" checked={!!s.evenLoudness && !p.boostUnavailable} disabled={p.boostUnavailable} onChange={(e) => void p.saveSettings({ evenLoudness: e.target.checked }, 'book')} />
+          {ls('even')}
+        </label>
+        <button onClick={() => void p.saveSettings({ speed: null, volumeBoost: null, skipSilence: null, evenLoudness: null }, 'book')}>{t('player.useDefaults')}</button>
       </fieldset>
       <fieldset>
         <legend>{t('player.everyBook')}</legend>
-        <button onClick={() => void p.saveSettings({ speed: s.speed, volumeBoost: s.volumeBoost, skipSilence: s.skipSilence }, 'default')}>{t('player.makeDefault')}</button>
+        <button onClick={() => void p.saveSettings({ speed: s.speed, volumeBoost: s.volumeBoost, skipSilence: s.skipSilence, evenLoudness: !!s.evenLoudness }, 'default')}>{t('player.makeDefault')}</button>
         <label>
           <input type="checkbox" checked={s.smartRewind} onChange={(e) => void p.saveSettings({ smartRewind: e.target.checked }, 'default')} />
           {t('player.smartRewind')}

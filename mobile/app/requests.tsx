@@ -1,10 +1,11 @@
 import type { BookCandidate, RequestFormat } from '@biblionox/api-client'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { formatName } from '../src/BookRow'
 import { t, type StringKey } from '../src/i18n'
 import { useSession } from '../src/session'
 import { space } from '../src/theme'
-import { Body, Button, Field, Heading, Notice } from '../src/ui'
+import { Body, Button, Field, Heading, Notice, Segments } from '../src/ui'
 import { useAsync } from '../src/useAsync'
 
 const FORMATS: RequestFormat[] = ['ebook', 'audiobook', 'comic']
@@ -45,11 +46,7 @@ export default function Requests() {
   return (
     <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3] }} keyboardShouldPersistTaps="handled">
       <Body muted>{t('requests.intro')}</Body>
-      <View style={{ flexDirection: 'row', gap: space[2] }}>
-        {FORMATS.map((f) => (
-          <Button key={f} testID={`format-${f}`} kind={f === format ? 'primary' : 'secondary'} label={t(`requests.format.${f}` as StringKey)} onPress={() => setFormat(f)} />
-        ))}
-      </View>
+      <Segments prefix="format" label={t('library.format')} value={format} options={FORMATS.map((f) => ({ id: f, label: formatName(f) }))} onChange={setFormat} />
       <Field testID="request-search" label={t('requests.search')} value={q} onChangeText={setQ} onSubmitEditing={() => void search()} returnKeyType="search" />
       <View style={{ flexDirection: 'row', gap: space[2] }}>
         <Button testID="request-find" label={t('scan.look')} onPress={() => void search()} busy={busy} disabled={!q.trim()} />
@@ -69,7 +66,7 @@ export default function Requests() {
       {mine.data?.requests.map((r) => (
         <View key={r.id} style={{ gap: space[1] }} testID={`request-${r.id}`}>
           <Body>
-            {r.title} · {t(`requests.format.${r.format}` as StringKey)}
+            {r.title} · {formatName(r.format)}
           </Body>
           <Body muted>{t(`requests.status.${r.status}` as StringKey)}</Body>
           {r.reply ? <Body muted>{r.reply}</Body> : null}

@@ -36,7 +36,7 @@ export function TopicsPage() {
       {topics.data && !topics.data.topics.length && <p>{t('topics.empty')}</p>}
       {!!topics.data?.topics.length && (
         <>
-          <div className="topic-filter" role="group" aria-label={t('topics.filter')}>
+          <div className="tabs" role="group" aria-label={t('topics.filter')}>
             <button type="button" aria-pressed={!topic} onClick={() => setTopic('')}>
               {t('topics.all')}
             </button>
@@ -46,11 +46,8 @@ export function TopicsPage() {
               </button>
             ))}
           </div>
-          <div className="tools-row">
-            <label>
-              {s('annotations.search')}
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-            </label>
+          <div className="toolbar">
+            <input type="search" placeholder={s('annotations.search')} aria-label={s('annotations.search')} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {marks.data && !marks.data.annotations.length && <p>{t('topics.noMatches')}</p>}
         </>

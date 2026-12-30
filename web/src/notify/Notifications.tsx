@@ -68,7 +68,7 @@ export function NotificationsPage() {
   const [tab, setTab] = useState<'list' | 'settings'>('list')
   return (
     <>
-      <div className="row" role="tablist" aria-label={t('notify.title')}>
+      <div className="tabs" role="tablist" aria-label={t('notify.title')}>
         <button role="tab" aria-selected={tab === 'list'} onClick={() => setTab('list')}>
           {t('notify.tab.list')}
         </button>

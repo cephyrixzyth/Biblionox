@@ -10,7 +10,7 @@ For hourly RSS intake, opt in with `REFERENCE_FEEDS_FILE`. Point it at a server-
 
 ## Physical book CSV
 
-Download the physical copy inventory from **Physical books**. Admins can preview and import selected rows. The CSV uses `copy_id,isbn,barcode,title,authors,room,shelf,condition`. Supply a stable copy ID or barcode for each copy and use `|` between author names. Use an existing room and shelf to place the copy. The same ISBN can appear in multiple rows with different copy IDs. Re-importing a known ID leaves that copy and its loans untouched. Loan and borrower records are not included in the inventory export.
+Download the physical copy inventory from **Print books**. Admins can preview and import selected rows. The CSV uses `copy_id,isbn,barcode,title,authors,room,shelf,condition`. Supply a stable copy ID or barcode for each copy and use `|` between author names. Use an existing room and shelf to place the copy. The same ISBN can appear in multiple rows with different copy IDs. Re-importing a known ID leaves that copy and its loans untouched. Loan and borrower records are not included in the inventory export.
 
 ## Where book details come from
 

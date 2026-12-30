@@ -110,6 +110,10 @@ function themeColors(look: PageLook) {
 }
 
 type Panel = null | 'pictures' | 'toc' | 'search' | 'notes' | 'settings' | 'define' | 'translate' | 'guide'
+const panelName = (panel: NonNullable<Panel>): string =>
+  panel === 'pictures'
+    ? rt('pics.title')
+    : t(({ toc: 'reader.contents', search: 'reader.search', notes: 'reader.highlights', settings: 'reader.settings', define: 'reader.define', translate: 'reader.translate', guide: 'guide.title' } as const)[panel])
 
 export default function EpubReader({ work, edition, holding, file, start, readAlong, find }: ReaderProps) {
   const { client } = useApp()
@@ -603,9 +607,6 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button onClick={() => setPanel(panel === 'notes' ? null : 'notes')} aria-pressed={panel === 'notes'}>
           {t('reader.highlights')}
         </button>
-        <button onClick={() => setPanel(panel === 'settings' ? null : 'settings')} aria-pressed={panel === 'settings'}>
-          {t('reader.settings')}
-        </button>
         <button onClick={() => setPanel(panel === 'define' ? null : 'define')} aria-pressed={panel === 'define'}>
           {t('reader.define')}
         </button>
@@ -628,6 +629,11 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         <button onClick={startReadAloud} aria-pressed={readingAloud}>
           {t('readaloud.toggle')}
         </button>
+        {readAlong && (
+          <button onClick={() => setRaOn(!raOn)} aria-pressed={raOn}>
+            {t('readalong.toggle')}
+          </button>
+        )}
         <button onClick={startSpeed} disabled={!ready} aria-pressed={speed}>
           {rt('speed.open')}
         </button>
@@ -639,11 +645,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
             {t('guide.title')}
           </button>
         )}
-        {readAlong && (
-          <button onClick={() => setRaOn(!raOn)} aria-pressed={raOn}>
-            {t('readalong.toggle')}
-          </button>
-        )}
+        <button onClick={() => setPanel(panel === 'settings' ? null : 'settings')} aria-pressed={panel === 'settings'}>
+          {t('reader.settings')}
+        </button>
       </ReaderChrome>
       {narrating && viewRef.current && <NarratorBar view={viewRef.current} pages={openPages.current} onClose={() => setNarrating(false)} />}
       {readingAloud && <ReadAloudBar ra={ra} onClose={() => setReadingAloud(false)} />}
@@ -726,7 +730,9 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
         </div>
         <button className="page-turn next" onClick={() => turn('next')} aria-label={t('reader.next')} />
         {panel && (
-          <aside className="reader-panel">
+          <aside className="reader-panel" aria-label={panelName(panel)}>
+            {/* These two write their own. */}
+            {panel !== 'guide' && panel !== 'pictures' && <h2>{panelName(panel)}</h2>}
             {panel === 'toc' && (
               <>
                 {ready && hasPictureFiles(viewRef.current) && (

@@ -144,7 +144,7 @@ function ConnectionForm({ kind, types, existing, onDone }: { kind: Kind; types: 
       </div>
       {type?.description && <p className="tools-help">{type.description}</p>}
       <div className="tools-actions">
-        <button className="tools-primary" disabled={action.busy}>
+        <button className="primary" disabled={action.busy}>
           {a('common.save')}
         </button>
         <button type="button" onClick={onDone}>
@@ -359,7 +359,7 @@ function ProfileForm({ profile, defaults, onDone }: { profile?: Profile; default
       </fieldset>
       <CustomFormats value={rules.customFormats ?? []} onChange={(customFormats) => setRules((r) => ({ ...r, customFormats }))} />
       <div className="tools-actions">
-        <button className="tools-primary" disabled={action.busy}>
+        <button className="primary" disabled={action.busy}>
           {a('common.save')}
         </button>
         <button type="button" onClick={onDone}>
@@ -517,7 +517,7 @@ function SettingsForm() {
             </label>
           ))}
         </fieldset>
-        <button className="tools-primary" disabled={action.busy}>
+        <button className="primary" disabled={action.busy}>
           {a('common.save')}
         </button>
       </form>

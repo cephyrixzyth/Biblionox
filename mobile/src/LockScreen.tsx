@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AppState, Modal, Switch, Text, View } from 'react-native'
+import { AppState, Modal, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from './i18n'
 import { appMoved, canLock, lockOff, lockOn, unlock, useLock } from './lock'
-import { space, typeScale, usePalette } from './theme'
-import { Body, Button, Notice, Title } from './ui'
+import { space, usePalette } from './theme'
+import { Body, Button, Notice, Toggle, Title } from './ui'
 
 /** Covers everything, the player and reader too, until the phone knows who holds it. A book being listened to plays on. */
 export function LockScreen({ onSignOut }: { onSignOut: () => Promise<void> }) {
@@ -46,7 +46,6 @@ export function LockScreen({ onSignOut }: { onSignOut: () => Promise<void> }) {
 
 /** The switch for it, on phones that have a face or fingerprint set up. */
 export function LockSetting() {
-  const p = usePalette()
   const { on } = useLock()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -63,10 +62,7 @@ export function LockSetting() {
   }
   return (
     <View style={{ gap: space[2] }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 48 }}>
-        <Text style={{ flex: 1, color: p.text, fontSize: typeScale.md }}>{t('lock.setting')}</Text>
-        <Switch testID="lock-setting" accessibilityLabel={t('lock.setting')} value={on} disabled={busy} onValueChange={(to) => void turn(to)} trackColor={{ true: p.accent }} />
-      </View>
+      <Toggle testID="lock-setting" label={t('lock.setting')} value={on} disabled={busy} onChange={(to) => void turn(to)} />
       <Body muted>{t('lock.help')}</Body>
       <Notice kind="error" message={error} testID="lock-setting-error" />
     </View>

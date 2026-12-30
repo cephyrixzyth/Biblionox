@@ -114,7 +114,7 @@ export function ShelfPhoto({ shelfId, onChanged }: { shelfId: string; onChanged:
               </li>
             ))}
           </ul>
-          <button type="button" className="tools-primary" disabled={!!busy || !chosen} onClick={() => void add()}>
+          <button type="button" className="primary" disabled={!!busy || !chosen} onClick={() => void add()}>
             {busy === 'adding' ? sp('adding') : sp('add', { count: chosen })}
           </button>
         </>

@@ -10,7 +10,7 @@ async function signIn(page: Page) {
 }
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -31,7 +31,7 @@ test('library shows format chips and the shelf location', async ({ page }) => {
   await openBook(page, 'The Lantern')
   await expect(page.getByText('Study, shelf B3')).toBeVisible()
   await expect(page.locator('.chips').first()).toContainText('Ebook')
-  await expect(page.locator('.chips').first()).toContainText('On the shelf')
+  await expect(page.locator('.chips').first()).toContainText('Print')
 })
 
 test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => {
@@ -50,6 +50,17 @@ test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => 
   await page.getByRole('link', { name: 'Back to book' }).click()
   await page.reload()
   await expect(page.getByRole('link', { name: /Resume at \d+%/ })).toBeVisible()
+})
+
+test('on a phone the reader keeps its tools on one row, and all of them can be reached', async ({ page }) => {
+  await openBook(page, 'The Lantern')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: /^(Read|Resume)/ }).first().click()
+  await expect(page.locator('.reader-status')).toContainText('Chapter')
+  expect((await page.locator('.reader-tools').boundingBox())!.height).toBeLessThan(60)
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Reading settings' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reading settings' })).toBeInViewport()
 })
 
 test('reads a PDF page by page and searches it', async ({ page }) => {

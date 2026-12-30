@@ -427,28 +427,6 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
       <ReaderChrome workId={work.id} title={work.title} onTurn={(to) => (paged ? turn : scrollStrip)(to === 'next' ? 1 : -1)} place={page} pictures status={ready ? [t('reader.page', { page: String(page + 1), total: String(pages.length) }), timeLeft].filter(Boolean).join(' · ') : null}>
         <button
           onClick={() => {
-            setShowMarks((s) => !s)
-            setShowSettings(false)
-            setShowPages(false)
-            setShowWords(false)
-          }}
-          aria-pressed={showMarks}
-        >
-          {t('reader.bookmarks')}
-        </button>
-        <button
-          onClick={() => {
-            setShowSettings((s) => !s)
-            setShowMarks(false)
-            setShowPages(false)
-            setShowWords(false)
-          }}
-          aria-pressed={showSettings}
-        >
-          {t('reader.settings')}
-        </button>
-        <button
-          onClick={() => {
             setShowPages((s) => !s)
             setShowWords(false)
             setShowMarks(false)
@@ -457,6 +435,17 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
           aria-pressed={showPages}
         >
           {rt('pages.title')}
+        </button>
+        <button
+          onClick={() => {
+            setShowMarks((s) => !s)
+            setShowSettings(false)
+            setShowPages(false)
+            setShowWords(false)
+          }}
+          aria-pressed={showMarks}
+        >
+          {t('reader.bookmarks')}
         </button>
         {canTranslate && (
           <button
@@ -476,6 +465,17 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
             {mk('magnifier')}
           </button>
         )}
+        <button
+          onClick={() => {
+            setShowSettings((s) => !s)
+            setShowMarks(false)
+            setShowPages(false)
+            setShowWords(false)
+          }}
+          aria-pressed={showSettings}
+        >
+          {t('reader.settings')}
+        </button>
       </ReaderChrome>
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       {empty && !error && <p className="error">{t('reader.noPages')}</p>}
@@ -554,12 +554,14 @@ export default function ComicReader({ work, holding, file, start, list, end }: R
         )}
         {showPages && ready && (
           <aside className="reader-panel" aria-label={rt('pages.title')}>
+            <h2>{rt('pages.title')}</h2>
             <PageGrid total={pages.length} page={page} marked={marks.bookmarks.map((b) => b.page)} picture={async (i) => pages[i]} onOpen={jumpTo} />
           </aside>
         )}
         {showWords && ready && <ComicWords fileId={file.id} pages={layout === 'webtoon' ? [page] : shown} rtl={rtl} />}
         {showSettings && settings && (
-          <aside className="reader-panel settings">
+          <aside className="reader-panel settings" aria-label={t('reader.settings')}>
+            <h2>{t('reader.settings')}</h2>
             <fieldset>
               <legend>{t('reader.layout')}</legend>
               {(

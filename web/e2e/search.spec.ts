@@ -59,7 +59,7 @@ test('the bell shows unread notifications, and settings choose what arrives', as
   await bell.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible()
   await page.getByRole('button', { name: /^Requested book ready/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Library', exact: true })).toBeVisible()
   await page.goto('/#/notifications')
   await expect(page.getByRole('button', { name: /^Requested book ready/ })).not.toContainText('(unread)')
   await page.getByRole('tab', { name: 'Settings' }).click()

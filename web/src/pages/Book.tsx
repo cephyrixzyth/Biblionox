@@ -5,6 +5,7 @@ import { CoverEditor } from '../components/CoverEditor'
 import { Cover, CoverBackdrop, FormatChips } from '../components/WorkCard'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { s } from '../tools/strings'
 import { useCoverColour } from '../lib/coverColour'
 import { useCrumb } from '../lib/crumb'
 import { furtherElsewhere } from '../lib/further'
@@ -109,7 +110,7 @@ function HoldingRow({ work, edition, holding, onChange }: { work: WorkDetail; ed
   if (holding.kind === 'physical') {
     return (
       <>
-        <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : t('format.physical')}</p>
+        <p>{holding.room || holding.shelf ? t('work.shelf', { room: holding.room ?? '', shelf: holding.shelf ?? '' }) : s('physical.noShelf')}</p>
         <PrintProgress holdingId={holding.id} onSaved={onChange} />
       </>
     )

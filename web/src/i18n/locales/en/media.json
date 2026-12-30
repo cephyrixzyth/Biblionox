@@ -25,7 +25,7 @@
   "sharedByYou": "Shared by you",
   "delete": "Delete",
   "deleteNamed": "Delete {name}",
-  "deleteSure": "Delete {name}? It can't be brought back.",
+  "deleteSure": "Delete {name}? This can't be undone.",
   "noMicrophone": "The microphone could not be used. Allow it for this site in your browser, then try again.",
   "badPicture": "That picture could not be read."
 }

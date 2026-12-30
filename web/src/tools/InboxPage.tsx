@@ -153,7 +153,7 @@ function ReviewSheet({ id, onClose }: { id: string; onClose: (changed: boolean) 
       <Notice message={action.message} />
       <div className="tools-actions">
         <button
-          className="tools-primary"
+          className="primary"
           disabled={action.busy || !form.title.trim() || !form.libraryId}
           onClick={() =>
             action.run(async () => {
@@ -236,7 +236,7 @@ function RenameTools() {
         </button>
         {plan && plan.total - plan.conflicts > 0 && (
           <button
-            className="tools-primary"
+            className="primary"
             disabled={action.busy}
             onClick={() =>
               action.run(async () => {

@@ -39,6 +39,11 @@ export function ReaderChrome({ workId, title, children, status, onTurn, place, p
           ←
         </a>
         <span className="reader-title">{title}</span>
+        {status && (
+          <span className="reader-status" aria-live="polite">
+            {status}
+          </span>
+        )}
         <div className="reader-tools">{children}</div>
         {onTurn && <ComfortMenu onTurn={onTurn} place={place} pictures={pictures} />}
         <SoundsButton />
@@ -47,11 +52,6 @@ export function ReaderChrome({ workId, title, children, status, onTurn, place, p
         <button ref={hide} type="button" className="reader-hide-bar" aria-label={rt('bar.hide')} title={rt('bar.hide')} onClick={() => setAway(true)}>
           <ChevronUp size={18} aria-hidden="true" />
         </button>
-        {status && (
-          <span className="reader-status" aria-live="polite">
-            {status}
-          </span>
-        )}
       </header>
     </>
   )

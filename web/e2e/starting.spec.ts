@@ -5,7 +5,7 @@ async function openBook(page: Page, title: string, user = 'quill') {
   await page.getByLabel('Username').fill(user)
   await page.getByLabel('Password').fill('turn the page')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).first().click()
   await expect(page.getByRole('heading', { name: 'Start with a tag or a link' })).toBeVisible()

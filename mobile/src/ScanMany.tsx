@@ -80,7 +80,7 @@ export function ScanMany({ code, onUndone }: { code: { value: string; at: number
         <>
           <Heading>{t('scan.putOn')}</Heading>
           {shelves.map((s) => (
-            <Button key={s.id ?? 'none'} kind={s.id === shelfId ? undefined : 'secondary'} label={s.id === shelfId ? `✓ ${s.name}` : s.name} onPress={() => setShelfId(s.id)} />
+            <Button key={s.id ?? 'none'} kind={s.id === shelfId ? 'primary' : 'secondary'} selected={s.id === shelfId} label={s.name} onPress={() => setShelfId(s.id)} />
           ))}
         </>
       ) : null}

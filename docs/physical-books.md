@@ -1,6 +1,6 @@
 # Physical books
 
-The **Physical** page catalogues the print books on your shelves: scan a barcode (or type an ISBN)
+The **Print books** page catalogues the print books on your shelves: scan a barcode (or type an ISBN)
 to add a copy, sort copies into rooms and shelves, lend them out with a due date and reminders,
 print QR labels that open the copy's page, and import or export the list as CSV.
 
@@ -8,7 +8,7 @@ print QR labels that open the copy's page, and import or export the list as CSV.
 
 Tick **Scan many in a row** (on a phone, press the button of the same name), choose the shelf, and
 hold up one barcode after another. The camera stays open and each book is added as it is read. If
-you already have a printed copy it says so, and only adds another if you ask. The same barcode twice
+you already have a print copy it says so, and only adds another if you ask. The same barcode twice
 running counts once. **Undo the last one** takes the last book back, along with anything that scan
 created.
 
@@ -61,12 +61,12 @@ languages when their tesseract data is installed.
 ## Wishlist
 
 **Want in print** on a book's page (shown when the library has no print copy of it) puts the book
-on your wishlist, which is listed on the Physical page with its ISBN. Each person has their own
+on your wishlist, which is listed on the Print books page with its ISBN. Each person has their own
 list. When a print copy of the book is added, it comes off everyone's list.
 
 ## What your books cost
 
-**What your print books cost**, at the end of the **Physical** page, adds up the prices saved with your
+**What your print books cost**, at the end of the **Print books** page, adds up the prices saved with your
 copies, by currency and by the year each was bought. Guests don't see it.
 
 ## Books you borrowed

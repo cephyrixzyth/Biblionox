@@ -53,7 +53,7 @@ export function CommunityPage() {
             )}
           </div>
           <Notice message={action.message} />
-          <div className="row" role="tablist" aria-label={s('tabs')}>
+          <div className="tabs" role="tablist" aria-label={s('tabs')}>
             {(['feed', 'people', 'recommended', 'together'] as const).map((id) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
                 {s(`tab.${id}`)}
@@ -314,7 +314,7 @@ function Feed() {
   if (error) return <p className="error">{error}</p>
   return (
     <section aria-label={s('tab.feed')}>
-      <div className="row social-filter" role="group" aria-label={s('feed.show')}>
+      <div className="tabs" role="group" aria-label={s('feed.show')}>
         {(['everyone', 'following'] as const).map((id) => (
           <button key={id} aria-pressed={only === id} onClick={() => setOnly(id)}>
             {s(`feed.${id}`)}

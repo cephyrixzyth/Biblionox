@@ -139,7 +139,7 @@
   "requests.declineReply": "Motivo (lo verá quien lo pidió)",
   "requests.withdraw": "Retirar",
   "requests.link": "Enlazar con un libro",
-  "requests.linkSearch": "Libro de la biblioteca que responde a \"{title}\"",
+  "requests.linkSearch": "Libro de la biblioteca que responde a «{title}»",
   "requests.linkFind": "Buscar",
   "requests.linkThis": "Usar este libro",
   "requests.linkThisFor": "Usar {title}",

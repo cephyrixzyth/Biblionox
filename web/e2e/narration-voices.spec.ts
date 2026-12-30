@@ -24,7 +24,7 @@ test('each character gets a voice in the audiobook made from an ebook', async ({
   await page.getByLabel('Username').fill('reader')
   await page.getByLabel('Password').fill('turn the page')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Lantern')
   await page.locator('.card-title', { hasText: 'The Lantern' }).click()
 

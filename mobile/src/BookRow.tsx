@@ -2,7 +2,7 @@ import type { WorkSummary } from '@biblionox/api-client'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, ScrollView, Text, View } from 'react-native'
-import { t } from './i18n'
+import { t, type StringKey } from './i18n'
 import { useLook } from './look'
 import { sourceOf } from './serverHeaders'
 import { useSession } from './session'
@@ -24,6 +24,11 @@ export function BookCover({ work, size = 48 }: { work: Pick<WorkSummary, 'id' | 
     />
   )
 }
+
+const FORMATS = ['ebook', 'audiobook', 'comic', 'physical', 'store']
+
+/** What a format is called on the screen. */
+export const formatName = (format: string): string => (FORMATS.includes(format) ? t(`format.${format}` as StringKey) : format)
 
 /** Highest progress across a work's copies, 0..1. */
 export function workFraction(w: Pick<WorkSummary, 'progress'>): number {
@@ -52,7 +57,7 @@ export function BookRow({ work, detail, testID }: { work: Pick<WorkSummary, 'id'
             {by}
           </Text>
         ) : null}
-        <Text style={{ color: p.muted, fontSize: typeScale.xs }}>{detail ?? work.formats.join(' · ')}</Text>
+        <Text style={{ color: p.muted, fontSize: typeScale.xs }}>{detail ?? work.formats.map(formatName).join(' · ')}</Text>
         {fraction > 0 && fraction < 1 ? <ProgressBar value={fraction} /> : null}
       </View>
     </Pressable>

@@ -1,6 +1,15 @@
-/* Filters that take several values. */
-.multi-pick { display: grid; gap: 4px; align-content: start; min-width: 0; }
-.multi-pick select, .year-field input { min-height: 40px; max-width: 16em; }
-.multi-pick ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; max-width: 20em; }
-.multi-pick li button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
-.year-field input { width: 6em; }
+/* The filters of the library and of a smart shelf: fields of one width, their names above them. */
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 14px 16px; align-items: end; }
+.filters label { display: grid; gap: 4px; min-width: 0; font-size: 14px; color: var(--muted); }
+.filters :is(select, input:not([type=checkbox])) { width: 100%; }
+.filters label.checkbox { display: flex; align-items: center; gap: 8px; min-height: var(--control); color: var(--text); }
+.filters > a { min-height: var(--control); align-content: center; font-size: 14px; }
+.filter-panel { margin: 0 0 16px; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.filters > .active-filters { grid-column: 1 / -1; margin: 0; }
+
+/* What the list is narrowed to. */
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 20px; font-size: 14px; }
+.active-filters ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.filter-chip { min-height: 32px; padding: 3px 10px; border-color: var(--accent-line); border-radius: 999px; background: var(--accent-soft); font-size: 13px; }
+@media (max-width: 900px) { .filter-chip { min-height: 40px; padding-inline: 14px; } }
+@media (max-width: 720px) { .filter-panel.filters, .filter-panel .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

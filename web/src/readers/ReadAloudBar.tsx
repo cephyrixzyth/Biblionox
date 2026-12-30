@@ -134,7 +134,7 @@ export function ReadAloudBar({ ra, onClose }: { ra: ReturnType<typeof useReadAlo
       </button>
       {words && <PronunciationEditor workId={ra.workId} voice={prefs.engine === 'server' ? (prefs.voice ?? undefined) : undefined} serverVoices={prefs.engine === 'server'} onChange={ra.reload} />}
       <span className="readalong-now" aria-live="off">
-        {ra.error ? t('error.generic', { message: ra.error }) : (ra.text ?? t('readaloud.hint'))}
+        {ra.error ? (/^[a-z]+(-[a-z]+)*$/.test(ra.error) ? t('readaloud.failed') : t('error.generic', { message: ra.error })) : (ra.text ?? t('readaloud.hint'))}
       </span>
       <button
         onClick={() => {

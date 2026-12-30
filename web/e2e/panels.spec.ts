@@ -179,7 +179,7 @@ test.describe('without the offline copy', () => {
 test('text size, spacing, labels and an accent of your own', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/appearance')
-  await expect(page.getByRole('heading', { level: 1, name: 'Look and spacing' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Appearance' })).toBeVisible()
   const height = () => page.locator('.look-page h2').first().evaluate((el) => el.getBoundingClientRect().height)
   const normal = await height()
   await page.getByRole('radio', { name: 'Larger' }).check()

@@ -44,7 +44,7 @@ export function Stocktake({ shelfId, onChanged }: { shelfId: string; onChanged: 
       <Scanner continuous onCode={(code) => (keep([...codes, code]), setResult(null))} />
       <p role="status">{rt('check.scanned', { count: codes.length })}</p>
       <div className="actions">
-        <button type="button" className="tools-primary" disabled={action.busy || !codes.length} onClick={() => action.run(() => compare(codes))}>
+        <button type="button" className="primary" disabled={action.busy || !codes.length} onClick={() => action.run(() => compare(codes))}>
           {rt('check.compare')}
         </button>
         <button type="button" disabled={!codes.length} onClick={() => (keep([]), setResult(null))}>

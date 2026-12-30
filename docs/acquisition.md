@@ -3,7 +3,7 @@
 Biblionox can watch for books you want, find them through indexers you set
 up, hand them to your download client, check what comes back, and file it
 into a library. It is off until an admin adds at least one indexer and one
-download client under **Sources**.
+download client under **Download sources**.
 
 Only use it for material you have the right to download.
 
@@ -158,7 +158,7 @@ limits can't use lists.
   queue, and time the server or client was off, is not counted.
 - A book is downloaded automatically at most 3 times a week.
 
-The hours and the weekly limit are under **Sources → Import and request
+The hours and the weekly limit are under **Download sources → Import and request
 settings**. **Search now** and releases you pick yourself are never held back.
 
 ## Paths

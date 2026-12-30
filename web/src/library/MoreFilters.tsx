@@ -1,50 +1,29 @@
-import type { LibraryFacet, LibraryFacets, WorkRules } from '@biblionox/api-client'
-import { X } from 'lucide-react'
+import type { LibraryFacet, WorkRules } from '@biblionox/api-client'
 import { useEffect, useState } from 'react'
-import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
 import { ways } from '../lib/waysText'
 import { href } from '../router'
 import { languageName } from '../lib/languageName'
+import { useFacets } from './facets'
 import './filters.css'
 
-/** One filter that takes several values: a list to pick from, and what is picked as buttons that take it off. */
-function MultiPick({ label, any, chosen, options, onChange, name }: { label: string; any: string; chosen: string[]; options: LibraryFacet[]; onChange: (v: string[] | undefined) => void; name: (value: string) => string }) {
+/** One filter that takes several values: a list to pick from. What is picked shows with the other filters that are on. */
+function MultiPick({ label, any, chosen, options, onChange, name }: { label: string; any: string; chosen: string[]; options: LibraryFacet[]; onChange: (v: string[]) => void; name: (value: string) => string }) {
   if (!options.length && !chosen.length) return null
   return (
-    <div className="multi-pick">
-      <label>
-        {label}
-        <select value="" onChange={(e) => e.target.value && onChange([...chosen, e.target.value])}>
-          <option value="">{any}</option>
-          {options
-            .filter((o) => !chosen.includes(o.value))
-            .map((o) => (
-              <option key={o.value} value={o.value}>
-                {name(o.value)} ({o.books})
-              </option>
-            ))}
-        </select>
-      </label>
-      {chosen.length > 0 && (
-        <ul aria-label={label}>
-          {chosen.map((v) => (
-            <li key={v}>
-              <button
-                type="button"
-                aria-label={t('filters.drop', { name: name(v) })}
-                onClick={() => {
-                  const rest = chosen.filter((x) => x !== v)
-                  onChange(rest.length ? rest : undefined)
-                }}
-              >
-                {name(v)} <X size={14} aria-hidden="true" />
-              </button>
-            </li>
+    <label>
+      {label}
+      <select value="" onChange={(e) => e.target.value && onChange([...chosen, e.target.value])}>
+        <option value="">{chosen.length ? t('filters.another') : any}</option>
+        {options
+          .filter((o) => !chosen.includes(o.value))
+          .map((o) => (
+            <option key={o.value} value={o.value}>
+              {name(o.value)} ({o.books})
+            </option>
           ))}
-        </ul>
-      )}
-    </div>
+      </select>
+    </label>
   )
 }
 
@@ -53,7 +32,7 @@ function YearField({ label, value, placeholder, onChange }: { label: string; val
   const [text, setText] = useState(value ? String(value) : '')
   useEffect(() => setText((old) => (value ? String(value) : old.length === 4 ? '' : old)), [value])
   return (
-    <label className="year-field">
+    <label>
       {label}
       <input
         inputMode="numeric"
@@ -75,7 +54,7 @@ function ClassField({ label, hint, value, ok, onChange }: { label: string; hint:
   const [text, setText] = useState(value ?? '')
   useEffect(() => setText((old) => (value ?? (ok.test(old) ? '' : old))), [value, ok.source])
   return (
-    <label className="year-field">
+    <label>
       {label}
       <input
         maxLength={24}
@@ -93,18 +72,7 @@ function ClassField({ label, hint, value, ok, onChange }: { label: string; hint:
 
 /** Genre, tag, publisher, language and year, offering what is on the books there are. */
 export function MoreFilters({ rules, set }: { rules: WorkRules; set: (patch: Partial<WorkRules>) => void }) {
-  const { client } = useApp()
-  const [facets, setFacets] = useState<LibraryFacets | null>(null)
-  useEffect(() => {
-    let live = true
-    client.libraryFacets().then(
-      (f) => live && setFacets(f),
-      () => undefined
-    )
-    return () => {
-      live = false
-    }
-  }, [client])
+  const facets = useFacets()
 
   const pick = (key: 'genres' | 'tags' | 'publishers' | 'languages', label: StringKey, any: StringKey) => {
     const options = facets?.[key] ?? []

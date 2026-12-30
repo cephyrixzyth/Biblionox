@@ -27,8 +27,9 @@ After each action the page says how many books it was done for and lists the one
 Under **Filters** you can narrow the list by format, reading status, rating, favourites, when a book
 was added, and also by genre, tag, publisher, language and the years it was published. Choosing
 several genres (or tags, publishers or languages) shows books with any of them; different filters
-must all match. The lists offer only what is on books you can see. The filters are part of the page
-address, so a filtered view can be bookmarked, and **Save as smart shelf** keeps them as a shelf.
+must all match. The lists offer only what is on books you can see. Every filter that is on shows above
+the books, with the fields open or closed: press one to take it off, or **Clear filters** for all of
+them. The filters are part of the page address, so a filtered view can be bookmarked, and **Save as smart shelf** keeps them as a shelf.
 
 ## Author pages
 
@@ -69,7 +70,7 @@ theirs the next time their details are looked up; select them and choose **Look 
 **Browse by class**, under **Filters**, goes through the library one level at a time. The filters
 also take the start of a number: `82` is all of English literature, `QA76` is computing. Order the
 list by either number to see it as it would stand on the shelves; books with no number come last.
-Printed labels for physical copies show the number too.
+Labels for print copies show the number too.
 
 ## Pick for me
 

@@ -21,7 +21,7 @@ server runs, such as libraries, accounts and the inbox folder, are made in the a
 | `LIBRARY_SCAN_MINUTES` | `60` | How often every library's folders are scanned for new, changed and missing files. `0` turns scheduled scans off (scan from the Libraries page instead); the shortest gap is 5 minutes |
 | `PROGRESS_HISTORY_DAYS` | `30` | Reading and listening places are saved every few seconds. After this many days only the first place and the last place of each day are kept for each book, which is all the statistics and journal need. `0` keeps everything |
 | `TRASH_DAYS` | `30` | Files deleted from the Duplicates page go to a `.biblionox-trash` folder inside their library folder first. After this many days they are deleted for good. `0` never empties the trash, so you can empty it yourself |
-| `ACTIVITY_DAYS` | `365` | How long the activity log (Manage, Activity) keeps entries. `0` keeps them all |
+| `ACTIVITY_DAYS` | `365` | How long the activity log (Manage, Change history) keeps entries. `0` keeps them all |
 | `CACHE_DIR` | a folder in the system temp folder (`/data/cache` in the Docker image) | Converted files for e-readers and other things that can be made again |
 | `ALLOW_PRIVATE_FETCH` | off | The server refuses to fetch podcast feeds, episodes, free books, covers and non-admin notification addresses that point inside your own network. Set to `on` if one of yours really lives there |
 | `COVERS_DIR` | `covers` beside the SQLite database (`/data/covers` in Docker), else `data/covers` | Covers that admins upload on a book's page. Keep it with your backups |

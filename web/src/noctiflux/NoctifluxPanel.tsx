@@ -5,7 +5,6 @@ import { Notice, useAction, useLoad } from '../tools/ui'
 import { ACTIVE, bytes, hf, type NoctifluxKey, type Run } from './strings'
 
 interface HoldingOffer {
-  enabled: boolean
   custom?: boolean
   files: { id: string; name: string; actions: string[]; transcript: boolean }[]
   runs: Run[]
@@ -33,7 +32,7 @@ export function RunLine({ run, onCancel }: { run: Run; onCancel?: () => void }) 
   )
 }
 
-/** On a book's copy: what Noctiflux can do to its files, and how earlier sends went. */
+/** On a book's copy: what can be done to its files, and how earlier work went. */
 export function NoctifluxPanel({ holdingId, onChanged }: { holdingId: string; onChanged: () => Promise<void> }) {
   const { user } = useApp()
   const [open, setOpen] = useState(false)
@@ -59,7 +58,7 @@ export function NoctifluxPanel({ holdingId, onChanged }: { holdingId: string; on
 
   if (!['admin', 'user'].includes(user.role)) return null
   const data = offer.data
-  if (!data?.enabled) return null
+  if (!data) return null
   const anything = data.files.some((f) => f.actions.length || f.transcript) || data.runs.length || (data.custom && user.role === 'admin')
   if (!anything) return null
 

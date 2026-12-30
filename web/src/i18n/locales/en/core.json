@@ -467,6 +467,7 @@
   "login.demoFill": "Fill it in",
   "nav.devices": "E-readers and apps",
   "nav.noctiflux": "Noctiflux",
+  "nav.fileTools": "File tools",
   "nav.trackers": "Trackers and imports",
   "admin.writeMetadata": "Write book details into the files (EPUB, CBZ, audio tags) when they change",
   "admin.joinBooks": "When a scan finds another format or copy of a book that is already here (same ISBN, or same title and author), add it to that book",

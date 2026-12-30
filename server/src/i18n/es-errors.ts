@@ -476,7 +476,7 @@ export const esErrors: Record<string, string> = {
   // Noctiflux
   'Set the Noctiflux address first': 'Indica antes la dirección de Noctiflux',
   'Set the Noctiflux address and API token first': 'Indica antes la dirección y el token de API de Noctiflux',
-  'Choose what Noctiflux should do': 'Elige qué debe hacer Noctiflux',
+  'Choose what to do with the file': 'Elige qué hacer con el archivo',
   'Only admins can run any flow': 'Solo los administradores pueden ejecutar cualquier flujo',
   'Choose an action that works on library books': 'Elige una acción que sirva para libros de la biblioteca',
   'Choose a library or some books': 'Elige una biblioteca o algunos libros',
@@ -773,7 +773,7 @@ export const esErrors: Record<string, string> = {
   'Use a language code such as en or fr': 'Usa un código de idioma como en o fr',
   'Set the FileDrop address to upload files to Noctiflux': 'Indica la dirección de FileDrop para subir archivos a Noctiflux',
   'Set the Forge address and worker key first': 'Indica antes la dirección de Forge y su clave',
-  'This Noctiflux run was deleted': 'Esta ejecución de Noctiflux se borró',
+  'This run was deleted': 'Este trabajo se borró',
   "Noctiflux didn't queue {1}. Check the path mapping: Noctiflux must see the staging folder": 'Noctiflux no puso {1} en la cola. Revisa la equivalencia de rutas: Noctiflux debe ver la carpeta de paso',
   'No FileDrop flow number is set for this action': 'Esta acción no tiene ningún número de flujo de FileDrop',
   "Noctiflux couldn't finish the flow ({1})": 'Noctiflux no pudo terminar el flujo ({1})',
@@ -896,5 +896,19 @@ export const esErrors: Record<string, string> = {
   "The folder for the copies can't be made: {1}": 'No se puede crear la carpeta para las copias: {1}',
   'There is too little room left on the disk for the copies': 'Queda muy poco espacio en el disco para las copias',
   'Only {1} of {2} bytes arrived': 'Solo llegaron {1} de {2} bytes',
-  'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido'
+  'No free file name for the converted book': 'No queda ningún nombre libre para el libro convertido',
+  // Work on files
+  'The file helper stopped': 'El ayudante de archivos se detuvo',
+  'The file helper stopped: {1}': 'El ayudante de archivos se detuvo: {1}',
+  'The archive needs a password': 'El archivo comprimido necesita una contraseña',
+  "The archive is packed in a way that can't be read": 'El archivo está comprimido de una forma que no se puede leer',
+  'The archive is empty': 'El archivo comprimido está vacío',
+  'There are too many files in the archive': 'Hay demasiados archivos dentro del archivo comprimido',
+  'There is too little room left on the disk to unpack the archive': 'Queda muy poco espacio en el disco para descomprimir el archivo',
+  "The archive is split over several files, which can't be unpacked here": 'El archivo comprimido está dividido en varias partes y no se puede descomprimir aquí',
+  'RAR and 7z archives over 1 GB have to be unpacked by hand': 'Los archivos RAR y 7z de más de 1 GB hay que descomprimirlos a mano',
+  "This server can't draw pictures, so pages can't be shrunk": 'Este servidor no puede dibujar imágenes, así que no se pueden reducir las páginas',
+  'This can only be done by Noctiflux': 'Esto solo lo puede hacer Noctiflux',
+  'The new file came out wrong; the book was left as it was': 'El archivo nuevo salió mal; el libro quedó como estaba',
+  'The book file was removed while it was being worked on': 'El archivo del libro se eliminó mientras se trabajaba con él'
 }

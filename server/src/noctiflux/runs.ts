@@ -7,11 +7,14 @@ import { inTurn } from '../jobs/turns.js'
 import { Edition, File, Holding, NoctifluxRun, Setting } from '../model/index.js'
 import { ACTIONS, extOf, fits, isAction, type ActionId } from './actions.js'
 import { FILE_STATUS, NoctifluxError, type FetchLike } from './client.js'
-import { desk, drop, fromNoctifluxPath, loadSettings, NOCTIFLUX_SETTING, toNoctifluxPath, type NoctifluxSettings } from './config.js'
+import { desk, drop, fromNoctifluxPath, loadSettings, NOCTIFLUX_SETTING, toNoctifluxPath, workerFor, type NoctifluxSettings } from './config.js'
+import { laterPart } from '../library/unpack.js'
 import { moveFile, putAside, replaceInboxFile, replaceLibraryFile } from './swap.js'
 
 export const NOCTIFLUX_FLOW_JOB = 'noctiflux.flow'
 export const NOCTIFLUX_FORGE_JOB = 'noctiflux.forge'
+/** Work on a file that Biblionox does itself. */
+export const OWN_FILE_JOB = 'files.work'
 /** Variable a "Biblionox: Unpack archive" flow reads for where to put the files. */
 export const UNPACK_VARIABLE = 'BiblionoxUnpackTo'
 const ACTIVE = ['queued', 'sending', 'waiting', 'collecting']
@@ -110,7 +113,6 @@ export function startRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun
 async function beginRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun> {
   if (!isAction(req.action)) throw new Refused('Unknown Noctiflux action')
   const s = await loadSettings()
-  if (!s.enabled) throw new Refused('Noctiflux is turned off; turn it on in Admin, Noctiflux')
   const action = ACTIONS[req.action]
   let source: string
   const row: Record<string, unknown> = { kind: action.kind, action: action.id, status: 'queued', requestedBy: req.requestedBy ?? null }
@@ -125,25 +127,30 @@ async function beginRun(queue: JobQueue, req: RunRequest): Promise<NoctifluxRun>
     if (action.kind !== 'flow' || !fits(action, source)) throw new Refused(`"${action.id}" can't take a .${extOf(source)} file`)
   } else throw new Refused('Say which file to send')
   if (!existsSync(source)) throw new Refused('The file is missing on disk')
-  if (action.kind === 'flow') {
+  // A flow named for this one run is Noctiflux' to do, whoever does the action otherwise.
+  const own = !req.flowUid && workerFor(s, action.id, source) === 'own'
+  if (own) row.kind = 'own'
+  else if (!s.enabled) throw new Refused('Noctiflux is turned off; turn it on in Admin, Noctiflux')
+  else if (action.kind === 'flow') {
     const flow = flowFor(s, action.id, req.flowUid)
     if (req.action === 'custom' && !flow.uid) throw new Refused('Choose the Noctiflux flow to run')
     if (action.id === 'unpack' && s.transport !== 'shared') throw new Refused('Unpacking needs shared folders, since Noctiflux writes the files straight into the inbox')
     Object.assign(row, { flowUid: flow.uid, flowName: flow.name })
   }
   const busy = await NoctifluxRun.findOne({ where: { sourcePath: source, status: { [Op.in]: ACTIVE } } })
-  if (busy) throw new Refused('Noctiflux is already working on this file')
+  if (busy) throw new Refused('This file is already being worked on')
   row.sourcePath = source
   row.originalSize = (await stat(source)).size
   const run = await NoctifluxRun.create(row)
-  const job = await queue.enqueue(action.kind === 'flow' ? NOCTIFLUX_FLOW_JOB : NOCTIFLUX_FORGE_JOB, { runId: run.get('id') })
+  const job = await queue.enqueue(own ? OWN_FILE_JOB : action.kind === 'flow' ? NOCTIFLUX_FLOW_JOB : NOCTIFLUX_FORGE_JOB, { runId: run.get('id') })
   await run.update({ jobId: job.get('id') })
   return run
 }
 
-/** Every file of the given books that an action fits, for bulk runs. */
+/** Every file of the given books that an action fits and someone here can do it for, for bulk runs. */
 export async function filesForAction(action: ActionId, where: { libraryId?: string; workIds?: string[] }, limit = 500) {
   const info = ACTIONS[action]
+  const s = await loadSettings()
   const holdings = await Holding.findAll({
     where: where.libraryId ? { libraryId: where.libraryId } : {},
     attributes: ['id'],
@@ -156,7 +163,7 @@ export async function filesForAction(action: ActionId, where: { libraryId?: stri
   for (const h of holdings) {
     const format = (h.get('edition') as Edition).get('format') as string
     for (const f of (h.get('files') as File[]) ?? []) {
-      if (!fits(info, f.get('path') as string, format)) continue
+      if (!fits(info, f.get('path') as string, format) || !workerFor(s, action, f.get('path') as string)) continue
       // A forge action works on the whole audiobook, so one file of it is enough.
       out.push(f.get('id') as string)
       if (info.kind === 'forge') break
@@ -191,7 +198,7 @@ export const stagingFor = (s: NoctifluxSettings, runId: string) => path.join(s.s
 
 async function load(runId: string) {
   const run = await NoctifluxRun.findByPk(runId)
-  if (!run) throw new Error('This Noctiflux run was deleted')
+  if (!run) throw new Error('This run was deleted')
   return run
 }
 
@@ -204,10 +211,10 @@ async function fail(run: NoctifluxRun, s: NoctifluxSettings, error: unknown, sta
 }
 
 /** Where an archive in the inbox is unpacked: a folder next to it, named after it. */
-const unpackFolder = (source: string) => path.join(path.dirname(source), path.basename(source, path.extname(source)))
+export const unpackFolder = (source: string) => path.join(path.dirname(source), path.basename(source, path.extname(source)))
 
 /** Wraps a stage so a failure is written on the run before the job records it. */
-function guarded<P extends { runId: string }, S extends Record<string, unknown>>(name: string, body: (ctx: StageContext<P, S>, run: NoctifluxRun, s: NoctifluxSettings) => Promise<void>) {
+export function guarded<P extends { runId: string }, S extends Record<string, unknown>>(name: string, body: (ctx: StageContext<P, S>, run: NoctifluxRun, s: NoctifluxSettings) => Promise<void>) {
   return {
     name,
     async run(ctx: StageContext<P, S>) {
@@ -235,7 +242,7 @@ interface FlowState extends Record<string, unknown> {
 const isDrop = (remote: string) => remote.startsWith('drop:')
 
 /** Whether a file starts like a zip archive, as every EPUB and CBZ does. */
-async function isZip(file: string) {
+export async function isZip(file: string) {
   const handle = await open(file, 'r')
   try {
     const head = Buffer.alloc(4)
@@ -415,31 +422,32 @@ export async function cancelRun(queue: JobQueue, runId: string) {
   return run
 }
 
-/** Files in the inbox the inbox rules send to Noctiflux. */
+/** What the inbox rules do to a file, or null to leave it as it is. */
 export function inboxActionFor(s: NoctifluxSettings, file: string): ActionId | null {
   const ext = extOf(file)
-  if (s.inbox.unpack && s.transport === 'shared' && ACTIONS.unpack.inputs.includes(ext)) return 'unpack'
-  if (s.inbox.comics && ['cbr', 'cb7'].includes(ext)) return 'comic-cbz'
-  if (s.inbox.ebooks && ext === 'mobi') return 'ebook-epub'
-  return null
+  const action = ACTIONS.unpack.own.includes(ext) ? 'unpack' : ['cbr', 'cb7', 'cbt'].includes(ext) ? 'comic-cbz' : ext === 'mobi' ? 'ebook-epub' : null
+  if (!action || !s.inbox[action === 'unpack' ? 'unpack' : action === 'comic-cbz' ? 'comics' : 'ebooks']) return null
+  // The first part of a split archive stands for all of them.
+  if (action === 'unpack' && laterPart(file)) return null
+  return workerFor(s, action, file) && action
 }
 
-/** Inbox paths Noctiflux is working on now, which the inbox scan leaves alone. */
+/** Inbox paths being worked on now, which the inbox scan leaves alone. */
 export async function busyInboxPaths(): Promise<Set<string>> {
   const rows = await NoctifluxRun.findAll({ where: { fileId: null, status: { [Op.in]: ACTIVE } }, attributes: ['sourcePath'] })
   return new Set(rows.map((r) => r.get('sourcePath') as string))
 }
 
 /**
- * Applies the inbox rules: sends archives, CBR/CB7 comics and non-EPUB ebooks lying in the inbox
- * to Noctiflux. Returns how many were sent. Files with a run going are skipped.
+ * Applies the inbox rules: hands over archives, CBR/CB7 comics and MOBI ebooks lying in the inbox
+ * to be worked on. Returns how many were sent. Files with a run going are skipped.
  */
 export async function applyInboxRules(queue: JobQueue, root: string): Promise<number> {
   const s = await loadSettings()
-  if (!s.enabled || !(s.inbox.unpack || s.inbox.comics || s.inbox.ebooks)) return 0
+  if (!(s.inbox.unpack || s.inbox.comics || s.inbox.ebooks)) return 0
   const busy = await busyInboxPaths()
-  // A file Noctiflux couldn't do is not sent again by every scan: it waits in the inbox as it is
-  // until the file changes or the Noctiflux settings are saved again (a fixed path mapping, say).
+  // A file that couldn't be done is not sent again by every scan: it waits in the inbox as it is
+  // until the file changes or the settings are saved again (a fixed path mapping, say).
   const settingsSaved = ((await Setting.findByPk(NOCTIFLUX_SETTING))?.get('updatedAt') as Date | undefined) ?? new Date(0)
   const failedSize = new Map<string, number>()
   for (const r of await NoctifluxRun.findAll({ where: { fileId: null, status: 'failed', createdAt: { [Op.gt]: settingsSaved } }, attributes: ['sourcePath', 'originalSize'], order: [['createdAt', 'DESC']], limit: 5000 })) {
@@ -462,7 +470,6 @@ export async function applyInboxRules(queue: JobQueue, root: string): Promise<nu
       else if (e.isFile()) {
         const action = inboxActionFor(s, p)
         if (!action || busy.has(p)) continue
-        if (action !== 'unpack' && !s.actions[action]?.flowUid && !s.actions[action]?.dropFlow) continue
         if (failedSize.has(p) && failedSize.get(p) === (await stat(p).catch(() => null))?.size) continue
         try {
           await startRun(queue, { action, inboxPath: p })

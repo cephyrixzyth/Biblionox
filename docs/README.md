@@ -27,7 +27,8 @@ These pages are also built into the documentation site: `npm run docs:dev` to pr
 - [Searchable copies of scanned PDFs](pdf-ocr.md)
 - [Books in another format](converting-books.md): EPUB, KEPUB, MOBI and text from Kindle books, FB2 and documents
 - [Books on another computer](books-elsewhere.md): copy them in over WebDAV or SFTP
-- [Noctiflux](noctiflux.md): converting ebooks and comics, unpacking downloads, transcripts and loudness
+- [File tools](file-tools.md): converting comics and ebooks for good, smaller comic pages, unpacking downloads
+- [Noctiflux](noctiflux.md): converting PDFs, transcripts and loudness with a separate server
 - [Your reading journal and stats](journal.md)
 - [Search](search.md)
 - [Notifications](notifications.md): push, webhooks, ntfy and Apprise

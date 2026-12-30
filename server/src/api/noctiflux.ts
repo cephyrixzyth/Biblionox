@@ -4,7 +4,7 @@ import { requireUser } from '../auth/index.js'
 import type { JobQueue } from '../jobs/queue.js'
 import { File, Holding, Edition, NoctifluxRun } from '../model/index.js'
 import { ACTIONS, fits, isAction, type ActionId } from '../noctiflux/actions.js'
-import { desk, forge, loadSettings, publicSettings, saveSettings } from '../noctiflux/config.js'
+import { desk, forge, loadSettings, publicSettings, saveSettings, workerFor } from '../noctiflux/config.js'
 import { installFlows } from '../noctiflux/flows.js'
 import { readTranscript, transcriptPath } from '../noctiflux/forge.js'
 import { existsSync } from 'node:fs'
@@ -29,8 +29,9 @@ function requireMember(req: Request, res: Response, next: NextFunction) {
 const notFound = (message: string) => Object.assign(new Error(message), { status: 404 })
 
 /**
- * The Noctiflux bridge (/api/v2/noctiflux/...): settings and flow set-up for admins, sending a
- * book's file to a flow or Forge task, following runs, and transcripts.
+ * Work on files (/api/v2/noctiflux/...): converting, shrinking and unpacking, by Biblionox itself or
+ * by Noctiflux. Settings and flow set-up for admins, starting work on a book's file, following it,
+ * and transcripts.
  */
 export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueue }): Router {
   const r = express.Router()
@@ -108,15 +109,17 @@ export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueu
       const id = String(req.params.id)
       if (!UUID.test(id) || !(await canSeeHolding(await accessFor(req.user!), id))) throw notFound('Copy not found')
       const s = await loadSettings()
-      if (!s.enabled) return void res.json({ enabled: false, files: [], runs: [] })
       const holding = await Holding.findByPk(id, { include: [{ model: File, as: 'files' }, { model: Edition, as: 'edition' }] })
       if (!holding) throw notFound('Copy not found')
       const format = (holding.get('edition') as Edition).get('format') as string
-      const files = ((holding.get('files') as File[]) ?? []).map((f) => {
+      // Databases give rows in any order they like.
+      const place = (f: File) => (f.get('trackIndex') as number | null) ?? Infinity
+      const inOrder = [...((holding.get('files') as File[]) ?? [])].sort((x, y) => (place(x) === place(y) ? (x.get('path') as string).localeCompare(y.get('path') as string) : place(x) - place(y)))
+      const files = inOrder.map((f) => {
         const p = f.get('path') as string
         const actions = Object.values(ACTIONS)
           .filter((a) => !a.inboxOnly && a.id !== 'custom' && fits(a, p, format))
-          .filter((a) => (a.kind === 'forge' ? !!s.forgeUrl : !!(s.transport === 'shared' ? s.actions[a.id]?.flowUid : s.actions[a.id]?.dropFlow)))
+          .filter((a) => workerFor(s, a.id, p))
           .map((a) => a.id)
         return { id: f.get('id') as string, name: p.split(/[\\/]/).pop()!, actions, transcript: existsSync(transcriptPath(f.get('id') as string)) }
       })
@@ -125,7 +128,7 @@ export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueu
       for (const f of files) {
         f.actions = f.actions.filter((a) => ACTIONS[a].kind !== 'forge' || (!seen.has(a) && (seen.add(a), true)))
       }
-      res.json({ enabled: true, custom: s.transport === 'shared', files, runs: (await runsFor({ holdingId: id }, 10)).map(runJson) })
+      res.json({ custom: s.enabled && s.transport === 'shared', files, runs: (await runsFor({ holdingId: id }, 10)).map(runJson) })
     })
   )
 
@@ -134,7 +137,7 @@ export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueu
     ...member,
     wrap(async (req, res) => {
       const body = (req.body ?? {}) as { action?: unknown; fileId?: unknown; flowUid?: unknown }
-      if (!isAction(body.action)) throw new Error('Choose what Noctiflux should do')
+      if (!isAction(body.action)) throw new Error('Choose what to do with the file')
       const fileId = String(body.fileId ?? '')
       if (!UUID.test(fileId) || !(await canSeeFile(await accessFor(req.user!), fileId))) throw notFound('File not found')
       if (body.action === 'custom' && req.user!.get('role') !== 'admin') throw Object.assign(new Error('Only admins can run any flow'), { status: 403 })

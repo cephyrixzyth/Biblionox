@@ -5,13 +5,14 @@ import { Job } from '../model/index.js'
 import { indexSoon } from '../search/indexer.js'
 import type { FetchLike } from './client.js'
 import { defineNoctifluxForgeJob } from './forge.js'
-import { defineNoctifluxFlowJob } from './runs.js'
+import { defineOwnFileJob } from './own.js'
+import { defineNoctifluxFlowJob, type RunOptions } from './runs.js'
 
-export { NOCTIFLUX_FLOW_JOB, NOCTIFLUX_FORGE_JOB } from './runs.js'
+export { NOCTIFLUX_FLOW_JOB, NOCTIFLUX_FORGE_JOB, OWN_FILE_JOB } from './runs.js'
 
-/** Registers the Noctiflux jobs: flow runs on files, and Forge tasks on audiobooks. */
+/** Registers the jobs that work on files: Biblionox's own, Noctiflux flows, and Forge tasks on audiobooks. */
 export function defineNoctifluxJobs(queue: JobQueue, sequelize: Sequelize, options: { fetch?: FetchLike } = {}) {
-  defineNoctifluxFlowJob(queue, {
+  const files: RunOptions = {
     fetch: options.fetch,
     // A converted or unpacked inbox file is picked up by scanning the inbox again.
     onInboxChanged: async () => {
@@ -20,6 +21,8 @@ export function defineNoctifluxJobs(queue: JobQueue, sequelize: Sequelize, optio
     },
     // A book now in a new format (MOBI to EPUB) can be searched inside.
     onFileChanged: () => indexSoon(queue)
-  })
+  }
+  defineOwnFileJob(queue, files)
+  defineNoctifluxFlowJob(queue, files)
   defineNoctifluxForgeJob(queue, sequelize, { fetch: options.fetch })
 }

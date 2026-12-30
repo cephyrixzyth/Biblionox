@@ -313,6 +313,7 @@ export function writeFixtures(dir) {
     pdf: path.join(dir, 'harbor.pdf'),
     cbz: path.join(dir, 'tides.cbz'),
     cbr: path.join(dir, 'waves.cbr'),
+    convertible: path.join(dir, 'kites.cbr'),
     panels: path.join(dir, 'gulls.cbz'),
     track1: path.join(dir, 'chorus-01.wav'),
     track2: path.join(dir, 'chorus-02.wav'),
@@ -332,6 +333,7 @@ export function writeFixtures(dir) {
   writeFileSync(files.pdf, pdf())
   writeFileSync(files.cbz, cbz())
   writeFileSync(files.cbr, cbr())
+  writeFileSync(files.convertible, cbr())
   writeFileSync(files.panels, panelComic())
   writeFileSync(files.track1, wav(6))
   writeFileSync(files.track2, wav(6))

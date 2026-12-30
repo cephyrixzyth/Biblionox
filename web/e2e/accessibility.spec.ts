@@ -36,6 +36,7 @@ const PAGES = [
   '#/arcs',
   '#/inbox',
   '#/health',
+  '#/file-tools',
   '#/doctor',
   '#/sources',
   '#/trackers',

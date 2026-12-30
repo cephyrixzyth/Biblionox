@@ -71,6 +71,8 @@ await addWork(sequelize, { title: 'Harbor Notes', editions: [{ format: 'ebook', 
 await addWork(sequelize, { title: 'Tides', editions: [{ format: 'comic', holdings: local([files.cbz]) }] })
 await addWork(sequelize, { title: 'Gulls', editions: [{ format: 'comic', holdings: local([files.panels]) }] })
 await addWork(sequelize, { title: 'Waves', editions: [{ format: 'comic', holdings: local([files.cbr]) }] })
+// Turned into a CBZ for good by the file tools test.
+await addWork(sequelize, { title: 'Kites', editions: [{ format: 'comic', holdings: local([files.convertible]) }] })
 await addWork(sequelize, { title: 'Echo One', editions: [{ format: 'audiobook', holdings: local([files.echo1], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Echo Two', editions: [{ format: 'audiobook', holdings: local([files.echo2], { audio: 4 }) }] })
 await addWork(sequelize, { title: 'Chorus', editions: [{ format: 'audiobook', holdings: local([files.track1, files.track2], { audio: 6 }) }] })

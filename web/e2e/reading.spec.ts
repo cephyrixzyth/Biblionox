@@ -52,6 +52,17 @@ test('reads an EPUB, keeps the place and offers to resume', async ({ page }) => 
   await expect(page.getByRole('link', { name: /Resume at \d+%/ })).toBeVisible()
 })
 
+test('on a phone the reader keeps its tools on one row, and all of them can be reached', async ({ page }) => {
+  await openBook(page, 'The Lantern')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: /^(Read|Resume)/ }).first().click()
+  await expect(page.locator('.reader-status')).toContainText('Chapter')
+  expect((await page.locator('.reader-tools').boundingBox())!.height).toBeLessThan(60)
+  await page.getByRole('button', { name: 'Reading settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Reading settings' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reading settings' })).toBeInViewport()
+})
+
 test('reads a PDF page by page and searches it', async ({ page }) => {
   await openBook(page, 'Harbor Notes')
   await page.getByRole('link', { name: 'Read', exact: true }).click()

@@ -11,6 +11,15 @@ export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-360000}
 
 # On a failed flow, print what was on screen: CI can't show screenshots.
 on_fail() {
+  # First of all, what the app is busy with: now and then it has stood still for a minute.
+  local pid
+  pid="$(pgrep -x Biblionox | head -1 || true)"
+  if [ -n "$pid" ]; then
+    sample "$pid" 5 -file "$out/app-sample.txt" > /dev/null 2>&1 || true
+    ps -o %cpu,time,rss -p "$pid" || true
+  fi
+  uptime || true
+  xcrun simctl spawn booted log show --last 4m --style compact --predicate 'process == "Biblionox"' > "$out/app.log" 2>/dev/null || true
   echo "::group::Screen when the flow failed"
   maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|resource-id|hintText)" *: *"[^"]+"' | head -120 || true
   echo "::endgroup::"

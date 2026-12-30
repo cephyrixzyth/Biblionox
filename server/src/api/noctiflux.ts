@@ -112,7 +112,10 @@ export function noctifluxRouter(options: { sequelize: Sequelize; queue?: JobQueu
       const holding = await Holding.findByPk(id, { include: [{ model: File, as: 'files' }, { model: Edition, as: 'edition' }] })
       if (!holding) throw notFound('Copy not found')
       const format = (holding.get('edition') as Edition).get('format') as string
-      const files = ((holding.get('files') as File[]) ?? []).map((f) => {
+      // Databases give rows in any order they like.
+      const place = (f: File) => (f.get('trackIndex') as number | null) ?? Infinity
+      const inOrder = [...((holding.get('files') as File[]) ?? [])].sort((x, y) => (place(x) === place(y) ? (x.get('path') as string).localeCompare(y.get('path') as string) : place(x) - place(y)))
+      const files = inOrder.map((f) => {
         const p = f.get('path') as string
         const actions = Object.values(ACTIONS)
           .filter((a) => !a.inboxOnly && a.id !== 'custom' && fits(a, p, format))

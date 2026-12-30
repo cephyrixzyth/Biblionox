@@ -17,7 +17,8 @@ import { GuidePanel } from '../../src/reader/GuidePanel'
 import { TapSettings } from '../../src/reader/TapSettings'
 import { buzz } from '../../src/buzz'
 import { chunk, loadLook, readerLook, saveLook, type LookSettings } from '../../src/reader/look'
-import { inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
+import { CHINESE, inkKey, MARK_COLORS, MARKER_WIDTHS, pageFromLocator, PAGE_FONTS, PEN_WIDTHS, readerFormat, type FromReader, type PhoneMarkTool, type TocEntry, type ToReader } from '../../src/reader/protocol'
+import { CHINESE_JS } from '../../src/reader/chinese.generated'
 import { READER_HTML } from '../../src/reader/reader-html.generated'
 import { loadSpeech, phoneSpeaker, RATES, saveSpeech, voicesFor, type SpeechSettings } from '../../src/reader/speech'
 import { useSession } from '../../src/session'
@@ -78,6 +79,13 @@ export default function Reader() {
   const loadRef = useRef(0)
 
   const post = (msg: ToReader) => web.current?.injectJavaScript(`window.reader.receive(${JSON.stringify(msg)});true;`)
+  /** Gives the page the words for switching Chinese characters, once, if they are wanted. */
+  const hasChinese = useRef(false)
+  const giveChinese = (wanted: LookSettings['chinese']) => {
+    if (wanted === 'book' || hasChinese.current) return
+    hasChinese.current = true
+    web.current?.injectJavaScript(`${CHINESE_JS};true;`)
+  }
 
   const rules = useRef<PronunciationRule[]>([])
   const speaker = useMemo(() => phoneSpeaker(() => speechRef.current, (id, error) => post({ type: 'said', id, error }), () => rules.current), [])
@@ -220,6 +228,7 @@ export default function Reader() {
     if (load !== loadRef.current) return
     for (const piece of chunk(data)) post({ type: 'chunk', data: piece })
     const start = bestPosition(holdingId, found.progress)
+    if (reflowable) giveChinese(look.chinese)
     post({
       type: 'open',
       format,
@@ -238,7 +247,10 @@ export default function Reader() {
   }, [found, marksReady])
 
   useEffect(() => {
-    if (opened) post({ type: 'look', look: readerLook(look, p) })
+    if (opened) {
+      if (reflowable) giveChinese(look.chinese)
+      post({ type: 'look', look: readerLook(look, p) })
+    }
     saveLook(look)
   }, [look, p, opened])
 
@@ -286,6 +298,7 @@ export default function Reader() {
     switch (msg.type) {
       case 'ready':
         readyRef.current = true
+        hasChinese.current = false
         loadRef.current++
         // A reloaded page needs the book again.
         sentRef.current = false
@@ -638,6 +651,14 @@ export default function Reader() {
                 ]}
                 onChange={(flow) => setLook((l) => ({ ...l, flow }))}
               />
+              {reflowable ? (
+                <>
+                  <Text style={{ color: p.text, fontSize: typeScale.md }}>{t('reader.font')}</Text>
+                  <Segments prefix="font" label={t('reader.font')} value={look.font} options={PAGE_FONTS.map((id) => ({ id, label: t(`reader.font.${id}`) }))} onChange={(font) => setLook((l) => ({ ...l, font }))} />
+                  <Text style={{ color: p.text, fontSize: typeScale.md }}>{t('reader.chinese')}</Text>
+                  <Segments prefix="chinese" label={t('reader.chinese')} value={look.chinese} options={CHINESE.map((id) => ({ id, label: t(`reader.chinese.${id}`) }))} onChange={(chinese) => setLook((l) => ({ ...l, chinese }))} />
+                </>
+              ) : null}
               {format === 'comic' ? (
                 <>
                   <Toggle label={t('reader.rtl')} value={look.rtl} onChange={(rtl) => setLook((l) => ({ ...l, rtl }))} />

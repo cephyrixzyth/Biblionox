@@ -2,7 +2,10 @@ import { narrationSeconds, type NarrationChapter, type NarrationInfo, type WorkD
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context'
 import { t, type StringKey } from '../i18n'
+import { ways } from '../lib/waysText'
 import { readingFeatures } from './LookupPanel'
+import { castOf, spread, type CastChoice } from './narrationCast'
+import { NarrationCastEditor } from './NarrationCastEditor'
 import { PronunciationEditor } from './PronunciationEditor'
 import './narration.css'
 
@@ -26,6 +29,9 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
   const [edited, setEdited] = useState(0)
   const [book, setBook] = useState<{ chapters: NarrationChapter[]; sample: string } | null>(null)
   const [picked, setPicked] = useState<Set<number>>(new Set())
+  /** The voice of each character; null while the whole book has one voice. An empty choice is the narrator's voice. */
+  const [cast, setCast] = useState<CastChoice | null>(null)
+  const [looking, setLooking] = useState(false)
   const [hearing, setHearing] = useState(false)
   const sample = useRef<HTMLAudioElement | null>(null)
   const canMake = ['admin', 'user'].includes(user.role)
@@ -68,10 +74,24 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
 
   if (!hasEpub || !data?.configured) return null
 
+  async function eachTheirOwn(on: boolean) {
+    setError(null)
+    if (!on) return setCast(null)
+    setLooking(true)
+    try {
+      const { people } = await client.narrationSpeakers(work.id)
+      setCast(spread(people, voices, voice))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLooking(false)
+    }
+  }
+
   async function start() {
     setError(null)
     try {
-      await client.startNarration(work.id, { voice: voice || undefined, speed, ...(book ? { chapters: [...picked].sort((a, b) => a - b) } : {}) })
+      await client.startNarration(work.id, { voice: voice || undefined, speed, ...(book ? { chapters: [...picked].sort((a, b) => a - b) } : {}), ...(cast ? { voices: castOf(cast) } : {}) })
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -113,7 +133,7 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
       {data.narrations.map((n) => (
         <div key={n.id} className="row" style={{ alignItems: 'center' }}>
           <span>
-            {n.voice} · {stateText(n)}
+            {n.voices ? ways('cast.several', { voice: n.voice }) : n.voice} · {stateText(n)}
           </span>
           {ACTIVE.includes(n.state) && <progress max={1} value={n.progress} aria-label={t('narration.title')} />}
           {canMake && (
@@ -174,6 +194,9 @@ export function NarrationPanel({ work, onMade }: { work: WorkDetail; onMade: () 
             {t('narration.start')}
           </button>
         </div>
+      )}
+      {canMake && !busy && book && voices.length > 1 && (
+        <NarrationCastEditor cast={cast} voices={voices} busy={looking} onSwitch={(on) => void eachTheirOwn(on)} onChange={setCast} />
       )}
       {canMake && !busy && (
         <details className="narration-chapters">

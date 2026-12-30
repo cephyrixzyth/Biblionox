@@ -173,6 +173,16 @@ Every reader on the web has **Background sounds**: rain, waves, fire, wind or a 
 
 Upload your own fonts (TTF, OTF, WOFF or WOFF2, up to 5 MB each and 20 each person) under **Preferences**, then pick them in the reader's settings. They are only shown to you.
 
+**OpenDyslexic** is always there, on the web and in the phone app. Its letters are heavier at the foot, which some people with dyslexia find easier to tell apart. It covers Latin, Greek and Cyrillic letters.
+
+## Simplified and traditional Chinese
+
+**Chinese characters** in the reading settings shows an ebook in simplified characters, or in traditional ones as written in general, in Taiwan or in Hong Kong. It works for all books or for one. The phone app has it under **Text settings**.
+
+Characters that depend on the word are chosen by the word, so 头发 becomes 頭髮 and 发现 becomes 發現. A few can still come out wrong. Only the characters change, not the vocabulary. Your place, highlights and read-along stay where they are, the book file isn't changed, and Japanese and Korean books are left alone. Searching inside the book looks for the characters shown.
+
+The first time, the app fetches a word list of about 1 MB. On the web, do that once while online if you read offline.
+
 ## E-ink mode
 
 For browsers on e-ink tablets: black on white, no animations, page by page instead of scrolling, and an optional full-screen flash every few page turns to clear ghosting.
@@ -259,6 +269,12 @@ they were spoken.
 ## Make an audiobook from an ebook
 
 With `TTS_URL` set, an EPUB's book page has **Make an audiobook with read-aloud voices**. Pick a voice and speed and press **Make audiobook**. **Chapters to read** lists the book's chapters: front matter and reference lists start unticked. The page says about how long the audiobook will be, and **Hear a sample** plays a few lines in the chosen voice first. There is a short pause between paragraphs and a longer one after headings and between chapters, and you get a notification when it is ready. Biblionox reads the chosen chapters with the speech server in the background and saves an M4B with chapters, marked as a synthetic voice. It goes into your audiobook library if you have one, otherwise next to the EPUB. A long book takes a while and many requests; if the server restarts, it carries on from where it stopped.
+
+### A voice for each character
+
+If the speech server has more than one voice, tick **A different voice for each character**. Biblionox lists who speaks in the book, the most talkative first, and gives each a voice you can change. The narrator keeps the voice picked above, and **Everyone else who speaks** covers the rest.
+
+It works out who speaks from quotation marks, or the dashes of Spanish and French dialogue, and from words such as "said Ann". When two people talk in turns without names, it follows the turns. It does this on your server without an AI service, and it gets a line wrong now and then. The words it looks for are English, Spanish, French, German, Italian and Portuguese. Making the audiobook takes more requests this way.
 
 ## Recaps and the book guide
 

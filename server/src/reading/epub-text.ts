@@ -198,12 +198,14 @@ export function chunkText(text: string, language: string, max = 1500): string[] 
 }
 
 /** How long the quiet after a spoken piece lasts, in milliseconds, by what ended there. */
-export const PAUSE_MS = { sentence: 250, paragraph: 600, heading: 1200, chapter: 1500 }
+export const PAUSE_MS = { turn: 150, sentence: 250, paragraph: 600, heading: 1200, chapter: 1500 }
 
 export interface Piece {
   text: string
   /** Quiet to add after it. */
   pause: number
+  /** Whose voice, when it isn't the narrator's. */
+  voice?: string
 }
 
 /** Paragraphs shorter than this are spoken together, so a page of dialogue isn't a hundred requests. */

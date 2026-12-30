@@ -1,8 +1,14 @@
 /** Messages between the app and the reader page inside the WebView. Shared by both sides. */
 import { CONVERTED_DOCUMENT_FORMATS } from '@biblionox/api-client'
+import type { Chinese } from '../../../web/src/readers/chinese'
 import type { Annotation, AnnotationData, InkStroke, TapMap } from '@biblionox/api-client'
 
 export type ReaderFormat = 'epub' | 'pdf' | 'comic' | 'fb2' | 'mobi'
+
+export const PAGE_FONTS = ['publisher', 'serif', 'sans-serif', 'OpenDyslexic'] as const
+export type PageFont = (typeof PAGE_FONTS)[number]
+
+export const CHINESE = ['book', 'simplified', 'traditional', 'taiwan', 'hongkong'] as const satisfies readonly Chinese[]
 
 export interface ReaderLook {
   bg: string
@@ -11,6 +17,9 @@ export interface ReaderLook {
   /** Percent of the book's own size. */
   fontSize: number
   flow: 'paginated' | 'scrolled'
+  font?: PageFont
+  /** The characters a Chinese book is shown in. */
+  chinese?: Chinese
   /** Comics: read right to left. */
   rtl: boolean
   /** Comics: one panel at a time, enlarged. */

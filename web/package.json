@@ -14,12 +14,14 @@
   "dependencies": {
     "@biblionox/api-client": "*",
     "@biblionox/ui": "*",
+    "@fontsource/opendyslexic": "^6.0.0",
     "@simplewebauthn/browser": "^14.2.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "fflate": "^0.8.4",
     "foliate-js": "^1.0.1",
     "lucide-react": "^1.92.0",
+    "opencc-js": "^1.4.2",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

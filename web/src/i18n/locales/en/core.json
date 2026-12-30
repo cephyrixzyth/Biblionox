@@ -1003,6 +1003,7 @@
   "reader.define": "Define",
   "reader.translate": "Translate",
   "reader.fontMono": "Monospace",
+  "reader.fontDyslexia": "OpenDyslexic, for dyslexia",
   "reader.moreSettings": "Keys, fonts, e-ink and more in Preferences",
   "reader.footnote": "Note",
   "reader.footnoteGo": "Go to the note",

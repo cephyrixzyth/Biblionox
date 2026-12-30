@@ -6,6 +6,8 @@ import { useApp } from '../context'
 import { t } from '../i18n'
 import { AnnotationStore } from '../lib/annotations'
 import { fontFaceCss, loadFonts, type LoadedFont } from '../lib/fonts'
+import { convertBook, convertPage, loadChinese } from './chinese'
+import { DYSLEXIA_FONT, dyslexiaFontCss } from './dyslexiaFont'
 import { readerPrefs, setReaderPrefs, useReaderPrefs } from '../lib/prefs'
 import { loadFile } from '../lib/offline'
 import { progressSaver, useSaveOnLeave } from '../lib/progress'
@@ -76,6 +78,7 @@ const GENERIC = ['serif', 'sans-serif', 'monospace']
 export function bookCss(s: EpubSettings, colors: { bg: string; text: string; accent: string }, fontFaces = '', look: PageLook = DEFAULT_LOOK): string {
   // A font's name comes from an uploaded file; nothing in it may end the quoted name early.
   const family = GENERIC.includes(s.font) ? s.font : `"${s.font.replace(/["\\\n\r\f]/g, '')}", serif`
+  if (s.font === DYSLEXIA_FONT && !fontFaces.includes(`"${DYSLEXIA_FONT}"`)) fontFaces += dyslexiaFontCss()
   const font = s.font === 'publisher' ? '' : `font-family: ${family} !important;`
   return `
     ${fontFaces}
@@ -158,7 +161,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
   const prefs = useReaderPrefs()
   // As text, so the book is only laid out again when something about its pages changed.
   const look = JSON.stringify(lookFor(prefs, work.id))
-  const writing = lookFor(prefs, work.id).writing
+  const { writing, chinese } = lookFor(prefs, work.id)
   /** Where the reader was when the way the lines run was changed, which opens the book again. */
   const reopenAt = useRef<{ file: string; cfi: string } | null>(null)
   const ownLook = lookFor(prefs, work.id)
@@ -258,7 +261,10 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       host.current.append(view)
       viewRef.current = view
       const book = await makeBook(new File([blob], file.name))
+      // Without the words, on a device that has never fetched them and is offline, the book opens as it was written.
+      const convert = chinese === 'book' ? null : await loadChinese(chinese).catch(() => null)
       if (cancelled) return
+      if (convert && chinese !== 'book') convertBook(book, convert, chinese, bookLanguage)
       // Facing pages need a wide window; on a phone held upright each page has the screen to itself.
       if (book.rendition?.layout === 'pre-paginated' && host.current.clientHeight > host.current.clientWidth) book.rendition.spread = 'none'
       await view.open(book)
@@ -296,6 +302,7 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       // The note's view has to be on the page before it can load, so it is shown straight away.
       footnotes.addEventListener('before-render', (e) => {
         const v = (e as CustomEvent<{ view: View }>).detail.view
+        if (convert && chinese !== 'book') v.addEventListener('load', (ev) => convertPage((ev as CustomEvent<{ doc: Document }>).detail.doc, convert, chinese, bookLanguage))
         setNote({ view: v, href: noteHref, type: null, hidden: false })
       })
       footnotes.addEventListener('render', (e) => {
@@ -321,6 +328,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       view.addEventListener('load', (e) => {
         const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
         openPages.current = [...openPages.current.filter((p) => p.doc.defaultView), { doc, index }]
+        // First, because replacing the words would undo anything already found among them.
+        if (convert && chinese !== 'book') convertPage(doc, convert, chinese, bookLanguage)
         // Hyphenation goes by the page's language, which not every book states.
         if (!doc.documentElement.lang && (work.language ?? edition.language)) doc.documentElement.lang = (work.language ?? edition.language)!
         doc.addEventListener('keydown', (ev) => keyRef.current(ev))
@@ -395,8 +404,8 @@ export default function EpubReader({ work, edition, holding, file, start, readAl
       viewRef.current = null
       controller.current = null
     }
-    // Opening the book again only when the file changes, or the way its lines run: pages are laid out for one or the other.
-  }, [file.id, writing])
+    // Opening the book again only when the file changes, the way its lines run or its characters: pages are laid out for one or the other.
+  }, [file.id, writing, chinese])
 
   // Read-along: fetch the sync map the first time it's switched on, and place it on the player's timeline.
   const audioFiles = readAlong?.audioHolding.files
@@ -871,7 +880,8 @@ export function EpubSettingsForm({ value, onChange, fonts = [] }: { value: EpubS
           <option value="serif">{t('reader.fontSerif')}</option>
           <option value="sans-serif">{t('reader.fontSans')}</option>
           <option value="monospace">{t('reader.fontMono')}</option>
-          {fonts.map((f) => (
+          <option value={DYSLEXIA_FONT}>{t('reader.fontDyslexia')}</option>
+          {fonts.filter((f) => f.family !== DYSLEXIA_FONT).map((f) => (
             <option key={f.family} value={f.family}>
               {f.family}
             </option>

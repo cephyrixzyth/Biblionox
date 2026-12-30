@@ -31,6 +31,8 @@ packages below, under their own licences.
 | fast-xml-parser | MIT |
 | @zxing/browser, @zxing/library | Apache-2.0 |
 | IBM Plex Sans, IBM Plex Mono and Literata (fonts in `web/src/fonts`) | OFL-1.1 |
+| OpenDyslexic, through @fontsource/opendyslexic (font for the books) | OFL-1.1 |
+| opencc-js (simplified and traditional Chinese) | MIT, with word lists from OpenCC under Apache-2.0 |
 
 The iOS and Android apps (`mobile/`) also bundle:
 

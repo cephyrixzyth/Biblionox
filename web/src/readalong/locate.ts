@@ -1,3 +1,5 @@
+import { asWritten } from '../readers/chinese'
+
 /** Spaces as the alignment counts them: any run of whitespace is one space; soft hyphens vanish. */
 function normalise(s: string): string {
   return s.replace(/­/g, '').replace(/\s+/g, ' ').trim()
@@ -26,7 +28,7 @@ export function locateSentences(doc: Document, sentences: { id: string; text: st
   })
   // Build one flattened string with a map from each character back to its text node.
   for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
-    const data = n.data
+    const data = asWritten(n)
     for (let i = 0; i < data.length; i++) {
       const ch = data[i]
       if (ch === '­') continue

@@ -22,12 +22,15 @@ export default defineConfig({
         // Takes in books shared from other apps.
         importScripts: ['share-books.js'],
         globPatterns: ['**/*.{js,css,html,woff2}'],
+        // The words for switching Chinese characters are over a megabyte: kept once someone has used them.
+        globIgnores: ['assets/chineseWords-*.js'],
         // pdf.js worker and reader chunks are large; keep them precached so books open offline.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // The app lives at the one address and tells its pages apart by the part after "#". Every other
         // address is the server's to answer: an AI assistant's sign-in, e-reader catalogues, the API.
         navigateFallbackAllowlist: [/^\/(index\.html)?(\?|$)/],
         runtimeCaching: [
+          { urlPattern: /\/assets\/chineseWords-[^/]+\.js$/, handler: 'CacheFirst', options: { cacheName: 'biblionox-words', expiration: { maxEntries: 2 } } },
           {
             // Files saved for offline are put in this cache by the app; the token query is ignored when matching.
             // Nothing is added here automatically: the header below is never sent by the server.
@@ -78,6 +81,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Read as text by the book pages, so tests need what is in it.
+    css: { include: [/opendyslexic/] },
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}']
   }

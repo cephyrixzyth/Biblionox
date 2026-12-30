@@ -79,6 +79,23 @@ export function ledgerPdf() {
   return Buffer.from(out, 'latin1')
 }
 
+/** A Chinese EPUB in simplified characters. It isn't in the library: tests give it to the reader themselves. */
+export function chineseEpub() {
+  const chapter = (title) => strToU8(xhtml(title, `<h1>${title}</h1><p>皇后在后面说，里面的头发很干净。</p>${'<p>他发现港口的钟响了两次。</p>'.repeat(30)}`))
+  return zipSync({
+    mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+    'META-INF/container.xml': strToU8(
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    ),
+    'OEBPS/content.opf': strToU8(
+      `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:3c1d2b7e-0000-4000-8000-0000000000c1</dc:identifier><dc:title>港口</dc:title><dc:language>zh</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`
+    ),
+    'OEBPS/nav.xhtml': strToU8(xhtml('目录', '<nav epub:type="toc"><ol><li><a href="c1.xhtml">第一章 港口</a></li><li><a href="c2.xhtml">第二章 头发</a></li></ol></nav>')),
+    'OEBPS/c1.xhtml': chapter('第一章 港口'),
+    'OEBPS/c2.xhtml': chapter('第二章 头发')
+  })
+}
+
 /** A Japanese EPUB whose lines run down the page, with readings above some words. */
 export function verticalEpub() {
   const para = (i) => `<p id="p${i}">${i}。<ruby>海<rt>うみ</rt></ruby>の<ruby>朝<rt>あさ</rt></ruby>は静かで、船が港を出ていく。灯台の光がまだ残っている。</p>`

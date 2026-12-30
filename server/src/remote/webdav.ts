@@ -1,9 +1,7 @@
-import { createWriteStream } from 'node:fs'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import { XMLParser } from 'fast-xml-parser'
 import { APP_NAME } from '../meta.js'
 import { guardedFetch } from '../net/guard.js'
+import { download } from './transfer.js'
 import { bad, DEEPEST, goodName, MOST_FILES, type RemoteFile, type RemoteSource } from './types.js'
 
 const ASK = '<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/><getcontentlength/><getlastmodified/><getetag/></prop></propfind>'
@@ -96,23 +94,7 @@ export function openWebdav(address: string, name: string | null, password: strin
       }
       return files
     },
-    async fetch(file, to, signal) {
-      // A stalled download ends after a while; a slow one is left alone.
-      const stall = new AbortController()
-      let timer = setTimeout(() => stall.abort(new Error('The other computer stopped sending')), 120_000)
-      try {
-        const res = await guardedFetch(below(base, file.path), { signal: AbortSignal.any([stall.signal, ...(signal ? [signal] : [])]) }, options)
-        if (!res.ok || !res.body) throw new Error(`The other computer answered with an error (${res.status})`)
-        const source = Readable.fromWeb(res.body as never)
-        source.on('data', () => {
-          clearTimeout(timer)
-          timer = setTimeout(() => stall.abort(new Error('The other computer stopped sending')), 120_000)
-        })
-        await pipeline(source, createWriteStream(to))
-      } finally {
-        clearTimeout(timer)
-      }
-    },
+    fetch: (file, to, signal) => download((stop) => guardedFetch(below(base, file.path), { signal: stop }, options), to, signal),
     close() {}
   }
 }

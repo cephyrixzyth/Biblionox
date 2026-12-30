@@ -11,4 +11,5 @@ expo-env.d.ts
 /android
 # Built by scripts/build-reader.mjs
 /src/reader/reader-html.generated.ts
+/src/reader/chinese.generated.ts
 maestro-results/

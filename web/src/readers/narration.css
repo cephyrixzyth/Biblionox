@@ -1,3 +1,6 @@
 .narration-chapters summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; }
 .narration-chapters ul { max-height: 40vh; overflow: auto; }
 .narration-chapters label { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+.narration-cast-switch { display: flex; gap: 10px; align-items: center; min-height: 40px; }
+.narration-cast ul { max-height: 40vh; overflow: auto; }
+.narration-cast li label { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 44px; max-width: 32rem; }

@@ -397,6 +397,18 @@ describe('choosing what a narration reads', () => {
   })
 })
 
+describe('voices for characters', () => {
+  it('are kept with the narration, without what makes no sense', async () => {
+    const people = await request(app).get(`/api/v2/works/${workId}/narrations/speakers`).set(reader.auth).expect(200)
+    expect(people.body).toEqual({ people: [] })
+    await request(app).get(`/api/v2/works/${workId}/narrations/speakers`).set(guest.auth).expect(403)
+    const voices = { people: [{ name: 'Ann', voice: 'nova' }, { name: 'Bo', voice: '' }, null, { voice: 'echo' }], others: 'onyx', extra: 1 }
+    const made = await request(app).post(`/api/v2/works/${workId}/narrations`).set(reader.auth).send({ voices }).expect(202)
+    expect(made.body.voices).toEqual({ people: [{ name: 'Ann', voice: 'nova' }], others: 'onyx' })
+    await request(app).delete(`/api/v2/narrations/${made.body.id}`).set(reader.auth).expect(204)
+  })
+})
+
 describe.runIf(!!tool('ffmpeg'))('audiobooks from an ebook', () => {
   it('speaks the book piece by piece, joins it with chapters and adds it as an audiobook', async () => {
     const list = await request(app).get(`/api/v2/works/${workId}/narrations`).set(reader.auth).expect(200)

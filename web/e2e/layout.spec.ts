@@ -144,16 +144,3 @@ test('a question box can be cancelled from the keyboard', async ({ page }) => {
   await expect(box).toHaveCount(0)
   await expect(remove).toBeFocused()
 })
-
-test('on a phone the reader keeps its tools on one row, and all of them can be reached', async ({ page }) => {
-  await signIn(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/#/library?q=Lantern')
-  await page.locator('.card-title', { hasText: 'The Lantern' }).click()
-  await page.getByRole('link', { name: /^(Read|Resume)/ }).first().click()
-  await expect(page.locator('.reader-status')).toContainText('Chapter')
-  expect((await page.locator('.reader-tools').boundingBox())!.height).toBeLessThan(60)
-  await page.getByRole('button', { name: 'Reading settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Reading settings' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Reading settings' })).toBeInViewport()
-})

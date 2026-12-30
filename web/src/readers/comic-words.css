@@ -2,3 +2,4 @@
 .comic-words li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .comic-words li p { margin: 0; }
 .comic-words li .muted { font-size: 0.85em; }
+.comic-words > label { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

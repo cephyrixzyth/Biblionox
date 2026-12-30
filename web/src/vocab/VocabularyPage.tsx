@@ -55,7 +55,7 @@ export function VocabularyPage() {
     <div className="prefs">
       {error && <p className="error">{t('error.generic', { message: error })}</p>}
       <p className="muted">{t('vocab.help')}</p>
-      <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="toolbar">
         <input type="search" placeholder={t('vocab.search')} aria-label={t('vocab.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <label>
           {t('vocab.show')}{' '}

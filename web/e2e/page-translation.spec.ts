@@ -17,7 +17,7 @@ test('the open page is shown with its translation, and follows as pages turn', a
   await page.getByLabel('Username').fill('quill')
   await page.getByLabel('Password').fill('turn the page')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Lantern')
   await page.locator('.card-title', { hasText: 'The Lantern' }).click()
   await page.getByRole('link', { name: /^(Read|Resume at \d+%)$/ }).click()

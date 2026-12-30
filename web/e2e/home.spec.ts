@@ -60,17 +60,17 @@ test('home shows library rows, deals and free books, and can be rearranged', asy
   const free = page.getByRole('region', { name: 'Free books to download' })
   await expect(free.getByRole('button', { name: 'Add to library' })).toBeVisible()
   // No source fills print deals yet, so the admin sees how to turn one on.
-  await expect(page.getByRole('region', { name: 'Printed book deals' }).getByText(/Turn on a source in Admin/)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Print book deals' }).getByText(/Turn on a source in Admin/)).toBeVisible()
   await expect(page.getByRole('region', { name: 'Recently added' })).toBeVisible()
 
   const a11y = await new AxeBuilder({ page }).include('main').analyze()
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([])
 
   await page.getByRole('button', { name: 'Customise Home' }).click()
-  await page.getByRole('checkbox', { name: 'Printed book deals' }).uncheck()
+  await page.getByRole('checkbox', { name: 'Print book deals' }).uncheck()
   await page.getByRole('button', { name: 'Move Ebook and audiobook deals up' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByRole('region', { name: 'Printed book deals' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Print book deals' })).toHaveCount(0)
   const headings = await page.locator('main h2').allTextContents()
   expect(headings.indexOf('Ebook and audiobook deals')).toBeLessThan(headings.indexOf('Recently added'))
 
@@ -78,7 +78,7 @@ test('home shows library rows, deals and free books, and can be rearranged', asy
   await page.getByRole('button', { name: 'Customise Home' }).click()
   await page.getByRole('button', { name: 'Back to the default' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByRole('region', { name: 'Printed book deals' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Print book deals' })).toBeVisible()
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 

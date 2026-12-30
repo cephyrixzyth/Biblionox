@@ -25,7 +25,7 @@
   "sharedByYou": "Compartido por ti",
   "delete": "Eliminar",
   "deleteNamed": "Eliminar {name}",
-  "deleteSure": "¿Eliminar {name}? No se puede recuperar.",
+  "deleteSure": "¿Eliminar {name}? No se puede deshacer.",
   "noMicrophone": "No se pudo usar el micrófono. Permítelo para este sitio en tu navegador e inténtalo de nuevo.",
   "badPicture": "No se pudo leer esa imagen."
 }

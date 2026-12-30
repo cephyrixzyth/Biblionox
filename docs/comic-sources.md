@@ -24,7 +24,7 @@ Only use sources and extensions you have the right to use.
 
 ## Pages
 
-- **Browse comic sources**: pick a source and catalogue, look at popular or
+- **Browse comics**: pick a source and catalogue, look at popular or
   latest series or search, open a series to see its chapters, and follow it.
   Admins add, test and change sources at the bottom of this page, and install,
   update and remove extensions for sources that host them.
@@ -108,7 +108,7 @@ image is a third-party server, MPL-2.0):
     restart: unless-stopped
 ```
 
-Then, on Browse comic sources, add a source of kind *Extension host* with the
+Then, on Browse comics, add a source of kind *Extension host* with the
 address `http://extension-host:4567` and the user name and password above. Use
 **Test** to check it, and **Extensions** to install extensions from the
 repositories you set up. The host's *Local source* catalogue reads CBZ files

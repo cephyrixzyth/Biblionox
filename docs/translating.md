@@ -32,7 +32,7 @@ A key with a count has forms such as `books_one` and `books` (the "other" form).
 
 Pick **Pseudo (layout test)** under Preferences, Language (only shown in development builds) to see every string lengthened and accented. Text that stays plain English isn't translatable yet; text that gets cut off needs more room.
 
-## Notifications and the Doctor page
+## Notifications and the Server check page
 
 The server writes these itself, in the language of the person who reads them. The words are in
 `server/src/i18n/es.ts`, with the English text on the left. Copy it to `<language>.ts`, translate the

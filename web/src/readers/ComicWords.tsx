@@ -67,6 +67,7 @@ export function ComicWords({ fileId, pages, rtl }: { fileId: string; pages: numb
 
   return (
     <aside className="reader-panel comic-words" aria-label={cw('title')}>
+      <h2>{cw('title')}</h2>
       <label>
         {cw('into')}{' '}
         <select

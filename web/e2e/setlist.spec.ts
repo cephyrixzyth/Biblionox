@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 async function shelve(page: Page, title: string, first: boolean) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await page.getByText(/^Shelves \(/).click()

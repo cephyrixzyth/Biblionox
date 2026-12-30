@@ -22,7 +22,9 @@ import { READER_HTML } from '../../src/reader/reader-html.generated'
 import { loadSpeech, phoneSpeaker, RATES, saveSpeech, voicesFor, type SpeechSettings } from '../../src/reader/speech'
 import { useSession } from '../../src/session'
 import { space, typeScale, usePalette } from '../../src/theme'
-import { Button, Notice } from '../../src/ui'
+import { Button, Notice, Segments, SheetTop, Toggle } from '../../src/ui'
+
+const SHEETS = { toc: 'reader.contents', look: 'reader.settings', voice: 'readaloud.voice', marks: 'reader.marks' } as const
 
 /** The places of the highlights a reflowable book draws itself. */
 const highlightLocators = (list: Annotation[]) => list.filter((a) => (a.kind === 'highlight' || a.kind === 'note') && a.locator?.startsWith('epubcfi(')).map((a) => a.locator)
@@ -548,7 +550,7 @@ export default function Reader() {
             />
             <View style={{ flexDirection: 'row', gap: space[2] }}>
               <Button testID="note-save" label={t('common.save')} onPress={saveNote} />
-              {noted ? <Button testID="note-delete" kind="secondary" label={t('common.delete')} onPress={deleteNoted} /> : null}
+              {noted ? <Button testID="note-delete" kind="danger" label={t('common.delete')} onPress={deleteNoted} /> : null}
               <Button kind="secondary" label={t('common.close')} onPress={closeNote} />
             </View>
           </View>
@@ -562,7 +564,7 @@ export default function Reader() {
 
       <Modal visible={panel !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPanel(null)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: p.bg, padding: space[4], gap: space[3] }}>
-          <Button kind="secondary" label={t('common.close')} onPress={() => setPanel(null)} />
+          <SheetTop title={panel && panel !== 'guide' ? t(SHEETS[panel]) : null} onClose={() => setPanel(null)} />
           {panel === 'toc' ? (
             <FlatList
               data={toc}
@@ -626,14 +628,20 @@ export default function Reader() {
                 <Button kind="secondary" label="A−" onPress={() => setLook((l) => ({ ...l, fontSize: Math.max(60, l.fontSize - 10) }))} />
                 <Button kind="secondary" label="A+" onPress={() => setLook((l) => ({ ...l, fontSize: Math.min(250, l.fontSize + 10) }))} />
               </View>
-              <View style={{ flexDirection: 'row', gap: space[2] }}>
-                <Button kind={look.flow === 'paginated' ? 'primary' : 'secondary'} label={t('reader.paged')} onPress={() => setLook((l) => ({ ...l, flow: 'paginated' }))} />
-                <Button kind={look.flow === 'scrolled' ? 'primary' : 'secondary'} label={t('reader.scrolled')} onPress={() => setLook((l) => ({ ...l, flow: 'scrolled' }))} />
-              </View>
+              <Segments
+                prefix="flow"
+                label={t('reader.layout')}
+                value={look.flow}
+                options={[
+                  { id: 'paginated', label: t('reader.paged') },
+                  { id: 'scrolled', label: t('reader.scrolled') }
+                ]}
+                onChange={(flow) => setLook((l) => ({ ...l, flow }))}
+              />
               {format === 'comic' ? (
                 <>
-                  <Button kind={look.rtl ? 'primary' : 'secondary'} label={t('reader.rtl')} onPress={() => setLook((l) => ({ ...l, rtl: !l.rtl }))} />
-                  <Button kind={look.panels ? 'primary' : 'secondary'} label={t('reader.panels')} onPress={() => setLook((l) => ({ ...l, panels: !l.panels }))} />
+                  <Toggle label={t('reader.rtl')} value={look.rtl} onChange={(rtl) => setLook((l) => ({ ...l, rtl }))} />
+                  <Toggle label={t('reader.panels')} value={look.panels} onChange={(panels) => setLook((l) => ({ ...l, panels }))} />
                 </>
               ) : null}
               <TapSettings taps={look.taps} onChange={(taps) => setLook((l) => ({ ...l, taps }))} />

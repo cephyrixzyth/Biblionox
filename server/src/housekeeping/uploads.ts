@@ -91,7 +91,7 @@ async function inboxRoot(): Promise<string> {
   if (!folder) throw problem('No inbox folder is set. An admin can set one under Admin, Server', 409)
   // The path as it was set, not where a link leads: the inbox remembers files by it.
   const root = path.resolve(folder)
-  if (!(await stat(root).catch(() => null))?.isDirectory()) throw problem("The inbox folder can't be found. An admin can check it under Doctor", 409)
+  if (!(await stat(root).catch(() => null))?.isDirectory()) throw problem("The inbox folder can't be found. An admin can check it under Server check", 409)
   return root
 }
 

@@ -79,6 +79,7 @@ export function BookmarkPanel({ bookmarks, shown, error, onToggle, onNote, onOpe
   const here = bookmarks.some((b) => shown.includes(b.page))
   return (
     <aside className="reader-panel comic-marks" aria-label={t('reader.bookmarks')}>
+      <h2>{t('reader.bookmarks')}</h2>
       <button onClick={onToggle} aria-pressed={here} aria-keyshortcuts="b">
         {t(here ? 'reader.unbookmark' : 'reader.bookmarkPage')}
       </button>

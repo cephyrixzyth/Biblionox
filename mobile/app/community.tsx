@@ -5,9 +5,9 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { t } from '../src/i18n'
 import { shortDate } from '../src/MarksList'
 import { useSession } from '../src/session'
-import { achievementName, BookLine, percent, Toggle } from '../src/social'
+import { achievementName, BookLine, percent } from '../src/social'
 import { radius, space, typeScale, usePalette } from '../src/theme'
-import { Body, Button, Field, Heading, Loading, Notice, ProgressBar, Segments } from '../src/ui'
+import { Body, Button, Field, Heading, Loading, Notice, ProgressBar, Segments, Toggle } from '../src/ui'
 import { useAsync } from '../src/useAsync'
 
 type Tab = 'feed' | 'recommended' | 'together'
@@ -122,7 +122,7 @@ function Comments({ itemId, onCount }: { itemId: string; onCount: (count: number
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
                 <Button kind="secondary" testID={`comment-reply-${c.id}`} label={t('social.comments.reply')} hint={t('social.comments.replyTo', { name: c.mine ? t('social.feed.you') : c.username })} onPress={() => setAnswering(c)} />
                 {c.mine ? <Button kind="secondary" testID={`comment-edit-${c.id}`} disabled={action.busy} label={t('social.comments.edit')} onPress={() => setEditing({ id: c.id, text: c.text })} /> : null}
-                {c.canRemove ? <Button kind="secondary" testID={`comment-remove-${c.id}`} disabled={action.busy} label={t('social.comments.remove')} onPress={() => remove(c.id)} /> : null}
+                {c.canRemove ? <Button kind="danger" testID={`comment-remove-${c.id}`} disabled={action.busy} label={t('social.comments.remove')} onPress={() => remove(c.id)} /> : null}
               </View>
             </>
           )}
@@ -343,7 +343,7 @@ function Together() {
                   onPress={() => setOpen(open === g.id ? null : g.id)}
                 />
                 <Button kind="secondary" disabled={action.busy} label={t('social.together.leave')} hint={`${t('social.together.leave')}: ${title(g)}`} onPress={() => act(() => client.leaveReadingGroup(g.id))} />
-                {g.mine ? <Button kind="secondary" disabled={action.busy} label={t('social.together.end')} hint={`${t('social.together.end')}: ${title(g)}`} onPress={() => act(() => client.endReadingGroup(g.id))} /> : null}
+                {g.mine ? <Button kind="danger" disabled={action.busy} label={t('social.together.end')} hint={`${t('social.together.end')}: ${title(g)}`} onPress={() => act(() => client.endReadingGroup(g.id))} /> : null}
               </View>
               {open === g.id ? <GroupDetail id={g.id} onChanged={reload} /> : null}
             </>

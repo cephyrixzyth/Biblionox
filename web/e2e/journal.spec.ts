@@ -19,7 +19,7 @@ async function signIn(page: Page) {
 test.beforeEach(async ({ page }) => signIn(page))
 
 async function openBook(page: Page, title: string) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill(title)
   await page.locator('.card-title', { hasText: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -46,7 +46,7 @@ test('rates, favourites and reviews a book, logs a past read, and filters the li
   await expect(page.getByLabel('Your review or notes')).toHaveValue('A warm listen.')
   await expect(page.getByRole('slider', { name: 'Your rating' })).toHaveValue('4.5')
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByText('Filters').click()
   await page.getByLabel('Favourites only').check()
   await expect(page.locator('.card-title')).toHaveText(['Chorus'])
@@ -102,7 +102,7 @@ test('reading is logged by hand, counted towards a goal, and planned to a date',
 })
 
 test('keeps a person\'s own details about a book, lists them and cites the book', async ({ page }) => {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Search titles' }).fill('The Drift Net')
   await page.locator('.card-title', { hasText: 'The Drift Net' }).click()
 

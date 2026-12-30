@@ -135,7 +135,7 @@ function LinkStep({ account, step, onDone, onCancel }: { account: { id: string; 
                 {st('link.pasteAndFinish')}
               </button>
             )}
-            <button className="tools-primary" disabled={action.busy || !pasted.trim()} onClick={() => finish({ pastedUrl: pasted })}>
+            <button className="primary" disabled={action.busy || !pasted.trim()} onClick={() => finish({ pastedUrl: pasted })}>
               {st('link.finish')}
             </button>
             <button onClick={onCancel}>{st('link.cancel')}</button>
@@ -239,7 +239,7 @@ function LinkForm({ types, onLinked }: { types: StoreType[]; onLinked: (message:
       <p className="tools-muted">{usable.find((t) => t.pluginId === pluginId)?.description}</p>
       <div className="tools-actions">
         <button
-          className="tools-primary"
+          className="primary"
           disabled={action.busy || !pluginId}
           onClick={() =>
             action.run(async () => {
@@ -386,7 +386,8 @@ function Titles({ accounts }: { accounts: Account[] }) {
 
   return (
     <>
-      <div className="tools-row">
+      <div className="toolbar">
+        <input type="search" placeholder={st('titles.search')} aria-label={st('titles.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {accounts.length > 1 && (
           <label>
             {st('accounts.title')}
@@ -410,10 +411,6 @@ function Titles({ accounts }: { accounts: Account[] }) {
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          {st('titles.search')}
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -501,7 +498,7 @@ function SettingsForm({ initial }: { initial: Overview['settings'] }) {
         </label>
       </div>
       <div className="tools-actions">
-        <button className="tools-primary" disabled={action.busy} onClick={() =>
+        <button className="primary" disabled={action.busy} onClick={() =>
             action.run(async () => {
               await api('/stores/settings', 'PUT', form)
               return st('settings.saved')
@@ -549,7 +546,7 @@ export function StoresPage() {
                 <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
                 {st('notice.accept')}
               </label>
-              <button className="tools-primary" disabled={!accept || action.busy} onClick={() => action.run(async () => void (await api('/stores/acknowledge', 'POST', { accept: true }), overview.reload()))}>
+              <button className="primary" disabled={!accept || action.busy} onClick={() => action.run(async () => void (await api('/stores/acknowledge', 'POST', { accept: true }), overview.reload()))}>
                 {st('notice.confirm')}
               </button>
             </div>

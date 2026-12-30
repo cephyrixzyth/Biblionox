@@ -32,7 +32,9 @@ export function Periodicals({ libraryId, name }: { libraryId: string; name: stri
   const { data, error } = useLoad(() => api<PeriodicalResults>(`/periodicals/${encodeURIComponent(libraryId)}?${query}`), [libraryId, seriesId, q, offset])
   return (
     <>
-      <a href={href.library()}>{t('library.all')}</a>
+      <p className="crumbs">
+        <a href={href.library()}>{t('library.all')}</a>
+      </p>
       <h1>{name}</h1>
       {['admin', 'user'].includes(storedUser()?.role ?? '') && (
         <p>
@@ -40,16 +42,16 @@ export function Periodicals({ libraryId, name }: { libraryId: string; name: stri
         </p>
       )}
       <form className="toolbar" role="search" onSubmit={(event) => { event.preventDefault(); setOffset(0); setQ(search.trim()) }}>
-        <input type="search" aria-label={t('periodicals.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
+        <input type="search" placeholder={t('periodicals.search')} aria-label={t('periodicals.search')} value={search} onChange={(event) => setSearch(event.target.value)} />
         <button type="submit">{t('nav.search')}</button>
+        <label>
+          {t('periodicals.publication')}
+          <select value={seriesId} onChange={(event) => { setOffset(0); setSeriesId(event.target.value) }}>
+            <option value="">{t('periodicals.all')}</option>
+            {data?.publications.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+        </label>
       </form>
-      <label>
-        {t('periodicals.publication')}{' '}
-        <select value={seriesId} onChange={(event) => { setOffset(0); setSeriesId(event.target.value) }}>
-          <option value="">{t('periodicals.all')}</option>
-          {data?.publications.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-        </select>
-      </label>
       {error && <Notice message={{ text: error, error: true }} />}
       <h2>{seriesId ? data?.publications.find((p) => p.id === seriesId)?.title ?? t('periodicals.recent') : t('periodicals.recent')}</h2>
       {!data && !error && <p role="status">{t('common.loading')}</p>}

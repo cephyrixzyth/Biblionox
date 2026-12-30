@@ -5,6 +5,3 @@
 .topic-editor form { display: flex; flex-wrap: wrap; gap: 8px; }
 .topic-editor input { min-height: 40px; min-width: 0; flex: 1 1 12ch; max-width: 24ch; }
 .topic-editor form button { min-height: 40px; }
-.topic-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-.topic-filter button { min-height: 40px; }
-main .topic-filter button[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }

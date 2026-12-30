@@ -57,7 +57,7 @@ export function AlarmSetting() {
               accessibilityLabel={name}
               accessibilityState={{ checked: on }}
               onPress={() => setDays(on ? days.filter((d) => d !== day) : [...days, day])}
-              style={{ minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[2], borderRadius: radius.full, borderWidth: 1, borderColor: p.accent, backgroundColor: on ? p.accent : 'transparent' }}
+              style={{ minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[2], borderRadius: radius.md, borderWidth: 1, borderColor: p.accent, backgroundColor: on ? p.accent : 'transparent' }}
             >
               <Text style={{ color: on ? p.accentText : p.accent, fontSize: typeScale.sm }}>{name}</Text>
             </Pressable>

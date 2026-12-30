@@ -1,8 +1,9 @@
 import type { LibrarySummary, WorkRules, WorkSummary } from '@biblionox/api-client'
 import { useEffect, useState, type FormEvent } from 'react'
-import { LayoutGrid, LibraryBig, List } from 'lucide-react'
+import { LayoutGrid, LibraryBig, List, ListFilter } from 'lucide-react'
 import { libraryIcon } from '../components/Sidebar'
 import { WorkCard, WorkRow } from '../components/WorkCard'
+import { ActiveFilters, filterCount } from '../library/ActiveFilters'
 import { CoverSize } from '../library/CoverSize'
 import { LetterStrip } from '../library/LetterStrip'
 import { PickForMe } from '../library/PickForMe'
@@ -57,7 +58,8 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
   const [jump, setJump] = useState({ view: '', at: 0 })
   const start = jump.view === JSON.stringify(rules) ? jump.at : 0
   const { coverSize } = useReaderPrefs()
-  const filtered = Object.entries(filters).some(([k, v]) => k !== 'sort' && v !== undefined)
+  const inUse = filterCount(filters)
+  const [showFilters, setShowFilters] = useState(inUse > 0)
   const address = rulesToQuery({ ...filters, q: q || undefined })
   useEffect(() => {
     if (route) replaceAddress(`${href.library(libraryId)}${address ? `?${address}` : ''}`)
@@ -149,34 +151,40 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
       <div className="toolbar">
         <input type="search" placeholder={t('library.search')} aria-label={t('library.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SortField value={filters.sort} onChange={(sort) => setFilters((f) => ({ ...f, sort }))} />
+        <button type="button" aria-expanded={showFilters} aria-controls="library-filters" onClick={() => setShowFilters((v) => !v)}>
+          <ListFilter size={16} aria-hidden="true" /> {inUse ? t('filters.withCount', { count: inUse }) : t('shelves.filters')}
+        </button>
         <PickForMe key={JSON.stringify(rules)} rules={rules} />
         <WishFor />
         <button type="button" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
           {t('select.start')}
         </button>
-        {view === 'grid' && <CoverSize />}
-        <div className="segmented" role="group" aria-label={t('library.view')}>
-          <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
-            <LayoutGrid size={16} aria-hidden="true" />
-            <span className="sr">{t('library.viewGrid')}</span>
-          </button>
-          <button type="button" aria-pressed={view === 'spines'} onClick={() => setView('spines')} title={t('library.viewSpines')}>
-            <LibraryBig size={16} aria-hidden="true" />
-            <span className="sr">{t('library.viewSpines')}</span>
-          </button>
-          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} title={t('library.viewList')}>
-            <List size={16} aria-hidden="true" />
-            <span className="sr">{t('library.viewList')}</span>
-          </button>
+        <div className="toolbar-end">
+          {view === 'grid' && <CoverSize />}
+          <div className="segmented" role="group" aria-label={t('library.view')}>
+            <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')} title={t('library.viewGrid')}>
+              <LayoutGrid size={16} aria-hidden="true" />
+              <span className="sr">{t('library.viewGrid')}</span>
+            </button>
+            <button type="button" aria-pressed={view === 'spines'} onClick={() => setView('spines')} title={t('library.viewSpines')}>
+              <LibraryBig size={16} aria-hidden="true" />
+              <span className="sr">{t('library.viewSpines')}</span>
+            </button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')} title={t('library.viewList')}>
+              <List size={16} aria-hidden="true" />
+              <span className="sr">{t('library.viewList')}</span>
+            </button>
+          </div>
         </div>
       </div>
-      <details className="library-filters" open={filtered || undefined}>
-        <summary>{t('shelves.filters')}</summary>
-        <div className="filters">
+      {showFilters && (
+        <div className="filter-panel filters" id="library-filters">
           <RuleFields rules={filters} onChange={setFilters} libraries={[]} withSearch={false} withSort={false} />
         </div>
-        {(filtered || q) &&
-          (saving ? (
+      )}
+      {(inUse > 0 || q) && (
+        <ActiveFilters rules={filters} onChange={setFilters}>
+          {saving ? (
             <form className="inline-form" onSubmit={saveShelf}>
               <input required aria-label={t('shelves.saveSmartName')} placeholder={t('shelves.saveSmartName')} maxLength={120} value={shelfName} onChange={(e) => setShelfName(e.target.value)} />
               <button className="primary" type="submit">
@@ -187,16 +195,17 @@ export function Library({ libraryId, route }: { libraryId?: string; route?: Rout
               </button>
             </form>
           ) : (
-            <button className="link" onClick={() => setSaving(true)}>
+            <button type="button" className="link" onClick={() => setSaving(true)}>
               {t('shelves.saveSmart')}
             </button>
-          ))}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </details>
+          )}
+        </ActiveFilters>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {loadError && (
         <p className="error" role="alert">
           {t('error.generic', { message: loadError })}

@@ -82,7 +82,7 @@ describe('library tools pages', () => {
     expect(await screen.findByText('The Lantern Orchard')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Shelf'), { target: { value: 's1' } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Add copy' })[0])
-    expect(await screen.findByRole('article', { name: 'Copy of "The Lantern Orchard"' })).toBeTruthy()
+    expect(await screen.findByRole('article', { name: 'Copy of “The Lantern Orchard”' })).toBeTruthy()
     expect(calls.find((c) => c.path === '/physical/copies' && c.method === 'POST')?.body).toMatchObject({ isbn: '9780306406157', shelfId: 's1', candidate: { title: 'The Lantern Orchard' } })
   })
 
@@ -110,14 +110,14 @@ describe('library tools pages', () => {
     scan('111')
     scan('111')
     expect(await screen.findByRole('status')).toBeTruthy()
-    await screen.findAllByText('Added "The Lantern Orchard".')
+    await screen.findAllByText('Added “The Lantern Orchard”.')
     scan('222')
-    await screen.findAllByText('You have "Salt Roads" already.')
+    await screen.findAllByText('You have “Salt Roads” already.')
     expect(calls.filter((c) => c.path === '/physical/copies')).toHaveLength(1)
     expect(calls.find((c) => c.path === '/physical/copies')?.body).toMatchObject({ isbn: '111', shelfId: 's1' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo the last one' }))
-    await waitFor(() => expect(screen.queryByText('Added "The Lantern Orchard".')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Added “The Lantern Orchard”.')).toBeNull())
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/physical/copies/h1?undo=true')).toBe(true)
   })
 

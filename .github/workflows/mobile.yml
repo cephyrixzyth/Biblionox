@@ -169,7 +169,7 @@ jobs:
       - name: Start the sample server
         run: |
           PORT=4319 nohup node web/e2e/serve.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
-          for i in $(seq 1 60); do curl -fsS http://localhost:4319/healthz && exit 0; sleep 1; done
+          for i in $(seq 1 240); do curl -fsS http://localhost:4319/healthz && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/server.log"; exit 1
       - name: Install the device test runner
         run: curl -fsSL https://get.maestro.mobile.dev | bash

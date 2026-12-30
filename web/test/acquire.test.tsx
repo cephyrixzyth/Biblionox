@@ -64,7 +64,7 @@ describe('wanted page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Wanted (1)' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Search now' }))
-    expect(await screen.findByText(/Searching for "Salt and Starlight"/)).toBeTruthy()
+    expect(await screen.findByText(/Searching for “Salt and Starlight”/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pick a release' }))
     const dialog = await screen.findByRole('dialog')

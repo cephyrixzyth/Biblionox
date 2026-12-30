@@ -1,10 +1,10 @@
 import { audioLocator, cueAt, formatTime, locatorSeconds, type Annotation, type PlaylistSummary, type QueueItem, type TranscriptCue } from '@biblionox/api-client'
 import { useState } from 'react'
-import { FlatList, Pressable, Switch, Text, View } from 'react-native'
+import { FlatList, Pressable, Text, View } from 'react-native'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { space, usePalette } from '../theme'
-import { Body, Button, Field, Heading, Notice } from '../ui'
+import { Body, Button, Field, Heading, Notice, Segments, Toggle } from '../ui'
 import { useAsync } from '../useAsync'
 import { chapterAt } from '@biblionox/api-client'
 import { playNext, saveSettings, seekBook, usePlayer } from './controller'
@@ -92,7 +92,7 @@ export function BookmarksPanel({ onJump }: { onJump: () => void }) {
               {m.note ? <Text style={{ color: p.text }}>{m.note}</Text> : null}
               {m.text ? <Text style={{ color: p.muted }}>{m.text}</Text> : null}
             </Pressable>
-            <Button kind="secondary" label={t('common.delete')} onPress={() => void client.deleteAnnotation(m.id).then(reload)} />
+            <Button kind="danger" label={t('common.delete')} onPress={() => void client.deleteAnnotation(m.id).then(reload)} />
           </View>
         )
       })}
@@ -137,16 +137,6 @@ export function TranscriptPanel({ episodeId }: { episodeId: string }) {
   )
 }
 
-function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
-  const p = usePalette()
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
-      <Text style={{ color: p.text, flex: 1 }}>{label}</Text>
-      <Switch testID={testID} accessibilityLabel={label} value={value} onValueChange={onChange} />
-    </View>
-  )
-}
-
 /** Volume boost, skip silence and the rest. */
 export function SettingsPanel() {
   const { book, settings: s, pausesReady } = usePlayer()
@@ -154,11 +144,7 @@ export function SettingsPanel() {
     <View style={{ gap: space[3] }}>
       <Heading>{t(book?.episode ? 'player.thisShow' : 'player.thisBook')}</Heading>
       <Body muted>{t('player.boost')}</Body>
-      <Row>
-        {BOOSTS.map((b) => (
-          <Button key={b} testID={`boost-${b}`} kind={s.volumeBoost === b ? 'primary' : 'secondary'} label={b === 1 ? t('player.boostOff') : `${b}×`} onPress={() => void saveSettings({ volumeBoost: b }, 'book')} />
-        ))}
-      </Row>
+      <Segments prefix="boost" label={t('player.boost')} value={String(s.volumeBoost)} options={BOOSTS.map((b) => ({ id: String(b), label: b === 1 ? t('player.boostOff') : `${b}×` }))} onChange={(b) => void saveSettings({ volumeBoost: Number(b) }, 'book')} />
       {book?.episode ? null : <Toggle testID="skip-silence" label={t('player.skipSilence')} value={s.skipSilence} onChange={(v) => void saveSettings({ skipSilence: v }, 'book')} />}
       {!book?.episode && s.skipSilence && pausesReady === false ? <Body muted>{t('player.findingPauses')}</Body> : null}
       <Button kind="secondary" label={t('player.useDefaults')} onPress={() => void saveSettings({ speed: null, volumeBoost: null, skipSilence: null }, 'book')} />

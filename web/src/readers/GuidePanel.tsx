@@ -127,7 +127,13 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
       </div>
     )
   }
-  if (!guide.available) return <p className="muted">{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</p>
+  if (!guide.available)
+    return (
+      <div className="guide">
+        <h2 className="guide-title">{t('guide.title')}</h2>
+        <p className="muted">{t(holdingId ? 'guide.noTextAudio' : 'guide.noText')}</p>
+      </div>
+    )
 
   const percent = guide.covers ? Math.round(guide.covers.fraction * 100) : 0
   return (
@@ -161,7 +167,7 @@ export function GuidePanel({ source, placeKey }: { source: GuideSource; placeKey
           <p className="muted small">
             {guide.covers?.chapter ? t('guide.coversChapter', { chapter: guide.covers.chapter, percent }) : t('guide.covers', { percent })} {t(holdingId ? 'guide.noSpoilersAudio' : 'guide.noSpoilers')}
           </p>
-          <div className="row guide-tabs" role="tablist" aria-label={t('guide.title')}>
+          <div className="tabs guide-tabs" role="tablist" aria-label={t('guide.title')}>
             <button role="tab" aria-selected={tab === 'recap'} onClick={() => setTab('recap')}>
               {t('guide.recap')}
             </button>

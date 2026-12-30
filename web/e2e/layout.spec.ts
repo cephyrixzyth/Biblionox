@@ -129,7 +129,7 @@ test('up to 900 pixels wide the menu is a drawer, and wider it stays beside the 
   await page.setViewportSize({ width: 900, height: 1100 })
   await menu.getByRole('button', { name: 'Menu' }).click()
   await menu.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(menu.getByRole('link', { name: 'Look and spacing' })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Appearance' })).toBeVisible()
 })
 
 test('a question box can be cancelled from the keyboard', async ({ page }) => {

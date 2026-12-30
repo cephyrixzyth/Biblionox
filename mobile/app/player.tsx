@@ -12,9 +12,10 @@ import { BookmarksPanel, QueuePanel, SettingsPanel, TranscriptPanel } from '../s
 import { GuidePanel } from '../src/reader/GuidePanel'
 import { useSession } from '../src/session'
 import { space, typeScale, usePalette } from '../src/theme'
-import { Body, Button, Cover, Title } from '../src/ui'
+import { Body, Button, Cover, SheetTop, Title } from '../src/ui'
 
 const SPEEDS = [0.8, 1, 1.1, 1.2, 1.5, 1.75, 2, 2.5, 3]
+const SHEETS = { chapters: 'player.chapters', sleep: 'player.sleep', queue: 'player.upNext', bookmarks: 'player.bookmarks', transcript: 'player.transcript', settings: 'player.settings' } as const
 const SLEEP_MINUTES = [5, 10, 15, 30, 45, 60]
 
 /** A bar you can tap or drag along to move through the chapter. Screen readers get +/- steps. */
@@ -96,11 +97,11 @@ export default function Player() {
         <Text style={{ color: p.muted, fontSize: typeScale.sm }}>{tl.duration ? `-${formatTime(tl.duration - position)}` : ''}</Text>
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' }}>
-        {iconButton('play-skip-back', t('player.chapters'), () => void seekBook(position - (ch?.start ?? 0) > 3 ? (ch?.start ?? 0) : (tl.chapters[ci - 1]?.start ?? 0)), 28)}
+        {iconButton('play-skip-back', t('player.prevChapter'), () => void seekBook(position - (ch?.start ?? 0) > 3 ? (ch?.start ?? 0) : (tl.chapters[ci - 1]?.start ?? 0)), 28)}
         {iconButton('play-back', t('player.back', { seconds: back }), () => void skip(-back), 36, 'back')}
         {iconButton(playing ? 'pause-circle' : 'play-circle', playing ? t('player.pause') : t('player.play'), () => void togglePlay(), 72, 'toggle')}
         {iconButton('play-forward', t('player.forward', { seconds: forward }), () => void skip(forward), 36, 'forward')}
-        {iconButton('play-skip-forward', t('player.chapters'), () => tl.chapters[ci + 1] && void seekBook(tl.chapters[ci + 1].start), 28)}
+        {iconButton('play-skip-forward', t('player.nextChapter'), () => tl.chapters[ci + 1] && void seekBook(tl.chapters[ci + 1].start), 28)}
       </View>
       <View style={{ flexDirection: 'row', gap: space[2], justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
         <Button kind="secondary" label={t('player.speed', { speed })} onPress={() => void setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} testID="speed" />
@@ -117,7 +118,7 @@ export default function Player() {
 
       <Modal visible={panel !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPanel(null)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: p.bg, padding: space[4], gap: space[3] }}>
-          <Button kind="secondary" label={t('common.close')} onPress={() => setPanel(null)} />
+          <SheetTop title={panel && panel !== 'guide' ? t(SHEETS[panel]) : null} onClose={() => setPanel(null)} />
           {panel === 'chapters' ? (
             <FlatList
               data={tl.chapters}

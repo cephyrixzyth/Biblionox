@@ -57,4 +57,17 @@ describe('library filters', () => {
     await act(async () => view.rerender(page(c, '#/library')))
     await waitFor(() => expect(asked.at(-1)?.get('genres')).toBeNull())
   })
+
+  it('counts what is on, takes one filter off, and clears the rest but not the words or the order', async () => {
+    render(page(client(), '#/library?q=sea&format=audiobook&favourite=1&yearTo=2000&sort=added'))
+    expect(await screen.findByRole('button', { name: 'Filters (3)' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop filtering by Audiobook' }))
+    await waitFor(() => expect(asked.at(-1)?.get('format')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Filters (2)' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    await waitFor(() => expect(asked.at(-1)?.get('favourite')).toBeNull())
+    expect(asked.at(-1)?.get('q')).toBe('sea')
+    expect(asked.at(-1)?.get('sort')).toBe('added')
+    expect(screen.queryByRole('button', { name: /^Stop filtering/ })).toBeNull()
+  })
 })

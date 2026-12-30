@@ -72,7 +72,7 @@ test('an AI assistant is let in from the sign-in page, read only, and removed ag
   await expect(section.getByText('Desk Assistant')).toBeVisible()
   await expect(section.getByText('Read only')).toBeVisible()
   await section.getByRole('button', { name: 'Remove' }).click()
-  await expect(section.getByText('No assistants connected.')).toBeVisible()
+  await expect(section.getByText('No assistants connected yet.')).toBeVisible()
   expect((await call()).status()).toBe(401)
 })
 

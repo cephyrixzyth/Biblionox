@@ -195,7 +195,7 @@ function Browser({ sources }: { sources: SourceConn[] }) {
             void load(1, 'search')
           }}
         >
-          <input type="search" aria-label={c('browse.search')} placeholder={c('browse.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" aria-label={c('browse.searchPlaceholder')} placeholder={c('browse.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="submit">{c('browse.search')}</button>
         </form>
       </div>

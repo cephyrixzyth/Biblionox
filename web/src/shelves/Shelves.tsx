@@ -6,6 +6,7 @@ import { Cover, WorkCard } from '../components/WorkCard'
 import { confirmRemove } from '../components/ask'
 import { useApp } from '../context'
 import { ways } from '../lib/waysText'
+import { ActiveFilters } from '../library/ActiveFilters'
 import { MoreFilters } from '../library/MoreFilters'
 import { t, type StringKey } from '../i18n'
 import { useCrumb } from '../lib/crumb'
@@ -100,7 +101,7 @@ export function RuleFields({ rules, onChange, libraries, withSearch = true, with
 /** The order books are listed in. */
 export function SortField({ value, onChange }: { value: WorkRules['sort']; onChange: (sort: WorkRules['sort']) => void }) {
   return (
-    <label className="sort-field">
+    <label>
       {t('shelves.sort')}
       <select value={value ?? 'title'} onChange={(e) => onChange(e.target.value as WorkRules['sort'])}>
         <option value="title">{t('shelves.sort.title')}</option>
@@ -223,7 +224,10 @@ export function ShelvesPage() {
         {kind === 'smart' && (
           <fieldset>
             <legend>{t('shelves.rules')}</legend>
-            <RuleFields rules={rules} onChange={setRules} libraries={libraries} />
+            <div className="filters">
+              <RuleFields rules={rules} onChange={setRules} libraries={libraries} />
+              <ActiveFilters rules={rules} onChange={setRules} />
+            </div>
           </fieldset>
         )}
         {error && (
@@ -373,7 +377,10 @@ export function Shelf({ id }: { id: string }) {
           {shelf.kind === 'smart' && (
             <fieldset>
               <legend>{t('shelves.rules')}</legend>
-              <RuleFields rules={rules} onChange={setRules} libraries={libraries} />
+              <div className="filters">
+                <RuleFields rules={rules} onChange={setRules} libraries={libraries} />
+                <ActiveFilters rules={rules} onChange={setRules} />
+              </div>
             </fieldset>
           )}
           {error && (

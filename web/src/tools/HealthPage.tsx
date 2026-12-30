@@ -23,7 +23,7 @@ export function HealthPage() {
 
   return (
     <RequireSignIn>
-      <div className="tools-chips" role="group" aria-label={s('health.title')}>
+      <div className="tabs" role="group" aria-label={s('health.title')}>
         <button aria-pressed={kind === null} onClick={() => setKind(null)}>
           {s('health.all')} ({data?.issues.length ?? 0})
         </button>

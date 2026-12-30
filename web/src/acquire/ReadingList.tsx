@@ -66,7 +66,7 @@ export function ReadingList({ onAdded }: { onAdded: () => void }) {
             ))}
           </select>
         </label>
-        <button className="tools-primary" disabled={action.busy || !text.trim()}>
+        <button className="primary" disabled={action.busy || !text.trim()}>
           {a('list.preview')}
         </button>
       </form>
@@ -103,7 +103,7 @@ export function ReadingList({ onAdded }: { onAdded: () => void }) {
               </button>
             )}
             <button
-              className="tools-primary"
+              className="primary"
               disabled={action.busy || !picked.size}
               onClick={() =>
                 action.run(async () => {
